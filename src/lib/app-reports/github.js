@@ -14,6 +14,29 @@ export class GithubError extends Error {
   }
 }
 
+/** ה-issue הועבר (Transfer issue): `issue` הוא המצב במיקום החדש. סטטוס 301 — לעולם לא "נמחק"/"נסגר". */
+export class IssueMovedError extends GithubError {
+  constructor(repo, number, issue) {
+    super(`GitHub issue ${repo}#${number} moved to ${issue.repo}#${issue.number}`, 301);
+    this.name = 'IssueMovedError';
+    this.moved = issue;
+  }
+}
+
+function isGithubApiUrl(url) {
+  try {
+    return new URL(url).origin === API;
+  } catch {
+    return false;
+  }
+}
+
+/** "https://api.github.com/repos/owner/name" → "owner/name" */
+function repoFromApiUrl(url) {
+  const m = typeof url === 'string' ? url.match(/\/repos\/([^/]+\/[^/]+?)\/?$/) : null;
+  return m ? m[1] : null;
+}
+
 /**
  * @param {{token:string, repo:string, fetchImpl?:typeof fetch}} opts
  */
@@ -34,6 +57,9 @@ export function createGithubClient({ token, repo, fetchImpl = fetch }) {
           ...(body ? { 'Content-Type': 'application/json' } : {}),
         },
         body: body ? JSON.stringify(body) : undefined,
+        // fetch שעוקב אחרי 301 הופך POST ל-GET בלי גוף: כתיבה ל-issue שהועבר "מצליחה" בלי שנכתבה.
+        // בכתיבה ה-301 חוזר כשגיאה, והסנכרון מעביר את הדיווחים למיקום החדש.
+        redirect: method === 'GET' ? 'follow' : 'manual',
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
     } catch (err) {
@@ -42,7 +68,12 @@ export function createGithubClient({ token, repo, fetchImpl = fetch }) {
     const text = await res.text();
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch { /* גוף שאינו JSON */ }
-    if (!res.ok) throw new GithubError(`GitHub ${method} ${path} → ${res.status}: ${data?.message || ''}`, res.status);
+    if (!res.ok) {
+      const err = new GithubError(`GitHub ${method} ${path} → ${res.status}: ${data?.message || ''}`, res.status);
+      // 301 של issue שהועבר: הכתובת החדשה ב-API
+      if (res.status === 301) err.location = data?.url || res.headers?.get?.('location') || null;
+      throw err;
+    }
     if (data?.errors?.length) throw new GithubError(`GitHub ${path}: ${data.errors[0]?.message || ''}`, 422);
     return data;
   }
@@ -57,12 +88,28 @@ export function createGithubClient({ token, repo, fetchImpl = fetch }) {
       const d = await call('POST', `/issues/${issueNumber}/comments`, { body });
       return { url: d.html_url };
     },
+    /**
+     * issue שהועבר לריפו אחר אינו מוחזר כאילו הוא ה-issue המבוקש: זורק IssueMovedError עם המיקום החדש.
+     * fetch רגיל עוקב אחרי ה-301 בעצמו (ואז המספר/הריפו בתשובה שונים); fetch שלא עוקב — עוקבים כאן.
+     */
     async getIssue(issueNumber) {
-      const d = await call('GET', `/issues/${issueNumber}`);
-      return {
+      let d;
+      try {
+        d = await call('GET', `/issues/${issueNumber}`);
+      } catch (err) {
+        // הטוקן נשלח רק ל-API של GitHub, לא לכל כתובת שמופיעה בתשובה
+        if (err?.status !== 301 || !isGithubApiUrl(err.location)) throw err;
+        d = await call('GET', `/issues/${issueNumber}`, undefined, err.location);
+      }
+      const issue = {
         number: d.number, state: d.state, state_reason: d.state_reason ?? null, url: d.html_url,
         closed_at: d.closed_at ?? null, closed_by: d.closed_by?.login ?? null,
+        repo: repoFromApiUrl(d.repository_url) || repo, nodeId: d.node_id ?? null,
       };
+      if (issue.number !== issueNumber || issue.repo.toLowerCase() !== repo.toLowerCase()) {
+        throw new IssueMovedError(repo, issueNumber, issue);
+      }
+      return issue;
     },
     /** דורש הרשאת triage לחשבון הבוט במאגר. */
     async addAssignees(issueNumber, assignees) {

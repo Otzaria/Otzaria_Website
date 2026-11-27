@@ -5,7 +5,7 @@
 import AppReport from '../../models/AppReport.js';
 import { isCrashReport, isHangReport } from './issue-text.js';
 import { resolveGithubToken } from '../github/botToken.js';
-import { DEFAULT_PRODUCT, productFilter, productOf } from './products.js';
+import { DEFAULT_PRODUCT, issueFilter, productOf } from './products.js';
 
 const DISPATCH_TIMEOUT_MS = 5000;
 export const MAX_TRIAGE_RUNS = 5;
@@ -90,7 +90,7 @@ export function triageComment(reportId, t) {
 export async function isSharedTriageIssue(doc) {
   return doc.triage?.state === 'forced' || Boolean(doc.mergedIntoExisting)
     || Boolean(await AppReport.exists({
-      ...productFilter(productOf(doc)), issueNumber: doc.issueNumber, reportId: { $ne: doc.reportId },
+      ...issueFilter(productOf(doc), doc.issueNumber), reportId: { $ne: doc.reportId },
     }));
 }
 
@@ -103,7 +103,8 @@ export async function runTriageFollowUp(reportId, github, deps) {
   const now = new Date();
   const doc = await AppReport.findOneAndUpdate(
     {
-      reportId, issueNumber: { $ne: null },
+      // issue בריפו שאינו של מוצר: הלקוח הוא של ריפו המוצר, ושם אותו מספר הוא issue אחר
+      reportId, issueNumber: { $ne: null }, issueRepo: null,
       $or: [{ 'triage.followUp.status': 'pending' }, { 'triage.followUp.status': 'running', 'triage.followUp.attemptAt': { $lt: new Date(now.getTime() - 10 * 60 * 1000) } }],
     },
     { $set: { 'triage.followUp.status': 'running', 'triage.followUp.attemptAt': now } },
@@ -178,6 +179,8 @@ export function triageQuestionsMail(questions) {
 export const UNLINKED = Object.freeze({
   issueNumber: null, issueUrl: null, issueState: null, issueStateReason: null, issueClosedAt: null,
   mergedIntoExisting: false, suppressedAfterClose: false, notifiedClosedAt: null,
+  // מיקום ה-issue הקודם (transfer.js): issue חדש או שיוך חדש הם תמיד בריפו של המוצר
+  issueRepo: null, issueNodeId: null, issueLocationStatus: null, issueLocationError: null,
 });
 
 /**

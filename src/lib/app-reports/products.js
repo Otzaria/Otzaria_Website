@@ -27,6 +27,9 @@ export function productFilter(key) {
   return product === DEFAULT_PRODUCT ? { product: { $in: [null, DEFAULT_PRODUCT] } } : { product };
 }
 
+/** הדיווחים של issue בריפו של המוצר. issue שהועבר לריפו שאינו ממופה (issueRepo) אינו חלק ממנו. */
+export const issueFilter = (key, issueNumber) => ({ ...productFilter(key), issueRepo: null, issueNumber });
+
 /** המוצר לפי שם הריפו המלא (owner/name, בלי תלות ברישיות), או null לריפו שאינו שלנו. */
 export function productByRepo(fullName) {
   if (typeof fullName !== 'string') return null;

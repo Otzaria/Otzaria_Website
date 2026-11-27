@@ -19,7 +19,8 @@ import { normalizeEmailInput, storedEmailPattern } from '../validation-utils.js'
 import {
   buildReplyAddress, validateInboundPayload, isAutoReply, inboundMessageBody, buildInboundComment, buildOutboundComment,
 } from './inbound.js';
-import { PRODUCT_KEYS, getProduct, isProductKey, productFilter, productOf } from './products.js';
+import { PRODUCT_KEYS, getProduct, isProductKey, issueFilter, productFilter, productOf } from './products.js';
+import { handleIssueFetchError } from './transfer.js';
 import { needsTriage, pendingTriage, dispatchTriage, heldRepliesAfterLastQuestion, requestRetriage, runTriageFollowUp, triageComment } from './triage.js';
 import { deliverTriageQuestions, ensureReplyToken } from './triage-questions.js';
 export { ensureReplyToken };
@@ -295,7 +296,7 @@ export async function publishReport(reportId, deps) {
 
     let related = [];
     if (leased.signatureHash) {
-      const query = AppReport.find({ ...sameSignature, issueNumber: { $ne: null }, 'triage.state': { $ne: 'held' } });
+      const query = AppReport.find({ ...sameSignature, issueRepo: null, issueNumber: { $ne: null }, 'triage.state': { $ne: 'held' } });
       if (shortRunnerHang) query.where({ issueState: 'closed' }).sort({ createdAt: -1 }).limit(1);
       related = await query.select('issueNumber issueState issueStateReason issueUrl appVersion createdAt').lean();
     }
@@ -309,7 +310,7 @@ export async function publishReport(reportId, deps) {
         if (err?.status !== 404 && err?.status !== 410) throw err;
       }
       if (!issue || (issue.state === 'closed' && !issue.state_reason)) {
-        await AppReport.updateMany({ ...scope, issueNumber: plan.issueNumber }, {
+        await AppReport.updateMany(issueFilter(product, plan.issueNumber), {
           $set: { issueState: 'closed', issueStateReason: null, issueClosedAt: null, issueCheckedAt: now },
         });
         plan = { action: 'create', previousIssueNumber: plan.issueNumber };
@@ -349,7 +350,7 @@ export async function publishReport(reportId, deps) {
     } else if (plan.action === 'suppress') {
       // מייל הסגירה יישלח בבדיקת המצב הבאה של ה-issue — אלא אם הכתובת כבר קיבלה אותו עליו
       const alreadyNotified = leased.reporterEmail && await AppReport.exists({
-        ...scope, issueNumber: plan.issueNumber, reporterEmail: storedEmailPattern(leased.reporterEmail), notifiedClosedAt: { $ne: null },
+        ...issueFilter(product, plan.issueNumber), reporterEmail: storedEmailPattern(leased.reporterEmail), notifiedClosedAt: { $ne: null },
       });
       set = {
         issueNumber: plan.issueNumber, issueUrl: plan.issueUrl || issueHtmlUrl(github.repo, plan.issueNumber),
@@ -382,7 +383,7 @@ export async function publishReport(reportId, deps) {
     console.error('App report: GitHub publish failed:', err?.message);
     // ה-issue נמחק או ננעל: בלי סימונו כסגור כל דיווח נוסף עם אותה חתימה יישאר ממתין לנצח
     if (plan?.action === 'comment' && (err?.status === 404 || err?.status === 410 || (err?.status === 403 && /locked/i.test(String(err?.message))))) {
-      await AppReport.updateMany({ ...scope, issueNumber: plan.issueNumber }, { $set: { issueState: 'closed', issueStateReason: null, issueClosedAt: null } });
+      await AppReport.updateMany(issueFilter(product, plan.issueNumber), { $set: { issueState: 'closed', issueStateReason: null, issueClosedAt: null } });
     }
     return AppReport.findOneAndUpdate(
       { reportId },
@@ -438,13 +439,14 @@ async function syncProduct(product, github, d, summary) {
   }
 
   // פענוח, שיוך או סגירה של הבדיקה האוטומטית שעוד לא בוצעו (ה-issue נפתח מאוחר יותר, או ש-GitHub נכשל)
-  const followUps = await AppReport.find({ ...scope, issueNumber: { $ne: null }, 'triage.followUp.status': { $in: ['pending', 'running'] } })
+  const followUps = await AppReport.find({ ...scope, issueRepo: null, issueNumber: { $ne: null }, 'triage.followUp.status': { $in: ['pending', 'running'] } })
     .select('reportId').limit(INBOUND_BATCH).lean();
   for (const { reportId } of followUps) await runTriageFollowUp(reportId, github, d);
 
   // תשובות במייל שעוד לא פורסמו ב-issue (ה-issue נוצר מאוחר יותר, או ש-GitHub נכשל בקליטה)
   const withReplies = await AppReport.find({
     ...scope,
+    issueRepo: null,
     issueNumber: { $ne: null },
     contactLog: { $elemMatch: { direction: 'in', issueComment: 'pending' } },
   }).select('reportId').sort({ lastInboundAt: 1 }).limit(INBOUND_BATCH).lean();
@@ -456,7 +458,7 @@ async function syncProduct(product, github, d, summary) {
   }
 
   const issues = await AppReport.aggregate([
-    { $match: { ...scope, issueNumber: { $ne: null } } },
+    { $match: { ...scope, issueRepo: null, issueNumber: { $ne: null } } },
     { $group: { _id: '$issueNumber', checkedAt: { $min: '$issueCheckedAt' } } },
     { $sort: { checkedAt: 1, _id: 1 } },
     { $limit: STATE_BATCH },
@@ -472,12 +474,10 @@ async function syncProduct(product, github, d, summary) {
     } catch (err) {
       summary.states.errors += 1;
       console.error(`App report sync: ${product} issue #${number} failed:`, err?.message);
-      // issue שנמחק/הועבר לא יחסום את התור
-      if (err?.status === 404 || err?.status === 410) {
-        await AppReport.updateMany({ ...scope, issueNumber: number }, {
-          $set: { issueState: 'closed', issueStateReason: null, issueClosedAt: null, issueCheckedAt: now },
-        });
-      }
+      // issue שהועבר עובר למיקום החדש; issue שלא נמצא (404/410) מסומן needs-reconcile — לעולם לא "נסגר",
+      // כדי שלא יישלח מייל סגירה ולא יימחקו הצרופות. issueCheckedAt מתעדכן, כך שלא יחסום את התור.
+      await handleIssueFetchError(err, { repo: getProduct(product).repo, number }, { now, source: 'sync' })
+        .catch((e) => console.error(`App report sync: ${product} issue #${number} relocation failed:`, e?.message));
     }
   }
 }
@@ -547,7 +547,7 @@ export async function getReportDetail(reportId, role) {
   const doc = await AppReport.findOne({ reportId }).lean();
   if (!doc) return null;
   const related = doc.issueNumber
-    ? await AppReport.find({ ...productFilter(productOf(doc)), issueNumber: doc.issueNumber, reportId: { $ne: reportId } })
+    ? await AppReport.find({ ...(doc.issueRepo ? { issueRepo: doc.issueRepo, issueNumber: doc.issueNumber } : issueFilter(productOf(doc), doc.issueNumber)), reportId: { $ne: reportId } })
       .select('reportId title type trigger appVersion platform createdAt').sort({ createdAt: -1 }).limit(200).lean()
     : [];
   return {
@@ -632,7 +632,7 @@ export async function contactReporter({ reportId, subject, message, user }, deps
   if (!s || s.length > 200) return { status: 422, body: { error: 'subject: 1..200 chars', field: 'subject' } };
   if (!m || m.length > 5000) return { status: 422, body: { error: 'message: 1..5000 chars', field: 'message' } };
 
-  const doc = await AppReport.findOne({ reportId }).select('reportId product title reporterEmail replyToken issueNumber issueUrl').lean();
+  const doc = await AppReport.findOne({ reportId }).select('reportId product title reporterEmail replyToken issueNumber issueUrl issueRepo').lean();
   if (!doc) return { status: 404, body: { error: 'Report not found' } };
   if (!doc.reporterEmail) return { status: 422, body: { error: 'Reporter left no email', field: 'reporterEmail' } };
 
@@ -653,7 +653,8 @@ export async function contactReporter({ reportId, subject, message, user }, deps
   const entry = { direction: 'out', byUserId: user.id || null, byName: user.name || '', subject: s, message: m, sentAt: deps.now || new Date() };
   await AppReport.updateOne({ reportId }, { $push: { contactLog: entry } });
   // המייל כבר נשלח — כשל ב-GitHub לא מכשיל את הפנייה
-  const github = doc.issueNumber ? githubFor(deps, productOf(doc)) : null;
+  // issue שהועבר לריפו שאינו של מוצר: אין לבוט ריפו לכתוב בו (המייל עצמו נשלח כרגיל)
+  const github = doc.issueNumber && !doc.issueRepo ? githubFor(deps, productOf(doc)) : null;
   if (github) {
     await github.createComment(doc.issueNumber, buildOutboundComment({ reportId, subject: s, message: m }))
       .catch((err) => console.error(`App report ${reportId}: contact comment failed:`, err?.message));
@@ -760,8 +761,9 @@ export async function ingestInboundReply(raw, deps) {
 /** מפרסם ב-issue את התשובות הממתינות של דיווח אחד. כל תשובה נתפסת (posting) לפני הפרסום, כדי שלא תתפרסם פעמיים. */
 export async function postInboundComments(reportId, deps) {
   const result = { posted: 0, errors: 0 };
-  const doc = await AppReport.findOne({ reportId }).select('reportId product issueNumber contactLog').lean();
-  if (!doc?.issueNumber) return result;
+  const doc = await AppReport.findOne({ reportId }).select('reportId product issueNumber issueRepo contactLog').lean();
+  // issue בריפו שאינו של מוצר: התשובות נשארות ממתינות (לא מתפרסמות ב-issue אחר באותו מספר)
+  if (!doc?.issueNumber || doc.issueRepo) return result;
   const github = githubFor(deps, productOf(doc));
   if (!github) return result;
   for (const [i, c] of (doc.contactLog || []).entries()) {

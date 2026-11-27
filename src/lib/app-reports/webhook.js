@@ -8,7 +8,8 @@ import AppReport from '../../models/AppReport.js';
 import { getAppReportsConfig } from './config.js';
 import { createGithubClient } from './github.js';
 import { handleIssueStateChange } from './state-change.js';
-import { DEFAULT_PRODUCT, getProduct, productByRepo, productFilter } from './products.js';
+import { DEFAULT_PRODUCT, getProduct, issueFilter, productByRepo } from './products.js';
+import { handleIssueFetchError, relocateIssue } from './transfer.js';
 
 // אירוע issues אמיתי קטן בהרבה; התקרה נאכפת לפני חישוב החתימה.
 export const MAX_WEBHOOK_BODY_BYTES = 1024 * 1024;
@@ -73,6 +74,9 @@ export async function handleGithubWebhook(request, deps) {
 
   const number = payload?.issue?.number;
   const repo = payload?.repository?.full_name;
+  if (payload?.action === 'transferred' && Number.isInteger(number) && typeof repo === 'string' && !payload.issue.pull_request) {
+    return handleTransferEvent(payload, request.headers.get('x-github-delivery'), deps);
+  }
   if (!HANDLED_ACTIONS.has(payload?.action) || !Number.isInteger(number) || payload.issue.pull_request) return empty(204);
   // כל ריפו רשום ממופה למוצר שלו; ריפו אחר — מתעלמים
   const product = productByRepo(repo);
@@ -80,6 +84,40 @@ export async function handleGithubWebhook(request, deps) {
   if (!config.githubToken && !deps.githubFor) return json({ error: 'GitHub token not configured' }, 503);
 
   const work = () => syncIssueFromGithub(number, { ...deps, config, product });
+  if (deps.schedule) {
+    deps.schedule(work);
+    return empty(202);
+  }
+  await work();
+  return empty(202);
+}
+
+/** המיקום החדש מתוך payload של `transferred` (changes.new_issue / new_repository), או null. */
+export function transferTarget(payload) {
+  const issue = payload?.changes?.new_issue;
+  const repo = payload?.changes?.new_repository?.full_name;
+  if (!Number.isInteger(issue?.number) || typeof repo !== 'string' || !/^[\w.-]+\/[\w.-]+$/.test(repo)) return null;
+  const url = typeof issue.html_url === 'string' && issue.html_url.startsWith('https://github.com/') ? issue.html_url : null;
+  return { repo, number: issue.number, url, nodeId: typeof issue.node_id === 'string' ? issue.node_id : null };
+}
+
+/**
+ * Transfer issue: הנתונים מה-payload החתום (הכתובת הישנה רק מפנה, אין מה לקרוא בה). גם ריפו מקור/יעד
+ * שאינו ממופה מטופל, כי דיווח שכבר הועבר לריפו כזה עשוי לעבור שוב. משלוח חוזר — no-op (relocateIssue).
+ */
+async function handleTransferEvent(payload, deliveryId, deps) {
+  const to = transferTarget(payload);
+  if (!to) return empty(204);
+  const from = { repo: payload.repository.full_name, number: payload.issue.number };
+  const work = async () => {
+    try {
+      await (deps.connectDB || connectDBDefault)();
+      await relocateIssue(from, to, { Model: deps.Model, now: new Date(), source: 'webhook', deliveryId: deliveryId || null });
+    } catch (error) {
+      // ה-cron יזהה את ההעברה בקריאת ה-issue (הפניה) בריצה הבאה.
+      console.error(`App reports webhook: transfer of ${from.repo}#${from.number} failed:`, error?.message);
+    }
+  };
   if (deps.schedule) {
     deps.schedule(work);
     return empty(202);
@@ -98,12 +136,19 @@ export async function syncIssueFromGithub(number, deps) {
   try {
     await (deps.connectDB || connectDBDefault)();
     const Model = deps.Model || AppReport;
-    if (!(await Model.exists({ ...productFilter(product), issueNumber: number }))) return;
+    if (!(await Model.exists(issueFilter(product, number)))) return;
     const github = deps.githubFor
       ? deps.githubFor(product)
       : createGithubClient({ token: deps.config.githubToken, repo: getProduct(product).repo, fetchImpl: deps.fetchImpl });
     if (!github) return;
-    const issue = await github.getIssue(number);
+    let issue;
+    try {
+      issue = await github.getIssue(number);
+    } catch (err) {
+      // issue שהועבר או שלא נמצא אינו "נסגר": מעבירים או מסמנים, בלי מייל סגירה
+      if (await handleIssueFetchError(err, { repo: getProduct(product).repo, number }, { Model, now: new Date(), source: 'webhook' })) return;
+      throw err;
+    }
     await handleIssueStateChange(issue, { ...deps, product, github, now: new Date() });
   } catch (error) {
     // ה-cron יסנכרן את ה-issue בריצה הבאה.

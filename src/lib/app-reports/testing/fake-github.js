@@ -50,7 +50,7 @@ export class FakeIssuesGitHub {
       // טוקן בלי triage: GitHub מתעלם מהתוויות בשקט
       const issue = {
         number, node_id: `I_${number}`, title: body.title, body: body.body, labels: [], assignees: [], state: 'open', state_reason: null,
-        html_url: `https://github.com/${this.repo}/issues/${number}`,
+        html_url: `https://github.com/${this.repo}/issues/${number}`, repository_url: `https://api.github.com/repos/${this.repo}`,
       };
       this.issues.set(number, issue);
       return json(201, issue);
@@ -97,6 +97,26 @@ export class FakeIssuesGitHub {
 export class FakeGitHubRepos {
   constructor(repos) {
     this.repos = new Map(repos.map((repo) => [repo.toLowerCase(), new FakeIssuesGitHub({ repo })]));
+    // "owner/name#n" (lowercase) → המיקום החדש אחרי העברה
+    this.moved = new Map();
+    // כמו fetch אמיתי: 301 של issue שהועבר נעקב אוטומטית. false → מחזיר את ה-301 עצמו.
+    this.followRedirects = true;
+  }
+
+  /** העברת issue כמו "Transfer issue" ב-GitHub: מספר ו-node_id חדשים בריפו היעד; הכתובת הישנה מפנה (301). */
+  transfer(fromRepo, number, toRepo) {
+    const source = this.repo(fromRepo);
+    const target = this.repo(toRepo);
+    const issue = source.issues.get(number);
+    source.issues.delete(number);
+    const newNumber = target.nextNumber++;
+    Object.assign(issue, {
+      number: newNumber, node_id: `I_${target.repo}_${newNumber}`,
+      html_url: `https://github.com/${target.repo}/issues/${newNumber}`, repository_url: `https://api.github.com/repos/${target.repo}`,
+    });
+    target.issues.set(newNumber, issue);
+    this.moved.set(`${source.repo}#${number}`.toLowerCase(), { repo: target.repo, number: newNumber });
+    return issue;
   }
 
   /** @returns {FakeIssuesGitHub} */
@@ -109,8 +129,18 @@ export class FakeGitHubRepos {
   }
 
   fetch = async (url, init = {}) => {
-    const m = new URL(url).pathname.match(/^\/repos\/([^/]+\/[^/]+)\//);
-    const target = m && this.repos.get(m[1].toLowerCase());
+    const u = new URL(url);
+    const m = u.pathname.match(/^\/repos\/([^/]+\/[^/]+)\/issues\/(\d+)(.*)$/);
+    const to = m && this.moved.get(`${m[1]}#${m[2]}`.toLowerCase());
+    if (to) {
+      const location = `https://api.github.com/repos/${to.repo}/issues/${to.number}${m[3]}`;
+      if (!this.followRedirects || init.redirect === 'manual') return json(301, { message: 'Moved Permanently', url: location });
+      // כמו fetch אמיתי: 301 על POST נעקב כ-GET בלי גוף
+      const post = (init.method || 'GET').toUpperCase() === 'POST';
+      return this.fetch(location, post ? { ...init, method: 'GET', body: undefined } : init);
+    }
+    const r = u.pathname.match(/^\/repos\/([^/]+\/[^/]+)\//);
+    const target = r && this.repos.get(r[1].toLowerCase());
     if (!target) return json(404, { message: 'Not Found' });
     return target.fetch(url, init);
   };

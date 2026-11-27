@@ -225,7 +225,7 @@ export async function cleanupClosedReportPayloads(deps = {}) {
     if (!remaining) break;
   }
   const eligible = {
-    issueState: 'closed', issuePending: false, issueNumber: { $ne: null },
+    issueState: 'closed', issuePending: false, issueRepo: null, issueNumber: { $ne: null },
     issueClosedAt: { $type: 'date', $lte: cutoff }, contactLog: readyReplies,
     // דיווח שלא נפתח ומקושר לכפילות סגורה: הקבצים נדרשים לבדיקה חוזרת או ל"פתח בכל זאת"
     'payloadCleanup.purgedAt': null, 'triage.state': { $ne: 'held' },
