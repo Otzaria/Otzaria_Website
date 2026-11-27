@@ -14,6 +14,7 @@ import EmailChangeModal from '@/components/dashboard/EmailChangeModal'
 import SubscriptionReminderModal from '@/components/dashboard/SubscriptionReminderModal'
 import NotificationSubscriptionModal from '@/components/dashboard/NotificationSubscriptionModal'
 import MyMessagesModal from '@/components/dashboard/MyMessagesModal'
+import GithubLinkSection from '@/components/dashboard/GithubLinkSection'
 import Loader from '@/components/ui/Loader'
 
 export default function DashboardPage() {
@@ -427,6 +428,9 @@ export default function DashboardPage() {
               )}
             </div>
           </div>
+
+          {/* קישור GitHub אופציונלי — מוסתר לגמרי כשהפיצ'ר כבוי */}
+          <GithubLinkSection />
 
           <div className="glass-strong p-8 rounded-2xl mb-8">
             <h2 className="text-2xl font-bold mb-6 text-on-surface">העמודים שלי</h2>
