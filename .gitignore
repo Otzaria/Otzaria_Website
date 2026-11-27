@@ -69,6 +69,7 @@ scripts/*
 !scripts/migrate-corrections.mjs
 !scripts/migrate-corrections-closed-prs.mjs
 !scripts/resubmit-corrections-backlog.mjs
+!scripts/resolve-corrections-failed-publish.mjs
 !scripts/migrate-ocr-local.mjs
 !scripts/ocr-local-fake-worker.mjs
 !scripts/mock-verify-server.mjs

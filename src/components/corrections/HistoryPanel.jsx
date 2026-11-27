@@ -31,6 +31,10 @@ const EVENT_LABELS = {
   pr_closed_unmerged: 'ה-PR נסגר בלי מיזוג',
   pr_closed_awaiting_absorption: 'ה-PR נסגר בלי מיזוג — ממתינים שהתיקון ייקלט ב-main',
   pr_absorbed: 'ה-PR נסגר בלי מיזוג והתיקון נמצא ב-main',
+  maintainer_rejected: 'נדחה לפי החלטת מנהל הספרייה ב-PR',
+  maintainer_partially_applied: 'נסגר — נקלט חלקית לפי מנהל הספרייה',
+  maintainer_confirmed_absorbed: 'נסגר כפורסם — מנהל הספרייה כתב שנקלט, והתיקון בשורה ב-main',
+  republish_requested: 'נשלח לפרסום מחדש (האישור המקורי נשמר)',
   migration_reverted: 'בוטל מעבר של סקריפט תחזוקה',
 }
 
