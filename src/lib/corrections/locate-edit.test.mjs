@@ -4,8 +4,8 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LOCATE, applySpans, canon, canonTokens, lineIndex, locateEdit, locateTarget } from './locate-edit.js';
-import { ABSORPTION, evaluateAbsorption } from './absorption.js';
+import { LOCATE, LOCATE_RULE, applySpans, canon, canonTokens, lineIndex, locateEdit, locateLimits, locateTarget } from './locate-edit.js';
+import { ABSORPTION, evaluateAbsorption, originalPresent } from './absorption.js';
 import { matchLine } from './resolver.js';
 import { isExactlyApplied, isDistinctiveLine } from './already-applied.js';
 import { resolveRebased } from './publisher.js';
@@ -728,4 +728,59 @@ test(`תכונה (הביקורת הרביעית — ההצעה משנה גם ת�
   assert.deepEqual(bad.slice(0, 10), [], `הפרות: ${bad.length}`);
   // משני לאינווריאנט: הכלל אינו "תמיד ידני" — תיקונים שנקלטו במלואם עדיין נסגרים
   assert.ok(stats.alreadyFixed > 0 && stats.absorbed > 0 && stats.autoClosed > 0, JSON.stringify(stats));
+});
+
+// ---------------------------------------------------------------- מגבלות החישוב (הרצה ידנית בלבד)
+
+test('locateLimits: ברירת המחדל היא זו של LOCATE_RULE; מפתח לא מוכר או ערך לא תקין — שגיאה', () => {
+  assert.deepEqual({ ...locateLimits() }, { maxWork: LOCATE_RULE.maxWork, maxPostings: LOCATE_RULE.maxPostings, maxCells: LOCATE_RULE.maxCells, maxScan: LOCATE_RULE.maxScan });
+  assert.equal(locateLimits(), locateLimits(null), 'בלי מגבלות — אותו אובייקט קפוא');
+  assert.ok(Object.isFrozen(locateLimits({ maxCells: 9 })));
+  assert.deepEqual({ ...locateLimits({ maxCells: 64_000_000 }) }, { ...locateLimits(), maxCells: 64_000_000 });
+  for (const bad of [{ maxCells: 0 }, { maxCells: -1 }, { maxCells: 1.5 }, { maxCells: '9' }, { identify: 0.1 }, { anchorTokens: 9 }, [], 'large']) {
+    assert.throws(() => locateLimits(bad), TypeError, JSON.stringify(bad));
+  }
+  // תנאי ההכרעה עצמם אינם ניתנים לשינוי
+  assert.ok(Object.isFrozen(LOCATE_RULE));
+});
+
+test('מגבלות חישוב: אותו כלל — במגבלה קטנה מדי "לא ודאי" (crowded), ובברירת המחדל או במגבלה גדולה — אותה הכרעה', () => {
+  const base = [...fill(6, 'לפני'), PARA, ...fill(6, 'אחרי')];
+  const fixedFile = at(base, 6, FIXED);
+  const dflt = locate(fixedFile, base, 6);
+  assert.equal(dflt.status, LOCATE.FIXED);
+  assert.deepEqual(locate(fixedFile, base, 6, { limits: { maxWork: 2_000_000_000, maxPostings: 50_000_000, maxCells: 64_000_000, maxScan: 2_000_000_000 } }), dflt, 'מגבלה גדולה: הכרעה זהה');
+  assert.deepEqual([locate(fixedFile, base, 6, { limits: { maxWork: 1 } }).status, locate(fixedFile, base, 6, { limits: { maxWork: 1 } }).reason], [LOCATE.UNCERTAIN, 'crowded_work']);
+  assert.equal(locate(fixedFile, base, 6, { limits: { maxPostings: 1 } }).reason, 'crowded_postings');
+  assert.equal(locate(fixedFile, base, 6, { limits: { maxCells: 1 } }).reason, 'crowded_too_long');
+  // סריקת חתימות הטעות: מילת הטעות עדיין בשורה אחרת (בלי ההקשר שלה) — נסרקת רק כשיש תקציב
+  const withWord = [...fixedFile, 'דבר אחר: הלכא, בלי ההקשר'];
+  assert.equal(locate(withWord, base, 6).status, LOCATE.FIXED);
+  assert.equal(locate(withWord, base, 6, { limits: { maxScan: 1 } }).reason, 'crowded_scan');
+  // ההכרעה במגבלה קטנה אינה "נדבקת" לקריאה הבאה בלי מגבלות
+  assert.deepEqual(locate(fixedFile, base, 6), dflt);
+  // המפרסם (locateTarget) ושאר האתר — תמיד בברירת המחדל
+  const t = locateTarget({ original: PARA, proposed: FIXED, current: lineIndex(base), base: { index: lineIndex(base), lineIndex: 6 }, context: around(base, 6) });
+  assert.equal(t.target, 6);
+  assert.equal(locateTarget({ original: PARA, proposed: FIXED, current: lineIndex(base), base: { index: lineIndex(base), lineIndex: 6 }, context: around(base, 6), limits: { maxWork: 1 } }).target, null);
+});
+
+test('evaluateAbsorption: locateLimits מועברות לשלב האיתור בלבד; בלעדיהן — ההכרעה של היום', () => {
+  const base = [...fill(6, 'לפני'), PARA, ...fill(6, 'אחרי')];
+  const file = { texts: at(base, 6, FIXED) };
+  const change = { lineIndex: 6, originalLine: PARA, newLine: FIXED, base: around(base, 6), baseLines: base };
+  const opts = { relocationLines: 50, requireBase: true };
+  assert.deepEqual([evaluateAbsorption(file, change, opts).outcome, evaluateAbsorption(file, change, opts).detail], [ABSORPTION.ABSORBED, 'applied']);
+  assert.deepEqual([evaluateAbsorption(file, change, { ...opts, locateLimits: { maxWork: 1 } }).outcome, evaluateAbsorption(file, change, { ...opts, locateLimits: { maxWork: 1 } }).detail], [ABSORPTION.CHANGED, 'unlocated_crowded_work']);
+  assert.equal(evaluateAbsorption(file, change, { ...opts, locateLimits: locateLimits({ maxCells: 64_000_000 }) }).outcome, ABSORPTION.ABSORBED);
+});
+
+test('originalPresent: המקור (השורה כולה או העריכה בהקשרה, גולמית או מנורמלת) בשום מקום בקובץ', () => {
+  const base = [...fill(6, 'לפני'), PARA, ...fill(6, 'אחרי')];
+  assert.equal(originalPresent(at(base, 6, FIXED), PARA, FIXED), false);
+  assert.equal(originalPresent(base, PARA, FIXED), true, 'השורה כולה');
+  assert.equal(originalPresent([...at(base, 6, FIXED), 'ראה שם אמר רבי יוחנן הלכא כרבי מאיר בגזירה'], PARA, FIXED), true, 'העריכה בהקשרה בשורה אחרת');
+  assert.equal(originalPresent([...at(base, 6, FIXED), 'הלכא בלי ההקשר'], PARA, FIXED), false, 'המילה לבדה אינה המקור');
+  assert.equal(originalPresent([...at(base, 6, FIXED), `  ${PARA.replace(/ /g, '  ')}  `], PARA, FIXED), true, 'בנרמול רווחים');
+  assert.equal(originalPresent([`﻿${FIXED}`], `﻿${PARA}`, FIXED), false, 'BOM');
 });

@@ -39,6 +39,25 @@ export const LOCATE_RULE = Object.freeze({
   maxScan: 20_000_000, // אסימונים שנסרקים בחיפוש חתימות הטעות בקריאה אחת; מעבר לזה → uncertain
 });
 
+/**
+ * מגבלות החישוב בלבד (לא תנאי ההכרעה): ברירת המחדל היא זו של LOCATE_RULE, ובה משתמשים האתר, ה-worker והמפרסם.
+ * הרצה ידנית (migration של PR שנסגרו) רשאית להעביר מגבלות גדולות יותר — אותו כלל בדיוק, ופחות "uncertain"
+ * רק בגלל קובץ צפוף. מגבלה קטנה מברירת המחדל מותרת (שמרנית יותר); מפתח לא מוכר או ערך לא תקין — שגיאה.
+ */
+export const LOCATE_LIMIT_KEYS = Object.freeze(['maxWork', 'maxPostings', 'maxCells', 'maxScan']);
+const DEFAULT_LIMITS = Object.freeze(Object.fromEntries(LOCATE_LIMIT_KEYS.map((k) => [k, LOCATE_RULE[k]])));
+export function locateLimits(overrides = null) {
+  if (overrides == null) return DEFAULT_LIMITS;
+  if (typeof overrides !== 'object' || Array.isArray(overrides)) throw new TypeError('locate limits: expected an object');
+  const out = { ...DEFAULT_LIMITS };
+  for (const [k, v] of Object.entries(overrides)) {
+    if (!LOCATE_LIMIT_KEYS.includes(k)) throw new TypeError(`locate limits: unknown key ${k}`);
+    if (!Number.isSafeInteger(v) || v < 1) throw new TypeError(`locate limits: ${k} must be a positive integer`);
+    out[k] = v;
+  }
+  return Object.freeze(out);
+}
+
 const PRESENTATION = /[יִ-ﭏ]/g;
 const BREAK_TAG = /<br\s*\/?>/gi;
 const ASCII_LETTER = /[A-Za-z]/;
@@ -247,7 +266,7 @@ function upperBound(rep, toks) {
  * התאמות מבודדות רחוקות (אסימון נפוץ בשכן שאוחד) אינן נספרות: רק האשכול הצפוף ביותר.
  */
 function align(rep, U) {
-  const pairs = matchPairs(rep.B, U, LOCATE_RULE.maxCells);
+  const pairs = matchPairs(rep.B, U, rep.limits.maxCells);
   if (!pairs) return null;
   const gap = 10 + rep.allowance;
   let best = null;
@@ -371,6 +390,7 @@ function regionState(rep, unit, al) {
  */
 function lookalikes(rep, ix, skipLine = -1) {
   const R = LOCATE_RULE;
+  const { maxPostings, maxWork } = rep.limits;
   // לכל שורה: כמה ממילות הפסקה (עם חזרות) עשויות להופיע בה — מהאינדקס, בלי לקרוא את השורה.
   const hits = new Map();
   let postings = 0;
@@ -378,7 +398,7 @@ function lookalikes(rep, ix, skipLine = -1) {
     const p = ix.byWord.get(w);
     if (!p) continue;
     postings += p.length;
-    if (postings > R.maxPostings) return { crowded: 'postings' };
+    if (postings > maxPostings) return { crowded: 'postings' };
     for (const i of p) hits.set(i, (hits.get(i) || 0) + count);
   }
   // סינון בטוח: ציון ≥ "דומה" מחייב לפחות שליש ממילות הפסקה בחלון (2m ≥ ½(n + m) ⇒ m ≥ n/3), ואז גם החסם העליון.
@@ -402,7 +422,7 @@ function lookalikes(rep, ix, skipLine = -1) {
         const unit = unitOf(ix, s, e);
         if (upperBound(rep, unit.toks) < R.lookalike) continue;
         work += (rep.B.length + 1) * (unit.toks.length + 1);
-        if (work > R.maxWork) return { crowded: 'work' };
+        if (work > maxWork) return { crowded: 'work' };
         const al = align(rep, unit.toks);
         if (!al) return { crowded: 'too_long' };
         if (al.score < R.lookalike) continue;
@@ -526,6 +546,9 @@ function settle(ix, r, o) {
 }
 const tokenAt = (ix, p) => ix.toks[ix.filled[p[0]]][p[1]];
 
+/** תקציב סריקה אחד (חתימות הטעות): האסימונים שנסרקו, ועד כמה (maxScan של הדיווח). */
+const scanBudget = (rep) => ({ work: 0, max: rep.limits.maxScan });
+
 /**
  * מופעי החתימה בזרם — הרצף ברצף, ותנאי הקצה (notBefore/notAfter: האסימון שלפני/אחרי אינו ההוספה; בתחילת/סוף
  * הקובץ התנאי מתקיים). מחזיר את השורה הראשונה של מופע ראשון שאינו כולו בתוך השורות [lo, hi], -1 אם אין, ו-null
@@ -548,7 +571,7 @@ function findOutside(ix, sig, lo, hi, budget) {
   for (const i of lines) {
     const toks = ix.toks[i];
     budget.work += toks.length;
-    if (budget.work > LOCATE_RULE.maxScan) return null;
+    if (budget.work > budget.max) return null;
     for (let o = 0; o < toks.length; o++) {
       if (toks[o] !== run[a]) continue;
       const s = stepBack(ix, ix.rank[i], o, a);
@@ -662,7 +685,7 @@ function signatures(rep, base, budget) {
 
 /** השורה הראשונה בקובץ שבה (או ממנה והלאה, מעבר לשורות) הטעות עדיין נמצאת; -1 אם אין; null — סריקה גדולה מדי. */
 function errorHeld(rep, cur, base, lo = -1, hi = -1) {
-  const budget = { work: 0 };
+  const budget = scanBudget(rep);
   const sigs = signatures(rep, base, budget);
   for (const sig of sigs) {
     const at = findOutside(cur, sig, lo, hi, budget);
@@ -675,8 +698,8 @@ const heldOutcome = (held, scores = {}) => (held === null
   : outcome(LOCATE.UNCERTAIN, 'original_fragment', { start: held, end: held, span: null }, scores));
 
 /** השורה הראשונה של מופע הרצף בזרם האסימונים (גם מעבר לגבולות השורות); -1 אם אין (או סריקה גדולה מדי — שמרני). */
-function findRun(ix, run) {
-  const at = findOutside(ix, { run }, -1, -1, { work: 0 });
+function findRun(rep, ix, run) {
+  const at = findOutside(ix, { run }, -1, -1, scanBudget(rep));
   return at === null ? 0 : at;
 }
 
@@ -722,7 +745,7 @@ function decideWeak(rep, cur, base, ctx) {
   const region = (i) => ({ start: i, end: i, span: { line: i, text: cur.canon[i] } });
   const located = (cur.byCanon.get(rep.canonOriginal) || []).find(fits);
   if (located !== undefined) return outcome(LOCATE.NOT_FIXED, 'original_present', region(located));
-  const held = findRun(cur, rep.B);
+  const held = findRun(rep, cur, rep.B);
   if (held >= 0) return outcome(LOCATE.UNCERTAIN, 'original_elsewhere', region(held));
   const similar = shortLookalike(rep, cur);
   if (similar >= 0) return outcome(LOCATE.UNCERTAIN, 'short_lookalike', region(similar));
@@ -739,9 +762,11 @@ function decideWeak(rep, cur, base, ctx) {
 
 /**
  * @param {{original:string, proposed?:string, edits?:Array<{start:number,end:number,text:string}>, current:object,
- *   base?:{index:object, lineIndex:number}|null, context?:{before:string[], after:string[]}|null}} input
+ *   base?:{index:object, lineIndex:number}|null, context?:{before:string[], after:string[]}|null,
+ *   limits?:object|null}} input
  *   original — שורת הבסיס; proposed — השורה המוצעת (או edits: היסטים בשורת הבסיס); current/base.index — lineIndex()
- *   של הקובץ הנוכחי ושל הקובץ בבסיס (base.lineIndex — שורת הדיווח בבסיס); context — השורות שלפני/אחרי בבסיס.
+ *   של הקובץ הנוכחי ושל הקובץ בבסיס (base.lineIndex — שורת הדיווח בבסיס); context — השורות שלפני/אחרי בבסיס;
+ *   limits — מגבלות חישוב אחרות (locateLimits; הרצה ידנית בלבד). בלעדיהן — ברירת המחדל של LOCATE_RULE.
  * @returns {{status:'fixed'|'not_fixed'|'uncertain', reason:string, line:(number|null), lines:([number,number]|null),
  *   span:({line:number,text:string}|null), scores:object}}
  */
@@ -749,8 +774,9 @@ export function locateEdit(input) {
   return decide(input).result;
 }
 
-function decide({ original, proposed = null, edits = null, current, base = null, context = null }) {
+function decide({ original, proposed = null, edits = null, current, base = null, context = null, limits = null }) {
   const rep = reportedEdit(original, proposed ?? applySpans(original, edits));
+  rep.limits = locateLimits(limits);
   if (rep.error) return { rep, result: outcome(LOCATE.UNCERTAIN, rep.error) };
   const ctx = baseContext(context);
   return { rep, result: rep.weak ? decideWeak(rep, current, base, ctx) : decideStrong(rep, current, base, ctx) };
@@ -784,8 +810,7 @@ export function locateTarget(input) {
     const twins = lookalikes(rep, base.index, base.lineIndex);
     if (twins.crowded || twins.regions.length) return none('twin_in_base');
   }
-  const budget = { work: 0 };
-  const sigs = signatures(rep, base, budget);
+  const sigs = signatures(rep, base, scanBudget(rep));
   if (!sigs.length || sigs.some((s) => !s.specific)) return none('error_not_specific');
   if (errorHeld(rep, cur, base, line, line) !== -1) return none('target_ambiguous');
   return { ...result, target: line, targetReason: 'unique' };

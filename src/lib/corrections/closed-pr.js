@@ -16,6 +16,7 @@ import {
   expiredAction, closedPrAction, hasRejectedLabel,
 } from './absorption.js';
 import { currentRevisionOf, logEvent, manualQueueSet } from './store.js';
+import { locateLimits } from './locate-edit.js';
 
 // גרסת הכלל: תוצאה שמורה מגרסה אחרת אינה ממוחזרת (publish.absorptionCheck.v).
 // 6: כל "נקלט" מותנה באיתור הפסקה המדווחת ובמצב העריכה בה (locate-edit.js).
@@ -96,6 +97,8 @@ export async function closedPrChange(report, { gitSource, head, source, packages
 /**
  * בודק מול קומיט אחד של main (הראש נקרא פעם אחת לבודק — אצווה או הרצת migration). כל קובץ נקרא
  * ומפורק פעם אחת לבודק; מטמון נפרד, כך שקבצים ענקיים לא דוחקים את מטמון התצוגה והפרסום.
+ * deps.locateLimits — מגבלות חישוב גדולות יותר לשלב האיתור (locateLimits), בהרצה ידנית בלבד (migration); ה-worker
+ * והאתר אינם מעבירים אותן. התוצאה מסומנת (locateLimits) ואינה ממוחזרת בבדיקה רגילה.
  * @param {{config:object, deps?:object}} opts
  */
 export function createAbsorptionChecker({ config, deps = {} }) {
@@ -103,6 +106,8 @@ export function createAbsorptionChecker({ config, deps = {} }) {
   const cache = cacheFor(config.publish.absorptionCacheBytes);
   const git = createGitSource({ client, ref: config.source.ref, cache });
   const relocationLines = config.publish.absorptionRelocationLines;
+  const limits = deps.locateLimits ? locateLimits(deps.locateLimits) : null;
+  const ruleOpts = { relocationLines, requireBase: true, locateLimits: limits };
   let headPromise = null;
   // כשל בקריאת הראש אינו נשמר: הקריאה הבאה מנסה שוב.
   const head = () => (headPromise ??= git.getHead().catch((err) => {
@@ -119,15 +124,16 @@ export function createAbsorptionChecker({ config, deps = {} }) {
     const { commitSha } = await head();
     return once(`file:${commitSha}:${path}`, async () => parsed(await git.getFile(path, commitSha)));
   };
-  /** ה-sha של הקובץ ב-main בלי להוריד אותו (רשימת התיקייה בלבד). */
-  const fileSha = async (path) => {
-    const { commitSha } = await head();
+  /** ה-sha של הקובץ בקומיט נתון בלי להוריד אותו (רשימת התיקייה בלבד); null כשאינו קיים שם. */
+  const fileShaAt = async (path, commitSha) => {
     const cut = path.lastIndexOf('/');
     const entries = await git.listDir(path.slice(0, cut), commitSha);
     let sha = entries?.find((e) => e.name === path.slice(cut + 1) && e.type === 'file')?.sha || null;
     if (!sha && entries && entries.length >= 1000) sha = (await client.getFileMeta(path, commitSha))?.sha || null;
     return sha;
   };
+  /** ה-sha של הקובץ ב-main בלי להוריד אותו (רשימת התיקייה בלבד). */
+  const fileSha = async (path) => fileShaAt(path, (await head()).commitSha);
   // עותקי הבסיס המפורקים (ועליהם האינדקס של locate-edit.js, שנבנה פעם אחת לכל מערך שורות) — במטמון המוגבל
   // בנפח, לא במפה שגדלה עד סוף ההרצה (migration על הרבה גרסאות בסיס). בקשה זהה בזמן טעינה ממתינה לאותה הבטחה.
   const loading = new Map();
@@ -175,29 +181,35 @@ export function createAbsorptionChecker({ config, deps = {} }) {
     } catch {
       baseError = true;
     }
-    let v = evaluateAbsorption(f, { ...found, base }, { relocationLines, requireBase: true });
+    let v = evaluateAbsorption(f, { ...found, base }, ruleOpts);
     // הקובץ המלא בבסיס נדרש לראיה חדשה: לכל "נקלט" (מעוגן או לא) ולהזזה בלי עיגון.
     // בלי הבסיס (לא נקרא, לא תואם או כשל) כל "נקלט" הופך ל-changed (base_required) וממתין — לעולם לא נסגר.
     const needsBase = v.outcome === ABSORPTION.ABSORBED || v.detail === 'relocated_unanchored' || v.detail === 'base_required';
     if (needsBase && !baseError) {
       try {
         const baseLines = await baseLinesFor(found);
-        if (baseLines) v = evaluateAbsorption(f, { ...found, base: baseFromLines(baseLines, found.lineIndex, found.originalLine) ?? base, baseLines }, { relocationLines, requireBase: true });
+        if (baseLines) v = evaluateAbsorption(f, { ...found, base: baseFromLines(baseLines, found.lineIndex, found.originalLine) ?? base, baseLines }, ruleOpts);
       } catch {
         baseError = true;
       }
     }
     const { commitSha } = await head();
-    return { ...v, path: found.path, from: found.from, changeId: found.changeId ?? null, mainSha: commitSha, blobSha: f?.blobSha ?? null, baseError };
+    return {
+      ...v, path: found.path, from: found.from, changeId: found.changeId ?? null, mainSha: commitSha, blobSha: f?.blobSha ?? null, baseError,
+      ...(limits ? { locateLimits: { ...limits } } : {}),
+    };
   };
   const unresolved = async (found) => ({
     outcome: ABSORPTION.CHANGED, detail: found.error, lineIndex: null, relocated: false, anchored: false, path: null, mainSha: (await head()).commitSha, blobSha: null,
   });
   return {
     client,
+    /** מקור ה-git של הבודק (קריאה בלבד, אותו מטמון). */
+    git,
     head,
     change,
     file,
+    fileShaAt,
     /** שחרור קובץ שכבר נבדק (migration: הרצה ארוכה על מאות קבצים, חלקם עשרות MB). */
     forget: async (path) => memo.delete(`file:${(await head()).commitSha}:${path}`),
     evaluate,
@@ -209,7 +221,9 @@ export function createAbsorptionChecker({ config, deps = {} }) {
     async check(report, packages) {
       const prev = report.publish?.absorptionCheck;
       const { commitSha } = await head();
-      const reusable = prev && prev.v === ABSORPTION_RULE_VERSION && !prev.baseError && (prev.changeId ?? null) === (report.publish?.changeId ?? null);
+      // תוצאה שחושבה במגבלות חישוב של הרצה ידנית (locateLimits) אינה ממוחזרת: הבדיקה הרגילה מחשבת מחדש במגבלות שלה.
+      const reusable = prev && prev.v === ABSORPTION_RULE_VERSION && !prev.baseError && !prev.locateLimits
+        && (prev.changeId ?? null) === (report.publish?.changeId ?? null);
       if (reusable && prev.mainSha === commitSha) return { ...prev, reused: 'main' };
       const found = await change(report, packages);
       if (found.error) return unresolved(found);
@@ -258,6 +272,7 @@ export function beforeSnapshot(r) {
 const checkSnapshot = (v, now) => ({
   v: ABSORPTION_RULE_VERSION, at: v.at ?? now, mainSha: v.mainSha ?? null, blobSha: v.blobSha ?? null, path: v.path ?? null, changeId: v.changeId ?? null,
   outcome: v.outcome, detail: v.detail, lineIndex: v.lineIndex ?? null, anchored: Boolean(v.anchored), baseError: Boolean(v.baseError),
+  ...(v.locateLimits ? { locateLimits: v.locateLimits } : {}),
 });
 
 /**

@@ -482,6 +482,23 @@ export function anchorTarget(texts, lineIndex, base, range) {
 }
 
 /**
+ * האם המקור — השורה כולה (בנרמול רווחים ו-NFC) או העריכה בהקשרה (גולמית או מנורמלת) — מופיע בשום מקום בקובץ.
+ * תנאי של כל "נקלט" (evaluateAbsorption), וגם של סגירת "נקלט לפי מנהל הספרייה" (failed-publish-backlog.js).
+ * @param {string[]} texts שורות הקובץ (fileLines)
+ */
+export function originalPresent(texts, originalLine, newLine, editContext = EDIT_CONTEXT_CHARS) {
+  const orig = noBom(String(originalLine ?? ''));
+  const fresh = noBom(String(newLine ?? ''));
+  const edit = lineEdit(orig, fresh, editContext);
+  const normOrig = norm(orig);
+  const normEdit = lineEdit(normOrig, norm(fresh), editContext);
+  const ix = scanIndex(texts);
+  return (normOrig !== '' && ix.byNorm.has(normOrig))
+    || occurrencesByLine(ix.raw, edit.left + edit.removed + edit.right, edit).size > 0
+    || occurrencesByLine(ix.norm, normEdit.left + normEdit.removed + normEdit.right, normEdit).size > 0;
+}
+
+/**
  * האם השינוי (original_line → new_line בשורה line_index) נקלט ב-main.
  * שורת היעד מאותרת קודם לפי השכנים שלה בבסיס (change.base: השורות שלפניה ואחריה בזמן האישור), ורק
  * בה בודקים: השורה כולה זהה להצעה או למקור, או — כשהוחלו באותה שורה גם תיקונים אחרים — העריכה עצמה
@@ -500,11 +517,12 @@ export function anchorTarget(texts, lineIndex, base, range) {
  * @param {{content?:string, texts?:string[], lossy?:boolean}|null} file  הקובץ ב-main (null = אינו קיים)
  * @param {{lineIndex:number, originalLine:string, newLine:string, base?:{before:string[], after:string[]}|null, baseLines?:string[]|null}} change
  *   base — שכני שורת היעד בבסיס (לעיגון); baseLines — הקובץ המלא בבסיס, כשידוע (לבדיקה בלי עיגון)
- * @param {{relocationLines?:number, editContext?:number, requireBase?:boolean}} [opts]
+ * @param {{relocationLines?:number, editContext?:number, requireBase?:boolean, locateLimits?:object|null}} [opts]
  *   requireBase — כל "נקלט" (גם מעוגן) דורש את הבסיס המלא (baseLines); בלעדיו התוצאה changed/base_required (ייצור: תמיד true)
+ *   locateLimits — מגבלות חישוב אחרות לשלב האיתור (locate-edit.js: locateLimits); הרצה ידנית בלבד, הכלל עצמו זהה
  * @returns {{outcome:'absorbed'|'pending'|'changed', detail:string, lineIndex:(number|null), relocated:boolean, anchored:boolean}}
  */
-export function evaluateAbsorption(file, change, { relocationLines = 0, editContext = EDIT_CONTEXT_CHARS, requireBase = false } = {}) {
+export function evaluateAbsorption(file, change, { relocationLines = 0, editContext = EDIT_CONTEXT_CHARS, requireBase = false, locateLimits = null } = {}) {
   let anchored = false;
   const verdict = (outcome, detail, lineIndex = null) => ({ outcome, detail, lineIndex, relocated: lineIndex !== null && lineIndex !== change.lineIndex, anchored });
   if (!file) return verdict(ABSORPTION.CHANGED, 'target_missing');
@@ -545,20 +563,14 @@ export function evaluateAbsorption(file, change, { relocationLines = 0, editCont
 
   // "נקלט" דורש שהמקור (השורה או העריכה, באותו נרמול של המודול) לא יופיע בשום מקום בקובץ כולו — לא רק בחלון
   // ההזזה. פסקה מקורית שזזה רחוק ונשארה שלמה פירושה שהשגיאה עדיין בספר, גם אם נוסח מתוקן אחר קיים בקובץ.
-  const normOrig = norm(orig);
-  const normEdit = lineEdit(normOrig, norm(fresh), editContext);
-  const originalAnywhere = () => {
-    const ix = scanIndex(texts);
-    return (normOrig !== '' && ix.byNorm.has(normOrig))
-      || occurrencesByLine(ix.raw, edit.left + edit.removed + edit.right, edit).size > 0
-      || occurrencesByLine(ix.norm, normEdit.left + normEdit.removed + normEdit.right, normEdit).size > 0;
-  };
+  const originalAnywhere = () => originalPresent(texts, orig, fresh, editContext);
   // הכלל המשותף: הפסקה המדווחת עצמה מזוהה, ובה — במקום העריכה — המקור איננו וההצעה ישנה.
   const baseLines = Array.isArray(change.baseLines) ? change.baseLines : null;
   const locate = () => locateEdit({
     original: orig, proposed: fresh, current: lineIndex(texts),
     base: baseLines ? { index: lineIndex(baseLines), lineIndex: li } : null,
     context: change.base ?? (baseLines ? { before: baseLines.slice(Math.max(0, li - ANCHOR_SCAN), li), after: baseLines.slice(li + 1, li + 1 + ANCHOR_SCAN) } : null),
+    limits: locateLimits,
   });
   const absorbed = (detail, at) => {
     if (originalAnywhere()) return verdict(ABSORPTION.PENDING, 'original_elsewhere', at);
