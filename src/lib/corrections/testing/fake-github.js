@@ -49,11 +49,14 @@ export class FakeGitHub {
     return sha;
   }
 
-  /** דחיפה חיצונית (סימולציית עריכה מקבילה) — מחזיר sha של הקומיט. */
+  /** דחיפה חיצונית (סימולציית עריכה מקבילה; תוכן null מוחק את הקובץ) — מחזיר sha של הקומיט. */
   pushExternal(branch, files, message = 'external edit') {
     const head = this.refs.get(branch);
     const entries = new Map(this.trees.get(this.commits.get(head).tree));
-    for (const [p, content] of Object.entries(files)) entries.set(p, this._putBlob(Buffer.from(content, 'utf8')));
+    for (const [p, content] of Object.entries(files)) {
+      if (content === null) entries.delete(p); // null: הקובץ נמחק (ספר שהועבר או ששמו שונה)
+      else entries.set(p, this._putBlob(Buffer.from(content, 'utf8')));
+    }
     const c = this._putCommit({ message, tree: this._putTree(entries), parents: [head] });
     this.refs.set(branch, c);
     return c;
@@ -185,13 +188,16 @@ export class FakeGitHub {
     if (method === 'GET' && rest === '/commits') {
       let sha = this.refs.get(q.get('sha')) || q.get('sha');
       const path = q.get('path');
+      const perPage = Number(q.get('per_page') || 30);
+      let skip = (Number(q.get('page') || 1) - 1) * perPage;
       const out = [];
-      while (sha && out.length < Number(q.get('per_page') || 30)) {
+      while (sha && out.length < perPage) {
         const c = this.commits.get(sha);
         if (!c) break;
         const parent = c.parents[0] ? this.commits.get(c.parents[0]) : null;
         const touched = !path || !parent || this.trees.get(c.tree).get(path) !== this.trees.get(parent.tree).get(path);
-        if (touched) out.push({ sha: c.sha, commit: { message: c.message } });
+        if (touched && skip > 0) skip -= 1;
+        else if (touched) out.push({ sha: c.sha, commit: { message: c.message } });
         sha = c.parents[0];
       }
       return json(200, out);

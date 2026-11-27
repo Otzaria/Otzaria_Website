@@ -17,6 +17,7 @@ import { runWorkerBatch } from './worker.js';
 import { runReportAction } from './actions.js';
 import { listReports, getReportDetail } from './volunteer.js';
 import { migrateClosedPullReports, revertClosedPullMigration } from './migrate.js';
+import { runClosedPrMigrationCli } from './closed-pr-migration-cli.js';
 import { applyClosedPrAction } from './closed-pr.js';
 import { CLOSED_PR_ACTION } from './absorption.js';
 import { manualQueueSet } from './store.js';
@@ -635,24 +636,34 @@ test('migration CLI: --revert (dry-run ואז --apply) מחזיר למצב של�
   assert.deepEqual(mig.written, { close_absorbed: 1 });
   assert.equal((await load(id)).state, 'closed_published');
 
-  const script = fileURLToPath(new URL('../../../scripts/migrate-corrections-closed-prs.mjs', import.meta.url));
-  const cli = (...args) => {
-    const res = spawnSync(process.execPath, ['--disable-warning=MODULE_TYPELESS_PACKAGE_JSON', script, ...args], {
-      encoding: 'utf8', cwd: fileURLToPath(new URL('../../../', import.meta.url)), timeout: 60_000,
-      env: { ...process.env, MONGODB_URI: `mongodb://${mongoose.connection.host}:${mongoose.connection.port}/${mongoose.connection.name}` },
+  // הסקריפט בתוך התהליך (שער השבת מוזרק: הסקריפט האמיתי מסרב בשבת/יו"ט, ולכן תהליך נפרד היה תלוי בשעון)
+  const cli = async (...args) => {
+    const lines = [];
+    const errs = [];
+    const code = await runClosedPrMigrationCli(args, {
+      isRestClosed: () => false, out: (s) => lines.push(String(s)), err: (s) => errs.push(String(s)), connect: async () => {}, disconnect: async () => {},
     });
-    assert.equal(res.status, 0, res.stderr);
-    return { out: JSON.parse(res.stdout.slice(0, res.stdout.lastIndexOf('}') + 1)), text: res.stdout };
+    assert.equal(code, 0, errs.join('\n'));
+    return { out: JSON.parse(lines.find((s) => s.startsWith('{'))), text: lines.join('\n') };
   };
-  const dry = cli('--revert');
+  const dry = await cli('--revert');
   assert.deepEqual([dry.out.apply, dry.out.revertible, dry.out.reverted], [false, 1, 0]);
   assert.match(dry.text, /dry-run/);
   assert.equal((await load(id)).state, 'closed_published', 'dry-run אינו כותב');
-  const applied = cli('--revert', '--apply');
+  const applied = await cli('--revert', '--apply');
   assert.deepEqual([applied.out.apply, applied.out.reverted], [true, 1]);
   const x = await load(id);
   assert.deepEqual([x.state, x.publish.status, x.manual.status, x.manual.handoffReason], ['open', 'failed', 'queued', 'publish_failed']);
-  assert.equal(cli('--revert', '--apply').out.reverted, 0, 'ביטול חוזר אינו כותב');
+  assert.equal((await cli('--revert', '--apply')).out.reverted, 0, 'ביטול חוזר אינו כותב');
+
+  // קובץ הסקריפט עצמו נטען ומחבר את ה-CLI (--help: בלי מסד ובלי שער, ולכן אינו תלוי בשעון)
+  const script = fileURLToPath(new URL('../../../scripts/migrate-corrections-closed-prs.mjs', import.meta.url));
+  const help = spawnSync(process.execPath, ['--disable-warning=MODULE_TYPELESS_PACKAGE_JSON', script, '--help'], {
+    encoding: 'utf8', cwd: fileURLToPath(new URL('../../../', import.meta.url)), timeout: 60_000,
+    env: { ...process.env, MONGODB_URI: `mongodb://${mongoose.connection.host}:${mongoose.connection.port}/${mongoose.connection.name}` },
+  });
+  assert.equal(help.status, 0, help.stderr);
+  assert.match(help.stdout, /--locate-budget/);
 });
 
 test('migration --revert: דיווח שהיה "נלקח" (לקיחה שפגה) חוזר לתור הידני לא נלקח, ומתנדב יכול ללקוח אותו', async (t) => {

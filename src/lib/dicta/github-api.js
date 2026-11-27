@@ -392,9 +392,10 @@ export function createRepoClient({ repo, token = null, fetchImpl = fetch, timeou
     async createRef(branch, sha) {
       await call(`/git/refs`, { method: "POST", body: { ref: `refs/heads/${branch}`, sha } });
     },
-    async listCommits({ sha, path, perPage = 30 }) {
+    async listCommits({ sha, path, perPage = 30, page = null }) {
       const q = new URLSearchParams({ sha, per_page: String(perPage) });
       if (path) q.set("path", path);
+      if (page) q.set("page", String(page));
       const list = await call(`/commits?${q.toString()}`);
       return (list || []).map((c) => ({ sha: c.sha, message: c.commit?.message || "" }));
     },
