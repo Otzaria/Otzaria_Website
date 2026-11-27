@@ -57,7 +57,7 @@ export const migrationRunId = (now = new Date()) => `closed-prs-${now.toISOStrin
 export const USAGE = [
   'שימוש: node scripts/migrate-corrections-closed-prs.mjs [--apply] [--out <file.jsonl>] [--locate-budget large [--max-cells N]]',
   '         [--path-map <file.json>] [--exclude <id>]...',
-  '       node scripts/migrate-corrections-closed-prs.mjs --revert [--run <runId>] [--apply]',
+  '       node scripts/migrate-corrections-closed-prs.mjs --revert [--run <runId> | --all-runs] [--apply]',
   '  בלי --apply: dry-run.',
   '  --out F            שורת JSON לכל דיווח (מזהה, PR, נתיב, שורה, תוצאה, פעולה) — בלי פרטים אישיים',
   '  --locate-budget B  מגבלות חישוב גדולות יותר לשלב האיתור, להרצה ידנית בלבד (B: large). הכלל עצמו זהה.',
@@ -65,12 +65,13 @@ export const USAGE = [
   '  --path-map F       ספרים שהועברו: {"<נתיב ישן>": "<נתיב חדש>"}; רק כשהישן חסר ב-main והחדש קיים',
   '  --exclude ID       דיווח שההרצה אינה נוגעת בו (אפשר כמה פעמים)',
   '  --revert           ביטול: חזרה למצב שלפני ה-migration; עם --run — של הרצה אחת בלבד (מזהה ההרצה מהפלט שלה)',
+  '  --all-runs         עם --revert --apply בלי --run: אישור מפורש לביטול כל ההרצות, כולל הקודמות והערות מנהל הספרייה שנוספו בהן',
   'קודי יציאה: 0 הצלחה; 1 שגיאות (הרצה חוזרת משלימה); 2 ארגומנטים שגויים; 3 סירוב או עצירה — שבת/יו"ט (גם ב-dry-run).',
 ].join('\n');
 
 /** @returns {object | {error:string}} */
 export function parseMigrationArgs(argv) {
-  const opts = { apply: false, revert: false, run: null, out: null, budget: null, maxCells: null, pathMapFile: null, exclude: [], help: false };
+  const opts = { apply: false, revert: false, allRuns: false, run: null, out: null, budget: null, maxCells: null, pathMapFile: null, exclude: [], help: false };
   for (let i = 0; i < argv.length; i++) {
     const raw = String(argv[i]);
     const eq = raw.startsWith('--') ? raw.indexOf('=') : -1;
@@ -80,11 +81,13 @@ export function parseMigrationArgs(argv) {
     switch (name) {
       case '--apply':
       case '--revert':
+      case '--all-runs':
       case '--help':
       case '-h':
         if (inline !== undefined) return { error: `${name} אינו מקבל ערך` };
         if (name === '--apply') opts.apply = true;
         else if (name === '--revert') opts.revert = true;
+        else if (name === '--all-runs') opts.allRuns = true;
         else opts.help = true;
         break;
       case '--out': {
@@ -129,6 +132,11 @@ export function parseMigrationArgs(argv) {
   }
   if (opts.maxCells && !opts.budget) return { error: '--max-cells רק עם --locate-budget' };
   if (opts.run && !opts.revert) return { error: '--run רק עם --revert' };
+  if (opts.allRuns && (!opts.revert || opts.run)) return { error: '--all-runs רק עם --revert ובלי --run' };
+  // ביטול כללי מחזיר גם הרצות קודמות (כולל זו של #312) ומוחק את הערות מנהל הספרייה שנוספו בהן — רק באישור מפורש
+  if (opts.revert && opts.apply && !opts.run && !opts.allRuns) {
+    return { error: '--revert --apply בלי --run מבטל את כל הרצות ה-migration, כולל הקודמות. ציין --run <runId>, או --all-runs במפורש' };
+  }
   if (opts.revert && (opts.budget || opts.pathMapFile || opts.exclude.length || opts.out)) return { error: '--revert אינו מקבל --locate-budget/--path-map/--exclude/--out' };
   return opts;
 }

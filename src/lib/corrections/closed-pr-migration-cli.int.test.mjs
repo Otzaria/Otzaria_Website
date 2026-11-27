@@ -53,12 +53,18 @@ const snapAll = async () => JSON.stringify(await ErrorReport.find({}).sort({ _id
 
 test('ארגומנטים: --locate-budget/--max-cells/--path-map/--exclude/--run; צירופים שגויים נדחים', () => {
   assert.deepEqual(parseMigrationArgs(['--apply', '--locate-budget', 'large', '--max-cells=40000000', '--exclude', 'a'.repeat(24)]), {
-    apply: true, revert: false, run: null, out: null, budget: 'large', maxCells: 40_000_000, pathMapFile: null, exclude: ['a'.repeat(24)], help: false,
+    apply: true, revert: false, allRuns: false, run: null, out: null, budget: 'large', maxCells: 40_000_000, pathMapFile: null, exclude: ['a'.repeat(24)], help: false,
   });
   for (const bad of [
     ['--locate-budget', 'huge'], ['--max-cells', '50000000'], ['--locate-budget', 'large', '--max-cells', '10'], ['--exclude', 'x'],
     ['--run', 'r1'], ['--revert', '--locate-budget', 'large'], ['--revert', '--exclude', 'a'.repeat(24)], ['--apply=1'], ['--what'],
+    ['--all-runs'], ['--apply', '--all-runs'], ['--revert', '--run', 'closed-prs-20261128T201500Z', '--all-runs'], ['--revert', '--all-runs=1'],
   ]) assert.ok(parseMigrationArgs(bad).error, JSON.stringify(bad));
+  // ביטול כללי בכתיבה — רק עם --all-runs; תצוגה מקדימה (dry-run) כללית מותרת
+  assert.match(parseMigrationArgs(['--revert', '--apply']).error, /--all-runs/);
+  assert.equal(parseMigrationArgs(['--revert', '--apply', '--all-runs']).allRuns, true);
+  assert.equal(parseMigrationArgs(['--revert']).error, undefined);
+  assert.equal(parseMigrationArgs(['--revert', '--run', 'closed-prs-20261128T201500Z', '--apply']).error, undefined);
   assert.equal(parseMigrationArgs(['--revert', '--run', 'closed-prs-20261128T201500Z']).run, 'closed-prs-20261128T201500Z');
   assert.equal(migrationRunId(new Date('2026-11-28T20:15:00.123Z')), 'closed-prs-20261128T201500Z');
   // התקציב הגדול: אותם מפתחות כמו ברירת המחדל, כולם גדולים ממנה (הכלל עצמו אינו משתנה)
@@ -173,7 +179,7 @@ test('שבת/יו"ט: סירוב לפני כל גישה למסד — dry-run, --
   s.gh.pushExternal('main', { [PATH]: fileOf(withFixes([2, 4])) }, 'batch');
   const before1 = await snapAll();
   let loads = 0;
-  for (const args of [[], ['--apply'], ['--revert'], ['--revert', '--apply'], ['--apply', '--locate-budget', 'large']]) {
+  for (const args of [[], ['--apply'], ['--revert'], ['--revert', '--apply', '--all-runs'], ['--apply', '--locate-budget', 'large']]) {
     const run = await cli(s, args, { closed: () => true, loadConfig: async () => { loads += 1; return CONFIG; } });
     assert.equal(run.code, EXIT.REFUSED, JSON.stringify(args));
     assert.match(run.err, /שבת\/יום טוב/);
@@ -194,7 +200,7 @@ test('שבת/יו"ט: סירוב לפני כל גישה למסד — dry-run, --
   assert.deepEqual(states, ['closed_published', 'open'], 'רק כתיבה אחת');
   // ביטול באמצע: אותו שער
   checks = 0;
-  const undo = await cli(s, ['--revert', '--apply'], { closed: () => ++checks > 1 });
+  const undo = await cli(s, ['--revert', '--apply', '--all-runs'], { closed: () => ++checks > 1 });
   assert.deepEqual([undo.code, undo.summary.stoppedForRest, undo.summary.reverted], [EXIT.REFUSED, true, 0]);
 });
 

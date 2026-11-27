@@ -650,11 +650,11 @@ test('migration CLI: --revert (dry-run ואז --apply) מחזיר למצב של�
   assert.deepEqual([dry.out.apply, dry.out.revertible, dry.out.reverted], [false, 1, 0]);
   assert.match(dry.text, /dry-run/);
   assert.equal((await load(id)).state, 'closed_published', 'dry-run אינו כותב');
-  const applied = await cli('--revert', '--apply');
+  const applied = await cli('--revert', '--apply', '--all-runs');
   assert.deepEqual([applied.out.apply, applied.out.reverted], [true, 1]);
   const x = await load(id);
   assert.deepEqual([x.state, x.publish.status, x.manual.status, x.manual.handoffReason], ['open', 'failed', 'queued', 'publish_failed']);
-  assert.equal((await cli('--revert', '--apply')).out.reverted, 0, 'ביטול חוזר אינו כותב');
+  assert.equal((await cli('--revert', '--apply', '--all-runs')).out.reverted, 0, 'ביטול חוזר אינו כותב');
 
   // קובץ הסקריפט עצמו נטען ומחבר את ה-CLI (--help: בלי מסד ובלי שער, ולכן אינו תלוי בשעון)
   const script = fileURLToPath(new URL('../../../scripts/migrate-corrections-closed-prs.mjs', import.meta.url));
