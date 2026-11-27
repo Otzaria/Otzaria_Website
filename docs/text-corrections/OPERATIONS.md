@@ -35,6 +35,7 @@
 | מתנדבים | `volunteer.js`, `actions.js`, `http.js`, `src/app/api/corrections/**`, `src/app/library/corrections/**` |
 | migration | `src/lib/corrections/migrate.js`, `scripts/migrate-corrections.mjs`, `scripts/migrate-corrections-closed-prs.mjs` |
 | התור הידני הישן → שירות הבדיקה | `src/lib/corrections/resubmit-backlog.js`, `scripts/resubmit-corrections-backlog.mjs` (§8) |
+| פרסום שנכשל אחרי סגירת PR (חד-פעמי) | `src/lib/corrections/failed-publish-backlog.js`, `scripts/resolve-corrections-failed-publish.mjs` |
 
 **איתור שורת הדיווח — גיבויים (`resolver.js`).** הנתיב שהתוכנה שולחת אינו מהימן. כשהוא חסר, או שהקובץ לא קיים בו (הועבר
 קטגוריה / שונה שמו), נחפש את הקובץ תחת שורשי תיקיית המקור לפי שם הקובץ מהנתיב ואז לפי שם הספר (`bookTitle` + `.txt`), ורק
@@ -503,6 +504,53 @@ node scripts/migrate-corrections-closed-prs.mjs --revert            # ביטול
 פעולה אחרת שינו אחרי ה-migration — אינו מבוטל (`skippedChanged`). אידמפוטנטי; ביומן: `migration_reverted`.
 ה-snapshot אינו שומר לוקח ותפוגה, ולכן דיווח שמצבו הקודם היה "נלקח" (לקיחה שפגה) חוזר לתור הידני **לא נלקח**
 (`manual.status=queued`, שדות הלקיחה מנוקים, `status=pending`) עם סיבת ההעברה והמועד הקודמים — מתנדב יכול ללקוח אותו מיד.
+
+**הרצה ידנית בלבד (27.11.2026):**
+- `--locate-budget large` — מגבלות חישוב גדולות יותר לשלב האיתור (`locateLimits` ב-`locate-edit.js`). זה אותו כלל, ורק פחות
+  "לא ודאי" בקבצים צפופים. ה-worker והאתר אינם משתמשים בו. התוצאה מסומנת ב-`absorptionCheck.locateLimits` ואינה ממוחזרת
+  בבדיקה רגילה. בחקירת failed-publish הוא הכריע את כל 366 הדיווחים של סוג 4א, בכ-8 דקות מעבד ובשיא של כ-1.5GB.
+  `--max-cells` מקטין את טבלת היישור.
+- `--path-map <file.json>` — ספר שהועבר או ששמו שונה, בצורה `{"<נתיב ישן>": "<נתיב חדש>"}`. המפה חלה רק כשהנתיב הישן
+  חסר ב-main והחדש קיים, ורק בדיווח עם חבילת שינוי. ביומן נרשם `data.renamedFrom`.
+- `--exclude <id>` — דיווח שההרצה אינה נוגעת בו.
+- סירוב בשבת/יו"ט כמו ב-`resubmit-corrections-backlog`: גם ב-dry-run ובביטול, ובדיקה חוזרת לפני כל כתיבה.
+- לכל הרצה עם `--apply` יש מזהה (`runId`, מופיע בפלט וביומן כ-`data.migrationRun`). `--revert --run <runId> --apply`
+  מבטל רק אותה, ומחזיר כל דיווח למצב שאחרי ההרצה הקודמת: הסיבה, תוצאת הבדיקה הקודמת והערת הסגירה שכבר הייתה.
+  `--revert` בלי `--run` מבטל את כל השרשרת, כמו קודם.
+
+### פרסום שנכשל אחרי שמנהל הספרייה סגר את ה-PR (סקריפט חד-פעמי)
+
+סקריפט לסוגים ב–ו בחקירה `investigation/failed-publish-20261127` (סוג א — `migrate-corrections-closed-prs` למעלה):
+
+```sh
+node scripts/resolve-corrections-failed-publish.mjs --candidates buckets.json --classified-at <sha> [--path-map m.json] [--class B]...  # dry-run
+node scripts/resolve-corrections-failed-publish.mjs ... --apply --log /tmp/failed-publish.jsonl
+node scripts/resolve-corrections-failed-publish.mjs --revert /tmp/failed-publish.jsonl [--apply]
+```
+
+- **סוגים:**
+  - **B** — מנהל הספרייה דחה: `closed_rejected` (`maintainer_rejected_pr`), והערתו היא הנימוק.
+  - **C** — נקלט חלקית: `closed_manual` (`maintainer_partially_applied`).
+  - **D** — נקלט לפי מנהל הספרייה, והאיתור לא הכריע: `closed_published` (`maintainer_confirmed_absorbed`).
+  - **X** — קובץ ענק (422) שהתיקון כבר בו: `closed_manual` (`already_fixed_in_source`).
+  - **F** — פרסום מחדש: חבילת שינוי חדשה מ-main, כמו "אישור" של מתנדב. האישור המקורי נשמר, וה-worker פותח PR חדש.
+  - **G** (רק עם `--class G`) — קובץ ענק שהתיקון שלו הוחל מחוץ ל-API, בענף שמנהל הספרייה ממזג: `closed_published`
+    (`large_file_fix_merged`). עד המיזוג הדיווח מדולג (`fix_not_in_main_yet`).
+- **המזהים הם מועמדים בלבד.** כל דיווח נבדק מחדש בזמן הריצה:
+  - תנאי הבחירה: פתוח, בתור בלי מטפל, אושר בידי מתנדב, הפרסום נכשל, ואין משימה פעילה.
+  - ה-SHA של הקובץ ב-main זהה לזה שבקומיט שעליו סווג (`--classified-at`). חוץ מ-G, שהמיזוג משנה את הקובץ שלו.
+  - ב-B, C ו-D: סוג הערת הסגירה.
+  - ב-D: כל קומיט מצוטט נמצא בהיסטוריה של main ונגע בקובץ.
+  - ב-D, ב-X וב-G: הבודק של האתר מעגן את השורה, היא נושאת את התיקון, והנוסח השגוי אינו בשום מקום בקובץ. ב-G הבודק רץ
+    בתקציב `large` של ה-migration.
+  - ב-F: המקור מאותר ואינו "כבר תוקן", והבודק של האתר מעגן את אותה שורה ומוצא בה את הנוסח המקורי.
+- **לאדם:** דיווח שדולג מסיבה שדורשת הכרעה (פסקה שלא מעוגנת, נוסח שגוי שנשאר, קובץ שהשתנה וכו') מופיע בפלט ב-`needsPerson`.
+- **כתיבה:** `findOneAndUpdate` אחד לכל דיווח, מותנה ב-generation, ב-currentRevision, בחבילה, ב-PR ובהערה שנקראו, ובכל
+  תנאי הבחירה. ביומן הדיווח נרשם `data.script=resolve-corrections-failed-publish` עם `data.before`. ב-`--log` נרשמת
+  שורה לכל דיווח (חובה עם `--apply`).
+- **ביטול:** `--revert` מחזיר כל דיווח שלא השתנה מאז למצבו הקודם בדיוק, ומוחק את הרשומה שנוספה ב-`decisions`. בפרסום
+  מחדש — רק כל עוד הדיווח ממתין לפרסום עם אותה חבילה. החבילה נמחקת, ומשימת פרסום שטרם התחילה מבוטלת.
+- **אינו שולח מייל** ואינו מתזמן התראה. מסרב בשבת/יו"ט, כמו שני הסקריפטים למעלה.
 
 ### התור הידני הישן → שירות הבדיקה (סקריפט חד-פעמי)
 
