@@ -239,17 +239,25 @@ describe('/api/worker/v1/corrections', () => {
     expect((await claim()).res.status).toBe(204)
   })
 
-  it('שבת/יו"ט: 503 shabbat עם Retry-After — לפני האימות ובלי שום כתיבה (אופליין, בלי Hebcal)', async () => {
+  it('שבת/יו"ט: 503 shabbat עם Retry-After ו-retryAt עד צאת השבת — לפני האימות ובלי שום כתיבה (אופליין, בלי Hebcal)', async () => {
+    // שבת 28.11.2026 12:00 בירושלים; צאת הכוכבים ב-17:14:21.426 — בעוד 18,861.426 שניות
     vi.setSystemTime(new Date('2026-11-28T10:00:00Z'))
     for (const hdrs of [headers(), headers({ authorization: `Bearer ${'X'.repeat(48)}` })]) {
       const { res, json } = await claim(hdrs)
       expect(res.status).toBe(503)
-      expect(json).toEqual({ error: 'shabbat' })
-      expect(res.headers.get('retry-after')).toBe('3600')
+      expect(json).toEqual({ error: 'shabbat', retryAt: '2026-11-28T15:14:21.426Z' })
+      expect(res.headers.get('retry-after')).toBe('18862')
       expect(res.headers.get('cache-control')).toBe('no-store')
     }
     expect(await CorrectionsAgentState.countDocuments({})).toBe(0)
+    // ערב שבת, 7 דקות לפני השקיעה: lease של 10 דקות היה חוצה אותה — 204 עם Retry-After עד צאת השבת (בלי תקרה)
+    vi.setSystemTime(new Date('2026-11-27T14:28:00Z'))
+    const erev = await claim()
+    expect(erev.res.status).toBe(204)
+    expect(erev.res.headers.get('retry-after')).toBe('89182')
     vi.setSystemTime(new Date('2026-11-28T20:00:00Z'))
-    expect((await claim()).res.status).toBe(204)
+    const motzash = await claim()
+    expect(motzash.res.status).toBe(204)
+    expect(motzash.res.headers.get('retry-after')).toBe('60')
   })
 })

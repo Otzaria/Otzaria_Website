@@ -393,13 +393,21 @@ describe('תיקוני QA בראוטים', () => {
     expect((await assetPUT(putReq(assetUrl(reviewId, 'plugin'), PLUGIN_BYTES), args)).status).toBe(200)
   })
 
-  it('העלאת קובץ (מוחרגת מה-proxy) נחסמת בשבת בעצמה, באותה תשובת JSON', async () => {
+  it('העלאת קובץ (מוחרגת מה-proxy) נחסמת בשבת בעצמה, באותה תשובת JSON — עם Retry-After ו-retryAt עד צאת השבת', async () => {
     const { reviewId } = await createDraftViaRoute()
     mocks.shabbat.mockResolvedValue(true)
-    const res = await assetPUT(putReq(assetUrl(reviewId, 'plugin'), PLUGIN_BYTES), p({ pluginId: pid(), reviewId, key: 'plugin' }))
+    // שבת 28.11.2026 12:00 בירושלים; צאת הכוכבים ב-17:14:21.426
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-28T10:00:00Z'))
+    let res
+    try {
+      res = await assetPUT(putReq(assetUrl(reviewId, 'plugin'), PLUGIN_BYTES), p({ pluginId: pid(), reviewId, key: 'plugin' }))
+    } finally {
+      vi.useRealTimers()
+    }
     expect(res.status).toBe(503)
-    expect(res.headers.get('retry-after')).toBe('3600')
-    expect(await res.json()).toEqual({ error: 'shabbat', message: 'הדף אינו פעיל בשבת ובימים טובים לפי שעון ירושלים' })
+    expect(res.headers.get('retry-after')).toBe('18862')
+    expect(await res.json()).toEqual({ error: 'shabbat', message: 'הדף אינו פעיל בשבת ובימים טובים לפי שעון ירושלים', retryAt: '2026-11-28T15:14:21.426Z' })
     await expect(readdir(path.join(storageDir, reviewId))).rejects.toMatchObject({ code: 'ENOENT' })
   })
 

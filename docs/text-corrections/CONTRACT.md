@@ -213,7 +213,8 @@ service_capacity         unsupported_capability   manual_required
 | גוף גדול | 413 | `{"success":false,"error":"body_too_large"}` |
 | rate limit | 429 | `{"success":false,"error":"Too many requests"}` |
 | כשל DB | 500 | `{"success":false,"savedToDatabase":false,...}` (**לא** מוצג כהצלחה) |
-| קליטה כבויה (מתג `intakeEnabled` במסך הניהול) או שבת/יו"ט (חסימת ה-proxy) | 503 | `{"success":false,"error":"intake_disabled"}` — זמני |
+| קליטה כבויה (מתג `intakeEnabled` במסך הניהול) | 503 | `{"success":false,"error":"intake_disabled"}` — זמני |
+| שבת/יו"ט (חסימת ה-proxy, לפני הראוט) | 503 | `{"error":"shabbat","message":"…","retryAt":"<ISO UTC>"}` + `Retry-After` — זמני; לנסות שוב בצאת השבת/החג (`retryAt`) |
 
 `message` בתשובה מנוסח כ-"נקלט", לעולם לא "אושר".
 
@@ -419,16 +420,20 @@ rejected אחרת                            → manual queue (manual_reject_rev
 - `X-Agent-Id: <CORRECTIONS_AGENT_ID>` — חובה, `[A-Za-z0-9._-]{1,64}`, זהה להגדרת האתר. `X-Agent-Version` —
   אופציונלי (ASCII מודפס, עד 64 תווים), לתצוגה בדף הבריאות. כל קריאה מאומתת מעדכנת "נראה לאחרונה".
 - כל תשובה היא JSON עם `Cache-Control: no-store` (חוץ מ-204 בלי גוף), שגיאה היא `{"error":"<code>"}`
-  (ב-422 גם `reason`), ואין הפניות.
+  (ב-422 גם `reason`, וב-`503 shabbat` גם `retryAt`), ואין הפניות.
 - **שבת ויו"ט:** כל נתיב בודק בעצמו, לפני האימות ובלי שום כתיבה, את חלונות המנוחה של `src/lib/pageProof/lease.js`
-  (מהשקיעה בערב שבת/חג עד צאת הכוכבים — 8.5° — במוצאי שבת/חג, בירושלים) ומחזיר `503 shabbat` עם `Retry-After` עד סוף
-  החלון (לכל היותר 3600). אלה הזמנים שלפיהם Hebcal חוסם את האתר, אבל הבדיקה מחושבת מקומית (`kosher-zmanim`),
-  אופליין ונכשלת-סגורה: אינה תלויה ב-Hebcal ואינה נעקפת ב-User-Agent. שער ה-proxy (Hebcal) חוסם בנוסף; הוא שומר את
-  תשובת Hebcal עד דקה, ולכן עשוי להיפתח כדקה-שתיים אחרי צאת הכוכבים.
+  (מהשקיעה בערב שבת/חג עד צאת הכוכבים — 8.5° — במוצאי שבת/חג, בירושלים) ומחזיר `503 {"error":"shabbat","retryAt":"<ISO UTC>"}`
+  עם `Retry-After`: השניות עד סוף החלון, שלמות ומעוגלות למעלה, לפחות 60 **ובלי תקרה** (בשבת רגילה עד כ-25 שעות, ובחג
+  שסמוך לשבת יותר). `retryAt` הוא סוף החלון עצמו (צאת הכוכבים, במילישניות); בדקה האחרונה — עכשיו ועוד 60 שניות, כמו
+  הכותרת. כשלוח השנה זורק (נכשל-סגור) — 3600, ו-`retryAt` בעוד שעה. אלה הזמנים שלפיהם Hebcal חוסם את האתר, אבל הבדיקה
+  מחושבת מקומית (`kosher-zmanim`), אופליין ונכשלת-סגורה: אינה תלויה ב-Hebcal ואינה נעקפת ב-User-Agent. שער ה-proxy
+  (Hebcal) חוסם בנוסף, כמעט באותה צורה (`{"error":"shabbat","message":"…","retryAt":"…"}` ואותו `Retry-After`, לפי אותם זמנים); הוא
+  שומר את תשובת Hebcal עד דקה, ולכן עשוי להיפתח כדקה-שתיים אחרי צאת הכוכבים — ובדקות האלה עונה `Retry-After: 60`.
+  השירות צריך לחזור ב-`retryAt` (או אחרי `Retry-After`) ולא לחתוך את ההמתנה לשעה.
 
 | נתיב | תשובה תקינה | שגיאות |
 |---|---|---|
-| `POST /api/worker/v1/corrections/claim` (בלי גוף) | `200 {jobId, leaseToken, leaseExpiresAt, request}`. אין משימה: `204` + `Retry-After` — 60 כשאין עבודה; **5** כשנגמר תקציב הזמן של התפיסה (20 שניות; יתרת התקציב מועברת כ-timeout לקריאות GitHub, ומשימה שהתקציב נגמר באמצע הכנתה חוזרת לתור בלי lease, בלי ניסיון ובלי פקיעה) או כשכל המשימות שנבדקו דולגו (ייתכן שיש עוד); 300 כשהבדיקה כבויה או מושהית; עד 3600 כשחלון מנוחה מתחיל בתוך משך ה-lease | — |
+| `POST /api/worker/v1/corrections/claim` (בלי גוף) | `200 {jobId, leaseToken, leaseExpiresAt, request}`. אין משימה: `204` + `Retry-After` — 60 כשאין עבודה; **5** כשנגמר תקציב הזמן של התפיסה (20 שניות; יתרת התקציב מועברת כ-timeout לקריאות GitHub, ומשימה שהתקציב נגמר באמצע הכנתה חוזרת לתור בלי lease, בלי ניסיון ובלי פקיעה) או כשכל המשימות שנבדקו דולגו (ייתכן שיש עוד); 300 כשהבדיקה כבויה או מושהית; עד סוף החלון (בלי תקרה, ראו למעלה) כשחלון מנוחה מתחיל בתוך משך ה-lease | — |
 | `POST /api/worker/v1/corrections/{jobId}/heartbeat` (`X-Lease-Token`) | `200 {leaseExpiresAt, cancelled}` | `409 lease_invalid` / `lease_expired`, `404 not_found` |
 | `POST /api/worker/v1/corrections/{jobId}/release` (`X-Lease-Token`; גוף אופציונלי `{retry_after_seconds}`) | `200 {released, nextAttemptAt?}` | `400 bad_request`, `409 lease_invalid`, `404 not_found` |
 | `POST /api/worker/v1/corrections/{jobId}/result` (`X-Lease-Token`; גוף §3.2 עד 1MiB) | `200 {outcome}` (ובשליחה חוזרת גם `duplicate:true`); בהשהיה/כיבוי `200 {outcome:"cancelled", cancelled:true}` — התוצאה אינה מוחלת | `400 bad_request`, `413 payload_too_large`, `404 not_found`, `409 lease_invalid` / `lease_expired` / `stale_generation` / `result_conflict` / `apply_failed`, `422 invalid_result`, `503 apply_in_progress` (+`Retry-After: 30`) |

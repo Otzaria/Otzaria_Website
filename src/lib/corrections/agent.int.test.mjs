@@ -770,10 +770,10 @@ test('משיכה: לא מוסרים משימה כשחלון מנוחה מתחי�
   if (db.skip) return t.skip(db.skip);
   const c = pull();
   // שישי 27.11.2026: החלון נפתח בשקיעה (16:35:31.394 = 14:35:31.394Z) ונסגר בצאת הכוכבים במוצאי שבת
-  // (17:14:21.426 = 15:14:21.426Z)
+  // (17:14:21.426 = 15:14:21.426Z). Retry-After — עד צאת הכוכבים, בלי תקרה של שעה.
   await ingest('p-erev-shabbat-1', c);
-  assert.deepEqual(idle(await claim(c, new Date('2026-11-27T14:28:00Z'))), { job: null, retryAfter: 3600 });
-  assert.deepEqual(idle(await claim(c, new Date('2026-11-28T10:00:00Z'))), { job: null, retryAfter: 3600 }, 'בתוך השבת');
+  assert.deepEqual(idle(await claim(c, new Date('2026-11-27T14:28:00Z'))), { job: null, retryAfter: 89182 });
+  assert.deepEqual(idle(await claim(c, new Date('2026-11-28T10:00:00Z'))), { job: null, retryAfter: 18862 }, 'בתוך השבת');
   assert.ok((await claim(c, new Date('2026-11-28T15:15:00Z'))).job, 'נמסר אחרי צאת השבת');
 
   await db.reset();

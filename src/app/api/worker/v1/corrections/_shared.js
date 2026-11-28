@@ -1,6 +1,7 @@
 // תגובות HTTP ועטיפת אימות לראוטי /api/worker/v1/corrections — שירות הבדיקה במצב משיכה
 // (docs/text-corrections/CONTRACT.md §3.7). כל תגובה JSON עם no-store (חוץ מ-204), בלי redirects,
-// ושגיאה היא {"error":"<code>"} בלבד. שבת/יו"ט: 503 משער ה-proxy, לפני הראוט.
+// ושגיאה היא {"error":"<code>"} בלבד. שבת/יו"ט: 503 shabbat משער ה-proxy, לפני הראוט, ושוב כאן (withAgent) —
+// עם Retry-After עד סוף חלון המנוחה ו-retryAt בגוף.
 import connectDB from '@/lib/db';
 import { getCorrectionsConfig } from '@/lib/corrections/config';
 import { loadCorrectionsConfig } from '@/lib/corrections/runtime';
@@ -74,9 +75,10 @@ export function withAgent(handler) {
       // URL לא תקין — נשאר '?'
     }
     try {
-      // שבת/יו"ט — לפני הכל, אופליין ונכשל-סגור (גם אם שער ה-proxy נעקף או ש-Hebcal לא זמין).
+      // שבת/יו"ט — לפני הכל, אופליין ונכשל-סגור (גם אם שער ה-proxy נעקף או ש-Hebcal לא זמין). Retry-After —
+      // השניות עד סוף החלון (לפחות 60, בלי תקרה); retryAt — סוף החלון (ISO UTC), כדי שהשירות יחזור בצאת השבת.
       const rest = restGate(new Date());
-      if (rest.closed) return agentError(503, 'shabbat', {}, { 'Retry-After': String(rest.retryAfter) });
+      if (rest.closed) return agentError(503, 'shabbat', { retryAt: rest.retryAt.toISOString() }, { 'Retry-After': String(rest.retryAfter) });
       // האימות לפני כל גישה למסד: env בלבד (מתגי המסך אינם משפיעים על הזהות).
       const auth = authenticateAgent(request, getCorrectionsConfig(process.env).verify);
       if (!auth.ok) {

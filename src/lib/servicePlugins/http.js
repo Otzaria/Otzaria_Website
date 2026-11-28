@@ -3,6 +3,7 @@ import mongoose from 'mongoose'
 import { checkSameOrigin } from '../corrections/http.js'
 import { requireAccess } from '@/lib/apiResponse'
 import { shabbatGate } from '@/lib/shabbat-cache'
+import { shabbatRetry } from '@/lib/shabbat-retry'
 import { getServicePluginConfig } from './config.js'
 import { LIMITS } from './policy.js'
 import { authorizeWorker } from './workerAuth.js'
@@ -69,13 +70,14 @@ export const tooManyRequests = () => json({ error: 'יותר מדי בקשות. 
 
 /**
  * שער השבת לנתיב שמוחרג מה-proxy (העלאת קבצים — ה-proxy היה מעתיק את כל הגוף לזיכרון).
- * אותה החלטה ואותה תשובת JSON כמו ב-src/proxy.js. null = מותר.
+ * אותה החלטה ואותה תשובת JSON כמו ב-src/proxy.js (Retry-After ו-retryAt עד סוף חלון המנוחה). null = מותר.
  */
 export async function shabbatBlock() {
   if (!(await shabbatGate.isAssurBemlacha())) return null
+  const retry = shabbatRetry(new Date())
   return Response.json(
-    { error: 'shabbat', message: 'הדף אינו פעיל בשבת ובימים טובים לפי שעון ירושלים' },
-    { status: 503, headers: { 'cache-control': 'no-store, must-revalidate', 'retry-after': '3600' } },
+    { error: 'shabbat', message: 'הדף אינו פעיל בשבת ובימים טובים לפי שעון ירושלים', retryAt: retry.retryAt.toISOString() },
+    { status: 503, headers: { 'cache-control': 'no-store, must-revalidate', 'retry-after': String(retry.retryAfter) } },
   )
 }
 
