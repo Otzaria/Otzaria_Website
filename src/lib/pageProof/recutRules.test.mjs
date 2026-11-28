@@ -122,9 +122,13 @@ test('claimBack: 48 שעות מלאות למבקש — בלי שבת וחג (lea
   // יום רביעי רגיל: 48 שעות בדיוק
   const wed = new Date('2026-10-07T07:00:00Z');
   assert.deepEqual(claimBack('u1', wed), { leasedBy: 'u1', leasedUntil: new Date(wed.getTime() + 48 * HOUR) });
-  // NOW = רביעי 30.9.2026 15:00 בירושלים: 45 שעות עד שישי 12:00, ואחרי מוצאי שמיני-עצרת/שבת (22:00) — עוד 3
+  // NOW = רביעי 30.9.2026 15:00 בירושלים: 48 השעות נגמרות בשישי 15:00 — לפני כניסת שמיני-עצרת/שבת (השקיעה, 18:23)
   assert.deepEqual(claimBack('u1', NOW), { leasedBy: 'u1', leasedUntil: leaseEnd(NOW) });
-  assert.equal(leaseEnd(NOW).toISOString(), '2026-10-03T22:00:00.000Z');
+  assert.equal(leaseEnd(NOW).toISOString(), '2026-10-02T12:00:00.000Z');
+  // חמישי 1.10 15:00: 27:23 שעות עד השקיעה בשישי, ושאר 20:37 מצאת החג והשבת (18:57:52) → ראשון 4.10 15:34:47
+  const thu = new Date('2026-10-01T12:00:00Z');
+  assert.deepEqual(claimBack('u1', thu), { leasedBy: 'u1', leasedUntil: leaseEnd(thu) });
+  assert.equal(leaseEnd(thu).toISOString(), '2026-10-04T12:34:47.757Z');
   assert.deepEqual(claimBack(null, NOW), {});
 });
 

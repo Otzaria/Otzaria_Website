@@ -357,14 +357,14 @@ test('משיכה: המטאטא מעביר לידני משימה שעבר מוע�
 
 test('משיכה: הדדליין אינו נספר בשבת — דיווח מיום שישי בבוקר אינו פג בשבת; בדחיפה ללא שינוי', async (t) => {
   if (db.skip) return t.skip(db.skip);
-  // שישי 27.11.2026 10:00 בירושלים (UTC+2). חלון המנוחה: שישי 12:00 – מוצאי שבת 22:00.
+  // שישי 27.11.2026 10:00 בירושלים (UTC+2). חלון המנוחה: מהשקיעה בשישי (16:35:31.394) עד צאת הכוכבים במוצאי שבת (17:14:21.426).
   const friday = new Date('2026-11-27T08:00:00Z');
   const c = pull();
   const r = await ingest('p-shabbat', c);
   await dispatchOutbox({ config: c, now: friday });
   const job = await CorrectionJob.findOne({ report: r._id }).lean();
-  // שעתיים עד 12:00 בשישי, ו-22 השעות הנותרות מ-22:00 במוצאי שבת → ראשון 20:00.
-  assert.equal(job.deadlineAt.toISOString(), '2026-11-29T18:00:00.000Z');
+  // 6:35:31 שעות עד השקיעה בשישי, ושאר 17:24:28 מצאת השבת → ראשון 10:38:50.
+  assert.equal(job.deadlineAt.toISOString(), '2026-11-29T08:38:50.032Z');
   const motzash = new Date('2026-11-28T21:00:00Z'); // מוצאי שבת 23:00
   assert.equal(await runWorkerBatch({ config: c, workerId: 'w', deps: deps(), now: motzash }).then((s) => s.swept), 0);
   assert.equal((await load(r._id)).manual.status, 'none');
@@ -769,24 +769,25 @@ test('משיכה: הסריקה דילגה על כל המשימות שבדקה �
 test('משיכה: לא מוסרים משימה כשחלון מנוחה מתחיל בתוך משך ה-lease; דופק לפני החלון מחזיר אותה לתור בלי קנס', async (t) => {
   if (db.skip) return t.skip(db.skip);
   const c = pull();
-  // שישי 27.11.2026: החלון נפתח ב-12:00 (10:00Z) ונסגר במוצאי שבת 22:00 (20:00Z)
+  // שישי 27.11.2026: החלון נפתח בשקיעה (16:35:31.394 = 14:35:31.394Z) ונסגר בצאת הכוכבים במוצאי שבת
+  // (17:14:21.426 = 15:14:21.426Z)
   await ingest('p-erev-shabbat-1', c);
-  assert.deepEqual(idle(await claim(c, new Date('2026-11-27T09:52:00Z'))), { job: null, retryAfter: 3600 });
+  assert.deepEqual(idle(await claim(c, new Date('2026-11-27T14:28:00Z'))), { job: null, retryAfter: 3600 });
   assert.deepEqual(idle(await claim(c, new Date('2026-11-28T10:00:00Z'))), { job: null, retryAfter: 3600 }, 'בתוך השבת');
-  assert.ok((await claim(c, new Date('2026-11-28T20:01:00Z'))).job, 'נמסר אחרי מוצאי שבת');
+  assert.ok((await claim(c, new Date('2026-11-28T15:15:00Z'))).job, 'נמסר אחרי צאת השבת');
 
   await db.reset();
   const r = await ingest('p-erev-shabbat-2', c);
-  const { job } = await claim(c, new Date('2026-11-27T09:40:00Z'));
-  assert.ok(job, 'עשרים דקות לפני החלון — נמסר');
-  const extended = await beat(c, job, new Date('2026-11-27T09:49:00Z'));
-  assert.deepEqual([extended.cancelled, extended.leaseExpiresAt.toISOString()], [false, '2026-11-27T09:59:00.000Z']);
-  assert.deepEqual(await beat(c, job, new Date('2026-11-27T09:55:00Z')), { ok: true, cancelled: true, leaseExpiresAt: null });
+  const { job } = await claim(c, new Date('2026-11-27T14:15:00Z'));
+  assert.ok(job, 'עשרים דקות לפני השקיעה — נמסר');
+  const extended = await beat(c, job, new Date('2026-11-27T14:24:00Z'));
+  assert.deepEqual([extended.cancelled, extended.leaseExpiresAt.toISOString()], [false, '2026-11-27T14:34:00.000Z']);
+  assert.deepEqual(await beat(c, job, new Date('2026-11-27T14:30:00Z')), { ok: true, cancelled: true, leaseExpiresAt: null });
   const j = await CorrectionJob.findById(job.jobId).lean();
-  assert.deepEqual([j.status, j.attempts, j.leaseExpiries, j.nextAttemptAt.toISOString()], ['pending', 0, 0, '2026-11-28T20:00:00.000Z']);
+  assert.deepEqual([j.status, j.attempts, j.leaseExpiries, j.nextAttemptAt.toISOString()], ['pending', 0, 0, '2026-11-28T15:14:21.426Z']);
   assert.equal((await load(r._id)).verification.status, 'queued');
-  const again = await claim(c, new Date('2026-11-28T20:01:00Z'));
-  assert.equal(again.job.jobId, job.jobId, 'נמסר שוב אחרי מוצאי שבת');
+  const again = await claim(c, new Date('2026-11-28T15:15:00Z'));
+  assert.equal(again.job.jobId, job.jobId, 'נמסר שוב אחרי צאת השבת');
 });
 
 test('משיכה: "כבר הוחל" שנסגר בתפיסה — מייל למדווח מתוזמן אחרי התשובה (deps.schedule), לא בתוך התפיסה', async (t) => {

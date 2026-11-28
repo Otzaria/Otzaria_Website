@@ -157,7 +157,8 @@ export async function resubmitBacklog({ config, apply = false, limit = null, rea
 
 /**
  * שער שבת/יו"ט של הסקריפט: סגור אם אחד מהשניים סגור — חלונות המנוחה של שירות הבדיקה (rest-gate.js: אופליין ונכשל-סגור,
- * משישי/ערב חג 12:00 עד מוצאי שבת/חג 22:00) ושער האתר, שגם ה-worker מושהה לפיו (shabbat-cache.js, מול Hebcal).
+ * מהשקיעה בערב שבת/חג עד צאת הכוכבים במוצאי שבת/חג בירושלים) ושער האתר, שגם ה-worker מושהה לפיו (shabbat-cache.js,
+ * מול Hebcal — אותם זמנים).
  */
 export async function restClosed({ now = new Date(), gate = restGate, hebcal = shabbatGate } = {}) {
   if (gate(now).closed) return true;
@@ -259,7 +260,7 @@ export async function runResubmitBacklogCli(argv, deps = {}) {
   };
   // לפני כל גישה למסד, גם ב-dry-run: בשבת/יו"ט האתר סגור וה-worker מושהה.
   if (await isRestClosed()) {
-    errOut('שבת/יום טוב (חלון המנוחה של האתר: משישי/ערב חג 12:00 עד מוצאי שבת/חג 22:00, או לפי Hebcal) — הסקריפט אינו רץ. יש להריץ אחרי סוף החלון.');
+    errOut('שבת/יום טוב (חלון המנוחה של האתר: מהשקיעה בערב שבת/חג עד צאת הכוכבים במוצאי שבת/חג בירושלים, או לפי Hebcal) — הסקריפט אינו רץ. יש להריץ אחרי סוף החלון.');
     return EXIT.REFUSED;
   }
   for (const reason of opts.reasons) {

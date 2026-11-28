@@ -96,13 +96,14 @@ test('דדליין: במשיכה שבת ויו"ט אינם נספרים; בדח�
   // שלישי 13:00 בירושלים, רחוק משבת: אותו דבר בשני האופנים.
   const tuesday = new Date('2026-09-15T10:00:00Z');
   assert.equal(verifyDeadline(pull, tuesday).getTime(), tuesday.getTime() + 86_400_000);
-  // שישי 10:00 (UTC+2): שעתיים עד 12:00, ושאר 22 השעות ממוצאי שבת 22:00 → ראשון 20:00.
+  // שישי 10:00 (UTC+2): 6:35:31 שעות עד השקיעה (16:35:31.394), ושאר 17:24:28 מצאת השבת (17:14:21.426) → ראשון 10:38:50.
   const friday = new Date('2026-11-27T08:00:00Z');
-  assert.equal(verifyDeadline(pull, friday).toISOString(), '2026-11-29T18:00:00.000Z');
+  assert.equal(verifyDeadline(pull, friday).toISOString(), '2026-11-29T08:38:50.032Z');
   assert.equal(verifyDeadline(push, friday).getTime(), friday.getTime() + 86_400_000);
-  // ערב יום הכיפורים תשפ"ז (ראשון 20.9.2026, UTC+3) 10:00: החלון 12:00 → שני 22:00.
+  // ערב יום הכיפורים תשפ"ז (ראשון 20.9.2026, UTC+3) 10:00: החלון מהשקיעה (18:38:43) עד צאת יוה"כ (19:13:31 בשני)
+  // כולו בתוך היממה → 24 שעות ועוד אורכו (24:34:48) → שלישי 10:34:47.956.
   const erevYk = new Date('2026-09-20T07:00:00Z');
-  assert.equal(verifyDeadline(pull, erevYk).toISOString(), '2026-09-22T17:00:00.000Z');
+  assert.equal(verifyDeadline(pull, erevYk).toISOString(), '2026-09-22T07:34:47.956Z');
 });
 
 test('מועד המיצוי במשיכה ניתן להגדרה (CORRECTIONS_VERIFY_DEADLINE_HOURS): ברירת מחדל 24, טווח 1–168, שגיאה מוצגת', () => {
@@ -123,8 +124,8 @@ test('מועד המיצוי במשיכה ניתן להגדרה (CORRECTIONS_VERI
   const push = getCorrectionsConfig({ ...PUSH, CORRECTIONS_VERIFY_DEADLINE_HOURS: 'יום' });
   assert.deepEqual(push.errors, []);
   assert.equal(describeConfig(push).verify.deadlineHours, null);
-  // 48 שעות משישי 10:00: שעתיים עד 12:00, ו-46 ממוצאי שבת 22:00 → שני 20:00 (UTC+2)
-  assert.equal(verifyDeadline(two, new Date('2026-11-27T08:00:00Z')).toISOString(), '2026-11-30T18:00:00.000Z');
+  // 48 שעות משישי 10:00: 6:35:31 עד השקיעה, ו-41:24:28 מצאת השבת → שני 10:38:50 (UTC+2)
+  assert.equal(verifyDeadline(two, new Date('2026-11-27T08:00:00Z')).toISOString(), '2026-11-30T08:38:50.032Z');
   assert.equal(verifyDeadline(getCorrectionsConfig({ ...PUSH, CORRECTIONS_VERIFY_DEADLINE_HOURS: '48' }), new Date('2026-11-27T08:00:00Z')).toISOString(), '2026-11-28T08:00:00.000Z');
 });
 

@@ -350,6 +350,9 @@ test('שער השבת של הסקריפט: חלונות המנוחה (אופלי
   // שבת 28.11.2026 12:00 בירושלים — בתוך החלון; ההחלטה בלי Hebcal
   assert.equal(await restClosed({ now: new Date('2026-11-28T10:00:00Z'), hebcal: hebcal(false) }), true);
   assert.equal(hebcalCalls, 0);
+  // מוצאי שבת 19:00 — אחרי צאת הכוכבים (17:14): החלונות פתוחים, וההחלטה עוברת ל-Hebcal
+  assert.equal(await restClosed({ now: new Date('2026-11-28T17:00:00Z'), hebcal: hebcal(false) }), false);
+  assert.equal(hebcalCalls, 1);
   assert.equal(await restClosed({ now: T0, hebcal: hebcal(false) }), false, 'יום שלישי');
   assert.equal(await restClosed({ now: T0, hebcal: hebcal(true) }), true, 'Hebcal: אסור במלאכה');
   assert.equal(await restClosed({ now: T0, hebcal: hebcal(new Error('down')) }), true);
