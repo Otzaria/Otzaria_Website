@@ -17,20 +17,22 @@ import {
   AREA_FIELD, PRIORITIES, PRIORITY_FIELD_ID, PRIORITY_OPTION_IDS, PROJECT_AREAS, PROJECT_STATUSES, STATUS_FIELD, STATUS_READY,
 } from '../devhub/projectFields.js'
 
-const REPO_RE = /^[A-Za-z0-9._-]{1,100}$/
+const REPO_RE = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/
 const LABEL_RE = /^[^\u0000-\u001f,]{1,50}$/
 const REPORT_ID_RE = /^[A-Za-z0-9-]{1,80}$/
 const MAX_LABELS = 10
+const validNumber = (n) => typeof n === 'number' && Number.isInteger(n) && n > 0 && n <= 2147483647
+const validLabels = (list) => Array.isArray(list) && list.length <= 100 && list.every((s) => typeof s === 'string' && LABEL_RE.test(s))
 
 const sortedSet = (list) => [...new Set((list || []).map(String))].sort()
 const sameList = (a, b) => JSON.stringify(sortedSet(a)) === JSON.stringify(sortedSet(b))
 
 /** אימות משותף: מאגר, מספר issue ו-expected (חובה — לזיהוי שינוי בידי מישהו אחר) */
 function baseInput(input) {
-  const repo = String(input?.repo || '')
-  const number = Number(input?.number)
+  const repo = typeof input?.repo === 'string' ? input.repo : ''
+  const number = input?.number
   if (!REPO_RE.test(repo)) return { error: 'מאגר לא תקין' }
-  if (!Number.isInteger(number) || number <= 0) return { error: 'מספר issue לא תקין' }
+  if (!validNumber(number)) return { error: 'מספר issue לא תקין' }
   if (!input || !('expected' in input)) return { error: 'חסר הערך הנוכחי שהוצג (expected) — נדרש כדי לזהות שינוי בידי מישהו אחר' }
   return { repo, number, expected: input.expected ?? null }
 }
@@ -64,7 +66,8 @@ function selectAction({ id, label, field, options, stateKey }) {
     validate(input) {
       const b = baseInput(input)
       if (b.error) return b
-      const value = String(input.value || '')
+      const value = typeof input.value === 'string' ? input.value : ''
+      if (b.expected !== null && (typeof b.expected !== 'string' || !options.includes(b.expected))) return { error: 'הערך הנוכחי אינו תקין' }
       if (!options.includes(value)) return { error: `ערך לא מוכר: ${value}` }
       return { ...b, value }
     },
@@ -84,7 +87,8 @@ export const ACTIONS = Object.freeze({
     validate(input) {
       const b = baseInput(input)
       if (b.error) return b
-      const value = String(input.value || '')
+      const value = typeof input.value === 'string' ? input.value : ''
+      if (b.expected !== null && !PRIORITIES.some((p) => p.value === b.expected)) return { error: 'העדיפות הנוכחית אינה תקינה' }
       if (!PRIORITIES.some((p) => p.value === value)) return { error: `עדיפות לא מוכרת: ${value}` }
       return { ...b, value }
     },
@@ -103,6 +107,7 @@ export const ACTIONS = Object.freeze({
     validate(input) {
       const b = baseInput(input)
       if (b.error) return b
+      if (!validLabels(input.add ?? []) || !validLabels(input.remove ?? []) || !validLabels(b.expected)) return { error: 'התוויות צריכות להיות רשימות של שמות תקינים' }
       const add = sortedSet(input.add)
       const remove = sortedSet(input.remove)
       if (!add.length && !remove.length) return { error: 'לא נבחרה תווית להוספה או להסרה' }
@@ -131,15 +136,15 @@ export const ACTIONS = Object.freeze({
     validate(input) {
       const b = baseInput(input)
       if (b.error) return b
-      const assignee = String(input.assignee || '')
+      const assignee = typeof input.assignee === 'string' ? input.assignee : ''
       if (!GITHUB_LOGIN_RE.test(assignee)) return { error: 'שם משתמש GitHub לא תקין' }
-      if (!Array.isArray(b.expected)) return { error: 'expected צריך להיות רשימת המשויכים שהוצגה' }
+      if (!Array.isArray(b.expected) || b.expected.length > 100 || !b.expected.every((s) => typeof s === 'string' && GITHUB_LOGIN_RE.test(s))) return { error: 'expected צריך להיות רשימת המשויכים שהוצגה' }
       return { ...b, assignee }
     },
     current: (state) => sortedSet(state.assignees),
     desired: (v, state) => sortedSet([...(state.assignees || []), v.assignee]),
     same: (a, b) => sameList(a.map((x) => x.toLowerCase()), b.map((x) => x.toLowerCase())),
-    plan: (_state, v, ctx) => [{ kind: 'rest', method: 'POST', path: `${issuePath(ctx.org, v.repo, v.number)}/assignees`, body: { assignees: [v.assignee] }, description: `שיוך ל-${v.assignee}` }],
+    plan: (_state, v, ctx) => [{ kind: 'rest', method: 'POST', path: `${issuePath(ctx.org, v.repo, v.number)}/assignees`, body: { assignees: [v.assignee] }, verifyAssignee: v.assignee, description: `שיוך ל-${v.assignee}` }],
   },
 
   'triage-decision': {
@@ -151,7 +156,7 @@ export const ACTIONS = Object.freeze({
       const area = String(input.recommendedArea || '')
       if (!['accept', 'reject'].includes(decision)) return { error: 'החלטה לא מוכרת (accept / reject)' }
       if (!PROJECT_AREAS.includes(area)) return { error: `תחום מומלץ לא מוכר: ${area}` }
-      if (b.expected !== null && typeof b.expected !== 'object') return { error: 'expected צריך להיות {area, status} שהוצגו' }
+      if (b.expected !== null && (typeof b.expected !== 'object' || Array.isArray(b.expected) || (b.expected.area != null && !PROJECT_AREAS.includes(b.expected.area)) || (b.expected.status != null && !PROJECT_STATUSES.includes(b.expected.status)))) return { error: 'expected צריך להיות {area, status} שהוצגו' }
       return { ...b, decision, area }
     },
     current: (state) => ({ area: state.area ?? null, status: state.status ?? null }),
@@ -178,7 +183,8 @@ export const ACTIONS = Object.freeze({
     validate(input) {
       const b = baseInput(input)
       if (b.error) return b
-      const targetRepo = String(input.targetRepo || '')
+      const targetRepo = typeof input.targetRepo === 'string' ? input.targetRepo : ''
+      if (typeof b.expected !== 'string' || !REPO_RE.test(b.expected)) return { error: 'מאגר המקור הצפוי אינו תקין' }
       if (!REPO_RE.test(targetRepo)) return { error: 'מאגר יעד לא תקין' }
       if (targetRepo.toLowerCase() === b.repo.toLowerCase()) return { error: 'מאגר היעד זהה למאגר המקור' }
       return { ...b, targetRepo }
@@ -196,11 +202,12 @@ export const ACTIONS = Object.freeze({
   'link-report': {
     id: 'link-report', label: 'קישור דיווח מהתוכנה ל-issue קיים', permission: 'triage', target: 'report',
     validate(input) {
-      const reportId = String(input?.reportId || '')
-      const number = Number(input?.number)
+      const reportId = typeof input?.reportId === 'string' ? input.reportId : ''
+      const number = input?.number
       if (!REPORT_ID_RE.test(reportId)) return { error: 'מזהה דיווח לא תקין' }
-      if (!Number.isInteger(number) || number <= 0) return { error: 'מספר issue לא תקין' }
+      if (!validNumber(number)) return { error: 'מספר issue לא תקין' }
       if (!input || !('expected' in input)) return { error: 'חסר הערך הנוכחי שהוצג (expected)' }
+      if (input.expected != null && !validNumber(input.expected)) return { error: 'מספר ה-issue הנוכחי אינו תקין' }
       return { reportId, number, expected: input.expected ?? null }
     },
     current: (state) => state.issueNumber ?? null,
@@ -219,5 +226,6 @@ const LEVELS = ['read', 'triage', 'write', 'maintain', 'admin']
 /** האם הרשאת GitHub (role_name / permission) מספיקה לרמה הנדרשת */
 export function permissionAtLeast(have, need) {
   const h = LEVELS.indexOf(String(have || '').toLowerCase())
-  return h !== -1 && h >= LEVELS.indexOf(need)
+  const n = LEVELS.indexOf(need)
+  return h !== -1 && n !== -1 && h >= n
 }

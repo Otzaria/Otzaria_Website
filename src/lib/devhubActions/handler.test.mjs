@@ -52,7 +52,7 @@ function deps(over = {}) {
   }
 }
 
-const AREA = { action: 'set-area', repo: 'otzaria', number: 5, value: 'חיפוש', expected: 'PDF' }
+const AREA = { idempotencyKey: 'area-request-key', action: 'set-area', repo: 'otzaria', number: 5, value: 'חיפוש', expected: 'PDF' }
 
 test('מתג ראשי כבוי (גם כשכל השאר דלוק) — 404, בלי session ובלי GitHub', async () => {
   const d = deps({ env: { DEVELOPER_HUB_ACTIONS_ENABLED: '0' } })
@@ -225,7 +225,7 @@ test('העברה: דיווח מהתוכנה חסום עד תיקון #322; issue
 
 test('קישור דיווח: רק דיווח שממתין, רק במאגר המוצר; כתיבה מותנית שנכשלה — 409', async () => {
   const reports = (r, linked = true) => ({ load: async () => r, link: async () => linked })
-  const body = { action: 'link-report', reportId: 'abc-1', number: 5, expected: null }
+  const body = { idempotencyKey: 'report-link-key', action: 'link-report', reportId: 'abc-1', number: 5, expected: null }
   const dry = await handleDevhubAction({ request: req(), body }, deps({ reports: reports({ repo: 'Otzaria/otzaria', issueNumber: null, pending: true }) }))
   assert.equal(dry.body.result, 'dry-run')
   assert.deepEqual(dry.body.plan[0], { kind: 'site', op: 'link-report', description: 'קישור הדיווח ל-Otzaria/otzaria#5', reportId: 'abc-1', issueNumber: 5 })
@@ -277,4 +277,72 @@ test('יומן פעולות: כל תוצאה נרשמת עם המבצע וה-log
   await handleDevhubAction({ request: req(), body: AREA }, denied)
   assert.equal(denied.logs[0][0], 'warn')
   assert.equal(JSON.parse(denied.logs[0][2]).outcome, 'forbidden_role')
+})
+
+test('preview then execute with one form key writes once instead of replaying the preview', async () => {
+  const d = deps({ env: { DEVELOPER_HUB_ACTIONS_DRY_RUN: '0', GITHUB_DEVHUB_ACTIONS_TOKEN: 'w' }, idempotency: createIdempotencyStore() })
+  const body = { ...AREA, idempotencyKey: 'preview-12345' }
+  assert.equal((await handleDevhubAction({ request: req(), body: { ...body, dryRun: true } }, d)).body.result, 'dry-run')
+  assert.equal((await handleDevhubAction({ request: req(), body }, d)).body.result, 'done')
+  assert.equal(d.github.calls.execute.length, 1)
+})
+
+test('simultaneous duplicate requests share one mutation and replay still checks current permission', async () => {
+  const d = deps({ env: { DEVELOPER_HUB_ACTIONS_DRY_RUN: '0', GITHUB_DEVHUB_ACTIONS_TOKEN: 'w' }, idempotency: createIdempotencyStore() })
+  let release
+  const gate = new Promise((r) => { release = r })
+  let started
+  const ready = new Promise((r) => { started = r })
+  d.github.execute = async (steps) => { d.github.calls.execute.push(steps); started(); await gate; return ['done'] }
+  const body = { ...AREA, idempotencyKey: 'concurrent-123' }
+  const a = handleDevhubAction({ request: req(), body }, d)
+  await ready
+  const b = handleDevhubAction({ request: req(), body }, d)
+  release()
+  const responses = await Promise.all([a, b])
+  assert.equal(d.github.calls.execute.length, 1)
+  assert.equal(responses[1].body.replay, true)
+  d.github.permission = async () => 'read'
+  assert.equal((await handleDevhubAction({ request: req(), body }, d)).status, 403)
+})
+
+test('same key cannot silently replay a different action payload', async () => {
+  const d = deps({ idempotency: createIdempotencyStore() })
+  const body = { ...AREA, idempotencyKey: 'payload-12345' }
+  await handleDevhubAction({ request: req(), body }, d)
+  const r = await handleDevhubAction({ request: req(), body: { ...body, value: 'OCR' } }, d)
+  assert.equal(r.status, 409)
+  assert.equal(r.body.error, 'idempotency_conflict')
+})
+
+test('malformed JSON values and inherited action names return 400 without network requests', async () => {
+  for (const action of ['constructor', '__proto__', 'toString']) {
+    assert.equal((await handleDevhubAction({ request: req(), body: { action } }, deps())).status, 400)
+  }
+  for (const patch of [{ add: 'bug' }, { remove: {} }, { expected: [null] }, { add: [true] }, { number: true }, { number: 2147483648 }, { idempotencyKey: {} }]) {
+    const d = deps()
+    const r = await handleDevhubAction({ request: req(), body: { action: 'set-labels', repo: 'otzaria', number: 5, add: ['bug'], expected: [], ...patch } }, d)
+    assert.equal(r.status, 400, JSON.stringify(patch))
+    assert.equal(d.github.calls.loads, 0)
+  }
+})
+
+test('report linking rejects transferred issues and repositories moved outside the organization', async () => {
+  for (const state of [{ repo: 'otzaria-library' }, { repoOwner: 'other-org' }, { number: 50 }]) {
+    const d = deps({ github: fakeGithub({ state }), reports: { load: async () => ({ repo: 'Otzaria/otzaria', pending: true }) } })
+    const r = await handleDevhubAction({ request: req(), body: { action: 'link-report', reportId: 'r1', number: 5, expected: null } }, d)
+    assert.equal(r.status, 409)
+    assert.equal(r.body.error, 'moved')
+    assert.equal(d.github.calls.execute.length, 0)
+  }
+})
+
+test('actual writes require a retry key and uncertain partial failures warn before a new attempt', async () => {
+  const d = deps({ env: { DEVELOPER_HUB_ACTIONS_DRY_RUN: '0', GITHUB_DEVHUB_ACTIONS_TOKEN: 'w' } })
+  assert.equal((await handleDevhubAction({ request: req(), body: { ...AREA, idempotencyKey: undefined } }, d)).status, 400)
+  assert.equal(d.github.calls.execute.length, 0)
+  d.github.execute = async () => { throw new Error('upstream connection lost') }
+  const failed = await handleDevhubAction({ request: req(), body: AREA }, d)
+  assert.equal(failed.body.uncertain, true)
+  assert.match(failed.body.message, /בוצעה בחלקה/)
 })

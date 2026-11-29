@@ -20,7 +20,7 @@ export default async function DevelopersResolvedPage() {
   let queue = null
   let loadError = null
   try {
-    if (await ctx.access.canSee(REPO)) queue = await fetchResolvedQueue({ github: ctx.github, org: ctx.config.org, repo: REPO, searchIssues })
+    if (await ctx.access.canSee(REPO)) queue = await fetchResolvedQueue({ github: ctx.github, access: ctx.access, org: ctx.config.org, repo: REPO, searchIssues })
   } catch (error) {
     console.error('Developer hub: resolved queue failed:', error?.message)
     loadError = githubErrorInfo(error)

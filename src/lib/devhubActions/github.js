@@ -14,12 +14,12 @@ const API = 'https://api.github.com'
 const TIMEOUT_MS = 20_000
 
 const ISSUE_STATE_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){issue(number:$number){
- id number state updatedAt repository{name}
- labels(first:50){nodes{name}} assignees(first:20){nodes{login}}
- projectItems(first:10){nodes{id project{id number owner{... on Organization{login}}}
+ id number state updatedAt repository{name owner{login}}
+ labels(first:100){pageInfo{hasNextPage} nodes{name}} assignees(first:100){pageInfo{hasNextPage} nodes{login}}
+ projectItems(first:100){pageInfo{hasNextPage} nodes{id project{id number owner{... on Organization{login}}}
   status:fieldValueByName(name:"${STATUS_FIELD}"){... on ProjectV2ItemFieldSingleSelectValue{name optionId}}
   area:fieldValueByName(name:"${AREA_FIELD}"){... on ProjectV2ItemFieldSingleSelectValue{name optionId}}}}
- issueFieldValues(first:10){nodes{... on IssueFieldSingleSelectValue{name optionId field{... on IssueFieldSingleSelect{id name}}}}}}}}`
+ issueFieldValues(first:100){pageInfo{hasNextPage} nodes{... on IssueFieldSingleSelectValue{name optionId field{... on IssueFieldSingleSelect{id name}}}}}}}}`
 
 const REPO_ID_QUERY = 'query($owner:String!,$name:String!){repository(owner:$owner,name:$name){id}}'
 
@@ -29,11 +29,15 @@ const PROJECT_META_QUERY = `query($org:String!,$number:Int!){organization(login:
 /** המצב הנוכחי של issue (טהור, מצורת ISSUE_STATE_QUERY) */
 export function issueStateFromNode(issue) {
   if (!issue) return null
+  if (['labels', 'assignees', 'projectItems', 'issueFieldValues'].some((k) => issue[k]?.pageInfo?.hasNextPage)) {
+    throw new DevhubGithubError('Issue state exceeds the safe action limit; update it directly in GitHub', 422)
+  }
   const meta = issueMetaFromNode(issue)
   return {
     issueId: issue.id,
     number: issue.number,
     repo: issue.repository?.name ?? null,
+    repoOwner: issue.repository?.owner?.login ?? null,
     state: issue.state,
     updatedAt: issue.updatedAt,
     labels: (issue.labels?.nodes || []).map((l) => l.name),
@@ -99,9 +103,13 @@ export function createActionsGithub({ readToken, writeToken = null, fetchImpl = 
     } catch (err) {
       throw new DevhubGithubError(`GitHub write failed: ${err?.message}`, 0, { kind: 'unavailable', timeout: err?.name === 'TimeoutError' })
     }
-    const text = await res.text()
+    let text
+    try { text = await res.text() } catch { throw new DevhubGithubError('GitHub write response was interrupted; verify the result before retrying', 0, { kind: 'unavailable' }) }
     let data = null
-    try { data = text ? JSON.parse(text) : null } catch { /* לא JSON */ }
+    try { data = text ? JSON.parse(text) : null } catch {
+      if (res.ok) throw new DevhubGithubError('GitHub write returned invalid JSON; verify the result before retrying', 0, { kind: 'unavailable' })
+    }
+    if (res.ok && init.method !== 'DELETE' && (!data || typeof data !== 'object')) throw new DevhubGithubError('GitHub write returned no result', 0, { kind: 'unavailable' })
     if (!res.ok) throw new DevhubGithubError(`GitHub write ${res.status}: ${data?.message || ''}`, res.status)
     if (data?.errors?.length) throw new DevhubGithubError(`GitHub GraphQL: ${data.errors[0]?.message || ''}`, 422)
     return data
@@ -119,7 +127,10 @@ export function createActionsGithub({ readToken, writeToken = null, fetchImpl = 
         const data = await write(`${API}/graphql`, { method: 'POST', body: JSON.stringify({ query: step.query, variables }) })
         if (step.id) results[step.id] = data?.data
       } else if (step.kind === 'rest') {
-        await write(`${API}${step.path}`, { method: step.method, body: step.body ? JSON.stringify(step.body) : undefined })
+        const result = await write(`${API}${step.path}`, { method: step.method, body: step.body ? JSON.stringify(step.body) : undefined })
+        if (step.verifyAssignee && !result?.assignees?.some((a) => a.login?.toLowerCase() === step.verifyAssignee.toLowerCase())) {
+          throw new DevhubGithubError('GitHub did not assign the requested user', 422)
+        }
       } else continue
       done.push(step.description)
     }

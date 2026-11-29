@@ -11,7 +11,7 @@ export default async function DevelopersGlossaryPage({ searchParams }) {
       <Notice tone="info" title="השמות בעברית הם הצעה לתצוגה">
         ב-GitHub מופיע תמיד השם המקורי. אין לשנות שם של תווית שאוטומציה תלויה בה.
       </Notice>
-      <Glossary terms={glossary.terms} initialQuery={q} />
+      <Glossary key={q} terms={glossary.terms} initialQuery={q} />
     </div>
   )
 }

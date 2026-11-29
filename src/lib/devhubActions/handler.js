@@ -7,7 +7,7 @@
  *  4. פעולה מוכרת (400) ומתג הפעולה (403 action_disabled);  אימות קלט (400)
  *  5. חשבון GitHub מקושר (403 github_not_linked) והרשאה שלו במאגר היעד, טרייה מ-GitHub (403 github_permission);
  *     בהעברה — גם במאגר היעד החדש
- *  6. idempotency: אותו idempotencyKey של אותו משתמש — אותה תשובה, בלי כתיבה נוספת
+ *  6. idempotency: מפתח חובה לכתיבה; claim משותף ב-MongoDB, קשור למשתמש/קלט/מצב dry-run; הרשאה נבדקת גם בחזרה
  *  7. זיהוי שינוי: expected (הערך שהמשתמש ראה) מול המצב הנוכחי ב-GitHub — שונה: 409 conflict ("שונה בידי מישהו אחר");
  *     כבר בערך הרצוי: noop בלי כתיבה
  *  8. dry-run (ברירת המחדל, או dryRun:true, או אין טוקן כתיבה): מחזיר את התוכנית המדויקת בלי לשלוח
@@ -45,19 +45,30 @@ const MESSAGES = {
 }
 const fail = (status, error, extra = {}) => ({ status, body: { ok: false, error, message: MESSAGES[error] || error, ...extra } })
 
-/** מאגר idempotency קטן בזיכרון (לפי משתמש + מפתח), עם תפוגה */
+/** Idempotency is scoped to this server process. Pending entries cannot expire or be evicted. */
 export function createIdempotencyStore({ ttlMs = 10 * 60_000, max = 1000, now = Date.now } = {}) {
   const map = new Map()
   return {
-    get(key) {
-      const e = map.get(key)
-      if (!e) return null
-      if (e.expires <= now()) { map.delete(key); return null }
-      return e.value
-    },
-    set(key, value) {
-      map.set(key, { value, expires: now() + ttlMs })
-      if (map.size > max) map.delete(map.keys().next().value)
+    async run(key, fingerprint, perform) {
+      for (const [k, e] of map) if (!e.pending && e.expires <= now()) map.delete(k)
+      const hit = map.get(key)
+      if (hit) {
+        if (hit.fingerprint !== fingerprint) return fail(409, 'idempotency_conflict', { message: 'מפתח הבקשה כבר שימש לפעולה אחרת. שלחו בקשה חדשה.' })
+        const prev = await hit.promise
+        return { status: prev.status, body: { ...prev.body, replay: true } }
+      }
+      if (map.size >= max) {
+        const oldest = [...map].find(([, e]) => !e.pending)
+        if (!oldest) return fail(503, 'busy', { message: 'יש פעולות רבות בביצוע. נסו שוב בעוד רגע.' })
+        map.delete(oldest[0])
+      }
+      const entry = { fingerprint, pending: true, expires: Infinity }
+      // Promise.resolve defers perform until the entry is registered.
+      entry.promise = Promise.resolve().then(perform).catch(() => fail(502, 'execution_unknown', {
+        message: 'לא ניתן לאמת אם הפעולה הושלמה. בדקו ב-GitHub לפני ניסיון חדש.',
+      })).finally(() => { entry.pending = false; entry.expires = now() + ttlMs })
+      map.set(key, entry)
+      return entry.promise
     },
   }
 }
@@ -99,9 +110,10 @@ export async function handleDevhubAction({ request, body }, deps) {
 
   const user = await deps.loadUser(session.user)
   if (!user || !hasAppReportsAccess(user)) return finish(fail(403, 'forbidden_role'))
-  const def = ACTIONS[body?.action]
+  const def = typeof body?.action === 'string' && Object.hasOwn(ACTIONS, body.action) ? ACTIONS[body.action] : null
   if (!def) return finish(fail(400, 'unknown_action'))
   if (!isActionEnabled(def.id, env)) return finish(fail(403, 'action_disabled'))
+  if (body.idempotencyKey != null && (typeof body.idempotencyKey !== 'string' || !KEY_RE.test(body.idempotencyKey))) return finish(fail(400, 'invalid_input', { message: 'מפתח הבקשה אינו תקין' }))
   const v = def.validate(body)
   if (v.error) return finish(fail(400, 'invalid_input', { message: v.error }))
   if (!deps.github) return finish(fail(503, 'not_configured'))
@@ -109,11 +121,15 @@ export async function handleDevhubAction({ request, body }, deps) {
   if (!identity?.login) return finish(fail(403, 'github_not_linked'))
   audit.actorLogin = identity.login
 
-  const key = typeof body.idempotencyKey === 'string' && KEY_RE.test(body.idempotencyKey) ? `${session.user.id}:${body.idempotencyKey}` : null
-  if (key && deps.idempotency?.get(key)) {
-    const prev = deps.idempotency.get(key)
-    return finish({ status: prev.status, body: { ...prev.body, replay: true } }, { replay: true })
+  const githubFailure = (error, uncertain = false) => {
+    const info = githubErrorInfo(error)
+    const { title, description } = describeGithubError(info)
+    return finish({ status: info.kind === 'rate-limit' ? 429 : 502, body: { ok: false, error: `github_${info.kind}`, message: `${title}. ${description}${uncertain ? ' ייתכן שהפעולה בוצעה בחלקה. בדקו ב-GitHub לפני ניסיון חדש.' : ''}`, uncertain, resetAt: info.resetAt } }, { githubError: String(error?.message || '').slice(0, 200) })
   }
+
+  const dryRun = isDryRunForced(env) || body.dryRun === true || !actionsWriteToken(env)
+  const key = body.idempotencyKey ? `${session.user.id}:${dryRun ? 'preview' : 'write'}:${body.idempotencyKey}` : null
+  const fingerprint = JSON.stringify({ action: def.id, actorLogin: identity.login.toLowerCase(), ...v })
 
   try {
     // ===== המצב הנוכחי (טרי) והמאגר שעליו נבדקת ההרשאה =====
@@ -128,12 +144,13 @@ export async function handleDevhubAction({ request, body }, deps) {
       if (!report.pending) return finish(fail(409, 'report_not_pending', { current: report.issueNumber ?? null }))
       const issue = await deps.github.loadIssueState(repo, v.number)
       if (!issue) return finish(fail(404, 'issue_not_found'))
+      if ((issue.repo && issue.repo.toLowerCase() !== repo.toLowerCase()) || (issue.repoOwner && issue.repoOwner.toLowerCase() !== 'otzaria') || issue.number !== v.number) return finish(fail(409, 'moved', { current: issue.repo }))
       state = { repo: report.repo, issueNumber: report.issueNumber ?? null }
     } else {
       repo = v.repo
       state = await deps.github.loadIssueState(repo, v.number)
       if (!state) return finish(fail(404, 'issue_not_found'))
-      if (state.repo && state.repo.toLowerCase() !== repo.toLowerCase()) return finish(fail(409, 'moved', { current: state.repo }))
+      if ((state.repo && state.repo.toLowerCase() !== repo.toLowerCase()) || (state.repoOwner && state.repoOwner.toLowerCase() !== 'otzaria') || state.number !== v.number) return finish(fail(409, 'moved', { current: state.repo }))
     }
 
     // ===== הרשאה ב-GitHub של החשבון המקושר — במאגר, ובהעברה גם ביעד =====
@@ -147,52 +164,59 @@ export async function handleDevhubAction({ request, body }, deps) {
       if (!state.targetRepositoryId) return finish(fail(404, 'issue_not_found', { message: 'מאגר היעד לא נמצא.' }))
     }
 
-    // ===== שינוי בידי מישהו אחר / כבר בערך הרצוי =====
-    const current = def.current(state)
-    const expectedOk = def.compareExpected ? def.compareExpected(v.expected, current) : def.same(v.expected ?? null, current)
-    if (!expectedOk) return finish(fail(409, 'conflict', { current }))
-    const desired = def.desired(v, state)
-    if (def.same(current, desired)) {
-      const res = { status: 200, body: { ok: true, result: 'noop', message: 'הערך כבר כזה — לא נשלח דבר.', current } }
-      if (key) deps.idempotency?.set(key, res)
-      return finish(res)
-    }
-    if (def.id === 'approve-transfer' && state.labels?.some((l) => FROM_APP_LABELS.includes(l)) && !isTransferFixDeployed(env)) {
-      return finish(fail(409, 'transfer_blocked'))
-    }
+    // Reserve before planning/writing: concurrent retries share one execution. Permissions above stay fresh.
+    const perform = async () => {
+      try {
+        // ===== שינוי בידי מישהו אחר / כבר בערך הרצוי =====
+        const current = def.current(state)
+        const expectedOk = def.compareExpected ? def.compareExpected(v.expected, current) : def.same(v.expected ?? null, current)
+        if (!expectedOk) return finish(fail(409, 'conflict', { current }))
+        const desired = def.desired(v, state)
+        if (def.same(current, desired)) {
+          const res = { status: 200, body: { ok: true, result: 'noop', message: 'הערך כבר כזה — לא נשלח דבר.', current } }
+          return finish(res)
+        }
+        if (def.id === 'approve-transfer' && state.labels?.some((l) => FROM_APP_LABELS.includes(l)) && !isTransferFixDeployed(env)) {
+          return finish(fail(409, 'transfer_blocked'))
+        }
 
-    // ===== התוכנית =====
-    const ctx = { org: 'Otzaria', actorLogin: identity.login, project: null }
-    if (PROJECT_ACTIONS.has(def.id) && !(def.id === 'triage-decision' && v.decision === 'reject')) ctx.project = await deps.github.projectMeta()
-    let steps
-    try {
-      steps = def.plan(state, v, ctx)
-    } catch (err) {
-      if (err?.code === 'project_meta') return finish(fail(502, 'project_meta'))
-      throw err
-    }
-    const dryRun = isDryRunForced(env) || body.dryRun === true || !actionsWriteToken(env)
-    if (dryRun) {
-      const res = { status: 200, body: { ok: true, result: 'dry-run', message: 'תוכנית בלבד — לא נשלח דבר ל-GitHub.', plan: planView(steps), current, desired } }
-      if (key) deps.idempotency?.set(key, res)
-      return finish(res, { dryRun: true, steps: steps.length })
-    }
+        // ===== התוכנית =====
+        const ctx = { org: 'Otzaria', actorLogin: identity.login, project: null }
+        if (PROJECT_ACTIONS.has(def.id) && !(def.id === 'triage-decision' && v.decision === 'reject')) ctx.project = await deps.github.projectMeta()
+        let steps
+        try {
+          steps = def.plan(state, v, ctx)
+        } catch (err) {
+          if (err?.code === 'project_meta') return finish(fail(502, 'project_meta'))
+          throw err
+        }
+        if (dryRun) {
+          const res = { status: 200, body: { ok: true, result: 'dry-run', message: 'תוכנית בלבד — לא נשלח דבר ל-GitHub.', plan: planView(steps), current, desired } }
+          return finish(res, { dryRun: true, steps: steps.length })
+        }
 
-    // ===== ביצוע =====
-    const done = await deps.github.execute(steps.filter((s) => s.kind !== 'site'))
-    for (const s of steps.filter((x) => x.kind === 'site')) {
-      if (s.op === 'link-report') {
-        const linked = await deps.reports.link({ reportId: s.reportId, issueNumber: s.issueNumber, issueUrl: s.issueUrl })
-        if (!linked) return finish(fail(409, 'report_not_pending'))
-        done.push(s.description)
+        // Every actual write needs a retry key; unkeyed writes cannot be deduplicated.
+        if (!key) return finish(fail(400, 'invalid_input', { message: 'לביצוע נדרש מפתח בקשה (idempotencyKey).' }))
+
+        // ===== ביצוע =====
+        const done = await deps.github.execute(steps.filter((s) => s.kind !== 'site'))
+        for (const s of steps.filter((x) => x.kind === 'site')) {
+          if (s.op === 'link-report') {
+            const linked = await deps.reports.link({ reportId: s.reportId, issueNumber: s.issueNumber, issueUrl: s.issueUrl })
+            if (!linked) return finish(fail(409, 'report_not_pending'))
+            done.push(s.description)
+          }
+        }
+        const res = { status: 200, body: { ok: true, result: 'done', message: 'בוצע.', done } }
+        return finish(res, { dryRun: false, steps: done.length })
+      } catch (error) {
+        return githubFailure(error, !dryRun)
       }
     }
-    const res = { status: 200, body: { ok: true, result: 'done', message: 'בוצע.', done } }
-    if (key) deps.idempotency?.set(key, res)
-    return finish(res, { dryRun: false, steps: done.length })
+    if (!key || !deps.idempotency) return await perform()
+    const result = await deps.idempotency.run(key, fingerprint, perform)
+    return result.body.replay || ['idempotency_conflict', 'action_in_progress', 'busy'].includes(result.body.error) ? finish(result, { replay: Boolean(result.body.replay) }) : result
   } catch (error) {
-    const info = githubErrorInfo(error)
-    const { title, description } = describeGithubError(info)
-    return finish({ status: info.kind === 'rate-limit' ? 429 : 502, body: { ok: false, error: `github_${info.kind}`, message: `${title}. ${description}`, resetAt: info.resetAt } }, { githubError: String(error?.message || '').slice(0, 200) })
+    return githubFailure(error)
   }
 }

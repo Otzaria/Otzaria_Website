@@ -4,6 +4,8 @@
  *
  * הסיווג מועבר מסקר הארגון (scripts/lib-evidence.mjs + 36-resolved-evidence.mjs), עם הבדיקות שלו.
  */
+import { visibleQueueReference } from './queueReferences.js'
+
 const BOTS = /\[bot\]$|^(otzaria-bot|github-actions|renovate|OtzariaBot)$/i
 const MEMBER = new Set(['MEMBER', 'OWNER', 'COLLABORATOR'])
 const BATCH = 25
@@ -26,6 +28,7 @@ export function classifyEvidence(prs, outsiderCommentsAfterMerge = 0) {
   let status
   if (!merged.length) status = relevant.some((p) => p.state === 'OPEN') ? 'pr-open' : 'no-merged-pr'
   else if (outsiderCommentsAfterMerge) status = 'merged-but-outsider-commented-after'
+  else if (relevant.some((p) => p.state === 'OPEN')) status = 'pr-open'
   else if (merged.every((p) => p.inLatestRelease === 'yes')) status = 'released'
   else if (merged.some((p) => p.inLatestRelease === 'no')) status = 'merged-not-released'
   else status = 'merged-release-unknown'
@@ -43,11 +46,11 @@ export const EVIDENCE_STATUS = Object.freeze({
 
 export const BASIS_LABELS = Object.freeze({ 'closing-pr': 'לפי PR סוגר', 'mention-only': 'לפי אזכור בלבד (ראיה חלשה)', none: 'אין PR' })
 
-const PR = 'number state merged mergedAt url repository{name} mergeCommit{oid}'
-const ISSUE_FIELDS = `number title url updatedAt
- closedByPullRequestsReferences(first:10,includeClosedPrs:true){nodes{${PR}}}
- timelineItems(first:50,itemTypes:[CROSS_REFERENCED_EVENT]){nodes{... on CrossReferencedEvent{willCloseTarget source{... on PullRequest{${PR}}}}}}
- comments(last:30){nodes{author{login} authorAssociation createdAt}}`
+const PR = 'number state merged mergedAt url repository{name owner{login}} mergeCommit{oid}'
+const ISSUE_FIELDS = `number title url createdAt updatedAt
+ closedByPullRequestsReferences(first:10,includeClosedPrs:true){pageInfo{hasNextPage} nodes{${PR}}}
+ timelineItems(last:50,itemTypes:[CROSS_REFERENCED_EVENT]){pageInfo{hasPreviousPage} nodes{... on CrossReferencedEvent{willCloseTarget source{... on PullRequest{${PR}}}}}}
+ comments(last:30){pageInfo{hasPreviousPage} nodes{author{login} authorAssociation createdAt}}`
 
 /** הגרסה האחרונה שפורסמה (לא טיוטה ולא pre-release), או null */
 export async function latestRelease(github, org, repo) {
@@ -84,14 +87,22 @@ export async function evidenceRow(issue, { repo, inReleaseOf }) {
       closesIssue: p.closes, inLatestRelease: p.merged && p.repository.name === repo ? await inReleaseOf(p.mergeCommit?.oid) : null,
     })
   }
-  const lastMerge = list.filter((p) => p.merged).map((p) => p.mergedAt).sort().pop() || null
+  const closing = list.filter((p) => p.closesIssue)
+  const lastMerge = (closing.length ? closing : list).filter((p) => p.merged).map((p) => p.mergedAt).sort().pop() || null
   const after = lastMerge ? (issue.comments?.nodes || []).filter((c) => c.createdAt > lastMerge && !BOTS.test(c.author?.login || '')) : []
   // תגובה של מי שמחוץ לארגון אחרי המיזוג עשויה להיות שחזור חדש; תגובות חברים הן לרוב עדכוני מצב
   const outsider = after.filter((c) => !MEMBER.has(c.authorAssociation)).length
-  const { status, basis } = classifyEvidence(list, outsider)
+  let { status, basis } = classifyEvidence(list, outsider)
+  // Connections are bounded. Missing links/comments must never become proof that a fix shipped.
+  const evidenceIncomplete = Boolean(issue.hiddenReferences
+    || issue.closedByPullRequestsReferences?.pageInfo?.hasNextPage
+    || issue.timelineItems?.pageInfo?.hasPreviousPage
+    || (issue.comments?.pageInfo?.hasPreviousPage && lastMerge
+      && (!issue.comments.nodes?.length || issue.comments.nodes[0].createdAt > lastMerge)))
+  if (evidenceIncomplete && status === 'released') status = 'merged-release-unknown'
   return {
-    repo, number: issue.number, title: issue.title, url: issue.url, updatedAt: issue.updatedAt,
-    status, basis, outsiderCommentsAfterMerge: outsider, memberCommentsAfterMerge: after.length - outsider, prs: list,
+    repo, number: issue.number, title: issue.title, url: issue.url, createdAt: issue.createdAt, updatedAt: issue.updatedAt,
+    status, basis, evidenceIncomplete, outsiderCommentsAfterMerge: outsider, memberCommentsAfterMerge: after.length - outsider, prs: list,
     suggestion: EVIDENCE_STATUS[status]?.suggestion || 'לבדוק ידנית',
   }
 }
@@ -101,7 +112,7 @@ export async function evidenceRow(issue, { repo, inReleaseOf }) {
  * עד MAX_COMPARES השוואות לטעינה; מעבר לכך — "לא נבדק" (unknown), כדי לא להעמיס על מגבלת הקצב.
  * @param {{ github, org: string, repo: string, searchIssues: Function }} deps  searchIssues מ-githubQueries
  */
-export async function fetchResolvedQueue({ github, org, repo, searchIssues }) {
+export async function fetchResolvedQueue({ github, access, org, repo, searchIssues }) {
   const [{ rows: candidates, truncated }, release] = await Promise.all([
     searchIssues(github, `repo:${org}/${repo} is:issue is:open linked:pr`, { maxPages: 2 }),
     latestRelease(github, org, repo),
@@ -116,7 +127,19 @@ export async function fetchResolvedQueue({ github, org, repo, searchIssues }) {
     const data = await github.graphql(query, { owner: org, name: repo })
     return chunk.map((n) => data?.repository?.[`i${n}`]).filter(Boolean)
   })
-  const issues = batches.flat()
+  // Authorization stays after the shared raw-data cache and before any release comparisons.
+  const issues = await Promise.all(batches.flat().map(async (issue) => {
+    const closed = issue.closedByPullRequestsReferences?.nodes || []
+    const timeline = issue.timelineItems?.nodes || []
+    const visibleClosed = await Promise.all(closed.map((p) => visibleQueueReference(p, { access, org })))
+    const visibleTimeline = await Promise.all(timeline.map((t) => visibleQueueReference(t.source, { access, org })))
+    return {
+      ...issue,
+      hiddenReferences: visibleClosed.some((v) => !v) || visibleTimeline.some((v, j) => !v && timeline[j].source?.number),
+      closedByPullRequestsReferences: { ...issue.closedByPullRequestsReferences, nodes: closed.filter((_, j) => visibleClosed[j]) },
+      timelineItems: { ...issue.timelineItems, nodes: timeline.filter((_, j) => visibleTimeline[j]) },
+    }
+  }))
 
   // 2. ההשוואות לגרסה: אותם קומיטים ובאותו סדר כמו קודם (עד MAX_COMPARES), במקביל ומוגבל
   const oids = []

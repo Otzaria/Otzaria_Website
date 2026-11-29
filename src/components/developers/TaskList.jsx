@@ -38,7 +38,7 @@ export default function TaskList({ tasks, names = {}, labels = [], truncated = f
 
   return (
     <section className="flex flex-col gap-4" aria-label="רשימת משימות">
-      {truncated && <Notice tone="warning" role={null}>מוצגות רק התוצאות הראשונות מ-GitHub. צמצמו לפי מאגר כדי לראות הכול.</Notice>}
+      {truncated && <Notice tone="warning" role={null}>מוצגות רק התוצאות הראשונות מ-GitHub. לרשימה המלאה השתמשו בקישור ל-GitHub.</Notice>}
       <div className="flex flex-col gap-3 md:flex-row md:items-end">
         <SearchField label={searchLabel} value={q} onSearch={setQ} placeholder="כותרת, מאגר, תווית או מספר" className="md:flex-1" />
         <SelectMenu label="מאגר" options={repos} value={repo} onChange={(v) => setRepo(v || null)} allLabel="כל המאגרים" searchable={repos.length > 8} />

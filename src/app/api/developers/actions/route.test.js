@@ -23,6 +23,17 @@ describe('POST /api/developers/actions', () => {
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
+  test('invalid and oversized JSON return private structured errors before accessing dependencies', async () => {
+    process.env.DEVELOPER_HUB_ENABLED = '1'
+    process.env.DEVELOPER_HUB_ACTIONS_ENABLED = '1'
+    for (const [body, status] of [['{', 400], ['null', 400], ['[]', 400], [JSON.stringify({ data: 'x'.repeat(17000) }), 413]]) {
+      const response = await POST(new Request('https://otzaria.org/api/developers/actions', { method: 'POST', headers: { origin: 'https://otzaria.org' }, body }))
+      expect(response.status).toBe(status)
+      expect(response.headers.get('cache-control')).toBe('private, no-store')
+      expect((await response.json()).error).toBe('invalid_input')
+    }
+  })
+
   test('מתג ראשי דלוק, בקשה מאתר אחר — 403 csrf_rejected', async () => {
     process.env.DEVELOPER_HUB_ENABLED = '1'
     process.env.DEVELOPER_HUB_ACTIONS_ENABLED = '1'

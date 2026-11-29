@@ -35,7 +35,7 @@ test('issueStateFromNode / projectMetaFromNode', () => {
     id: 'I', number: 3, state: 'OPEN', updatedAt: 'u', repository: { name: 'otzaria' }, labels: { nodes: [{ name: 'bug' }] }, assignees: { nodes: [{ login: 'a' }] },
     projectItems: { nodes: [{ id: 'P', project: { number: 2, owner: { login: 'Otzaria' } }, status: { name: 'בעבודה' }, area: { name: 'PDF' } }] }, issueFieldValues: { nodes: [] },
   })
-  assert.deepEqual(s, { issueId: 'I', number: 3, repo: 'otzaria', state: 'OPEN', updatedAt: 'u', labels: ['bug'], assignees: ['a'], projectItemId: 'P', status: 'בעבודה', area: 'PDF', priority: null })
+  assert.deepEqual(s, { issueId: 'I', number: 3, repo: 'otzaria', repoOwner: null, state: 'OPEN', updatedAt: 'u', labels: ['bug'], assignees: ['a'], projectItemId: 'P', status: 'בעבודה', area: 'PDF', priority: null })
   assert.equal(issueStateFromNode(null), null)
   assert.deepEqual(projectMetaFromNode({ id: 'PVT', fields: { nodes: [{ id: 'F', name: 'Status', options: [{ id: 'o1', name: 'בעבודה' }] }, {}] } }),
     { projectId: 'PVT', fields: { Status: { id: 'F', options: { 'בעבודה': 'o1' } } } })
@@ -86,4 +86,23 @@ test('execute: שגיאה של GitHub בכתיבה נזרקת ולא נשלחת 
   const gh = createActionsGithub({ readToken: 'r', writeToken: 'w', fetchImpl: impl })
   await assert.rejects(gh.execute([{ kind: 'rest', method: 'POST', path: '/x', body: {}, description: 'x' }]), (e) => e.status === 502)
   assert.equal(calls.length, 1, 'אין ניסיון חוזר לכתיבה')
+})
+
+test('action state fails closed for truncated connections, including an app-origin label beyond the first page', () => {
+  for (const key of ['labels', 'assignees', 'projectItems', 'issueFieldValues']) {
+    assert.throws(() => issueStateFromNode({ id: 'I', [key]: { nodes: [], pageInfo: { hasNextPage: true } } }), /safe action limit/)
+  }
+})
+
+test('an ignored assignee or malformed successful write response is not reported as done', async () => {
+  const ignored = fakeFetch(() => ({ body: { assignees: [] } }))
+  const gh = createActionsGithub({ readToken: 'r', writeToken: 'w', fetchImpl: ignored.impl })
+  await assert.rejects(gh.execute([{ kind: 'rest', method: 'POST', path: '/x', body: { assignees: ['someone'] }, verifyAssignee: 'someone' }]), /did not assign/)
+  let calls = 0
+  const broken = createActionsGithub({ readToken: 'r', writeToken: 'w', fetchImpl: async () => {
+    calls += 1
+    return { ok: true, status: 200, text: async () => '<html>error</html>' }
+  } })
+  await assert.rejects(broken.execute([{ kind: 'rest', method: 'POST', path: '/x' }]), /invalid JSON/)
+  assert.equal(calls, 1, 'writes never retry automatically')
 })

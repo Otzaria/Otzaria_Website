@@ -65,7 +65,7 @@ const REPO_PRS_QUERY = `query($owner:String!,$name:String!,$cursor:String){repos
  pullRequests(states:OPEN,first:50,after:$cursor,orderBy:{field:UPDATED_AT,direction:DESC}){pageInfo{hasNextPage endCursor} nodes{${PR_FIELDS}}}}}`
 
 /** כל ה-PR הפתוחים של מאגר אחד (עד 100), כשורות מסווגות */
-export async function fetchRepoPrs(github, org, name, { now = Date.now() } = {}) {
+export async function fetchRepoPrs(github, org, name, { now = Date.now(), access } = {}) {
   const prs = []
   let defaultBranch = null
   let cursor = null
@@ -81,7 +81,18 @@ export async function fetchRepoPrs(github, org, name, { now = Date.now() } = {})
     if (page === MAX_PR_PAGES) truncated = true
   }
   const heads = new Map(prs.map((pr) => [`${name}:${pr.headRefName}`, pr.number]))
-  return { rows: prs.map((pr) => toPrRow({ ...pr, repository: pr.repository || { name } }, { defaultBranch, heads, now })), truncated }
+  // Nested closing references can point into private repositories even when the PR is public.
+  // Filter per viewer after the shared raw GitHub cache; never mutate its objects.
+  const rows = await Promise.all(prs.map(async (pr) => {
+    const refs = pr.closingIssuesReferences?.nodes || []
+    const allowed = await Promise.all(refs.map(async (ref) => {
+      const repo = ref.repository
+      if (!repo?.name || repo.owner?.login?.toLowerCase() !== org.toLowerCase()) return false
+      return repo.name.toLowerCase() === name.toLowerCase() || Boolean(access && await access.canSee(repo.name))
+    }))
+    return toPrRow({ ...pr, repository: pr.repository || { name }, closingIssuesReferences: { nodes: refs.filter((_, i) => allowed[i]) } }, { defaultBranch, heads, now })
+  }))
+  return { rows, truncated }
 }
 
 /**
@@ -91,7 +102,7 @@ export async function fetchRepoPrs(github, org, name, { now = Date.now() } = {})
 export async function fetchReviewQueue({ github, access, org, repos, now = Date.now() }) {
   const visible = []
   for (const r of repos) if (await access.canSee(r)) visible.push(r)
-  const results = await Promise.allSettled(visible.map((r) => fetchRepoPrs(github, org, r, { now })))
+  const results = await Promise.allSettled(visible.map((r) => fetchRepoPrs(github, org, r, { now, access })))
   const rows = []
   const failedRepos = []
   const errors = []
