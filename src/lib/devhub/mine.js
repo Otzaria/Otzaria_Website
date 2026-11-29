@@ -4,6 +4,7 @@
  * קריאה בלבד; מסונן לפי מה שהצופה רשאי לראות (visibility.js).
  */
 import { searchIssues } from './githubQueries.js'
+import { enrichIssues } from './issueMeta.js'
 import { PR_FIELDS, toPrRow } from './prWaiting.js'
 import { GITHUB_LOGIN_RE } from './visibility.js'
 
@@ -15,10 +16,11 @@ function assertLogin(login) {
 }
 
 /** issues פתוחים בארגון שמשויכים לצופה */
-export async function fetchMyTasks({ github, access, org, login }) {
+export async function fetchMyTasks({ github, access, org, login, repoAreas = {} }) {
   assertLogin(login)
   const { rows, truncated } = await searchIssues(github, `org:${org} is:issue is:open archived:false assignee:${login}`)
-  return { tasks: await access.filter(rows), truncated }
+  const { rows: tasks, metaFailed } = await enrichIssues(github, await access.filter(rows), repoAreas)
+  return { tasks, truncated, metaFailed }
 }
 
 async function searchPrs(github, q, now) {

@@ -3,26 +3,16 @@
 import EmptyState from '@/components/ui/EmptyState'
 import Notice from '@/components/ui/Notice'
 import { GithubLoadError, GithubNotConfigured, VisibilityNote } from '@/components/developers/GithubStates'
-import PrCard from '@/components/developers/PrCard'
+import PrList from '@/components/developers/PrList'
 import TaskList from '@/components/developers/TaskList'
 import catalog from '@/data/developers/catalog.json'
-import { repoHebrewNames } from '@/lib/devhub/catalog'
+import { repoAreas, repoHebrewNames } from '@/lib/devhub/catalog'
+import { describeGithubError, githubErrorInfo } from '@/lib/devhub/githubErrors'
 import { GITHUB_IDENTITY_AVAILABLE } from '@/lib/devhub/identity'
 import { fetchMyPrs, fetchMyTasks } from '@/lib/devhub/mine'
 import { devhubGithubContext } from '@/lib/devhub/serverContext'
 
 const SECTION = 'המשימות וה-PR שלי'
-
-function PrSection({ title, rows, names, empty }) {
-  return (
-    <section className="flex flex-col gap-3" aria-label={title}>
-      <h2 className="text-title-lg text-on-surface">{title}</h2>
-      {rows.length ? (
-        <ul className="flex flex-col gap-3">{rows.map((pr) => <PrCard key={`${pr.repo}#${pr.number}`} pr={pr} names={names} />)}</ul>
-      ) : <p className="text-body-md text-on-surface-variant">{empty}</p>}
-    </section>
-  )
-}
 
 export default async function DevelopersMinePage() {
   const ctx = await devhubGithubContext()
@@ -38,13 +28,15 @@ export default async function DevelopersMinePage() {
       />
     )
   }
-  const args = { github: ctx.github, access: ctx.access, org: ctx.config.org, login: ctx.identity.login }
+  const areas = repoAreas(catalog.repos)
+  const args = { github: ctx.github, access: ctx.access, org: ctx.config.org, login: ctx.identity.login, repoAreas: areas }
   const [tasks, prs] = await Promise.allSettled([fetchMyTasks(args), fetchMyPrs(args)])
   if (tasks.status === 'rejected' && prs.status === 'rejected') {
     console.error('Developer hub: mine failed:', tasks.reason?.message, prs.reason?.message)
-    return <GithubLoadError section={SECTION} />
+    return <GithubLoadError section={SECTION} error={githubErrorInfo(tasks.reason)} />
   }
   const names = repoHebrewNames(catalog.repos)
+  const withArea = (rows) => rows.map((r) => ({ ...r, area: areas[r.repo] || null }))
   return (
     <div className="flex flex-col gap-8">
       <VisibilityNote login={ctx.identity.login} />
@@ -52,15 +44,15 @@ export default async function DevelopersMinePage() {
         <h2 className="text-title-lg text-on-surface">המשימות שלי</h2>
         {tasks.status === 'fulfilled'
           ? <TaskList tasks={tasks.value.tasks} truncated={tasks.value.truncated} names={names} emptyText="אין משימות פתוחות שמשויכות אליך." searchLabel="חיפוש במשימות שלי" />
-          : <Notice tone="warning" role={null}>טעינת המשימות מ-GitHub נכשלה.</Notice>}
+          : <Notice tone="warning" role={null}>{describeGithubError(githubErrorInfo(tasks.reason), 'המשימות שלי').title}</Notice>}
       </section>
       {prs.status === 'fulfilled' ? (
         <>
           {prs.value.truncated && <Notice tone="warning" role={null}>מוצגים רק 50 ה-PR הראשונים בכל רשימה.</Notice>}
-          <PrSection title="ה-PR שלי" rows={prs.value.authored} names={names} empty="אין PR פתוחים שפתחת." />
-          <PrSection title="ממתינים לסקירה שלי" rows={prs.value.reviewing} names={names} empty="אין PR שממתינים לסקירה שלך." />
+          <PrList title="ה-PR שלי" rows={withArea(prs.value.authored)} names={names} empty="אין PR פתוחים שפתחת." />
+          <PrList title="ממתינים לסקירה שלי" rows={withArea(prs.value.reviewing)} names={names} empty="אין PR שממתינים לסקירה שלך." />
         </>
-      ) : <Notice tone="warning" role={null}>טעינת ה-PR מ-GitHub נכשלה.</Notice>}
+      ) : <Notice tone="warning" role={null}>{describeGithubError(githubErrorInfo(prs.reason), 'ה-PR שלי').title}</Notice>}
     </div>
   )
 }
