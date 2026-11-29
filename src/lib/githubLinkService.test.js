@@ -16,9 +16,17 @@ function hangingFetch() {
   return { impl, calls };
 }
 
-const args = { code: 'c', clientId: 'id', clientSecret: 's', redirectUri: 'http://localhost/cb' };
+const args = { code: 'c', codeVerifier: 'v'.repeat(43), clientId: 'id', clientSecret: 's', redirectUri: 'http://localhost/cb' };
 
 describe('exchangeCodeForGithubUser', () => {
+  it('does not exchange an authorization code without a valid PKCE verifier', async () => {
+    const fetchImpl = vi.fn();
+    for (const codeVerifier of [undefined, '', 'short']) {
+      expect(await exchangeCodeForGithubUser({ ...args, codeVerifier, fetchImpl })).toBeNull();
+    }
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it('מחזיר null כש-GitHub לא עונה, ולא נתקע', async () => {
     const { impl, calls } = hangingFetch();
     const result = await Promise.race([
@@ -39,6 +47,7 @@ describe('exchangeCodeForGithubUser', () => {
     const user = await exchangeCodeForGithubUser({ ...args, fetchImpl: impl, timeoutMs: 1000 });
     expect(user).toEqual({ id: 7, login: 'octo' });
     expect(calls).toHaveLength(2);
+    expect(JSON.parse(calls[0].init.body).code_verifier).toBe(args.codeVerifier);
     for (const c of calls) expect(c.init.signal).toBeDefined();
   });
 });

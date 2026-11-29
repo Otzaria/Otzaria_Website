@@ -6,10 +6,11 @@
  *   ולעולם לא אוטומטית לפי מייל.
  * - ה-state של OAuth חתום (HMAC עם NEXTAUTH_SECRET), קשור למזהה המשתמש של ה-session,
  *   פג תוקף אחרי GITHUB_LINK_STATE_TTL_MS, ונשמר גם בעוגייה httpOnly (double-submit).
+ * - PKCE S256 קושר את קוד ההרשאה ל-state של הזרימה; ה-verifier נשאר בשרת.
  * - נשמר רק המזהה המספרי היציב (githubId) + login לתצוגה. הטוקן של GitHub לא נשמר.
  * - הקישור לא מעניק דבר: תפקיד באתר לא נגזר ממנו, והרשאות ריפו לא נגזרות מהתפקיד באתר.
  */
-import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'crypto';
 
 export const GITHUB_LINK_STATE_TTL_MS = 10 * 60 * 1000;
 export const GITHUB_LINK_COOKIE = 'otz_gh_link_state';
@@ -80,12 +81,27 @@ export function verifyLinkState({ state, cookieState, userId, secret, now = Date
   return { ok: true };
 }
 
+/**
+ * Per-flow PKCE secret: the signed state contains a random nonce, while the HMAC
+ * keeps its verifier private even though state is sent through the browser URL.
+ * Derivation lets the callback recover it without another cookie or token store.
+ * https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps
+ */
+export function linkPkce(state, secret) {
+  const verifier = createHmac('sha256', secret).update(`github-link-pkce:${state}`).digest('base64url');
+  return { verifier, challenge: createHash('sha256').update(verifier).digest('base64url') };
+}
+
 /** כתובת ההרשאה ב-GitHub: זהות בלבד (בלי scope = מידע ציבורי לקריאה), בלי הרשמה חדשה. */
-export function buildGithubAuthorizeUrl({ clientId, redirectUri, state }) {
+export function buildGithubAuthorizeUrl({ clientId, redirectUri, state, codeChallenge }) {
   const url = new URL('https://github.com/login/oauth/authorize');
   url.searchParams.set('client_id', clientId);
   url.searchParams.set('redirect_uri', redirectUri);
   url.searchParams.set('state', state);
+  if (codeChallenge) {
+    url.searchParams.set('code_challenge', codeChallenge);
+    url.searchParams.set('code_challenge_method', 'S256');
+  }
   url.searchParams.set('allow_signup', 'false');
   return url.toString();
 }

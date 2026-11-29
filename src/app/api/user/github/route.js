@@ -3,8 +3,9 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import connectDB from '@/lib/db';
 import User from '@/models/User';
-import { unauthorized, notFound, serverError } from '@/lib/apiResponse';
+import { unauthorized, notFound, serverError, forbidden } from '@/lib/apiResponse';
 import { isGithubLinkEnabled, getGithubIdentity } from '@/lib/githubLink';
+import { checkSameOrigin } from '@/lib/corrections/http';
 import { unlinkGithubAccount } from '@/lib/githubLinkService';
 
 // קישור GitHub (src/lib/githubLink.js): GET — מצב הקישור של המשתמש המחובר; DELETE — ניתוק.
@@ -39,8 +40,9 @@ export async function GET() {
 
 // ניתוק דורש session פעיל של בעל החשבון. אין באתר מנגנון "התחברות מחדש/התחברות טרייה";
 // הניתוק לא משנה סיסמה/מייל/תפקידים ולא מעניק דבר, ולכן session מספיק כאן.
-export async function DELETE() {
+export async function DELETE(request) {
   if (!isGithubLinkEnabled()) return notFound();
+  if (!checkSameOrigin(request).ok) return forbidden();
   try {
     const session = await getServerSession(authOptions);
     const userId = sessionUserId(session);

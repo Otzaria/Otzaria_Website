@@ -13,12 +13,14 @@ const USER_URL = 'https://api.github.com/user';
  * הטוקן נשאר משתנה מקומי בלבד — לא נשמר, לא נרשם ללוג ולא מוחזר.
  * כל פנייה ל-GitHub מוגבלת ב-timeoutMs, כדי שבקשת ה-callback לא תיתקע כש-GitHub לא עונה.
  */
-export async function exchangeCodeForGithubUser({ code, clientId, clientSecret, redirectUri, fetchImpl = fetch, timeoutMs = 10000 }) {
+export async function exchangeCodeForGithubUser({ code, codeVerifier, clientId, clientSecret, redirectUri, fetchImpl = fetch, timeoutMs = 10000 }) {
+  // Never silently downgrade an authorization-code exchange to a flow without PKCE.
+  if (typeof codeVerifier !== 'string' || !/^[A-Za-z0-9._~-]{43,128}$/.test(codeVerifier)) return null;
   try {
     const tokenRes = await fetchImpl(TOKEN_URL, {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ client_id: clientId, client_secret: clientSecret, code, redirect_uri: redirectUri }),
+      body: JSON.stringify({ client_id: clientId, client_secret: clientSecret, code, code_verifier: codeVerifier, redirect_uri: redirectUri }),
       cache: 'no-store',
       signal: AbortSignal.timeout(timeoutMs),
     });

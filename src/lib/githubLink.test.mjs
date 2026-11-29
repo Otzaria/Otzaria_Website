@@ -1,9 +1,11 @@
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   GITHUB_LINK_STATE_TTL_MS,
   isGithubLinkEnabled,
   createLinkState,
+  linkPkce,
   verifyLinkState,
   buildGithubAuthorizeUrl,
   parseGithubUser,
@@ -100,4 +102,19 @@ test('getGithubIdentity: {id, login} או null; אינו תלוי בתפקיד',
   assert.equal(getGithubIdentity({ githubId: null }), null);
   assert.equal(getGithubIdentity(null), null);
   assert.equal(getGithubIdentity(undefined), null);
+});
+
+
+test('PKCE: verifier stays secret and is bound to one state and server secret', () => {
+  const state = createLinkState({ userId: 'u1', secret: SECRET, now: NOW });
+  const pkce = linkPkce(state, SECRET);
+  assert.match(pkce.verifier, /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(pkce.challenge, createHash('sha256').update(pkce.verifier).digest('base64url'));
+  assert.deepEqual(linkPkce(state, SECRET), pkce);
+  assert.notEqual(linkPkce(state, 'another secret').verifier, pkce.verifier);
+  assert.notEqual(linkPkce(createLinkState({ userId: 'u1', secret: SECRET, now: NOW }), SECRET).verifier, pkce.verifier);
+  const url = buildGithubAuthorizeUrl({ clientId: 'id', redirectUri: 'http://localhost/cb', state, codeChallenge: pkce.challenge });
+  assert.equal(new URL(url).searchParams.get('code_challenge'), pkce.challenge);
+  assert.equal(new URL(url).searchParams.get('code_challenge_method'), 'S256');
+  assert.ok(!url.includes(pkce.verifier));
 });

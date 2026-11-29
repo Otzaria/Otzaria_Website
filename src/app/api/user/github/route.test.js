@@ -1,5 +1,7 @@
 // @vitest-environment node
 // מול MongoDB אמיתי (mongodb-memory-server). בלי הבינארי — הבדיקות מדולגות.
+import { createHash } from 'node:crypto'
+import { linkGithubAccount } from '@/lib/githubLinkService'
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest'
 
 // קישור חשבון GitHub כזהות משנית לחשבון קיים: רק מתוך session, state חתום וקשור ל-session
@@ -43,6 +45,7 @@ let alice
 let bob
 let fetchMock
 let ghUser
+let expectedChallenge
 
 const sessionOf = (u) => ({ user: { id: String(u._id), _id: String(u._id), name: u.name, email: u.email, role: u.role } })
 
@@ -50,7 +53,8 @@ function githubFetch(url, init = {}) {
   const u = String(url)
   if (u === 'https://github.com/login/oauth/access_token') {
     const body = JSON.parse(init.body)
-    if (body.code !== 'good-code') return Promise.resolve(Response.json({ error: 'bad_verification_code' }))
+    if (body.code !== 'good-code' || typeof body.code_verifier !== 'string'
+      || createHash('sha256').update(body.code_verifier).digest('base64url') !== expectedChallenge) return Promise.resolve(Response.json({ error: 'bad_verification_code' }))
     return Promise.resolve(Response.json({ access_token: GH_TOKEN, token_type: 'bearer', scope: '' }))
   }
   if (u === 'https://api.github.com/user') {
@@ -61,8 +65,9 @@ function githubFetch(url, init = {}) {
 }
 
 async function start() {
-  const res = await startLink(new Request(`${BASE}/api/user/github/link`, { method: 'POST' }))
+  const res = await startLink(new Request(`${BASE}/api/user/github/link`, { method: 'POST', headers: { origin: BASE } }))
   const body = await res.json()
+  expectedChallenge = body.url ? new URL(body.url).searchParams.get('code_challenge') : null
   const setCookie = res.headers.get('set-cookie') || ''
   const m = setCookie.match(new RegExp(`${GITHUB_LINK_COOKIE}=([^;]+)`))
   return { res, body, cookie: m ? decodeURIComponent(m[1]) : null, setCookie }
@@ -95,6 +100,7 @@ beforeEach(async (ctx) => {
   vi.clearAllMocks()
   fetchMock = vi.fn(githubFetch)
   vi.stubGlobal('fetch', fetchMock)
+  expectedChallenge = null
   ghUser = { id: 9001, login: 'octo-alice', email: 'bob@example.org' }
   alice = await User.create({ name: 'אליס', email: 'alice@example.org', password: 'hash-a', role: 'developer', roles: ['developer'] })
   bob = await User.create({ name: 'בוב', email: 'bob@example.org', password: 'hash-b', role: 'admin', roles: ['admin'] })
@@ -110,8 +116,8 @@ describe('דגל כבוי', () => {
   it('כל הנתיבים מחזירים 404, בלי לגעת ב-GitHub או במסד', async () => {
     vi.stubEnv('GITHUB_LINK_ENABLED', '')
     expect((await getStatus(new Request(`${BASE}/api/user/github`))).status).toBe(404)
-    expect((await unlink(new Request(`${BASE}/api/user/github`, { method: 'DELETE' }))).status).toBe(404)
-    expect((await startLink(new Request(`${BASE}/api/user/github/link`, { method: 'POST' }))).status).toBe(404)
+    expect((await unlink(new Request(`${BASE}/api/user/github`, { method: 'DELETE', headers: { origin: BASE } }))).status).toBe(404)
+    expect((await startLink(new Request(`${BASE}/api/user/github/link`, { method: 'POST', headers: { origin: BASE } }))).status).toBe(404)
     expect((await cb({ state: 'x', cookie: 'x' })).status).toBe(404)
     expect(fetchMock).not.toHaveBeenCalled()
   })
@@ -125,6 +131,8 @@ describe('קישור', () => {
     const url = new URL(body.url)
     expect(url.origin).toBe('https://github.com')
     expect(url.searchParams.get('scope')).toBeFalsy()
+    expect(url.searchParams.get('code_challenge_method')).toBe('S256')
+    expect(url.searchParams.get('code_challenge')).toMatch(/^[A-Za-z0-9_-]{43}$/)
     expect(url.searchParams.get('state')).toBe(cookie)
     expect(setCookie).toMatch(/HttpOnly/i)
     expect(setCookie).toMatch(/SameSite=lax/i)
@@ -216,7 +224,7 @@ describe('קישור', () => {
 
   it('התחלת קישור בלי session: 401', async () => {
     getServerSessionMock.mockResolvedValue(null)
-    const res = await startLink(new Request(`${BASE}/api/user/github/link`, { method: 'POST' }))
+    const res = await startLink(new Request(`${BASE}/api/user/github/link`, { method: 'POST', headers: { origin: BASE } }))
     expect(res.status).toBe(401)
   })
 
@@ -252,16 +260,49 @@ describe('קישור', () => {
   })
 })
 
+describe('PKCE and concurrent account claims', () => {
+  it('rejects an authorization code issued for a different linking flow', async () => {
+    const original = await start()
+    const state = new URL(original.body.url).searchParams.get('state')
+    await start() // The mocked GitHub grant now belongs to this different challenge.
+    const res = await cb({ state, cookie: original.cookie })
+    expect(outcome(res)).toMatchObject({ github: 'error', reason: 'github' })
+    expect(fetchMock).toHaveBeenCalledTimes(1) // No identity lookup after failed exchange.
+    expect((await User.findById(alice._id).lean()).githubId).toBeUndefined()
+  })
+
+  it('atomically permits only one user to claim the same GitHub id', async () => {
+    const results = await Promise.all([
+      linkGithubAccount(alice._id, { id: 9001, login: 'octo' }),
+      linkGithubAccount(bob._id, { id: 9001, login: 'octo' }),
+    ])
+    expect(results.filter((r) => r.ok)).toHaveLength(1)
+    expect(results.filter((r) => !r.ok)).toEqual([{ ok: false, reason: 'taken' }])
+    expect(await User.countDocuments({ githubId: 9001 })).toBe(1)
+  })
+
+  it('never replaces a concurrently linked different GitHub account', async () => {
+    const results = await Promise.all([
+      linkGithubAccount(alice._id, { id: 9001, login: 'first' }),
+      linkGithubAccount(alice._id, { id: 9002, login: 'second' }),
+    ])
+    expect(results.filter((r) => r.ok)).toHaveLength(1)
+    expect(results.filter((r) => !r.ok)).toEqual([{ ok: false, reason: 'other_linked' }])
+    const user = await User.findById(alice._id).lean()
+    expect([9001, 9002]).toContain(user.githubId)
+  })
+})
+
 describe('ניתוק', () => {
   it('דורש session', async () => {
     getServerSessionMock.mockResolvedValue(null)
-    expect((await unlink(new Request(`${BASE}/api/user/github`, { method: 'DELETE' }))).status).toBe(401)
+    expect((await unlink(new Request(`${BASE}/api/user/github`, { method: 'DELETE', headers: { origin: BASE } }))).status).toBe(401)
   })
 
   it('מנתק רק את המשתמש המחובר, ואחר כך אפשר לקשר את אותו חשבון למשתמש אחר', async () => {
     await linkAs(alice)
     getServerSessionMock.mockResolvedValue(sessionOf(alice))
-    const res = await unlink(new Request(`${BASE}/api/user/github`, { method: 'DELETE' }))
+    const res = await unlink(new Request(`${BASE}/api/user/github`, { method: 'DELETE', headers: { origin: BASE } }))
     expect(res.status).toBe(200)
     const after = await User.findById(alice._id).lean()
     expect(after.githubId).toBeUndefined()
@@ -277,5 +318,21 @@ describe('ניתוק', () => {
     expect(b.githubId).toBe(9001)
     expect(b.role).toBe('admin')
     expect(b.roles).toEqual(['admin'])
+  })
+})
+
+
+describe('CSRF on account-link mutations', () => {
+  it.each([
+    {},
+    { origin: 'https://attacker.example' },
+    { origin: 'http://untrusted.localhost:3000', 'sec-fetch-site': 'same-site' },
+  ])('rejects untrusted mutation origins before session or storage access: %j', async (headers) => {
+    getServerSessionMock.mockClear()
+    expect((await startLink(new Request(`${BASE}/api/user/github/link`, { method: 'POST', headers }))).status).toBe(403)
+    expect((await unlink(new Request(`${BASE}/api/user/github`, { method: 'DELETE', headers }))).status).toBe(403)
+    expect(getServerSessionMock).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect((await User.findById(alice._id).lean()).githubId).toBeUndefined()
   })
 })

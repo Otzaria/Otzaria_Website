@@ -10,6 +10,7 @@ import {
   GITHUB_LINK_RETURN_PATH,
   isGithubLinkEnabled,
   verifyLinkState,
+  linkPkce,
 } from '@/lib/githubLink';
 import { exchangeCodeForGithubUser, linkGithubAccount } from '@/lib/githubLinkService';
 
@@ -70,6 +71,7 @@ export async function GET(request) {
 
   const ghUser = await exchangeCodeForGithubUser({
     code,
+    codeVerifier: linkPkce(state, process.env.NEXTAUTH_SECRET).verifier,
     clientId: process.env.GITHUB_LINK_CLIENT_ID,
     clientSecret: process.env.GITHUB_LINK_CLIENT_SECRET,
     redirectUri: new URL(GITHUB_LINK_CALLBACK_PATH, base).toString(),
