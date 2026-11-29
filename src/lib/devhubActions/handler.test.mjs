@@ -1,0 +1,280 @@
+/**
+ * חבילת הפעולות (handler.js + definitions.js): מתגים כבויים, CSRF, הרשאות (תפקיד, חשבון מקושר, הרשאת GitHub
+ * במאגר וביעד), זיהוי שינוי בידי מישהו אחר, noop, dry-run, idempotency ויומן. GitHub מדומה לגמרי — אין רשת
+ * ואין שום כתיבה אמיתית. הרצה: npm run test:node
+ */
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createIdempotencyStore, handleDevhubAction } from './handler.js'
+import { ACTION_IDS, permissionAtLeast } from './definitions.js'
+import { actionFlagName } from './flags.js'
+
+const ALL_ON = {
+  DEVELOPER_HUB_ENABLED: '1', DEVELOPER_HUB_ACTIONS_ENABLED: '1', NEXTAUTH_URL: 'https://otzaria.org',
+  ...Object.fromEntries(ACTION_IDS.map((id) => [actionFlagName(id), '1'])),
+}
+
+const req = (headers = { origin: 'https://otzaria.org', 'sec-fetch-site': 'same-origin' }) => new Request('https://otzaria.org/api/developers/actions', { method: 'POST', headers })
+
+const PROJECT = {
+  projectId: 'PVT_1',
+  fields: {
+    Status: { id: 'F_STATUS', options: { 'ממתין לסיווג': 'S0', 'מוכן לטיפול': 'S2' } },
+    'תחום': { id: 'F_AREA', options: { PDF: 'A_PDF', 'חיפוש': 'A_SEARCH' } },
+  },
+}
+
+function fakeGithub({ state = {}, perms = { otzaria: 'triage' }, repoIds = { 'otzaria-library': 'R_LIB' } } = {}) {
+  const calls = { execute: [], loads: 0, perms: [] }
+  const issue = { issueId: 'I_1', number: 5, repo: 'otzaria', state: 'OPEN', updatedAt: 't', labels: ['bug'], assignees: [], projectItemId: 'PVTI_1', status: 'ממתין לסיווג', area: 'PDF', priority: null, ...state }
+  return {
+    calls,
+    async loadIssueState() { calls.loads += 1; return issue },
+    async permission(repo, login) { calls.perms.push([repo, login]); return perms[repo] ?? null },
+    async repositoryId(name) { return repoIds[name] ?? null },
+    async projectMeta() { return PROJECT },
+    async execute(steps) { calls.execute.push(steps); return steps.map((s) => s.description) },
+  }
+}
+
+function deps(over = {}) {
+  const logs = []
+  return {
+    env: { ...ALL_ON, ...(over.env || {}) },
+    getSession: async () => ('session' in over ? over.session : { user: { id: 'u1' } }),
+    loadUser: async () => ('user' in over ? over.user : { _id: 'u1', role: 'developer' }),
+    getIdentity: async () => ('identity' in over ? over.identity : { id: 1, login: 'dev-a' }),
+    github: 'github' in over ? over.github : fakeGithub(),
+    reports: over.reports,
+    idempotency: over.idempotency,
+    logger: { info: (...a) => logs.push(['info', ...a]), warn: (...a) => logs.push(['warn', ...a]) },
+    logs,
+  }
+}
+
+const AREA = { action: 'set-area', repo: 'otzaria', number: 5, value: 'חיפוש', expected: 'PDF' }
+
+test('מתג ראשי כבוי (גם כשכל השאר דלוק) — 404, בלי session ובלי GitHub', async () => {
+  const d = deps({ env: { DEVELOPER_HUB_ACTIONS_ENABLED: '0' } })
+  let sessionCalled = false
+  d.getSession = async () => { sessionCalled = true }
+  assert.equal((await handleDevhubAction({ request: req(), body: AREA }, d)).status, 404)
+  const d2 = deps({ env: { DEVELOPER_HUB_ENABLED: '' } })
+  assert.equal((await handleDevhubAction({ request: req(), body: AREA }, d2)).status, 404, 'גם כשהאזור כולו כבוי')
+  assert.equal(sessionCalled, false)
+  assert.equal(d.github.calls.loads, 0)
+})
+
+test('מתג הפעולה כבוי — 403 action_disabled, בלי פנייה ל-GitHub', async () => {
+  const d = deps({ env: { [actionFlagName('set-area')]: '' } })
+  const r = await handleDevhubAction({ request: req(), body: AREA }, d)
+  assert.equal(r.status, 403)
+  assert.equal(r.body.error, 'action_disabled')
+  assert.equal(d.github.calls.loads, 0)
+})
+
+test('CSRF: בקשה מאתר אחר / בלי Origin — 403 לפני כל דבר אחר', async () => {
+  for (const headers of [{ origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' }, { origin: 'https://evil.example' }, {}]) {
+    const d = deps()
+    const r = await handleDevhubAction({ request: req(headers), body: AREA }, d)
+    assert.equal(r.status, 403)
+    assert.equal(r.body.error, 'csrf_rejected')
+    assert.equal(d.github.calls.loads, 0)
+  }
+})
+
+test('בלי session — 401; תפקיד שאינו מפתח/מנהל כללי (לפי ה-DB) — 403', async () => {
+  assert.equal((await handleDevhubAction({ request: req(), body: AREA }, deps({ session: null }))).status, 401)
+  for (const user of [null, { role: 'user' }, { role: 'admin_books' }, { role: 'admin_plugins' }]) {
+    const d = deps({ user })
+    const r = await handleDevhubAction({ request: req(), body: AREA }, d)
+    assert.equal(r.status, 403)
+    assert.equal(r.body.error, 'forbidden_role')
+    assert.equal(d.github.calls.loads, 0)
+  }
+  assert.equal((await handleDevhubAction({ request: req(), body: AREA }, deps({ user: { role: 'admin' } }))).status, 200)
+})
+
+test('בלי חשבון GitHub מקושר — 403 github_not_linked, גם למפתח', async () => {
+  const d = deps({ identity: null })
+  const r = await handleDevhubAction({ request: req(), body: AREA }, d)
+  assert.equal(r.status, 403)
+  assert.equal(r.body.error, 'github_not_linked')
+  assert.equal(d.github.calls.loads, 0)
+})
+
+test('הרשאת GitHub במאגר: read / אין — 403; triage מספיק לתחום; העברה דורשת write גם ביעד', async () => {
+  for (const perm of [null, 'read']) {
+    const d = deps({ github: fakeGithub({ perms: { otzaria: perm } }) })
+    const r = await handleDevhubAction({ request: req(), body: AREA }, d)
+    assert.equal(r.status, 403)
+    assert.equal(r.body.error, 'github_permission')
+    assert.equal(d.github.calls.execute.length, 0)
+  }
+  const transfer = { action: 'approve-transfer', repo: 'otzaria', number: 5, targetRepo: 'otzaria-library', expected: 'otzaria' }
+  const noTarget = deps({ github: fakeGithub({ perms: { otzaria: 'write', 'otzaria-library': 'triage' } }) })
+  const r = await handleDevhubAction({ request: req(), body: transfer }, noTarget)
+  assert.equal(r.status, 403)
+  assert.equal(r.body.repo, 'otzaria-library', 'נבדקה ההרשאה במאגר היעד')
+  const triageOnly = deps({ github: fakeGithub({ perms: { otzaria: 'triage', 'otzaria-library': 'write' } }) })
+  assert.equal((await handleDevhubAction({ request: req(), body: transfer }, triageOnly)).status, 403, 'triage במקור אינו מספיק להעברה')
+  const ok = deps({ github: fakeGithub({ perms: { otzaria: 'admin', 'otzaria-library': 'maintain' } }) })
+  const okRes = await handleDevhubAction({ request: req(), body: transfer }, ok)
+  assert.equal(okRes.status, 200)
+  assert.equal(okRes.body.plan[0].variables.repositoryId, 'R_LIB')
+  assert.deepEqual(ok.github.calls.perms, [['otzaria', 'dev-a'], ['otzaria-library', 'dev-a']])
+})
+
+test('permissionAtLeast', () => {
+  assert.ok(permissionAtLeast('admin', 'write'))
+  assert.ok(permissionAtLeast('triage', 'triage'))
+  assert.ok(!permissionAtLeast('read', 'triage'))
+  assert.ok(!permissionAtLeast(null, 'read'))
+  assert.ok(!permissionAtLeast('none', 'read'))
+})
+
+test('שינוי בידי מישהו אחר: expected שונה מהמצב ב-GitHub — 409 עם הערך הנוכחי, בלי כתיבה', async () => {
+  const d = deps({ env: { DEVELOPER_HUB_ACTIONS_DRY_RUN: '0', GITHUB_DEVHUB_ACTIONS_TOKEN: 'w' }, github: fakeGithub({ state: { area: 'OCR' } }) })
+  const r = await handleDevhubAction({ request: req(), body: AREA }, d)
+  assert.equal(r.status, 409)
+  assert.equal(r.body.error, 'conflict')
+  assert.equal(r.body.current, 'OCR')
+  assert.match(r.body.message, /מישהו אחר/)
+  assert.equal(d.github.calls.execute.length, 0)
+
+  const labels = deps({ github: fakeGithub({ state: { labels: ['bug', 'PDF'] } }) })
+  const r2 = await handleDevhubAction({ request: req(), body: { action: 'set-labels', repo: 'otzaria', number: 5, add: ['search'], expected: ['bug'] } }, labels)
+  assert.equal(r2.status, 409)
+})
+
+test('כבר בערך הרצוי — noop בלי כתיבה', async () => {
+  const d = deps({ env: { DEVELOPER_HUB_ACTIONS_DRY_RUN: '0', GITHUB_DEVHUB_ACTIONS_TOKEN: 'w' }, github: fakeGithub({ state: { area: 'חיפוש' } }) })
+  const r = await handleDevhubAction({ request: req(), body: { ...AREA, expected: 'חיפוש' } }, d)
+  assert.equal(r.body.result, 'noop')
+  assert.equal(d.github.calls.execute.length, 0)
+})
+
+test('dry-run כברירת מחדל: התוכנית המדויקת (mutation, מזהי שדה ואפשרות) בלי לשלוח', async () => {
+  const d = deps({ env: { GITHUB_DEVHUB_ACTIONS_TOKEN: 'w' } })
+  const r = await handleDevhubAction({ request: req(), body: AREA }, d)
+  assert.equal(r.status, 200)
+  assert.equal(r.body.result, 'dry-run')
+  assert.equal(d.github.calls.execute.length, 0)
+  assert.equal(r.body.plan.length, 1)
+  assert.match(r.body.plan[0].query, /updateProjectV2ItemFieldValue/)
+  assert.deepEqual(r.body.plan[0].variables, { projectId: 'PVT_1', itemId: 'PVTI_1', fieldId: 'F_AREA', optionId: 'A_SEARCH' })
+})
+
+test('dry-run נשמר גם כשכובה במתג — אם אין טוקן כתיבה; וגם לפי בקשה (dryRun:true)', async () => {
+  const noToken = deps({ env: { DEVELOPER_HUB_ACTIONS_DRY_RUN: '0' } })
+  assert.equal((await handleDevhubAction({ request: req(), body: AREA }, noToken)).body.result, 'dry-run')
+  const asked = deps({ env: { DEVELOPER_HUB_ACTIONS_DRY_RUN: '0', GITHUB_DEVHUB_ACTIONS_TOKEN: 'w' } })
+  assert.equal((await handleDevhubAction({ request: req(), body: { ...AREA, dryRun: true } }, asked)).body.result, 'dry-run')
+  assert.equal(asked.github.calls.execute.length, 0)
+})
+
+test('issue שאינו בלוח: התוכנית מוסיפה אותו קודם ומשתמשת במזהה הפריט החדש', async () => {
+  const d = deps({ github: fakeGithub({ state: { projectItemId: null, area: null, status: null } }) })
+  const r = await handleDevhubAction({ request: req(), body: { ...AREA, expected: null } }, d)
+  assert.match(r.body.plan[0].query, /addProjectV2ItemById/)
+  assert.deepEqual(r.body.plan[1].variables.itemId, { fromStep: 'add-item', path: 'addProjectV2ItemById.item.id' })
+})
+
+test('ביצוע (dry-run כבוי + טוקן): נשלח פעם אחת; אותו idempotencyKey — אותה תשובה בלי כתיבה נוספת', async () => {
+  const d = deps({ env: { DEVELOPER_HUB_ACTIONS_DRY_RUN: '0', GITHUB_DEVHUB_ACTIONS_TOKEN: 'w' }, idempotency: createIdempotencyStore() })
+  const body = { ...AREA, idempotencyKey: 'key-12345678' }
+  const a = await handleDevhubAction({ request: req(), body }, d)
+  assert.equal(a.body.result, 'done')
+  const b = await handleDevhubAction({ request: req(), body }, d)
+  assert.equal(b.body.replay, true)
+  assert.equal(d.github.calls.execute.length, 1)
+  // משתמש אחר עם אותו מפתח — לא מקבל את התשובה של הראשון
+  const other = { ...d, getSession: async () => ({ user: { id: 'u2' } }) }
+  await handleDevhubAction({ request: req(), body }, other)
+  assert.equal(d.github.calls.execute.length, 2)
+})
+
+test('עדיפות, תוויות, שיוך ודחיית המלצה — התוכנית לכל אחת', async () => {
+  const run = (body, state) => handleDevhubAction({ request: req(), body }, deps({ github: fakeGithub({ state }) }))
+  const p = await run({ action: 'set-priority', repo: 'otzaria', number: 5, value: 'High', expected: null })
+  assert.match(p.body.plan[0].query, /setIssueFieldValue/)
+  assert.equal(p.body.plan[0].variables.optionId, 'IFSSO_kgDOA-sU3Q')
+  const l = await run({ action: 'set-labels', repo: 'otzaria', number: 5, add: ['search'], remove: ['bug'], expected: ['bug'] })
+  assert.deepEqual(l.body.plan.map((s) => [s.method, s.path]), [['POST', '/repos/Otzaria/otzaria/issues/5/labels'], ['DELETE', '/repos/Otzaria/otzaria/issues/5/labels/bug']])
+  const a = await run({ action: 'assign', repo: 'otzaria', number: 5, assignee: 'dev-b', expected: [] })
+  assert.deepEqual(a.body.plan[0].body, { assignees: ['dev-b'] })
+  const acc = await run({ action: 'triage-decision', repo: 'otzaria', number: 5, decision: 'accept', recommendedArea: 'חיפוש', expected: { area: 'PDF', status: 'ממתין לסיווג' } })
+  assert.deepEqual(acc.body.plan.map((s) => s.variables.optionId), ['A_SEARCH', 'S2'])
+  const rej = await run({ action: 'triage-decision', repo: 'otzaria', number: 5, decision: 'reject', recommendedArea: 'חיפוש', expected: { area: 'PDF', status: 'ממתין לסיווג' } })
+  assert.equal(rej.body.plan[0].path, '/repos/Otzaria/otzaria/issues/5/comments')
+  assert.match(rej.body.plan[0].body.body, /@dev-a/)
+})
+
+test('העברה: דיווח מהתוכנה חסום עד תיקון #322; issue שכבר הועבר — 409', async () => {
+  const transfer = { action: 'approve-transfer', repo: 'otzaria', number: 5, targetRepo: 'otzaria-library', expected: 'otzaria' }
+  const perms = { otzaria: 'write', 'otzaria-library': 'write' }
+  const blocked = await handleDevhubAction({ request: req(), body: transfer }, deps({ github: fakeGithub({ perms, state: { labels: ['from-app'] } }) }))
+  assert.equal(blocked.status, 409)
+  assert.equal(blocked.body.error, 'transfer_blocked')
+  const allowed = await handleDevhubAction({ request: req(), body: transfer }, deps({ env: { DEVELOPER_HUB_TRANSFER_FIX_DEPLOYED: '1' }, github: fakeGithub({ perms, state: { labels: ['from-app'] } }) }))
+  assert.equal(allowed.status, 200)
+  const moved = await handleDevhubAction({ request: req(), body: AREA }, deps({ github: fakeGithub({ state: { repo: 'otzaria-library' } }) }))
+  assert.equal(moved.status, 409)
+  assert.equal(moved.body.error, 'moved')
+})
+
+test('קישור דיווח: רק דיווח שממתין, רק במאגר המוצר; כתיבה מותנית שנכשלה — 409', async () => {
+  const reports = (r, linked = true) => ({ load: async () => r, link: async () => linked })
+  const body = { action: 'link-report', reportId: 'abc-1', number: 5, expected: null }
+  const dry = await handleDevhubAction({ request: req(), body }, deps({ reports: reports({ repo: 'Otzaria/otzaria', issueNumber: null, pending: true }) }))
+  assert.equal(dry.body.result, 'dry-run')
+  assert.deepEqual(dry.body.plan[0], { kind: 'site', op: 'link-report', description: 'קישור הדיווח ל-Otzaria/otzaria#5', reportId: 'abc-1', issueNumber: 5 })
+  const notPending = await handleDevhubAction({ request: req(), body }, deps({ reports: reports({ repo: 'Otzaria/otzaria', issueNumber: 9, pending: false }) }))
+  assert.equal(notPending.body.error, 'report_not_pending')
+  assert.equal((await handleDevhubAction({ request: req(), body }, deps({ reports: reports(null) }))).status, 404)
+  const race = await handleDevhubAction({ request: req(), body }, deps({ env: { DEVELOPER_HUB_ACTIONS_DRY_RUN: '0', GITHUB_DEVHUB_ACTIONS_TOKEN: 'w' }, reports: reports({ repo: 'Otzaria/otzaria', issueNumber: null, pending: true }, false) }))
+  assert.equal(race.status, 409)
+  const noPerm = await handleDevhubAction({ request: req(), body }, deps({ github: fakeGithub({ perms: {} }), reports: reports({ repo: 'Otzaria/otzaria', issueNumber: null, pending: true }) }))
+  assert.equal(noPerm.body.error, 'github_permission')
+})
+
+test('קלט לא תקין — 400 בעברית (כולל expected חסר וערך לא מוכר)', async () => {
+  for (const body of [
+    { action: 'set-area', repo: 'otzaria', number: 5, value: 'חיפוש' },
+    { action: 'set-area', repo: '../x', number: 5, value: 'חיפוש', expected: null },
+    { action: 'set-area', repo: 'otzaria', number: 5, value: 'לא קיים', expected: null },
+    { action: 'assign', repo: 'otzaria', number: 5, assignee: 'a b', expected: [] },
+    { action: 'set-labels', repo: 'otzaria', number: 5, add: [], remove: [], expected: [] },
+  ]) {
+    const r = await handleDevhubAction({ request: req(), body }, deps())
+    assert.equal(r.status, 400, JSON.stringify(body))
+    assert.ok(/[א-ת]/.test(r.body.message))
+  }
+  assert.equal((await handleDevhubAction({ request: req(), body: { action: 'merge-pr' } }, deps())).body.error, 'unknown_action')
+})
+
+test('מגבלת קצב של GitHub — 429 עם הודעה בעברית; בלי טוקן קריאה — 503', async () => {
+  const gh = fakeGithub()
+  gh.loadIssueState = async () => { throw Object.assign(new Error('rl'), { kind: 'rate-limit', resetAt: Date.UTC(2026, 10, 29, 10, 0) }) }
+  const r = await handleDevhubAction({ request: req(), body: AREA }, deps({ github: gh }))
+  assert.equal(r.status, 429)
+  assert.match(r.body.message, /מגבלת הבקשות/)
+  assert.equal((await handleDevhubAction({ request: req(), body: AREA }, deps({ github: null }))).status, 503)
+})
+
+test('יומן פעולות: כל תוצאה נרשמת עם המבצע וה-login, כולל דחיות', async () => {
+  const ok = deps()
+  await handleDevhubAction({ request: req(), body: AREA }, ok)
+  const [level, tag, json] = ok.logs[0]
+  assert.equal(level, 'info')
+  assert.equal(tag, '[devhub-action]')
+  const entry = JSON.parse(json)
+  assert.equal(entry.actorUserId, 'u1')
+  assert.equal(entry.actorLogin, 'dev-a')
+  assert.equal(entry.actorKind, 'human-via-site')
+  assert.equal(entry.outcome, 'dry-run')
+  const denied = deps({ user: { role: 'user' } })
+  await handleDevhubAction({ request: req(), body: AREA }, denied)
+  assert.equal(denied.logs[0][0], 'warn')
+  assert.equal(JSON.parse(denied.logs[0][2]).outcome, 'forbidden_role')
+})

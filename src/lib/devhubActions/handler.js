@@ -1,0 +1,198 @@
+/**
+ * תזמור פעולה אחת של אזור המפתחים — כל השערים בצד השרת, לפי הסדר, ובלי להסתמך על כפתור מוסתר בממשק:
+ *
+ *  1. מתג ראשי (DEVELOPER_HUB_ACTIONS_ENABLED) — כבוי: 404
+ *  2. הגנת CSRF: Origin / Sec-Fetch-Site מאותו אתר (checkSameOrigin, כמו ב-API המתנדבים) — אחרת 403
+ *  3. session — אחרת 401;  תפקיד מה-DB (מפתח / מנהל כללי, hasAppReportsAccess) — אחרת 403
+ *  4. פעולה מוכרת (400) ומתג הפעולה (403 action_disabled);  אימות קלט (400)
+ *  5. חשבון GitHub מקושר (403 github_not_linked) והרשאה שלו במאגר היעד, טרייה מ-GitHub (403 github_permission);
+ *     בהעברה — גם במאגר היעד החדש
+ *  6. idempotency: אותו idempotencyKey של אותו משתמש — אותה תשובה, בלי כתיבה נוספת
+ *  7. זיהוי שינוי: expected (הערך שהמשתמש ראה) מול המצב הנוכחי ב-GitHub — שונה: 409 conflict ("שונה בידי מישהו אחר");
+ *     כבר בערך הרצוי: noop בלי כתיבה
+ *  8. dry-run (ברירת המחדל, או dryRun:true, או אין טוקן כתיבה): מחזיר את התוכנית המדויקת בלי לשלוח
+ *  9. ביצוע; יומן פעולות לכל תוצאה (deps.logger — יומן השרת, pm2)
+ */
+import { hasAppReportsAccess } from '../roles.js'
+import { checkSameOrigin } from '../corrections/http.js'
+import { describeGithubError, githubErrorInfo } from '../devhub/githubErrors.js'
+import { isTransferFixDeployed } from '../devhub/transferQueue.js'
+import { ACTIONS, permissionAtLeast } from './definitions.js'
+import { actionsWriteToken, isActionEnabled, isActionsEnabled, isDryRunForced } from './flags.js'
+
+const FROM_APP_LABELS = ['from-app', 'auto-report']
+const KEY_RE = /^[A-Za-z0-9_-]{8,100}$/
+const PROJECT_ACTIONS = new Set(['set-area', 'set-status', 'triage-decision'])
+
+const MESSAGES = {
+  not_found: 'לא נמצא',
+  csrf_rejected: 'הבקשה נדחתה: היא לא נשלחה מתוך האתר.',
+  unauthorized: 'יש להתחבר.',
+  forbidden_role: 'הפעולות פתוחות למפתחים ולמנהל כללי בלבד.',
+  unknown_action: 'פעולה לא מוכרת.',
+  action_disabled: 'הפעולה הזו כבויה באתר.',
+  not_configured: 'החיבור ל-GitHub לא הוגדר בשרת.',
+  github_not_linked: 'כדי לבצע פעולה צריך חשבון GitHub מקושר לחשבון באתר.',
+  github_permission: 'לחשבון ה-GitHub המקושר אין הרשאה מספיקה במאגר הזה.',
+  issue_not_found: 'ה-issue לא נמצא.',
+  report_not_found: 'הדיווח לא נמצא.',
+  moved: 'ה-issue כבר הועבר למאגר אחר.',
+  conflict: 'הערך שונה בידי מישהו אחר מאז שהדף נטען. רעננו את הדף ובדקו שוב לפני שמשנים.',
+  transfer_blocked: 'דיווח מהתוכנה חסום להעברה עד שתיקון ההעברה באתר (Otzaria_Website#322) ימוזג, ייפרס ויאומת.',
+  report_not_pending: 'הדיווח כבר נפתח או קושר ל-issue, ולכן אי אפשר לקשר אותו מכאן.',
+  repo_mismatch: 'אפשר לקשר את הדיווח רק ל-issue במאגר של המוצר שלו.',
+  project_meta: 'לא נמצאו השדות של לוח העבודה ב-GitHub.',
+}
+const fail = (status, error, extra = {}) => ({ status, body: { ok: false, error, message: MESSAGES[error] || error, ...extra } })
+
+/** מאגר idempotency קטן בזיכרון (לפי משתמש + מפתח), עם תפוגה */
+export function createIdempotencyStore({ ttlMs = 10 * 60_000, max = 1000, now = Date.now } = {}) {
+  const map = new Map()
+  return {
+    get(key) {
+      const e = map.get(key)
+      if (!e) return null
+      if (e.expires <= now()) { map.delete(key); return null }
+      return e.value
+    },
+    set(key, value) {
+      map.set(key, { value, expires: now() + ttlMs })
+      if (map.size > max) map.delete(map.keys().next().value)
+    },
+  }
+}
+
+/** התוכנית כפי שמוחזרת ב-dry-run: הצעדים עם השאילתות והמשתנים המדויקים */
+const planView = (steps) => steps.map((s) => (s.kind === 'site'
+  ? { kind: 'site', op: s.op, description: s.description, reportId: s.reportId, issueNumber: s.issueNumber }
+  : s.kind === 'rest'
+    ? { kind: 'rest', method: s.method, path: s.path, body: s.body ?? null, description: s.description }
+    : { kind: 'graphql', query: s.query, variables: s.variables, description: s.description }))
+
+/**
+ * @param {{ request: Request, body: any }} req
+ * @param {{
+ *   env?: object, getSession: () => Promise<any>, loadUser: (sessionUser:any) => Promise<any>,
+ *   getIdentity: (sessionUser:any) => Promise<{login:string}|null>,
+ *   github: ReturnType<import('./github.js').createActionsGithub> | null,
+ *   reports?: { load: (reportId:string) => Promise<any>, link: (args:any) => Promise<boolean> },
+ *   idempotency?: ReturnType<typeof createIdempotencyStore>, logger?: { info: Function, warn: Function },
+ * }} deps
+ * @returns {Promise<{ status: number, body: object }>}
+ */
+export async function handleDevhubAction({ request, body }, deps) {
+  const env = deps.env || process.env
+  const logger = deps.logger || console
+  if (!isActionsEnabled(env)) return fail(404, 'not_found')
+  const origin = checkSameOrigin(request, env)
+  if (!origin.ok) return fail(403, 'csrf_rejected', { reason: origin.reason })
+  const session = await deps.getSession()
+  if (!session?.user?.id) return fail(401, 'unauthorized')
+
+  const audit = { action: body?.action ?? null, actorUserId: String(session.user.id), actorKind: 'human-via-site', actorLogin: null, repo: body?.repo ?? null, number: body?.number ?? null, reportId: body?.reportId ?? null }
+  const finish = (res, extra = {}) => {
+    const entry = { ...audit, ...extra, status: res.status, outcome: res.body.result || res.body.error, at: new Date().toISOString() }
+    if (res.status >= 400) logger.warn('[devhub-action]', JSON.stringify(entry))
+    else logger.info('[devhub-action]', JSON.stringify(entry))
+    return res
+  }
+
+  const user = await deps.loadUser(session.user)
+  if (!user || !hasAppReportsAccess(user)) return finish(fail(403, 'forbidden_role'))
+  const def = ACTIONS[body?.action]
+  if (!def) return finish(fail(400, 'unknown_action'))
+  if (!isActionEnabled(def.id, env)) return finish(fail(403, 'action_disabled'))
+  const v = def.validate(body)
+  if (v.error) return finish(fail(400, 'invalid_input', { message: v.error }))
+  if (!deps.github) return finish(fail(503, 'not_configured'))
+  const identity = await deps.getIdentity(session.user)
+  if (!identity?.login) return finish(fail(403, 'github_not_linked'))
+  audit.actorLogin = identity.login
+
+  const key = typeof body.idempotencyKey === 'string' && KEY_RE.test(body.idempotencyKey) ? `${session.user.id}:${body.idempotencyKey}` : null
+  if (key && deps.idempotency?.get(key)) {
+    const prev = deps.idempotency.get(key)
+    return finish({ status: prev.status, body: { ...prev.body, replay: true } }, { replay: true })
+  }
+
+  try {
+    // ===== המצב הנוכחי (טרי) והמאגר שעליו נבדקת ההרשאה =====
+    let state
+    let repo
+    if (def.target === 'report') {
+      const report = await deps.reports?.load(v.reportId)
+      if (!report) return finish(fail(404, 'report_not_found'))
+      const [owner, name] = String(report.repo).split('/')
+      if (owner !== 'Otzaria' || !name) return finish(fail(400, 'repo_mismatch'))
+      repo = name
+      if (!report.pending) return finish(fail(409, 'report_not_pending', { current: report.issueNumber ?? null }))
+      const issue = await deps.github.loadIssueState(repo, v.number)
+      if (!issue) return finish(fail(404, 'issue_not_found'))
+      state = { repo: report.repo, issueNumber: report.issueNumber ?? null }
+    } else {
+      repo = v.repo
+      state = await deps.github.loadIssueState(repo, v.number)
+      if (!state) return finish(fail(404, 'issue_not_found'))
+      if (state.repo && state.repo.toLowerCase() !== repo.toLowerCase()) return finish(fail(409, 'moved', { current: state.repo }))
+    }
+
+    // ===== הרשאה ב-GitHub של החשבון המקושר — במאגר, ובהעברה גם ביעד =====
+    const have = await deps.github.permission(repo, identity.login)
+    if (!permissionAtLeast(have, def.permission)) return finish(fail(403, 'github_permission', { repo, need: def.permission }))
+    if (def.secondRepo) {
+      const target = v[def.secondRepo]
+      const haveTarget = await deps.github.permission(target, identity.login)
+      if (!permissionAtLeast(haveTarget, def.permission)) return finish(fail(403, 'github_permission', { repo: target, need: def.permission }))
+      state.targetRepositoryId = await deps.github.repositoryId(target)
+      if (!state.targetRepositoryId) return finish(fail(404, 'issue_not_found', { message: 'מאגר היעד לא נמצא.' }))
+    }
+
+    // ===== שינוי בידי מישהו אחר / כבר בערך הרצוי =====
+    const current = def.current(state)
+    const expectedOk = def.compareExpected ? def.compareExpected(v.expected, current) : def.same(v.expected ?? null, current)
+    if (!expectedOk) return finish(fail(409, 'conflict', { current }))
+    const desired = def.desired(v, state)
+    if (def.same(current, desired)) {
+      const res = { status: 200, body: { ok: true, result: 'noop', message: 'הערך כבר כזה — לא נשלח דבר.', current } }
+      if (key) deps.idempotency?.set(key, res)
+      return finish(res)
+    }
+    if (def.id === 'approve-transfer' && state.labels?.some((l) => FROM_APP_LABELS.includes(l)) && !isTransferFixDeployed(env)) {
+      return finish(fail(409, 'transfer_blocked'))
+    }
+
+    // ===== התוכנית =====
+    const ctx = { org: 'Otzaria', actorLogin: identity.login, project: null }
+    if (PROJECT_ACTIONS.has(def.id) && !(def.id === 'triage-decision' && v.decision === 'reject')) ctx.project = await deps.github.projectMeta()
+    let steps
+    try {
+      steps = def.plan(state, v, ctx)
+    } catch (err) {
+      if (err?.code === 'project_meta') return finish(fail(502, 'project_meta'))
+      throw err
+    }
+    const dryRun = isDryRunForced(env) || body.dryRun === true || !actionsWriteToken(env)
+    if (dryRun) {
+      const res = { status: 200, body: { ok: true, result: 'dry-run', message: 'תוכנית בלבד — לא נשלח דבר ל-GitHub.', plan: planView(steps), current, desired } }
+      if (key) deps.idempotency?.set(key, res)
+      return finish(res, { dryRun: true, steps: steps.length })
+    }
+
+    // ===== ביצוע =====
+    const done = await deps.github.execute(steps.filter((s) => s.kind !== 'site'))
+    for (const s of steps.filter((x) => x.kind === 'site')) {
+      if (s.op === 'link-report') {
+        const linked = await deps.reports.link({ reportId: s.reportId, issueNumber: s.issueNumber, issueUrl: s.issueUrl })
+        if (!linked) return finish(fail(409, 'report_not_pending'))
+        done.push(s.description)
+      }
+    }
+    const res = { status: 200, body: { ok: true, result: 'done', message: 'בוצע.', done } }
+    if (key) deps.idempotency?.set(key, res)
+    return finish(res, { dryRun: false, steps: done.length })
+  } catch (error) {
+    const info = githubErrorInfo(error)
+    const { title, description } = describeGithubError(info)
+    return finish({ status: info.kind === 'rate-limit' ? 429 : 502, body: { ok: false, error: `github_${info.kind}`, message: `${title}. ${description}`, resetAt: info.resetAt } }, { githubError: String(error?.message || '').slice(0, 200) })
+  }
+}

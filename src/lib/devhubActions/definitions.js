@@ -1,0 +1,223 @@
+/**
+ * הגדרות הפעולות של אזור המפתחים — טהור: אימות קלט, הערך הנוכחי, הערך הרצוי, והתוכנית (רשימת הכתיבות
+ * המדויקות ל-GitHub או לרשומת הדיווח באתר). אין כאן שום רשת: הקריאה והכתיבה ב-github.js, והתזמור ב-handler.js.
+ *
+ * כל פעולה כותבת למקור האמת שלה, בלי מסד משימות מקביל:
+ *   שדות לוח העבודה (Status, תחום) → updateProjectV2ItemFieldValue (ואם ה-issue עוד לא בלוח — addProjectV2ItemById)
+ *   עדיפות → setIssueFieldValue (שדה ה-issue של הארגון)
+ *   תוויות / שיוך → REST של ה-issue;  העברה → transferIssue
+ *   דחיית המלצת סיווג → תגובה ב-issue (תיעוד ההחלטה במקום שבו היא נראית)
+ *   קישור דיווח ל-issue קיים → רשומת הדיווח באתר (AppReport — האתר הוא מקור האמת שלה), באותם שדות שבהם
+ *   הבדיקה האוטומטית מקשרת דיווח (triage-decision.js)
+ *
+ * permission — ההרשאה המינימלית ב-GitHub של החשבון המקושר של המבצע, במאגר היעד (ובהעברה — גם במאגר היעד החדש).
+ */
+import { GITHUB_LOGIN_RE } from '../devhub/visibility.js'
+import {
+  AREA_FIELD, PRIORITIES, PRIORITY_FIELD_ID, PRIORITY_OPTION_IDS, PROJECT_AREAS, PROJECT_STATUSES, STATUS_FIELD, STATUS_READY,
+} from '../devhub/projectFields.js'
+
+const REPO_RE = /^[A-Za-z0-9._-]{1,100}$/
+const LABEL_RE = /^[^\u0000-\u001f,]{1,50}$/
+const REPORT_ID_RE = /^[A-Za-z0-9-]{1,80}$/
+const MAX_LABELS = 10
+
+const sortedSet = (list) => [...new Set((list || []).map(String))].sort()
+const sameList = (a, b) => JSON.stringify(sortedSet(a)) === JSON.stringify(sortedSet(b))
+
+/** אימות משותף: מאגר, מספר issue ו-expected (חובה — לזיהוי שינוי בידי מישהו אחר) */
+function baseInput(input) {
+  const repo = String(input?.repo || '')
+  const number = Number(input?.number)
+  if (!REPO_RE.test(repo)) return { error: 'מאגר לא תקין' }
+  if (!Number.isInteger(number) || number <= 0) return { error: 'מספר issue לא תקין' }
+  if (!input || !('expected' in input)) return { error: 'חסר הערך הנוכחי שהוצג (expected) — נדרש כדי לזהות שינוי בידי מישהו אחר' }
+  return { repo, number, expected: input.expected ?? null }
+}
+
+/** צעדי כתיבה לשדה בחירה של לוח העבודה */
+function projectFieldSteps(state, project, fieldName, value) {
+  const field = project?.fields?.[fieldName]
+  const optionId = field?.options?.[value]
+  if (!project?.projectId || !field?.id || !optionId) throw Object.assign(new Error(`project field ${fieldName}/${value} not found`), { code: 'project_meta' })
+  const steps = []
+  if (!state.projectItemId) {
+    steps.push({
+      kind: 'graphql', id: 'add-item', description: 'הוספת ה-issue ללוח העבודה',
+      query: 'mutation($projectId:ID!,$contentId:ID!){addProjectV2ItemById(input:{projectId:$projectId,contentId:$contentId}){item{id}}}',
+      variables: { projectId: project.projectId, contentId: state.issueId },
+    })
+  }
+  steps.push({
+    kind: 'graphql', description: `${fieldName} ← ${value}`,
+    query: 'mutation($projectId:ID!,$itemId:ID!,$fieldId:ID!,$optionId:String!){updateProjectV2ItemFieldValue(input:{projectId:$projectId,itemId:$itemId,fieldId:$fieldId,value:{singleSelectOptionId:$optionId}}){projectV2Item{id}}}',
+    variables: { projectId: project.projectId, itemId: state.projectItemId || { fromStep: 'add-item', path: 'addProjectV2ItemById.item.id' }, fieldId: field.id, optionId },
+  })
+  return steps
+}
+
+const issuePath = (org, repo, number) => `/repos/${encodeURIComponent(org)}/${encodeURIComponent(repo)}/issues/${number}`
+
+function selectAction({ id, label, field, options, stateKey }) {
+  return {
+    id, label, permission: 'triage', target: 'issue',
+    validate(input) {
+      const b = baseInput(input)
+      if (b.error) return b
+      const value = String(input.value || '')
+      if (!options.includes(value)) return { error: `ערך לא מוכר: ${value}` }
+      return { ...b, value }
+    },
+    current: (state) => state[stateKey] ?? null,
+    desired: (v) => v.value,
+    same: (a, b) => a === b,
+    plan: (state, v, ctx) => projectFieldSteps(state, ctx.project, field, v.value),
+  }
+}
+
+export const ACTIONS = Object.freeze({
+  'set-area': selectAction({ id: 'set-area', label: 'שינוי תחום', field: AREA_FIELD, options: PROJECT_AREAS, stateKey: 'area' }),
+  'set-status': selectAction({ id: 'set-status', label: 'שינוי Status בלוח העבודה', field: STATUS_FIELD, options: PROJECT_STATUSES, stateKey: 'status' }),
+
+  'set-priority': {
+    id: 'set-priority', label: 'שינוי עדיפות', permission: 'triage', target: 'issue',
+    validate(input) {
+      const b = baseInput(input)
+      if (b.error) return b
+      const value = String(input.value || '')
+      if (!PRIORITIES.some((p) => p.value === value)) return { error: `עדיפות לא מוכרת: ${value}` }
+      return { ...b, value }
+    },
+    current: (state) => state.priority ?? null,
+    desired: (v) => v.value,
+    same: (a, b) => a === b,
+    plan: (state, v) => [{
+      kind: 'graphql', description: `עדיפות ← ${v.value}`,
+      query: 'mutation($issueId:ID!,$fieldId:ID!,$optionId:ID!){setIssueFieldValue(input:{issueId:$issueId,issueFields:[{fieldId:$fieldId,singleSelectOptionId:$optionId}]}){issue{id}}}',
+      variables: { issueId: state.issueId, fieldId: PRIORITY_FIELD_ID, optionId: PRIORITY_OPTION_IDS[v.value] },
+    }],
+  },
+
+  'set-labels': {
+    id: 'set-labels', label: 'שינוי תוויות', permission: 'triage', target: 'issue',
+    validate(input) {
+      const b = baseInput(input)
+      if (b.error) return b
+      const add = sortedSet(input.add)
+      const remove = sortedSet(input.remove)
+      if (!add.length && !remove.length) return { error: 'לא נבחרה תווית להוספה או להסרה' }
+      if (add.length + remove.length > MAX_LABELS) return { error: `עד ${MAX_LABELS} תוויות בפעולה אחת` }
+      if (![...add, ...remove].every((l) => LABEL_RE.test(l))) return { error: 'שם תווית לא תקין' }
+      if (add.some((l) => remove.includes(l))) return { error: 'אותה תווית גם להוספה וגם להסרה' }
+      if (!Array.isArray(b.expected)) return { error: 'expected צריך להיות רשימת התוויות שהוצגה' }
+      return { ...b, add, remove }
+    },
+    current: (state) => sortedSet(state.labels),
+    desired: (v, state) => sortedSet([...(state.labels || []).filter((l) => !v.remove.includes(l)), ...v.add]),
+    same: sameList,
+    plan(state, v, ctx) {
+      const steps = []
+      const add = v.add.filter((l) => !state.labels.includes(l))
+      if (add.length) steps.push({ kind: 'rest', method: 'POST', path: `${issuePath(ctx.org, v.repo, v.number)}/labels`, body: { labels: add }, description: `הוספת תוויות: ${add.join(', ')}` })
+      for (const l of v.remove.filter((x) => state.labels.includes(x))) {
+        steps.push({ kind: 'rest', method: 'DELETE', path: `${issuePath(ctx.org, v.repo, v.number)}/labels/${encodeURIComponent(l)}`, description: `הסרת התווית ${l}` })
+      }
+      return steps
+    },
+  },
+
+  assign: {
+    id: 'assign', label: 'שיוך למפתח', permission: 'triage', target: 'issue',
+    validate(input) {
+      const b = baseInput(input)
+      if (b.error) return b
+      const assignee = String(input.assignee || '')
+      if (!GITHUB_LOGIN_RE.test(assignee)) return { error: 'שם משתמש GitHub לא תקין' }
+      if (!Array.isArray(b.expected)) return { error: 'expected צריך להיות רשימת המשויכים שהוצגה' }
+      return { ...b, assignee }
+    },
+    current: (state) => sortedSet(state.assignees),
+    desired: (v, state) => sortedSet([...(state.assignees || []), v.assignee]),
+    same: (a, b) => sameList(a.map((x) => x.toLowerCase()), b.map((x) => x.toLowerCase())),
+    plan: (_state, v, ctx) => [{ kind: 'rest', method: 'POST', path: `${issuePath(ctx.org, v.repo, v.number)}/assignees`, body: { assignees: [v.assignee] }, description: `שיוך ל-${v.assignee}` }],
+  },
+
+  'triage-decision': {
+    id: 'triage-decision', label: 'אישור או דחייה של המלצת סיווג', permission: 'triage', target: 'issue',
+    validate(input) {
+      const b = baseInput(input)
+      if (b.error) return b
+      const decision = input.decision
+      const area = String(input.recommendedArea || '')
+      if (!['accept', 'reject'].includes(decision)) return { error: 'החלטה לא מוכרת (accept / reject)' }
+      if (!PROJECT_AREAS.includes(area)) return { error: `תחום מומלץ לא מוכר: ${area}` }
+      if (b.expected !== null && typeof b.expected !== 'object') return { error: 'expected צריך להיות {area, status} שהוצגו' }
+      return { ...b, decision, area }
+    },
+    current: (state) => ({ area: state.area ?? null, status: state.status ?? null }),
+    // דחייה לא משנה שדות — תמיד נכתבת (כתגובה); אישור — תחום + "מוכן לטיפול"
+    desired: (v, state) => (v.decision === 'accept' ? { area: v.area, status: STATUS_READY } : { area: state.area ?? null, status: state.status ?? null, rejected: true }),
+    same: (a, b) => !b.rejected && a.area === b.area && a.status === b.status,
+    compareExpected: (expected, current) => (expected?.area ?? null) === current.area && (expected?.status ?? null) === current.status,
+    plan(state, v, ctx) {
+      if (v.decision === 'accept') {
+        return [
+          ...projectFieldSteps(state, ctx.project, AREA_FIELD, v.area),
+          ...projectFieldSteps({ ...state, projectItemId: state.projectItemId }, ctx.project, STATUS_FIELD, STATUS_READY).filter((s) => s.id !== 'add-item'),
+        ]
+      }
+      return [{
+        kind: 'rest', method: 'POST', path: `${issuePath(ctx.org, v.repo, v.number)}/comments`, description: 'תיעוד הדחייה כתגובה ב-issue',
+        body: { body: `המלצת הסיווג (תחום: ${v.area}) נדחתה דרך אזור המפתחים באתר, בידי @${ctx.actorLogin}. הסיווג נשאר פתוח להחלטה.` },
+      }]
+    },
+  },
+
+  'approve-transfer': {
+    id: 'approve-transfer', label: 'אישור העברה למאגר אחר', permission: 'write', target: 'issue', secondRepo: 'targetRepo',
+    validate(input) {
+      const b = baseInput(input)
+      if (b.error) return b
+      const targetRepo = String(input.targetRepo || '')
+      if (!REPO_RE.test(targetRepo)) return { error: 'מאגר יעד לא תקין' }
+      if (targetRepo.toLowerCase() === b.repo.toLowerCase()) return { error: 'מאגר היעד זהה למאגר המקור' }
+      return { ...b, targetRepo }
+    },
+    current: (state) => state.repo,
+    desired: (v) => v.targetRepo,
+    same: (a, b) => String(a).toLowerCase() === String(b).toLowerCase(),
+    plan: (state, v) => [{
+      kind: 'graphql', description: `העברה ל-${v.targetRepo}`,
+      query: 'mutation($issueId:ID!,$repositoryId:ID!){transferIssue(input:{issueId:$issueId,repositoryId:$repositoryId}){issue{url}}}',
+      variables: { issueId: state.issueId, repositoryId: state.targetRepositoryId },
+    }],
+  },
+
+  'link-report': {
+    id: 'link-report', label: 'קישור דיווח מהתוכנה ל-issue קיים', permission: 'triage', target: 'report',
+    validate(input) {
+      const reportId = String(input?.reportId || '')
+      const number = Number(input?.number)
+      if (!REPORT_ID_RE.test(reportId)) return { error: 'מזהה דיווח לא תקין' }
+      if (!Number.isInteger(number) || number <= 0) return { error: 'מספר issue לא תקין' }
+      if (!input || !('expected' in input)) return { error: 'חסר הערך הנוכחי שהוצג (expected)' }
+      return { reportId, number, expected: input.expected ?? null }
+    },
+    current: (state) => state.issueNumber ?? null,
+    desired: (v) => v.number,
+    same: (a, b) => a === b,
+    plan: (state, v) => [{
+      kind: 'site', op: 'link-report', description: `קישור הדיווח ל-${state.repo}#${v.number}`,
+      reportId: v.reportId, issueNumber: v.number, issueUrl: `https://github.com/${state.repo}/issues/${v.number}`,
+    }],
+  },
+})
+
+export const ACTION_IDS = Object.freeze(Object.keys(ACTIONS))
+
+const LEVELS = ['read', 'triage', 'write', 'maintain', 'admin']
+/** האם הרשאת GitHub (role_name / permission) מספיקה לרמה הנדרשת */
+export function permissionAtLeast(have, need) {
+  const h = LEVELS.indexOf(String(have || '').toLowerCase())
+  return h !== -1 && h >= LEVELS.indexOf(need)
+}

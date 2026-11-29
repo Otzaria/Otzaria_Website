@@ -12,6 +12,7 @@ import PageHeader from '@/components/ui/PageHeader'
 import DevhubTabs from '@/components/developers/DevhubTabs'
 import { isDevhubEnabled } from '@/lib/devhub/flags'
 import { devhubTabs } from '@/lib/devhub/sections'
+import { isActionsEnabled } from '@/lib/devhubActions/flags'
 
 export const dynamic = 'force-dynamic'
 
@@ -32,7 +33,7 @@ export default async function DevelopersLayout({ children }) {
             title="אזור המפתחים"
             subtitle="איך מצטרפים לפיתוח אוצריא, אילו מאגרים יש, ומה פירוש המונחים — הכול במקום אחד, עם קישורים ישירים ל-GitHub."
           />
-          <DevhubTabs tabs={devhubTabs(session?.user)} className="mb-6" />
+          <DevhubTabs tabs={devhubTabs(session?.user, { actionsEnabled: isActionsEnabled() })} className="mb-6" />
           {children}
         </div>
       </main>

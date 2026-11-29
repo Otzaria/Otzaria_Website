@@ -1,0 +1,130 @@
+/**
+ * הקריאה והכתיבה של חבילת הפעולות מול GitHub.
+ *
+ * קריאה — טרייה תמיד (בלי המטמון של דקה): ההחלטה אם מותר ואם הערך השתנה בידי מישהו אחר חייבת להתבסס על המצב
+ * הנוכחי. משתמשת בטוקן הקריאה (GITHUB_DEVHUB_TOKEN) ובשכבה הקיימת (github.js — מגבלת קצב, ניסיון חוזר לקריאה).
+ * כתיבה — בטוקן נפרד (GITHUB_DEVHUB_ACTIONS_TOKEN), צעד אחרי צעד, בלי ניסיון חוזר (כתיבה אינה בהכרח אידמפוטנטית).
+ * fetch מוזרק: בבדיקות אין רשת, ואין שום כתיבה אמיתית.
+ */
+import { createDevhubGithub, createTtlCache, DevhubGithubError } from '../devhub/github.js'
+import { issueMetaFromNode } from '../devhub/issueMeta.js'
+import { AREA_FIELD, PROJECT_NUMBER, STATUS_FIELD } from '../devhub/projectFields.js'
+
+const API = 'https://api.github.com'
+const TIMEOUT_MS = 20_000
+
+const ISSUE_STATE_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){issue(number:$number){
+ id number state updatedAt repository{name}
+ labels(first:50){nodes{name}} assignees(first:20){nodes{login}}
+ projectItems(first:10){nodes{id project{id number owner{... on Organization{login}}}
+  status:fieldValueByName(name:"${STATUS_FIELD}"){... on ProjectV2ItemFieldSingleSelectValue{name optionId}}
+  area:fieldValueByName(name:"${AREA_FIELD}"){... on ProjectV2ItemFieldSingleSelectValue{name optionId}}}}
+ issueFieldValues(first:10){nodes{... on IssueFieldSingleSelectValue{name optionId field{... on IssueFieldSingleSelect{id name}}}}}}}}`
+
+const REPO_ID_QUERY = 'query($owner:String!,$name:String!){repository(owner:$owner,name:$name){id}}'
+
+const PROJECT_META_QUERY = `query($org:String!,$number:Int!){organization(login:$org){projectV2(number:$number){id
+ fields(first:50){nodes{... on ProjectV2SingleSelectField{id name options{id name}}}}}}}`
+
+/** המצב הנוכחי של issue (טהור, מצורת ISSUE_STATE_QUERY) */
+export function issueStateFromNode(issue) {
+  if (!issue) return null
+  const meta = issueMetaFromNode(issue)
+  return {
+    issueId: issue.id,
+    number: issue.number,
+    repo: issue.repository?.name ?? null,
+    state: issue.state,
+    updatedAt: issue.updatedAt,
+    labels: (issue.labels?.nodes || []).map((l) => l.name),
+    assignees: (issue.assignees?.nodes || []).map((a) => a.login),
+    projectItemId: meta.projectItemId,
+    status: meta.status,
+    area: meta.area,
+    priority: meta.priority,
+  }
+}
+
+/** מטא-נתוני לוח העבודה: מזהה ה-Project, ולכל שדה בחירה — מזהה ומפת אפשרויות (שם → מזהה) */
+export function projectMetaFromNode(project) {
+  if (!project?.id) return null
+  const fields = {}
+  for (const f of project.fields?.nodes || []) {
+    if (f?.id && f.options) fields[f.name] = { id: f.id, options: Object.fromEntries(f.options.map((o) => [o.name, o.id])) }
+  }
+  return { projectId: project.id, fields }
+}
+
+/**
+ * @param {{ readToken: string, writeToken?: string|null, fetchImpl?: typeof fetch, org?: string }} opts
+ */
+export function createActionsGithub({ readToken, writeToken = null, fetchImpl = fetch, org = 'Otzaria' }) {
+  // ttlMs: 0 — בלי מטמון: כל קריאה יוצאת ל-GitHub
+  const read = createDevhubGithub({ token: readToken, fetchImpl, cache: createTtlCache({ ttlMs: 0 }), userAgent: 'otzaria-developer-hub-actions' })
+
+  async function loadIssueState(repo, number) {
+    const data = await read.graphql(ISSUE_STATE_QUERY, { owner: org, name: repo, number })
+    return issueStateFromNode(data?.repository?.issue)
+  }
+
+  async function repositoryId(name) {
+    const data = await read.graphql(REPO_ID_QUERY, { owner: org, name })
+    return data?.repository?.id ?? null
+  }
+
+  async function projectMeta(number = PROJECT_NUMBER) {
+    const data = await read.graphql(PROJECT_META_QUERY, { org, number })
+    return projectMetaFromNode(data?.organization?.projectV2)
+  }
+
+  /** ההרשאה של login במאגר (role_name: read/triage/write/maintain/admin), או null כשאין */
+  async function permission(repo, login) {
+    const r = await read.restStatus(`/repos/${encodeURIComponent(org)}/${encodeURIComponent(repo)}/collaborators/${encodeURIComponent(login)}/permission`)
+    if (r.status !== 200) return null
+    return r.data?.role_name || r.data?.permission || null
+  }
+
+  async function write(url, init) {
+    if (!writeToken) throw new DevhubGithubError('GITHUB_DEVHUB_ACTIONS_TOKEN missing', 0, { kind: 'auth' })
+    let res
+    try {
+      res = await fetchImpl(url, {
+        ...init,
+        headers: {
+          Accept: 'application/vnd.github+json', Authorization: `Bearer ${writeToken}`, 'X-GitHub-Api-Version': '2022-11-28',
+          'User-Agent': 'otzaria-developer-hub-actions', ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+        },
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      })
+    } catch (err) {
+      throw new DevhubGithubError(`GitHub write failed: ${err?.message}`, 0, { kind: 'unavailable', timeout: err?.name === 'TimeoutError' })
+    }
+    const text = await res.text()
+    let data = null
+    try { data = text ? JSON.parse(text) : null } catch { /* לא JSON */ }
+    if (!res.ok) throw new DevhubGithubError(`GitHub write ${res.status}: ${data?.message || ''}`, res.status)
+    if (data?.errors?.length) throw new DevhubGithubError(`GitHub GraphQL: ${data.errors[0]?.message || ''}`, 422)
+    return data
+  }
+
+  const pick = (obj, path) => path.split('.').reduce((o, k) => (o == null ? o : o[k]), obj)
+
+  /** ביצוע צעדי GitHub בתוכנית, לפי הסדר; ערך {fromStep, path} נלקח מתוצאת צעד קודם */
+  async function execute(steps) {
+    const results = {}
+    const done = []
+    for (const step of steps) {
+      if (step.kind === 'graphql') {
+        const variables = Object.fromEntries(Object.entries(step.variables).map(([k, v]) => [k, v && typeof v === 'object' && v.fromStep ? pick(results[v.fromStep], v.path) : v]))
+        const data = await write(`${API}/graphql`, { method: 'POST', body: JSON.stringify({ query: step.query, variables }) })
+        if (step.id) results[step.id] = data?.data
+      } else if (step.kind === 'rest') {
+        await write(`${API}${step.path}`, { method: step.method, body: step.body ? JSON.stringify(step.body) : undefined })
+      } else continue
+      done.push(step.description)
+    }
+    return done
+  }
+
+  return { loadIssueState, repositoryId, projectMeta, permission, execute }
+}

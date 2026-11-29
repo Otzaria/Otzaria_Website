@@ -8,6 +8,10 @@ import { shabbatRetry } from '@/lib/shabbat-retry';
 import { isProtectedPath } from '@/lib/protected-routes';
 // אזור המפתחים כבוי (DEVELOPER_HUB_ENABLED) — 404 אמיתי (ראו למטה)
 import { isDevhubEnabled, isDevhubPath } from '@/lib/devhub/flags';
+import { isActionsEnabled } from '@/lib/devhubActions/flags';
+
+const ACTIONS_PATH = '/library/developers/actions';
+const isActionsPath = (path) => path === ACTIONS_PATH || path.startsWith(`${ACTIONS_PATH}/`);
 // מפתח-גישה של תוכנת-הספר לנתיבי הניהול של הגהת-העמודים (טהור, בלי מסד)
 import { proxyLetsBearerThrough } from '@/lib/pageProof/tokenRules';
 import { proxyLetsBearerThrough as tzuratLetsBearerThrough } from '@/lib/tzuratHadaf/tokenRules';
@@ -108,6 +112,8 @@ const authProxy = withAuth(
     // אזור המפתחים כבוי: rewrite לנתיב שאינו קיים — דף 404 של האתר עם סטטוס 404. notFound() ב-layout של האזור
     // לבדו יוצא כ-200 (library/loading.jsx עוטף ב-Suspense והתשובה כבר התחילה), כלומר soft 404.
     if (isDevhubPath(path) && !isDevhubEnabled()) return NextResponse.rewrite(new URL('/developers-hub-disabled', req.url));
+    // אותו דבר למסך הפעולות כשהמתג הראשי של הפעולות כבוי
+    if (isActionsPath(path) && !isActionsEnabled()) return NextResponse.rewrite(new URL('/developers-hub-disabled', req.url));
 
     // Redirects מהנתיבים הישנים לחדשים
     // /library/book/* -> /library/books/*

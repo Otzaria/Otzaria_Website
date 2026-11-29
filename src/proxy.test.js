@@ -234,4 +234,22 @@ describe('proxy — אזור המפתחים כבוי (DEVELOPER_HUB_ENABLED)', (
     delete process.env.DEVELOPER_HUB_ENABLED
     expect((await withSession('/library/developersX')).headers.get('x-middleware-rewrite')).toBeNull()
   })
+
+  it('האזור דלוק והפעולות כבויות — /library/developers/actions הוא 404 אמיתי, ושאר האזור עובר', async () => {
+    const savedActions = process.env.DEVELOPER_HUB_ACTIONS_ENABLED
+    try {
+      process.env.DEVELOPER_HUB_ENABLED = '1'
+      delete process.env.DEVELOPER_HUB_ACTIONS_ENABLED
+      for (const path of ['/library/developers/actions', '/library/developers/actions/x']) {
+        expect((await withSession(path)).headers.get('x-middleware-rewrite'), path).toMatch(/\/developers-hub-disabled$/)
+      }
+      expect(passed(await withSession('/library/developers/tasks'))).toBe(true)
+      expect((await withSession('/library/developers/actionsX')).headers.get('x-middleware-rewrite')).toBeNull()
+      process.env.DEVELOPER_HUB_ACTIONS_ENABLED = '1'
+      expect(passed(await withSession('/library/developers/actions'))).toBe(true)
+    } finally {
+      if (savedActions === undefined) delete process.env.DEVELOPER_HUB_ACTIONS_ENABLED
+      else process.env.DEVELOPER_HUB_ACTIONS_ENABLED = savedActions
+    }
+  })
 })
