@@ -33,6 +33,7 @@ export const HANDOFF_REASON_LABELS = {
   needs_review: 'השירות ביקש הכרעה אנושית',
   service_conflict: 'השירות דיווח על התנגשות',
   service_modified_proposal: 'השירות שינה את ההצעה',
+  inexact_match_review: 'השורה אותרה לפי התוכן בלי תגיות — נדרש אישור אנושי',
   auto_publish_not_permitted: 'פרסום אוטומטי אינו מותר',
   already_fixed_unverified: 'השירות טען "כבר תוקן" ולא אומת',
   manual_reject_review: 'השירות המליץ לדחות',
@@ -46,9 +47,57 @@ export const HANDOFF_REASON_LABELS = {
   structural_change: 'שינוי מבני',
   source_changed_after_approval: 'המקור השתנה אחרי האישור',
   publish_failed: 'הפרסום נכשל',
+  pr_closed_not_absorbed: 'ה-PR נסגר בלי מיזוג והתיקון לא נקלט ב-main',
+  source_changed_after_pr_close: 'המקור השתנה אחרי סגירת ה-PR',
+  pr_rejected_by_maintainer: 'מנהל הספרייה סימן את ה-PR כלא נקלט',
+  pr_closed_unverified: 'ה-PR נסגר ולא ניתן היה לבדוק את main עד תום ההמתנה',
   worker_error: 'תקלה פנימית חוזרת בעיבוד האוטומטי',
   volunteer_released: 'שוחרר ע"י מתנדב',
   claim_expired: 'תוקף השיוך פג',
   final_state: 'הדיווח כבר סגור',
   manual_active: 'מתנדב כבר מטפל',
+  // מצב משיכה (CONTRACT §3.7)
+  agent_not_configured: 'שירות הבדיקה (משיכה) אינו מוגדר',
+  agent_misconfigured: 'הגדרת שירות הבדיקה (משיכה) שגויה',
+  lease_expired_repeatedly: 'שירות הבדיקה איבד את המשימה שוב ושוב (קריסה או ניתוק)',
+  prepare_failed: 'תקלה פנימית בהכנת הבדיקה האוטומטית',
+  result_apply_failed: 'תקלה פנימית ביישום תשובת שירות הבדיקה',
 };
+
+// תצוגת הראיות של שירות הבדיקה למתנדבים (VerificationEvidence.jsx). קוד שאינו כאן מוצג כמו שהוא.
+export const VERIFY_DECISION_LABELS = {
+  approved: 'השירות המליץ לאשר',
+  rejected: 'השירות המליץ לדחות',
+  needs_review: 'השירות ביקש הכרעה אנושית',
+  conflict: 'השירות דיווח על התנגשות',
+  already_fixed: 'השירות טען שכבר תוקן',
+}
+export const VERIFY_REASON_LABELS = {
+  ok: 'תקין',
+  source_not_found: 'המקור לא אותר',
+  source_ambiguous: 'המקור עמום',
+  selection_not_found: 'הקטע המסומן לא נמצא',
+  selection_ambiguous: 'הקטע המסומן עמום',
+  source_changed: 'המקור השתנה',
+  proposal_identical: 'ההצעה זהה למקור',
+  proposal_invalid: 'ההצעה אינה תקינה',
+  content_doubtful: 'התוכן מוטל בספק',
+  content_wrong: 'התוכן שגוי',
+  structural_change: 'שינוי מבני',
+  out_of_scope: 'מחוץ לתחום הבדיקה',
+  service_capacity: 'השירות עמוס',
+  manual_required: 'נדרשת בדיקה ידנית',
+}
+export const EVIDENCE_KIND_LABELS = {
+  scan_ocr: 'סריקה (זיהוי תווים)',
+  scan_textlayer: 'שכבת טקסט של הסריקה',
+  parallel_text: 'טקסט מקביל',
+  site_page: 'עמוד באתר העריכה',
+  lexical: 'מילון ולשון',
+  llm: 'מודל שפה',
+}
+export const EVIDENCE_SUPPORTS_LABELS = {
+  fix: 'תומך בתיקון',
+  original: 'תומך בנוסח הקיים',
+  neither: 'אינו מכריע',
+}

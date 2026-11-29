@@ -2,6 +2,8 @@ import { withAuth } from 'next-auth/middleware';
 import { NextResponse } from 'next/server';
 import { adminRouteDecision } from '@/lib/adminRouteAccess';
 import { shabbatGate } from '@/lib/shabbat-cache';
+// מתי לחזור אחרי החסימה: סוף חלון המנוחה לפי הזמנים (kosher-zmanim; ה-proxy רץ ב-Node.js)
+import { shabbatRetry } from '@/lib/shabbat-retry';
 // רשימת הנתיבים המוגנים במקום אחד: src/lib/protected-routes.js
 import { isProtectedPath } from '@/lib/protected-routes';
 // מפתח-גישה של תוכנת-הספר לנתיבי הניהול של הגהת-העמודים (טהור, בלי מסד)
@@ -36,7 +38,8 @@ async function isAssurBemlacha(event) {
   return shabbatGate.isAssurBemlacha(event);
 }
 
-function blockResponse() {
+// retry — shabbatRetry(): Retry-After בשניות שלמות עד סוף חלון המנוחה (לפחות 60, בלי תקרה), ו-retryAt (סוף החלון).
+function blockResponse(retry) {
   const html = `<!doctype html>
 <html lang="he" dir="rtl">
 <head>
@@ -76,20 +79,20 @@ function blockResponse() {
       'content-type': 'text/html; charset=utf-8',
       // לא לשמור במטמון — כדי שהחסימה תוסר מיד בצאת השבת.
       'cache-control': 'no-store, must-revalidate',
-      'retry-after': '3600',
+      'retry-after': String(retry.retryAfter),
     },
   });
 }
 
-// דחיית בקשות API בשבת — JSON במקום HTML.
-function blockResponseJson() {
+// דחיית בקשות API בשבת — JSON במקום HTML, ובו גם retryAt (ISO UTC): מתי לחזור.
+function blockResponseJson(retry) {
   return NextResponse.json(
-    { error: 'shabbat', message: BLOCK_MESSAGE },
+    { error: 'shabbat', message: BLOCK_MESSAGE, retryAt: retry.retryAt.toISOString() },
     {
       status: 503,
       headers: {
         'cache-control': 'no-store, must-revalidate',
-        'retry-after': '3600',
+        'retry-after': String(retry.retryAfter),
       },
     }
   );
@@ -165,7 +168,8 @@ export default async function proxy(req, event) {
   // דפים מקבלים HTML, ו-API מקבל JSON של דחייה.
   const ua = req.headers.get('user-agent') ?? '';
   if (!apiExempt && !BOT_REGEX.test(ua) && await isAssurBemlacha(event)) {
-    return isApi ? blockResponseJson() : blockResponse();
+    const retry = shabbatRetry(new Date());
+    return isApi ? blockResponseJson(retry) : blockResponse(retry);
   }
 
   // העברה ללוגיקת ההרשאות הקיימת.

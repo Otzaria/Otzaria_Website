@@ -97,6 +97,17 @@ const ErrorReportSchema = new mongoose.Schema({
     message: String,
     authorityExceeded: Boolean,
     completedAt: Date,
+    // ראיות השירות (evidence[], חוזה B): להצגה למתנדבים בלבד
+    evidence: {
+      type: [{ kind: String, source: String, edition: String, ref: String, page: String, snippet: String, supports: String, score: Number, assetId: String, _id: false }],
+      default: undefined,
+    },
+    // הסבר אוטומטי של מודל שפה (volunteer_explanation): להצגה למתנדבים בלבד, אינו משפיע על ההחלטה
+    volunteerExplanation: { type: { text: String, model: String, note: String, _id: false }, default: undefined },
+    // המשימה הפעילה (worker.js): מזהה המשימה, ה-fence של התפיסה הנוכחית ותוקף ה-lease שלה (לעולם לא מאוחר מזה
+    // שבמשימה). כל כתיבת החלטה מותנית בו — fence זהה ו-lease בתוקף ברגע הכתיבה; ביטול, השהיה, מתנדב או מעבר לידני
+    // מנקים אותו באותו עדכון אטומי.
+    activeJob: { type: { id: mongoose.Schema.Types.ObjectId, fence: Number, leaseExpiresAt: Date, _id: false }, default: undefined },
   },
   approval: {
     authority: { type: String, enum: APPROVAL_AUTHORITY },
@@ -127,6 +138,13 @@ const ErrorReportSchema = new mongoose.Schema({
     prNumber: Number,
     prUrl: String,
     branch: String,
+    // ה-PR נסגר בלי מיזוג (זוהה ב-worker): ממתינים שהתיקון ייקלט ב-main. absorbed: נמצא שם ונסגר כפורסם.
+    prClosedAt: Date,
+    absorbed: Boolean,
+    // תום ההמתנה, הבדיקה האחרונה מול main (תוצאה, sha של main ושל הקובץ) והערת הסגירה של מנהל הספרייה.
+    absorptionDeadline: Date,
+    absorptionCheck: { type: mongoose.Schema.Types.Mixed, default: undefined },
+    prCloseComment: { type: mongoose.Schema.Types.Mixed, default: undefined },
     updatedAt: Date,
   },
   inclusion: {

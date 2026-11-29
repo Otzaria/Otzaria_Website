@@ -67,11 +67,17 @@ scripts/*
 # תיקוני טקסט — מופעלים בייצור לפי docs/text-corrections/OPERATIONS.md
 !scripts/corrections-worker.mjs
 !scripts/migrate-corrections.mjs
+!scripts/migrate-corrections-closed-prs.mjs
+!scripts/resubmit-corrections-backlog.mjs
+!scripts/resolve-corrections-failed-publish.mjs
 !scripts/migrate-ocr-local.mjs
 !scripts/ocr-local-fake-worker.mjs
 !scripts/mock-verify-server.mjs
+!scripts/mock-verify-agent.mjs
 !scripts/page-proof-link-import.mjs
 !scripts/patch-plugin-validator.cjs
+# בדיקת התקנה ישנה של הוולידטור מול package-lock.json (pretest; npm run check:plugin-validator)
+!scripts/check-plugin-validator.cjs
 !scripts/plugin-validation-worker.mjs
 !scripts/deploy-web.sh
 !scripts/check-production-trace.cjs

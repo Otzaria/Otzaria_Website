@@ -6,6 +6,7 @@ import ErrorReport from '../../models/ErrorReport.js';
 import CorrectionJob from '../../models/CorrectionJob.js';
 import WorkerHeartbeat from '../../models/WorkerHeartbeat.js';
 import { describeConfig } from './config.js';
+import { computeAgentHealth } from './agent.js';
 
 const ageSec = (d, now) => (d ? Math.round((now.getTime() - new Date(d).getTime()) / 1000) : null);
 
@@ -27,11 +28,13 @@ export async function computeHealth({ config, now = new Date() }) {
     publishReady: await count({ state: 'open', 'publish.status': 'ready' }),
     publishUnknown: await count({ 'publish.status': 'unknown_needs_reconcile' }),
     publishFailed: await count({ state: 'open', 'publish.status': 'failed' }),
-    prOpened: await count({ state: 'open', 'publish.status': 'pr_opened' }),
+    prOpened: await count({ state: 'open', 'publish.status': 'pr_opened', 'publish.prClosedAt': null }),
+    prClosedAwaiting: await count({ state: 'open', 'publish.status': 'pr_opened', 'publish.prClosedAt': { $ne: null } }),
     emailOnly: await count({ state: 'email_only' }),
   };
   const heartbeatAge = ageSec(beat?.lastBeatAt, now);
   const stale = heartbeatAge === null || heartbeatAge > config.worker.staleHeartbeatSeconds;
+  // PR שנסגרו וממתינים לקליטה אינם "עבודה ממתינה": הם ממתינים ימים בכוונה, עם cron או בלעדיו.
   const hasWork = counts.verifyQueued + counts.outboxPending + counts.publishReady + counts.publishUnknown + counts.prOpened > 0
     || Boolean(oldest.verify || oldest.publish);
   const problems = [];
@@ -42,12 +45,18 @@ export async function computeHealth({ config, now = new Date() }) {
   // דיווח בלי state אינו נראה בשום תור; התיקון היחיד הוא הרצת ה-migration.
   if (counts.legacyNotMigrated > 0) problems.push('legacy_not_migrated');
   if (config.errors.length) problems.push('config_errors');
+  // שירות הבדיקה: אופן ההעברה, "נראה לאחרונה" של הסוכן (משיכה) ומשימות הבדיקה לפי מצב.
+  const verifyAgent = await computeAgentHealth({ config, now });
+  if (verifyAgent.problem) problems.push(verifyAgent.problem);
+  // במשיכה התפיסות והתוצאות של הסוכן הן עבודת התור (וגם מריצות אצוות): סוכן פעיל אינו "worker לא רץ".
+  if (verifyAgent.workActive && problems.includes('worker_not_running')) problems.splice(problems.indexOf('worker_not_running'), 1);
   return {
     healthy: problems.length === 0,
     problems,
     heartbeat: beat ? { workerId: beat.workerId, lastBeatAt: beat.lastBeatAt, ageSeconds: heartbeatAge, stale, lastBatch: beat.lastBatch, lastError: beat.lastError } : null,
     oldestJob: oldest,
     counts,
+    verifyAgent,
     config: describeConfig(config),
   };
 }

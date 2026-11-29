@@ -237,6 +237,32 @@ test('[T21] שינוי לא קשור באותו קובץ בין אישור לפ�
   assert.equal(gh.readFile(r.publish.branch, PATH), FILE.replace(LINE, NEW).replace('סוף', 'סוף ערוך'));
 });
 
+// הביקורת (#312): אחרי אישור תקף הפסקה זזה, ובאינדקס הישן שורה זהה מפסקה אחרת — המקור (ישיר) או ההצעה (PR).
+for (const mode of ['direct', 'pr']) {
+  test(`הביקורת (${mode}): הפסקה זזה אחרי האישור ובאינדקס הישן שורה זהה מפסקה אחרת → האישור נפסל, בלי כתיבה ובלי "כבר תוקן"`, async (t) => {
+    if (db.skip) return t.skip(db.skip);
+    const config = getCorrectionsConfig({ DICTA_LIBRARY_GITHUB_TOKEN: 't' }, { publishMode: mode });
+    const oldLine = 'באמצע הפסקה הייחודית נשארה המילה השגיאה ויש עוד מה להגיה';
+    const newLine = oldLine.replace('השגיאה', 'השגחה');
+    gh = new FakeGitHub({ repo: REPO, files: { [PATH]: ['הקדמת המחבר', 'הכרעת חכמים בעניין זה', oldLine, 'ועתה ראו חידוש נפלא', 'סיום הספר'].join('\n') } });
+    const id = await ingest(`rv-${mode}`, {}, { original_line: oldLine, original_selection: null, selection_offset: null, proposed_text: newLine, context_before: '', context_after: '' });
+    const c = await act(users.a, id, { action: 'claim' }, T0, config);
+    const d = await detail(users.a, id, config);
+    const ok = await act(users.a, id, { action: 'approve', generation: c.body.generation, revision: d.body.report.currentRevision, seenBlobSha: d.body.source?.blobSha }, T0, config);
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    const impostor = mode === 'direct' ? oldLine : newLine;
+    const moved = ['הקדמת המחבר', 'אמרות מפרק אחר', impostor, 'תוספות', 'הכרעת חכמים בעניין זה', oldLine, 'ועתה ראו חידוש נפלא', 'סיום הספר'].join('\n');
+    gh.pushExternal('main', { [PATH]: moved });
+    const before = writes();
+    await work(at(1), config);
+    const r = await ErrorReport.findById(id).lean();
+    assert.equal(gh.readFile('main', PATH), moved, 'השורה מהפסקה האחרת לא נערכה');
+    assert.equal(writes(), before, 'בלי כתיבה ל-GitHub');
+    assert.equal(gh.pulls.length, 0);
+    assert.deepEqual([r.state, r.manual.handoffReason, r.publish.conflictReason, r.approval.authority], ['open', 'source_changed_after_approval', 'source_not_resolved', 'none']);
+  });
+}
+
 test('[T22] טקסט חוזר: רק השורה באינדקס; מקור חסר/ששמו השתנה → בחירה ידנית של מקור ועריכה', async (t) => {
   if (db.skip) return t.skip(db.skip);
   gh = new FakeGitHub({ repo: REPO, files: { [PATH]: `${LINE}\n\n${LINE}\n` } });
@@ -609,4 +635,26 @@ test('סינון לפי ספר (חלק מהשם, בלי פרשנות regex) וא
   assert.deepEqual(opts.body.sourceFolders, ['ToratEmetToOtzaria']);
   assert.deepEqual(opts.body.books, ['בראשית', 'כתר ראש (גר"א)']);
   assert.equal((await listFilterOptions({ user: users.plain })).status, 403);
+});
+
+test('[D2] שורה שאותרה לפי התוכן בלי תגיות: אישור מתנדב כותב את השינוי על השורה שבקובץ ושומר את תגיות הקובץ', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const REPORTED = 'ויאמר אלהים <sup class="footnote-marker">1</sup> יהי אור ויהי אור בעולם הזה כולו';
+  const PROPOSED = 'ויאמר אלקים <sup class="footnote-marker">1</sup> יהי אור ויהי אור בעולם הזה כולו';
+  const IN_FILE = 'ויאמר אלהים <sup>1</sup> יהי אור ויהי אור בעולם הזה כולו';
+  const WRITTEN = 'ויאמר אלקים <sup>1</sup> יהי אור ויהי אור בעולם הזה כולו';
+  gh = new FakeGitHub({ repo: REPO, files: { [PATH]: `<h1>בראשית</h1>\nפסקה ראשונה בספר הבדיקה הזה\n${IN_FILE}\nפסקה אחרונה בספר הבדיקה הזה\n` } });
+  const id = await ingest('d2-tags-approve', {}, { original_line: REPORTED, original_selection: null, selection_offset: null, proposed_text: PROPOSED, context_before: '', context_after: '' });
+  const d = await detail(users.a, id);
+  assert.equal(d.body.source.status, 'relocated');
+  assert.equal(d.body.source.matchBasis, 'tags');
+  assert.equal(d.body.source.rebasedNewLine, WRITTEN);
+  const res = await claimAndApprove(users.a, id);
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const pkg = await ChangePackage.findOne({ report: id }).lean();
+  assert.equal(pkg.originalLine, IN_FILE);
+  assert.equal(pkg.newLine, WRITTEN);
+  await work(at(1));
+  const r = await ErrorReport.findById(id).lean();
+  assert.equal(gh.readFile(r.publish.branch, PATH).split('\n')[2], WRITTEN);
 });

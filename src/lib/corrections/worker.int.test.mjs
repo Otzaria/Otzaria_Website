@@ -13,7 +13,7 @@ import User from '../../models/User.js';
 import { handleReportingErrorsPost } from './reporting-handler.js';
 import { getCorrectionsConfig } from './config.js';
 import { runWorkerBatch, claimJob, dispatchOutbox, processPublishJob } from './worker.js';
-import { claimReport } from './volunteer.js';
+import { claimReport, getReportDetail } from './volunteer.js';
 import { deriveLabels } from './labels.js';
 import { FakeGitHub } from './testing/fake-github.js';
 import { createMockVerifyFetch, buildMockDecision } from './testing/mock-verify.js';
@@ -454,4 +454,206 @@ test('health: worker מושהה (שבת) כשיש עבודה ממתינה אינ
   const h = await computeHealth({ config: cfg(), now: at(10) });
   assert.equal(h.healthy, false);
   assert.ok(h.problems.includes('worker_paused'));
+});
+
+test('[T23] "כבר הוחל" מדויק: השורה המדווחת כבר זהה לשורה המוצעת → נסגר אוטומטית, בלי שירות ובלי קומיט', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const gh = new FakeGitHub({ repo: REPO, files: { [PATH]: FILE.replace(LINE, NEW) } });
+  const r = await ingest('t23-applied', cfg());
+  const verify = createMockVerifyFetch(() => ({ status: 500 }));
+  await run(cfg(), { verifyFetch: verify, githubFetch: gh.fetch }, T0);
+  assert.equal(verify.calls.length, 0, 'לא נשלח לשירות');
+  const s = await load(r._id);
+  assert.equal(s.state, 'closed_already_fixed');
+  assert.equal(s.status, 'resolved', 'הסטטוס הישן מסונכרן');
+  assert.equal(s.publish.status, 'skipped_already_fixed');
+  assert.equal(s.closeReason, 'source_already_applied');
+  assert.equal(s.manual.status, 'none');
+  assert.deepEqual([s.decisions[0].source, s.decisions[0].decision], ['system', 'already_fixed']);
+  assert.ok(deriveLabels(s).some((l) => l.text === 'כבר תוקן במקור'));
+  assert.equal((await CorrectionJob.findOne({ report: r._id }).lean()).outcome, 'resolve_already_applied');
+  assert.equal(gh.calls.filter((x) => x.method !== 'GET').length, 0);
+});
+
+test('[T23] "כבר הוחל" לא מדויק נשאר ידני כמו קודם: השורה המדווחת השתנתה אחרת → source_changed', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const gh = new FakeGitHub({ repo: REPO, files: { [PATH]: FILE.replace(LINE, `${NEW} נוסף`) } });
+  const r = await ingest('t23-changed', cfg());
+  const verify = createMockVerifyFetch(() => ({ status: 500 }));
+  await run(cfg(), { verifyFetch: verify, githubFetch: gh.fetch }, T0);
+  assert.equal(verify.calls.length, 0);
+  const s = await load(r._id);
+  assert.equal(s.state, 'open');
+  assert.equal(s.manual.handoffReason, 'source_changed');
+});
+
+// ביקורת PR #313: מקרים שבמבט על האינדקס המדווח בלבד נראים "כבר הוחל", אבל הטעות עדיין בקובץ.
+const fileOf = (arr) => `${arr.join('\n')}\n`;
+const fullLineCorrection = (lineIndex, original, proposed) => ({
+  location: { line_index: lineIndex, library_build_id: '27' },
+  correction: { original_line: original, original_selection: null, selection_offset: null, proposed_text: proposed, context_before: '', context_after: '' },
+});
+const SHIFTED_HEADINGS = (last) => fileOf([
+  '<h1>ספר בדיקה</h1>', 'הקדמה 1', 'הקדמה 2', 'הקדמה 3', 'הקדמה 4', 'הקדמה 5',
+  '<h2>סימן א</h2>', '<h3>סעיף א</h3>', 'טקסט א-א', '<h3>סעיף ב</h3>', 'טקסט א-ב',
+  '<h2>סימן ב</h2>', '<h3>סעיף א</h3>', 'טקסט ב-א', last, 'טקסט ב-ב',
+]);
+const FALSE_ALREADY_APPLIED = [
+  ['A: כותרת קצרה שחוזרת, והשגיאה זזה 5 שורות ולא תוקנה', SHIFTED_HEADINGS('<h3>סעיף ג</h3>'), [9, '<h3>סעיף ג</h3>', '<h3>סעיף ב</h3>']],
+  ['A2: כמו A, והשגיאה שונתה אחרת (סעיף ד)', SHIFTED_HEADINGS('<h3>סעיף ד</h3>'), [9, '<h3>סעיף ג</h3>', '<h3>סעיף ב</h3>']],
+  ['B: מחיקה, ושורה ריקה נכנסה לאינדקס לפני שורת הזבל', fileOf(['<h1>ספר בדיקה</h1>', 'פסקה ראשונה', 'פסקה שנייה', '', 'שורת זבל שצריך למחוק', 'פסקה שלישית']), [3, 'שורת זבל שצריך למחוק', '']],
+];
+
+for (const [i, [name, file, [lineIndex, original, proposed]]] of FALSE_ALREADY_APPLIED.entries()) {
+  test(`[T23] "כבר הוחל" במבט על האינדקס בלבד — ${name} → ידני, לא נסגר`, async (t) => {
+    if (db.skip) return t.skip(db.skip);
+    const gh = new FakeGitHub({ repo: REPO, files: { [PATH]: file } });
+    const r = await ingest(`t23-false-${i}`, cfg(), fullLineCorrection(lineIndex, original, proposed));
+    const verify = createMockVerifyFetch(() => ({ status: 500 }));
+    await run(cfg(), { verifyFetch: verify, githubFetch: gh.fetch }, T0);
+    const s = await load(r._id);
+    assert.equal(s.state, 'open');
+    assert.equal(s.manual.status, 'queued');
+    assert.equal(s.manual.handoffReason, 'already_fixed_unverified');
+    assert.ok(deriveLabels(s).some((l) => l.text === 'נראה שכבר תוקן במקור'));
+    assert.equal(verify.calls.length, 0);
+  });
+}
+
+test('[T23] "כבר הוחל" אמיתי: שורה ארוכה, המקורית אינה בקובץ והמוצעת מופיעה פעם אחת → נסגר', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const file = fileOf(['<h1>ספר בדיקה</h1>', 'פסקה ראשונה ארוכה עם תיקון שכבר הוחל', 'פסקה שנייה']);
+  const gh = new FakeGitHub({ repo: REPO, files: { [PATH]: file } });
+  const r = await ingest('t23-true', cfg(), fullLineCorrection(1, 'פסקה ראשונה ארוכה עם טעות', 'פסקה ראשונה ארוכה עם תיקון שכבר הוחל'));
+  await run(cfg(), { verifyFetch: createMockVerifyFetch(() => ({ status: 500 })), githubFetch: gh.fetch }, T0);
+  assert.equal((await load(r._id)).state, 'closed_already_fixed');
+});
+
+test('[T23] "כבר הוחל" שנסגר אוטומטית — המדווח מקבל את אותה הודעה כמו בסגירת מתנדב, פעם אחת ולפי ההסרה', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const file = fileOf(['<h1>ספר בדיקה</h1>', 'פסקה ראשונה ארוכה עם תיקון שכבר הוחל', 'פסקה שנייה']);
+  const gh = new FakeGitHub({ repo: REPO, files: { [PATH]: file } });
+  const mails = [];
+  const sendThanksMail = async (m) => { mails.push(m); return { sent: true }; };
+  const r = await ingest('t23-mail', cfg(), { ...fullLineCorrection(1, 'פסקה ראשונה ארוכה עם טעות', 'פסקה ראשונה ארוכה עם תיקון שכבר הוחל'), sender_email: 'reporter@example.org' });
+  const verify = createMockVerifyFetch(() => ({ status: 500 }));
+  await run(cfg(), { verifyFetch: verify, githubFetch: gh.fetch, sendThanksMail }, T0);
+  assert.equal((await load(r._id)).state, 'closed_already_fixed');
+  assert.deepEqual(mails.map((m) => [m.to, m.kind]), [['reporter@example.org', 'already_fixed']]);
+  assert.ok((await load(r._id)).reporterThanks.sentAt);
+  // מדווח שביקש להסיר — אין מייל
+  await ErrorReport.updateOne({ _id: r._id }, { $set: { reporterUnsubscribed: true } });
+  const r2 = await ingest('t23-mail-2', cfg(), { ...fullLineCorrection(1, 'פסקה ראשונה ארוכה עם טעות', 'פסקה ראשונה ארוכה עם תיקון שכבר הוחל'), sender_email: 'reporter@example.org' });
+  await run(cfg(), { verifyFetch: verify, githubFetch: gh.fetch, sendThanksMail }, at(60));
+  assert.equal((await load(r2._id)).state, 'closed_already_fixed');
+  assert.equal(mails.length, 1);
+});
+
+// ---- איתור לפי שם ספר ובלי תגיות (PR D2) ----
+const NO_PATH = { file_path: '', source_hint: { source_folder: 'ToratEmetToOtzaria' } };
+const TAGGED = 'ויאמר אלהים <sup class="footnote-marker">1</sup> יהי אור ויהי אור בעולם הזה כולו';
+const TAGGED_FIXED = 'ויאמר אלקים <sup class="footnote-marker">1</sup> יהי אור ויהי אור בעולם הזה כולו';
+const IN_FILE_TAGS = (s) => s.replace(' class="footnote-marker"', '');
+
+test('[D2] דיווח בלי נתיב: הקובץ נמצא לפי שם הספר והבקשה נשלחת לשירות עם המקור שאותר', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const gh = new FakeGitHub({ repo: REPO, files: { [PATH]: FILE } });
+  const r = await ingest('d2-nopath', cfg(), NO_PATH);
+  const verify = createMockVerifyFetch((call) => ({ status: 200, body: buildMockDecision(call.body) }));
+  await run(cfg(), { verifyFetch: verify, githubFetch: gh.fetch }, T0);
+  assert.equal(verify.calls.length, 1, 'נשלח לשירות ולא למתנדבים');
+  assert.equal(verify.calls[0].body.source.path, PATH);
+  assert.equal(verify.calls[0].body.source.match, 'exact');
+  const s = await load(r._id);
+  assert.equal(s.resolvedSource.pathMatch, 'name_fallback');
+});
+
+test('[D2] דיווח בלי נתיב והספר לא נמצא → ידני כמו קודם', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const gh = new FakeGitHub({ repo: REPO, files: { [PATH]: FILE } });
+  const r = await ingest('d2-nobook', cfg(), { ...NO_PATH, book_title: 'ספר שאינו קיים' });
+  const verify = createMockVerifyFetch(() => ({ status: 500 }));
+  await run(cfg(), { verifyFetch: verify, githubFetch: gh.fetch }, T0);
+  assert.equal(verify.calls.length, 0);
+  assert.equal((await load(r._id)).manual.handoffReason, 'source_not_found');
+});
+
+const taggedFile = (line) => fileOf(['<h1>ספר בדיקה</h1>', 'פסקה ראשונה בספר הבדיקה הזה', line, 'פסקה אחרונה בספר הבדיקה הזה']);
+
+test('[D2] תגיות שונות בקובץ: נשלח לשירות עם השורה שבקובץ; "approved" מלא אינו מתפרסם אוטומטית אלא מגיע למתנדב עם הראיות', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const gh = new FakeGitHub({ repo: REPO, files: { [PATH]: taggedFile(IN_FILE_TAGS(TAGGED)) } });
+  const auto = cfg(FULL_AUTO_ENV, AUTO_RUNTIME);
+  const r = await ingest('d2-tags', auto, fullLineCorrection(2, TAGGED, TAGGED_FIXED));
+  const verify = createMockVerifyFetch((call) => ({ status: 200, body: buildMockDecision(call.body, { scope: 'technical_and_content', newLine: IN_FILE_TAGS(TAGGED_FIXED) }) }));
+  await run(auto, { verifyFetch: verify, githubFetch: gh.fetch }, T0);
+  assert.equal(verify.calls.length, 1);
+  assert.equal(verify.calls[0].body.source.current_line, IN_FILE_TAGS(TAGGED));
+  assert.equal(verify.calls[0].body.source.match, 'unique_normalized');
+  const s = await load(r._id);
+  assert.equal(s.state, 'open');
+  assert.equal(s.publish.status === 'ready', false);
+  assert.equal(s.manual.status, 'queued');
+  assert.equal(s.manual.handoffReason, 'inexact_match_review');
+  assert.equal(s.verification.decision, 'approved', 'ההחלטה והסיבה נשמרות להצגה למתנדב');
+});
+
+test('[D2] תגיות שונות והמקור כבר תוקן: נסגר "כבר תוקן" רק כשהעריכה במקומה; אחרת ידני', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const gh = new FakeGitHub({ repo: REPO, files: { [PATH]: taggedFile(IN_FILE_TAGS(TAGGED_FIXED)) } });
+  const r = await ingest('d2-fixed', cfg(), fullLineCorrection(2, TAGGED, TAGGED_FIXED));
+  const verify = createMockVerifyFetch(() => ({ status: 500 }));
+  await run(cfg(), { verifyFetch: verify, githubFetch: gh.fetch }, T0);
+  assert.equal(verify.calls.length, 0);
+  const s = await load(r._id);
+  assert.equal(s.state, 'closed_already_fixed');
+  assert.equal(s.closeReason, 'source_already_applied');
+
+  await db.reset();
+  // המקור עדיין בקובץ במקום אחר → לא נסגר
+  const gh2 = new FakeGitHub({ repo: REPO, files: { [PATH]: fileOf(['<h1>ספר בדיקה</h1>', IN_FILE_TAGS(TAGGED_FIXED), 'פסקה באמצע הספר הזה', IN_FILE_TAGS(TAGGED)]) } });
+  const r2 = await ingest('d2-fixed-elsewhere', cfg(), fullLineCorrection(1, TAGGED, TAGGED_FIXED));
+  await run(cfg(), { verifyFetch: verify, githubFetch: gh2.fetch }, T0);
+  assert.equal((await load(r2._id)).state, 'open');
+});
+
+test('[L2] הסבר אוטומטי נשמר מסונן ומגיע למתנדב; בלעדיו — לא נשמר; ההחלטה אינה משתנה', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const gh = new FakeGitHub({ repo: REPO, files: { [PATH]: FILE } });
+  const admin = await User.create({ name: 'מתנדב4', email: 'v4@example.org', password: 'x', isCorrectionsVolunteer: true });
+  const explain = { text: 'הסבר\u0000 קצר\u202E', source: 'llm', model: 'qwen3-8b', note: 'אוטומטי; אינו החלטה', extra: 'x' };
+  const a = await ingest('l2-explain', cfg());
+  const withIt = createMockVerifyFetch((call) => ({ status: 200, body: { ...buildMockDecision(call.body, { decision: 'needs_review', reasonCode: 'content_doubtful', message: 'עד אחד בלבד' }), volunteer_explanation: explain } }));
+  await run(cfg(), { verifyFetch: withIt, githubFetch: gh.fetch }, T0);
+  const s = await load(a._id);
+  assert.equal(s.verification.decision, 'needs_review');
+  assert.equal(s.state, 'open');
+  assert.deepEqual(JSON.parse(JSON.stringify(s.verification.volunteerExplanation)), { text: 'הסבר קצר', model: 'qwen3-8b', note: 'אוטומטי; אינו החלטה' });
+  const detail = await getReportDetail({ user: admin, id: String(a._id), config: cfg(), deps: { githubFetch: gh.fetch } });
+  assert.equal(detail.body.report.verification.volunteerExplanation.text, 'הסבר קצר');
+
+  const b = await ingest('l2-plain', cfg());
+  const plain = createMockVerifyFetch((call) => ({ status: 200, body: { ...buildMockDecision(call.body, { decision: 'needs_review', reasonCode: 'content_doubtful', message: 'עד אחד בלבד' }), volunteer_explanation: { text: 'x', source: 'human' } } }));
+  await run(cfg(), { verifyFetch: plain, githubFetch: gh.fetch }, T0);
+  const s2 = await load(b._id);
+  assert.equal(s2.verification.decision, 'needs_review');
+  assert.equal(s2.verification.volunteerExplanation ?? null, null);
+});
+
+test('[D2] ראיות השירות נשמרות בדיווח ומגיעות למתנדב בפרטי הדיווח (החלטה, נימוק וראיות)', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const gh = new FakeGitHub({ repo: REPO, files: { [PATH]: FILE } });
+  const r = await ingest('d2-evidence', cfg());
+  const evidence = [{ kind: 'parallel_text', source: 'בר-אילן', ref: 'בראשית א', snippet: 'בראשית ברא אלקים', supports: 'fix', score: 0.93 }, { kind: 'lexical', snippet: 'המילה במילון', supports: 'neither' }];
+  const verify = createMockVerifyFetch((call) => ({ status: 200, body: { ...buildMockDecision(call.body, { decision: 'needs_review', reasonCode: 'content_doubtful', message: 'עד אחד בלבד' }), evidence } }));
+  await run(cfg(), { verifyFetch: verify, githubFetch: gh.fetch }, T0);
+  const s = await load(r._id);
+  assert.equal(s.verification.decision, 'needs_review');
+  assert.equal(s.verification.message, 'עד אחד בלבד');
+  assert.equal(s.verification.evidence.length, 2);
+  assert.deepEqual([s.verification.evidence[0].kind, s.verification.evidence[0].supports, s.verification.evidence[0].score], ['parallel_text', 'fix', 0.93]);
+  const admin = await User.create({ name: 'מתנדב3', email: 'v3@example.org', password: 'x', isCorrectionsVolunteer: true });
+  const detail = await getReportDetail({ user: admin, id: String(r._id), config: cfg(), deps: { githubFetch: gh.fetch } });
+    assert.equal(detail.body.report.verification.evidence[1].kind, 'lexical');
+  assert.equal(detail.body.report.verification.reasonCode, 'content_doubtful');
 });

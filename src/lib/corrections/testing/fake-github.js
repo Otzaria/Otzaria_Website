@@ -49,11 +49,14 @@ export class FakeGitHub {
     return sha;
   }
 
-  /** דחיפה חיצונית (סימולציית עריכה מקבילה) — מחזיר sha של הקומיט. */
+  /** דחיפה חיצונית (סימולציית עריכה מקבילה; תוכן null מוחק את הקובץ) — מחזיר sha של הקומיט. */
   pushExternal(branch, files, message = 'external edit') {
     const head = this.refs.get(branch);
     const entries = new Map(this.trees.get(this.commits.get(head).tree));
-    for (const [p, content] of Object.entries(files)) entries.set(p, this._putBlob(Buffer.from(content, 'utf8')));
+    for (const [p, content] of Object.entries(files)) {
+      if (content === null) entries.delete(p); // null: הקובץ נמחק (ספר שהועבר או ששמו שונה)
+      else entries.set(p, this._putBlob(Buffer.from(content, 'utf8')));
+    }
     const c = this._putCommit({ message, tree: this._putTree(entries), parents: [head] });
     this.refs.set(branch, c);
     return c;
@@ -185,19 +188,22 @@ export class FakeGitHub {
     if (method === 'GET' && rest === '/commits') {
       let sha = this.refs.get(q.get('sha')) || q.get('sha');
       const path = q.get('path');
+      const perPage = Number(q.get('per_page') || 30);
+      let skip = (Number(q.get('page') || 1) - 1) * perPage;
       const out = [];
-      while (sha && out.length < Number(q.get('per_page') || 30)) {
+      while (sha && out.length < perPage) {
         const c = this.commits.get(sha);
         if (!c) break;
         const parent = c.parents[0] ? this.commits.get(c.parents[0]) : null;
         const touched = !path || !parent || this.trees.get(c.tree).get(path) !== this.trees.get(parent.tree).get(path);
-        if (touched) out.push({ sha: c.sha, commit: { message: c.message } });
+        if (touched && skip > 0) skip -= 1;
+        else if (touched) out.push({ sha: c.sha, commit: { message: c.message } });
         sha = c.parents[0];
       }
       return json(200, out);
     }
     if (method === 'POST' && rest === '/pulls') {
-      const pr = { number: this.pulls.length + 1, html_url: `https://github.com/${this.repo}/pull/${this.pulls.length + 1}`, state: 'open', head: body.head, base: body.base, title: body.title, body: body.body, merged_at: null, merged: false };
+      const pr = { number: this.pulls.length + 1, html_url: `https://github.com/${this.repo}/pull/${this.pulls.length + 1}`, state: 'open', head: body.head, base: body.base, title: body.title, body: body.body, merged_at: null, merged: false, closed_at: null, labels: [] };
       this.pulls.push(pr);
       return json(201, pr);
     }
@@ -217,10 +223,33 @@ export class FakeGitHub {
       return json(200, pr);
     }
     if (method === 'POST' && (m = rest.match(/^\/issues\/(\d+)\/comments$/))) {
-      this.issueComments.push({ number: Number(m[1]), body: body.body });
+      this.issueComments.push({ number: Number(m[1]), body: body.body, created_at: new Date().toISOString() });
       return json(201, { id: this.issueComments.length });
     }
+    if (method === 'GET' && (m = rest.match(/^\/issues\/(\d+)\/comments$/))) {
+      const page = Number(q.get('page') || 1);
+      const all = this.issueComments.filter((c) => c.number === Number(m[1]));
+      return json(200, page === 1 ? all.map((c) => ({ body: c.body, created_at: c.created_at, user: { login: 'someone', type: 'User' } })) : []);
+    }
+    if (method === 'GET' && rest === '/issues') {
+      const label = q.get('labels');
+      const hit = this.pulls.filter((p) => (q.get('state') !== 'closed' || p.state === 'closed') && p.labels.some((l) => l.name === label));
+      return json(200, Number(q.get('page') || 1) === 1 ? hit.map((p) => ({ number: p.number, pull_request: { url: p.html_url } })) : []);
+    }
     return json(404, { message: `fake: no route ${method} ${rest}` });
+  }
+
+  /**
+   * סגירה בלי מיזוג — כמו מנהל הספרייה אחרי שהחיל את ה-PR בקומיט מקומי משלו (אפשר עם הערה ותוויות).
+   * @param {number} number
+   * @param {{comment?:string, labels?:string[], at?:Date}} [opts]
+   */
+  closePull(number, { comment = null, labels = [], at = new Date() } = {}) {
+    const pr = this.pulls[number - 1];
+    if (comment) this.issueComments.push({ number, body: comment, created_at: new Date(at.getTime() - 1000).toISOString() });
+    pr.state = 'closed';
+    pr.closed_at = at.toISOString();
+    pr.labels = labels.map((name) => ({ name }));
   }
 
   mergePull(number) {

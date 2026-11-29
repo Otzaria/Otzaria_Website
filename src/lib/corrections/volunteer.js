@@ -14,12 +14,13 @@ import { resolveSource, USABLE_STATUSES, isAllowedRepoPath } from './resolver.js
 import { createGitSource, getSharedSourceCache } from './git-source.js';
 import { splitSourceLines } from './source-text.js';
 import { computeNewLine } from './payload.js';
+import { isExactlyApplied } from './already-applied.js';
 import { computeChangeDigest } from './ocj1.js';
-import { extractLineContext, committedNewLine, clampContextLines } from './unified-diff.js';
+import { extractLineContext, proposedLineFor, clampContextLines } from './unified-diff.js';
 import { deriveLabels } from './labels.js';
 import { HANDOFF_REASON_LABELS } from './states.js';
 import { escapeRegExp } from '../hebrewWordUtils.js';
-import { newId, logEvent, userActor, currentRevisionOf, manualQueueSet } from './store.js';
+import { newId, logEvent, userActor, currentRevisionOf, manualQueueSet, resubmitToServiceUpdate } from './store.js';
 import { cancelActiveJobs } from './worker.js';
 import { LIST_FILTERS, PUBLISHING_STATUSES } from './listFilters.js';
 import { parseListSort, sortSpec, libraryVersionKeyExpr, reportLibraryVersion, LIBRARY_VERSION_SORT_SCHEMA } from './listSort.js';
@@ -210,7 +211,7 @@ export async function claimReport({ user, id, config, now = new Date() }) {
   };
   const claimSet = {
     'manual.status': 'claimed', 'manual.assignee': user._id, 'manual.assigneeName': user.name, 'manual.claimedAt': now,
-    'manual.leaseExpiresAt': lease, 'dispatch.verify': false, status: 'in_progress', assignedTo: user._id,
+    'manual.leaseExpiresAt': lease, 'dispatch.verify': false, 'verification.activeJob': null, status: 'in_progress', assignedTo: user._id,
   };
   // דיווח שאושר (ממתין לפרסום / בפרסום / PR פתוח) אינו נלקח: לקיחה ואישור חוזר יצרו PR כפול.
   // הפעולה היחידה עליו היא דחייה (rejectApprovedReport).
@@ -227,7 +228,7 @@ export async function claimReport({ user, id, config, now = new Date() }) {
   if (['queued', 'in_progress'].includes(updated.verification?.status)) {
     await ErrorReport.updateOne({ _id: id, workflowGeneration: updated.workflowGeneration }, { $set: { 'verification.status': 'superseded' } });
   }
-  await cancelActiveJobs(updated._id, 'verify', 'manual_claim');
+  await cancelActiveJobs(updated._id, 'verify', 'manual_claim', updated.workflowGeneration);
   await logEvent(updated._id, 'claimed', userActor(user), updated.workflowGeneration, { leaseExpiresAt: lease });
   return ok({ generation: updated.workflowGeneration, leaseExpiresAt: lease });
 }
@@ -253,11 +254,11 @@ export async function reassignReport({ user, id, generation, targetUserId, confi
   if (!canManageCorrections(user)) Object.assign(filter, { 'manual.status': 'claimed', 'manual.assignee': user._id });
   const lease = new Date(now.getTime() + config.manual.claimMinutes * 60_000);
   const updated = await ErrorReport.findOneAndUpdate(filter, {
-    $set: { 'manual.status': 'claimed', 'manual.assignee': target._id, 'manual.assigneeName': target.name, 'manual.claimedAt': now, 'manual.leaseExpiresAt': lease, 'dispatch.verify': false, status: 'in_progress', assignedTo: target._id },
+    $set: { 'manual.status': 'claimed', 'manual.assignee': target._id, 'manual.assigneeName': target.name, 'manual.claimedAt': now, 'manual.leaseExpiresAt': lease, 'dispatch.verify': false, 'verification.activeJob': null, status: 'in_progress', assignedTo: target._id },
     $inc: { workflowGeneration: 1 },
   }, { returnDocument: 'after' }).lean();
   if (!updated) return err(409, 'stale_view');
-  await cancelActiveJobs(updated._id, 'verify', 'manual_reassign');
+  await cancelActiveJobs(updated._id, 'verify', 'manual_reassign', updated.workflowGeneration);
   await logEvent(updated._id, 'reassigned', userActor(user), updated.workflowGeneration, { to: String(target._id), toName: target.name });
   return ok({ generation: updated.workflowGeneration });
 }
@@ -275,11 +276,14 @@ async function buildChangeFromSource({ r, rev, config, deps, seenBlobSha }) {
   } catch (e) {
     return { error: err(503, 'source_unavailable', { detail: e.status ? `github_${e.status}` : 'network' }) };
   }
-  if (source.status === 'already_applied') return { alreadyApplied: true, source };
+  // "כבר תוקן" נסגר רק לפי הכלל המחמיר של already-applied.js (המקורית נעלמה מהקובץ, המוצעת פעם אחת, ≥15 תווים
+  // נראים, לא כותרת). אחרת — אינה נחשבת תיקון שהוחל, והאישור ממשיך במסלול הרגיל של שורה שאינה ניתנת לאישור
+  // (409 source_not_resolved עם המקור): המתנדב בוחר מקור או עורך, ולעולם לא נסגר בשקט.
+  if (source.status === 'already_applied' && isExactlyApplied(source, rev)) return { alreadyApplied: true, source };
   if (!USABLE_STATUSES.has(source.status)) return { error: err(409, 'source_not_resolved', { source }) };
   if (seenBlobSha && seenBlobSha !== source.blobSha) return { error: err(409, 'stale_view', { reason: 'source_changed', source }) };
   const originalLine = source.currentLine;
-  const target = committedNewLine(source, newLine);
+  const target = proposedLineFor(source, newLine);
   const change = {
     changeId: newId('chg'), repo: config.source.repo, path: source.path, baseCommitSha: source.commitSha, baseBlobSha: source.blobSha,
     lineIndex: source.lineIndex, originalLine, newLine: target,
@@ -298,10 +302,11 @@ async function approveRevision({ user, r, rev, pushRevision, config, deps, gener
     const set = { state: 'closed_already_fixed', status: 'resolved', 'publish.status': 'skipped_already_fixed', closedAt: now, resolvedAt: now, closeReason: 'volunteer_verified_already_fixed', 'manual.status': 'none', resolvedSource: { ...built.source, generation } };
     const update = { $set: set, $inc: { workflowGeneration: 1 }, $push: { decisions: { ...decision, decision: 'already_fixed', reasonCode: 'ok' } } };
     if (pushRevision) { update.$push.proposals = pushRevision; update.$set.currentRevision = pushRevision.revision; }
-    const updated = await ErrorReport.findOneAndUpdate(filterBase, update, { returnDocument: 'after' }).lean();
-    if (!updated) return err(409, 'stale_view');
-    await logEvent(r._id, 'closed_already_fixed', userActor(user), updated.workflowGeneration);
-    return ok({ generation: updated.workflowGeneration, result: 'already_fixed' });
+    // 200 (ואיתו מייל התודה ב-actions.js) רק כשהכתיבה המותנית אכן שינתה את הדיווח.
+    const res = await ErrorReport.updateOne(filterBase, update);
+    if (res.modifiedCount !== 1) return err(409, 'stale_view');
+    await logEvent(r._id, 'closed_already_fixed', userActor(user), generation + 1);
+    return ok({ generation: generation + 1, result: 'already_fixed' });
   }
 
   const c = built.change;
@@ -414,7 +419,7 @@ export async function rejectApprovedReport({ user, id, generation, reason, confi
     { returnDocument: 'after' },
   ).lean();
   if (!updated) return err(409, 'stale_view');
-  await cancelActiveJobs(r._id, 'publish', 'rejected_after_approval');
+  await cancelActiveJobs(r._id, 'publish', 'rejected_after_approval', updated.workflowGeneration);
   let prClosed = null;
   if (prNumber) {
     try {
@@ -486,16 +491,7 @@ export async function resubmitToService({ user, id, generation, config, now = ne
   if (!rev || computeNewLine(rev) === null) return err(400, 'no_proposal');
   const updated = await ErrorReport.findOneAndUpdate(
     { _id: r._id, workflowGeneration: generation, state: 'open', 'manual.assignee': user._id, 'publish.status': { $nin: ['in_progress', 'unknown_needs_reconcile', 'pr_opened'] } },
-    {
-      $set: {
-        'verification.status': 'queued', 'verification.requestId': newId('req'), 'verification.requestedScope': config.verify.requestedScope,
-        'verification.attempts': 0, 'verification.lastError': null, 'verification.lastErrorClass': null, 'dispatch.verify': true,
-        'manual.status': 'none', 'manual.assignee': null, 'manual.assigneeName': null, 'manual.leaseExpiresAt': null, 'manual.handoffReason': null,
-        'approval.authority': 'none', 'approval.scope': 'none', 'approval.changeId': null, 'publish.status': 'not_ready', 'dispatch.publish': false,
-        resolvedSource: null, status: 'pending', assignedTo: null,
-      },
-      $inc: { workflowGeneration: 1 },
-    },
+    resubmitToServiceUpdate(config),
     { returnDocument: 'after' },
   ).lean();
   if (!updated) return err(409, 'stale_view');

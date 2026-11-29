@@ -57,8 +57,8 @@
   להיות שם התקן של Windows. `schemaVersion` תמיד 1, ו-`taskType` תמיד `ocr`.
 - המעטפה מופיעה רק בפריטי `GET /jobs`. `GET /jobs/{id}` מחזיר מצב בלבד, בלי מעטפה.
 
-`Retry-After` נשלח תמיד כמספר שניות: `300` ב-`503 storage_unavailable`, `30` ב-`503 apply_in_progress`
-ו-`3600` בשער השבת.
+`Retry-After` נשלח תמיד כמספר שניות: `300` ב-`503 storage_unavailable`, `30` ב-`503 apply_in_progress`,
+ובשער השבת — השניות עד צאת השבת/החג (לפחות 60, בלי תקרה; ובגוף גם `retryAt`, ראו "קודים שהאתר הוסיף").
 השירות מגביל כל `Retry-After` לשעה (`ErrorClassifier.MaxRetryAfter`). ב-`/input` הוא דוחה רק את ההורדה
 של אותה עבודה (HANDOVER 3.1 פריט 9).
 
@@ -129,7 +129,7 @@
 - **חריגה שבכל זאת מגיעה** (קובץ שהוקפא בגרסת שירות קודמת ל-1.0.141 — `DeliverySender` אינו מאמת מחדש קובץ שכבר הוקפא) דוחה את **כל** התוצאה: `422 validation_failed` עם `page <idx> text too long` ב-`details` (עד 5 שגיאות ראשונות), ולא נכתב אף עמוד. השירות מסווג 422 כקבוע ומחנה את העבודה (`needs_attention`) למפעיל.
 - **null בשדות אופציונליים** (`metadata`, `pages[].metadata`, `pages[].layout`, `pages[].warnings`, `error`, `pages[].text` כשיש `error`): לפי HANDOVER סעיף 3.1 פריט 11 ו-`pipeline-contract.md`, תוצאה של השירות **אינה מכילה** חבר אופציונלי שערכו `null` — הוא מושמט. השירות עצמו עדיין סובל `null` כזה בקובץ של ה-handler ומשמיט אותו בהקפאה (קובץ ה-outbox נכתב מחדש מהמסמך המאומת), כך שרק הקובץ המוקפא נשלח לאתר. האתר מקבל `null` כזה כאילו חסר (הקלה מכוונת, עקרון Postel; קבלתו אינה כותבת עמוד שגוי). ערכים **בתוך** `metadata` (של הספר או של עמוד) עשויים להיות `null` גם בשירות הנוכחי (למשל `gpu.name`) — האתר אינו בודק את תוכן ה-`metadata` כלל. כך גם `pages[].pageId` — שדה שאינו בסכמה ובשירות כלל; האתר בודק אותו רק אם נשלח כמחרוזת, וכותב תמיד לעמוד לפי ה-`pageMap` של העבודה. אין להקשיח בלי תיאום עם השירות.
 - **`error.code` ריק ברמת התוצאה ב-`partial`/`cancelled`:** האתר דורש `code` לא ריק רק ב-`failed` (ובכל `error` ברמת עמוד); ב-`partial`/`cancelled` אובייקט `error` עם `code` ריק מתקבל. לפי HANDOVER סעיף 3.1 פריט 11 לכל `error` בתוצאה יש `code` לא ריק בכל `outcome`, והשירות (`top-level error without code` ב-`Validators.cs`) מסרב להקפיא תוצאה שמפרה זאת מגרסה 1.0.138 (commit `adb0c97`, recheck N05; לפני כן הכלל חל רק ב-`failed`) — אבל קובץ שהוקפא בגרסה ישנה יותר (למשל 1.0.125 שהותקנה קודם על המכונה) עדיין עשוי להישלח כמו שהוא. האתר סלחני בכוונה ולא כותב דבר שגוי; לא להקשיח.
-- **`Retry-After` על `/result`** (`503 apply_in_progress` — 30, `storage_unavailable` — 300, שער השבת — 3600): השירות הנוכחי (1.0.142) עוצר בעקבותיו את **כל** מסירות התוצאות, לא רק של אותה עבודה, ושומר את ההמתנה גם לאחר אתחול (מ-1.0.141; תקרה של שעה; HANDOVER סעיף 3.1 פריט 9, `DeliverySender.cs`). לכן הערכים כאן קצרים בכוונה.
+- **`Retry-After` על `/result`** (`503 apply_in_progress` — 30, `storage_unavailable` — 300, שער השבת — עד צאת השבת/החג): השירות הנוכחי (1.0.142) עוצר בעקבותיו את **כל** מסירות התוצאות, לא רק של אותה עבודה, ושומר את ההמתנה גם לאחר אתחול (מ-1.0.141; תקרה של שעה; HANDOVER סעיף 3.1 פריט 9, `DeliverySender.cs`). לכן הערכים כאן קצרים בכוונה; בשבת ממילא אין מסירות, והשירות חותך את ההמתנה לשעה.
 
 ### נתוני פריסה, אזהרות ונתוני עזר (שירות ≥1.0.149, גשר 2)
 
@@ -157,13 +157,16 @@
 בגרסה לא נתמכת או של תמונה אחרת מושמט **רק מאותו עמוד**, עם אזהרה שנשמרת. הטקסט נקלט כרגיל. אין קודי HTTP חדשים
 ואין שינוי בתשובות `/api/worker/v1`. תוצאה בלי `layout` (שירות ישן) מתקבלת בדיוק כמו קודם.
 
-**גבולות באתר:**
+**גבולות באתר** (כולם דטרמיניסטיים — עומק הקינון נבדק במפורש ולא נשען על חריגת `JSON.stringify`, שתלויה בגרסת Node;
+64 = `MaxDepth` ברירת המחדל של `System.Text.Json` בשירות, ולכן metadata שהשירות שולח בהגדרות ברירת המחדל לא אמור להיפסל בגלל עומק):
 
 | גבול | ערך | בחריגה |
 |---|---|---|
 | layout לעמוד (UTF-8 של `JSON.stringify`) | 1,179,648 (1.125MiB) | `layoutStatus:"too_large"`, אזהרה `layout_too_large`, נשמר בלי ה-layout |
 | `pages[].metadata` | 65,536 | `metadataJson:null` + `metadata_too_large` |
-| `metadata` הספר | 524,288 | נשמרת תת-קבוצה (`hardware, models, gpu, seconds, run_seconds, resumed, bridge_version, service_version, otzaria_issues, layout, salvage`) + `resultMetadataTruncated:true` |
+| `metadata` הספר | 524,288 | נשמרת תת-קבוצה (`hardware, models, gpu, seconds, run_seconds, resumed, bridge_version, service_version, otzaria_issues, layout, salvage, proofreading`) + `resultMetadataTruncated:true`; תת-קבוצה שגם היא חורגת (גודל או עומק) → `resultMetadataJson:null` |
+| עומק קינון של `pages[].metadata` / `metadata` הספר (`MAX_STORED_JSON_DEPTH`; האובייקט עצמו = רמה 1) | 64 רמות | כמו חריגת גודל: עמוד — `metadataJson:null` + `metadata_too_large`; ספר — תת-הקבוצה + `resultMetadataTruncated:true` |
+| עומק קינון של layout | 8 רמות (v1) | `layoutStatus:"invalid"` + `layout_invalid`; מעל 64 רמות גם ה-JSON שנדחה לא נשמר (`layoutRejectedJson:null`) |
 | מגבלות המבנה של v1 (≤5000 שורות, ≤2000 מילים לשורה, ≤1000 מסגרות וכו') | — | `layoutStatus:"invalid"` + `layout_invalid` לאותו עמוד בלבד |
 | התוצאה כולה | 100MiB (ללא שינוי) | 413 (ללא שינוי) |
 
@@ -221,7 +224,7 @@
 | `410 job_closed` | `/result` | תוצאה לעבודה סגורה שלא בוטלה במפורש ואין לה תוצאה נעולה. נשמרת ב-`resultRejections` (עד 20 דחיות לעבודה; מעבר לכך אותה תשובה בלי שמירת הקובץ). |
 | `408 upload_incomplete` | `/result` | ההעלאה נקטעה. זמני אצל השירות → שליחה חוזרת. |
 | `403 wrong_worker` | `/status` | `workerId` בגוף שונה מהמוגדר. |
-| `503 shabbat` | כל הנתיבים | שער השבת (`src/proxy.js`) בשבת ויו"ט, עם `Retry-After: 3600`. ראו OPERATIONS סעיף 6. |
+| `503 shabbat` | כל הנתיבים | שער השבת (`src/proxy.js`) בשבת ויו"ט: `{"error":"shabbat","message":"…","retryAt":"<ISO UTC>"}`, ו-`Retry-After` — השניות עד צאת השבת/החג (לפחות 60, בלי תקרה). `retryAt` — צאת הכוכבים עצמה (`src/lib/shabbat-retry.js`). ראו OPERATIONS סעיף 6. |
 
 ## סיווג אצל השירות (HANDOVER סעיף 3 ו-3.1 פריט 9; `Site/ErrorClassifier.cs`, גרסה 1.0.142)
 
@@ -261,7 +264,7 @@
 |---|---|---|---|
 | `503 apply_in_progress` | `/result` | 30 | כל המסירות מחכות 30 שניות. |
 | `503 storage_unavailable` | `/input`, `/result` | 300 | ב-`/result` כל המסירות מחכות 5 דקות. ב-`/input` רק אותה עבודה מחכה. |
-| `503 shabbat` | כל הנתיבים | 3600 | שווה לתקרה של השירות. ראו OPERATIONS סעיף 6. |
+| `503 shabbat` | כל הנתיבים | עד צאת השבת/החג (לפחות 60, בלי תקרה) | השירות חותך לשעה: במשך השבת הוא פונה כפעם בשעה, ובשעה האחרונה ההמתנה נגמרת בצאת השבת. ראו OPERATIONS סעיף 6. |
 
 שום נתיב אחר בקוד האתר לא שולח `Retry-After` ולא מחזיר 429, ו-4xx לעולם לא נשלח עם `Retry-After`.
 
