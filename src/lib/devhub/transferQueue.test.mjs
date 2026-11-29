@@ -45,12 +45,14 @@ test('מצב חי: פתוח / נסגר / כבר הועבר / לא נמצא; תו
   const gh = createFakeGithub({ graphql: (q) => ({ repository: {
     ...(q.includes('i1:') ? { i1: issue({}) } : {}),
     ...(q.includes('i2:') ? { i2: issue({ number: 2, state: 'CLOSED' }) } : {}),
-    ...(q.includes('i3:') ? { i3: issue({ number: 3, repository: { name: 'otzaria-library', owner: { login: 'Otzaria' } } }) } : {}),
+    ...(q.includes('i3:') ? { i3: issue({ number: 34, repository: { name: 'otzaria-library', owner: { login: 'Otzaria' } } }) } : {}),
     i4: null,
   } }) })
   const live = await fetchLiveIssues(gh, 'Otzaria', 'otzaria', [1, 2, 3, 4], { access: { canSee: async () => true } })
   const rows = buildTransferRows({ proposals: [1, 2, 3, 4].map((number) => proposal({ number })), sourceRepo: 'otzaria', org: 'Otzaria', live })
   assert.deepEqual(rows.map((r) => r.status), ['open', 'closed', 'transferred', 'missing'])
+  assert.equal(rows[2].number, 3, 'snapshot identity is retained for the row')
+  assert.equal(rows[2].liveNumber, 34, 'the destination issue number is displayed after a transfer')
   assert.equal(rows[0].title, 'חי')
   assert.equal(rows[0].fromApp, true)
   assert.equal(rows[0].blocked, true)

@@ -79,6 +79,7 @@ function liveShape(issue) {
   const labels = (issue.labels?.nodes || []).map((l) => l.name)
   return {
     title: issue.title,
+    liveNumber: issue.number,
     url: issue.url,
     state: issue.state,
     repo: issue.repository?.name ?? null,
