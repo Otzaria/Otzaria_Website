@@ -32,11 +32,11 @@ const TITLE_ID = 'page-reports-title'
 const LIST_ID = 'page-reports-list'
 const EMPTY = { reports: [], counts: normalizeCounts(null), total: 0, hasMore: false, books: new Map(), loaded: false }
 
-// תשובה חדשה מחליפה את הקודמת. הבורר נבנה מכל הספרים שיש עליהם דיווחים (השרת מחזיר את כולם),
-// ולא רק מהדיווחים שבעמוד שנטען; ספרים שכבר נראו נשמרים, למקרה שתשובה ישנה לא כללה אותם.
+// The server's complete book snapshot replaces old labels; report snapshots must
+// not overwrite current book names. Older servers without books retain the fallback.
 const merge = (previous, loaded) => ({
   ...loaded,
-  books: bookOptions(bookOptions(previous.books, loaded.books).seen, loaded.reports).seen,
+  books: bookOptions(Array.isArray(loaded.books) ? bookOptions(new Map(), loaded.books).seen : previous.books, loaded.reports).seen,
   loaded: true,
 })
 

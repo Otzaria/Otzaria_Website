@@ -8,7 +8,7 @@ import { failText } from '@/lib/adminPageReportsScreen/pageReportsTerms'
 
 /**
  * @param {import('@/lib/adminPageReportsScreen/pageReportsQuery').PageReportsQuery} query
- * @returns {Promise<{ reports: any[], counts: ReturnType<typeof normalizeCounts>, books: { bookPath: string, bookName: string }[], total: number, hasMore: boolean }>}
+ * @returns {Promise<{ reports: any[], counts: ReturnType<typeof normalizeCounts>, books: { bookPath: string, bookName: string }[] | undefined, total: number, hasMore: boolean }>}
  */
 export async function loadPageReports(query) {
   const data = await requestJson(listUrl(query), { fallback: 'לא הצלחנו לטעון את הדיווחים.', cache: 'no-store' })
@@ -16,7 +16,7 @@ export async function loadPageReports(query) {
   return {
     reports,
     counts: normalizeCounts(data.counts),
-    books: Array.isArray(data.books) ? data.books : [],
+    books: Array.isArray(data.books) ? data.books : undefined,
     total: Number.isFinite(Number(data.total)) ? Number(data.total) : reports.length,
     hasMore: data.hasMore === true,
   }
