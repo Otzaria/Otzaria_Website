@@ -4,6 +4,8 @@
  * כל קריאה נרשמת ב-calls, כדי לבדוק שלא נשלחה בקשה מיותרת (למשל בדיקת הרשאה בלי חשבון מקושר).
  */
 export function createFakeGithub({ rest = {}, status = {}, graphql = () => null } = {}) {
+  // לבדיקות בלבד: נתוני דמה לעולם לא יוצגו כנתונים אמיתיים (נבדק גם ב-testingIsolation.test.mjs)
+  if (process.env.NODE_ENV === 'production') throw new Error('fakeGithub is test-only and must not run in production')
   const calls = []
   const match = (table, path) => {
     const key = Object.keys(table).filter((k) => path.startsWith(k)).sort((a, b) => b.length - a.length)[0]

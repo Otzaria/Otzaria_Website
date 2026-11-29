@@ -1,6 +1,8 @@
 import EmptyState from '@/components/ui/EmptyState'
 import Notice from '@/components/ui/Notice'
 import Ltr from '@/components/ui/Ltr'
+import { describeGithubError } from '@/lib/devhub/githubErrors'
+import ExternalLink from './ExternalLink'
 
 /**
  * מצבי החיבור ל-GitHub בלשוניות שתלויות בו. אין כאן אף פעם נתוני דוגמה: בלי טוקן — "לא מוגדר" מפורש.
@@ -22,14 +24,20 @@ export function GithubNotConfigured({ section }) {
   )
 }
 
-/** הטעינה מ-GitHub נכשלה (רשת, מגבלת קצב, טוקן לא תקין) */
-export function GithubLoadError({ section }) {
+/**
+ * הטעינה מ-GitHub נכשלה — הודעה בעברית לפי סוג השגיאה (githubErrors.js): מגבלת קצב (עם שעת האיפוס),
+ * GitHub לא זמין (timeout / 5xx, אחרי ניסיון חוזר), טוקן נדחה, או שגיאה כללית. תמיד עם קישור ל-GitHub עצמו.
+ * @param {{ section: string, error?: {kind:string, resetAt:number|null, timeout:boolean}|null, githubUrl?: string }} props
+ */
+export function GithubLoadError({ section, error = null, githubUrl = 'https://github.com/Otzaria' }) {
+  const { title, description } = describeGithubError(error, section)
   return (
     <EmptyState
-      icon="sync_problem"
-      title={`${section}: הטעינה מ-GitHub נכשלה`}
-      description="ייתכן ש-GitHub אינו זמין כרגע או שהגענו למגבלת הבקשות. נסו שוב בעוד דקה."
+      icon={error?.kind === 'rate-limit' ? 'hourglass_top' : 'sync_problem'}
+      title={title}
+      description={description}
       role="alert"
+      actions={<ExternalLink href={githubUrl}>פתיחה ב-GitHub</ExternalLink>}
     />
   )
 }

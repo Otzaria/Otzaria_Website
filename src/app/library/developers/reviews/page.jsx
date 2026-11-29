@@ -4,11 +4,14 @@ import Notice from '@/components/ui/Notice'
 import { GithubLoadError, GithubNotConfigured, VisibilityNote } from '@/components/developers/GithubStates'
 import ReviewQueue from '@/components/developers/ReviewQueue'
 import catalog from '@/data/developers/catalog.json'
-import { maintainersByRepo, repoHebrewNames } from '@/lib/devhub/catalog'
+import { maintainersByRepo, repoAreas, repoHebrewNames } from '@/lib/devhub/catalog'
 import { fetchReviewQueue } from '@/lib/devhub/githubQueries'
+import { githubErrorInfo } from '@/lib/devhub/githubErrors'
 import { devhubGithubContext } from '@/lib/devhub/serverContext'
 
 const SECTION = 'תור הסקירה'
+const AREAS = repoAreas(catalog.repos)
+const withAreas = (rows) => rows.map((r) => ({ ...r, area: AREAS[r.repo] || null }))
 
 export default async function DevelopersReviewsPage() {
   const ctx = await devhubGithubContext()
@@ -18,9 +21,9 @@ export default async function DevelopersReviewsPage() {
     queue = await fetchReviewQueue({ github: ctx.github, access: ctx.access, org: ctx.config.org, repos: ctx.config.reviewRepos })
   } catch (error) {
     console.error('Developer hub: review queue failed:', error?.message)
-    return <GithubLoadError section={SECTION} />
+    return <GithubLoadError section={SECTION} error={githubErrorInfo(error)} />
   }
-  if (queue.repos.length && queue.failedRepos.length === queue.repos.length) return <GithubLoadError section={SECTION} />
+  if (queue.repos.length && queue.failedRepos.length === queue.repos.length) return <GithubLoadError section={SECTION} error={githubErrorInfo(queue.errors[0])} />
   return (
     <div className="flex flex-col gap-5">
       <VisibilityNote login={ctx.identity?.login} />
@@ -30,7 +33,7 @@ export default async function DevelopersReviewsPage() {
       {queue.truncatedRepos.length > 0 && (
         <Notice tone="warning" role={null}>מוצגים רק 100 ה-PR שעודכנו לאחרונה ב: {queue.truncatedRepos.join(', ')}.</Notice>
       )}
-      <ReviewQueue rows={queue.rows} names={repoHebrewNames(catalog.repos)} maintainersByRepo={maintainersByRepo(catalog.repos)} />
+      <ReviewQueue rows={withAreas(queue.rows)} names={repoHebrewNames(catalog.repos)} maintainersByRepo={maintainersByRepo(catalog.repos)} />
     </div>
   )
 }

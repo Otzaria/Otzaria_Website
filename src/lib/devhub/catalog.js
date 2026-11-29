@@ -98,3 +98,8 @@ export function repoHebrewNames(repos) {
 export function maintainersByRepo(repos) {
   return Object.fromEntries(repos.filter((r) => r.maintainersUnconfirmed?.length).map((r) => [r.repo, r.maintainersUnconfirmed]))
 }
+
+/** repo → התחום המוצע של המאגר (לסינון "תחום" כשה-issue אינו בלוח העבודה) */
+export function repoAreas(repos) {
+  return Object.fromEntries(repos.filter((r) => r.area).map((r) => [r.repo, r.area]))
+}

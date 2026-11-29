@@ -4,6 +4,7 @@
  */
 import { repoFromApiUrl } from './github.js'
 import { PR_FIELDS, toPrRow } from './prWaiting.js'
+import { enrichIssues } from './issueMeta.js'
 
 export const CONTRIBUTION_LABELS = Object.freeze(['good first issue', 'help wanted'])
 const MAX_SEARCH_PAGES = 3
@@ -13,6 +14,7 @@ const MAX_PR_PAGES = 2
 export function toIssueRow(item) {
   return {
     repo: repoFromApiUrl(item.repository_url),
+    nodeId: item.node_id || null,
     number: item.number,
     title: item.title,
     url: item.html_url,
@@ -44,10 +46,18 @@ export async function searchIssues(github, q, { maxPages = MAX_SEARCH_PAGES } = 
  * משימות פתוחות לתרומה: issues פתוחים בארגון עם good first issue או help wanted, בלי assignee,
  * במאגרים לא-ארכיוניים — מסוננים לפי מה שהצופה רשאי לראות.
  */
-export async function fetchOpenTasks({ github, access, org }) {
+export async function fetchOpenTasks({ github, access, org, repoAreas = {} }) {
   const labels = CONTRIBUTION_LABELS.map((l) => `"${l}"`).join(',')
   const { rows, truncated } = await searchIssues(github, `org:${org} is:issue is:open no:assignee archived:false label:${labels}`)
-  return { tasks: await access.filter(rows), truncated }
+  // ההעשרה (תחום / עדיפות / מצב) רק לפריטים שהצופה רשאי לראות
+  const { rows: tasks, metaFailed } = await enrichIssues(github, await access.filter(rows), repoAreas)
+  return { tasks, truncated, metaFailed }
+}
+
+/** אותו חיפוש ב-GitHub עצמו (לקישור "פתיחה ב-GitHub") */
+export function openTasksGithubUrl(org) {
+  const q = `is:issue is:open no:assignee archived:false org:${org} label:${CONTRIBUTION_LABELS.map((l) => `"${l}"`).join(',')}`
+  return `https://github.com/issues?q=${encodeURIComponent(q)}`
 }
 
 const REPO_PRS_QUERY = `query($owner:String!,$name:String!,$cursor:String){repository(owner:$owner,name:$name){
@@ -84,12 +94,13 @@ export async function fetchReviewQueue({ github, access, org, repos, now = Date.
   const results = await Promise.allSettled(visible.map((r) => fetchRepoPrs(github, org, r, { now })))
   const rows = []
   const failedRepos = []
+  const errors = []
   const truncatedRepos = []
   results.forEach((res, i) => {
     if (res.status === 'fulfilled') {
       rows.push(...res.value.rows)
       if (res.value.truncated) truncatedRepos.push(visible[i])
-    } else failedRepos.push(visible[i])
+    } else { failedRepos.push(visible[i]); errors.push(res.reason) }
   })
-  return { rows, repos: visible, failedRepos, truncatedRepos }
+  return { rows, repos: visible, failedRepos, truncatedRepos, errors }
 }

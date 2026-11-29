@@ -32,12 +32,12 @@ describe('ReviewQueue', () => {
     expect(screen.getByText(/CI result דולג/)).toBeInTheDocument()
   })
 
-  test('לפי מתחזק: רק ממתינים למתחזק, משויכים למתחזק המשוער עם "לא מאושר"', async () => {
+  test('לפי מתחזק: רק ממתינים למתחזק, משויכים למתחזק המשוער עם "לפי פעילות, לא רשמי"', async () => {
     const user = userEvent.setup()
     render(<ReviewQueue rows={ROWS} maintainersByRepo={{ otzaria: ['maint-1'] }} />)
     await user.click(screen.getByRole('radio', { name: 'לפי מתחזק' }))
     const heading = screen.getByRole('heading', { name: /maint-1/ })
-    expect(within(heading).getByText('מתחזק משוער — לא מאושר')).toBeInTheDocument()
+    expect(within(heading).getByText('לפי פעילות, לא רשמי')).toBeInTheDocument()
     expect(screen.queryByText('טיוטה', { selector: 'a *, a' })).toBeNull()
   })
 })

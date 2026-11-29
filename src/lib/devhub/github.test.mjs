@@ -45,13 +45,14 @@ test('rest: כותרות, טוקן ו-GET; תשובה נשמרת 60 שניות �
 
 test('בקשות מקבילות לאותו נתון יוצאות פעם אחת; כישלון לא נשמר', async () => {
   let fail = true
-  const { impl, calls } = fakeFetch(() => (fail ? { status: 502, body: { message: 'bad' } } : { body: [1] }))
+  // 422 ולא 5xx: על 5xx יש ניסיון חוזר (github.robustness.test.mjs), וכאן נבדק רק האיחוד והאי-שמירה
+  const { impl, calls } = fakeFetch(() => (fail ? { status: 422, body: { message: 'bad' } } : { body: [1] }))
   const gh = createDevhubGithub({ token: 't', fetchImpl: impl })
   const [a, b] = await Promise.allSettled([gh.rest('/x'), gh.rest('/x')])
   assert.equal(calls.length, 1)
   assert.equal(a.status, 'rejected')
   assert.ok(a.reason instanceof DevhubGithubError)
-  assert.equal(a.reason.status, 502)
+  assert.equal(a.reason.status, 422)
   assert.equal(b.status, 'rejected')
   await new Promise((r) => setImmediate(r))
   fail = false
