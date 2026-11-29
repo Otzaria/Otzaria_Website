@@ -314,9 +314,20 @@ test('a database write failure marks the upload failed and a retry completes it 
 });
 
 
+// Import regressions use the normal successful upload path; upload() above also
+// deliberately probes invalid/retried chunks for the existing transport tests.
+async function uploadValid(buf) {
+  const created = await createUpload({ name: 'berakhot.zip', size: buf.length }, { id: String(admin._id), name: 'מנהל' });
+  assert.ok(created.ok);
+  const id = String(created.upload._id);
+  assert.ok((await writeChunk(id, '0', asStream(buf), { contentLength: buf.length })).ok);
+  assert.equal((await completeUpload(id)).upload.status, 'queued');
+  return id;
+}
+
 test('a no-shot import preserves a same-build shot written after its first conditional update misses', async (t) => {
   if (db.skip) return t.skip(db.skip);
-  await processUpload(await upload(await buildZip({ buildId: 'b2', pages: [pageRec('002a')], items: [] })));
+  await processUpload(await uploadValid(await buildZip({ buildId: 'b2', pages: [pageRec('002a')], items: [] })));
   const originalUpdate = TzuratPage.updateOne;
   const replacement = { path: '/uploads/tzurat-hadaf/berakhot/002a.ours.png', w: 700, h: 900 };
   let raced = false;
@@ -348,32 +359,40 @@ test('a no-shot import preserves a same-build shot written after its first condi
 
 test('real imports preserve same-build bytes and counters, clear other builds, and accept a replacement shot', async (t) => {
   if (db.skip) return t.skip(db.skip);
-  await processUpload(await upload(await buildZip({ pages: [pageRec('002a')], items: [] })));
+  await processUpload(await uploadValid(await buildZip({ pages: [pageRec('002a')], items: [] })));
   const before = await TzuratPage.findOne({ dafKey: '002a' }).lean();
   const shotFile = path.join(process.env.UPLOAD_DIR, 'tzurat-hadaf', 'berakhot', '002a.ours.png');
   const bytes = await fs.readFile(shotFile);
   await TzuratPage.updateOne({ _id: before._id }, { $set: { activeCount: 2, approvedCount: 1 } });
-  const same = await processUpload(await upload(await buildZip({ pages: [pageRec('002a', { ours: null, changed: true, order: 9 })], items: [] })));
+  const same = await processUpload(await uploadValid(await buildZip({ pages: [pageRec('002a', { ours: null, changed: true, order: 9 })], items: [] })));
   let actual = await TzuratPage.findById(before._id).lean();
   assert.deepEqual(actual.ours, before.ours);
   assert.deepEqual(await fs.readFile(shotFile), bytes);
   assert.deepEqual([actual.order, actual.round, actual.activeCount, actual.approvedCount], [9, 1, 2, 1]);
   assert.equal(same.pages.reopened, 0);
-  const changed = await processUpload(await upload(await buildZip({ buildId: 'b2', pages: [pageRec('002a', { ours: null, changed: true })], items: [] })));
+  const changed = await processUpload(await uploadValid(await buildZip({ buildId: 'b2', pages: [pageRec('002a', { ours: null, changed: true })], items: [] })));
   actual = await TzuratPage.findById(before._id).lean();
   assert.equal(actual.ours, null);
   assert.deepEqual([actual.round, actual.activeCount, actual.approvedCount], [2, 0, 0]);
   assert.equal(changed.pages.reopened, 1);
-  await processUpload(await upload(await buildZip({ buildId: 'b2', pages: [pageRec('002a')], items: [] })));
+  await processUpload(await uploadValid(await buildZip({ buildId: 'b2', pages: [pageRec('002a')], items: [] })));
   actual = await TzuratPage.findById(before._id).lean();
   assert.deepEqual(actual.ours, before.ours);
   assert.deepEqual(await fs.readFile(shotFile), bytes);
+  assert.equal(actual.round, 2);
+  const replacement = await sharp({ create: { width: 200, height: 300, channels: 3, background: 'white' } }).webp().toBuffer();
+  await processUpload(await uploadValid(await buildZip({ buildId: 'b2', pages: [pageRec('002a', {
+    ours: { file: 'images/002a.ours.webp', w: 200, h: 300 },
+  })], items: [], extraFiles: { 'images/002a.ours.webp': new Uint8Array(replacement) } })));
+  actual = await TzuratPage.findById(before._id).lean();
+  assert.deepEqual(actual.ours, { path: '/uploads/tzurat-hadaf/berakhot/002a.ours.webp', w: 200, h: 300 });
+  assert.deepEqual(await fs.readFile(path.join(process.env.UPLOAD_DIR, 'tzurat-hadaf', 'berakhot', '002a.ours.webp')), replacement);
   assert.equal(actual.round, 2);
 });
 
 test('preservation requires the exact stored build id, including legacy missing/null/numeric values', async (t) => {
   if (db.skip) return t.skip(db.skip);
-  await processUpload(await upload(await buildZip({ pages: [pageRec('002a')], items: [] })));
+  await processUpload(await uploadValid(await buildZip({ pages: [pageRec('002a')], items: [] })));
   const template = await TzuratPage.findOne({ dafKey: '002a' }).lean();
   for (const [label, buildId] of [['missing', undefined], ['null', null], ['number', 1], ['different', 'b2'], ['same', '1']]) {
     await t.test(label, async () => {
