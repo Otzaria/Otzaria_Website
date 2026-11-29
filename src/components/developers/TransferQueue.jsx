@@ -73,7 +73,7 @@ export default function TransferQueue({ rows, names = {} }) {
                 </div>
               </div>
               <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm text-on-surface-variant">
-                <span><RepoName repo={r.repo} names={names} /> <Ltr>#{r.number}</Ltr></span>
+                <span><RepoName repo={r.repo} names={names} /> <Ltr>#{r.liveNumber ?? r.number}</Ltr></span>
                 <span>יעד מוצע: <strong className="font-semibold text-on-surface"><RepoName repo={r.targetRepo} names={names} /></strong></span>
                 {r.alternatives.length > 0 && <span>חלופות: {r.alternatives.map((a) => <Ltr key={a}>{a} </Ltr>)}</span>}
                 <span>{CONFIDENCE[r.confidence]}</span>
