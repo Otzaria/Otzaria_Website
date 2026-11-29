@@ -2,7 +2,7 @@ import Badge from '@/components/ui/Badge'
 import Card from '@/components/ui/Card'
 import Ltr from '@/components/ui/Ltr'
 import ExternalLink from './ExternalLink'
-import { labelSearchUrl, repoDisplayName } from '@/lib/devhub/catalog'
+import { INFERRED_LABEL, labelSearchUrl, repoDisplayName } from '@/lib/devhub/catalog'
 
 /**
  * כרטיס מאגר בקטלוג: שם בעברית (הצעה) ושם המאגר ב-GitHub, תיאור, טכנולוגיה ותחום, מתחזקים משוערים
@@ -50,7 +50,7 @@ export default function RepoCard({ repo }) {
               {repo.maintainersUnconfirmed.map((m) => (
                 <ExternalLink key={m} href={`https://github.com/${encodeURIComponent(m)}`}><Ltr>{m}</Ltr></ExternalLink>
               ))}
-              <Badge tone="warning">לא מאושר</Badge>
+              <Badge tone="warning">{INFERRED_LABEL}</Badge>
             </dd>
           </>
         )}

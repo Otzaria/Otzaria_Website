@@ -17,12 +17,12 @@ const REPOS = [
 const cards = () => screen.getAllByRole('listitem').filter((li) => li.querySelector('h3'))
 
 describe('RepoCatalog', () => {
-  test('ברירת מחדל: בלי Fork; שם מוצע ומתחזקים "לא מאושר"; קישורים ל-GitHub בלשונית חדשה', () => {
+  test('ברירת מחדל: בלי Fork; שם מוצע ומתחזקים "לפי פעילות, לא רשמי"; קישורים ל-GitHub בלשונית חדשה', () => {
     render(<RepoCatalog repos={REPOS} />)
     expect(screen.getByRole('status')).toHaveTextContent('2 מאגרים')
     expect(screen.queryByRole('heading', { name: 'bidi' })).toBeNull()
     const card = cards().find((li) => within(li).queryByRole('heading', { name: 'מנוע החיפוש' }))
-    expect(within(card).getByText('לא מאושר')).toBeInTheDocument()
+    expect(within(card).getByText('לפי פעילות, לא רשמי')).toBeInTheDocument()
     expect(within(card).getByText('שם מוצע')).toBeInTheDocument()
     expect(within(card).getByText('(תיאור מוצע)', { exact: false })).toBeInTheDocument()
     const link = within(card).getByRole('link', { name: /^המאגר/ })

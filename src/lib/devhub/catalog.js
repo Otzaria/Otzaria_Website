@@ -4,6 +4,12 @@
  */
 import { matches, compareHe } from './heNormalize.js'
 
+/**
+ * התווית של כל אחריות שמוסקת מפעילות ב-GitHub (מי מיזג / סקר לאחרונה) — עד שתתפרסם טבלת ההרשאות הרשמית
+ * (OA-02), מתחזק משוער לעולם אינו מוצג כרשמי.
+ */
+export const INFERRED_LABEL = 'לפי פעילות, לא רשמי'
+
 export const REPO_SORTS = Object.freeze([
   { value: 'name', label: 'שם בעברית' },
   { value: 'repo', label: 'שם המאגר ב-GitHub' },
