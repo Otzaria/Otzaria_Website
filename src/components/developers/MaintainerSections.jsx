@@ -51,7 +51,8 @@ export function DependencyList({ deps, kinds, names }) {
                 <Card as="li" key={`${d.from}>${d.to}:${d.type}`} padding="sm" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm">
                   <span><RepoName repo={d.from} names={names} /> תלוי ב-<RepoName repo={d.to} names={names} /></span>
                   <Badge tone={DEP_KIND_TONE[d.kind]}>{kinds[d.kind]}</Badge>
-                  <Ltr className="font-mono text-on-surface-variant [overflow-wrap:anywhere]">{d.evidence}</Ltr>
+                  {/* לא Ltr: הוא whitespace-nowrap, ונתיבים ארוכים גרמו לגלילה אופקית ב-390px */}
+                  <code dir="ltr" className="min-w-0 break-all font-mono text-on-surface-variant">{d.evidence}</code>
                 </Card>
               ))}
             </ul>
