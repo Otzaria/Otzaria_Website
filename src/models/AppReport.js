@@ -107,6 +107,8 @@ const TriageSchema = new mongoose.Schema({
       assign: { type: Boolean, default: false },
       close: { type: String, enum: ['completed', 'not_planned', 'duplicate', null], default: null },
       duplicateOf: { type: Number, default: null },
+      // הריפו שבו נקבע מספר duplicateOf (ה-issue של הדיווח עלול להיות מועבר לריפו אחר לפני הביצוע)
+      duplicateOfRepo: { type: String, default: null },
       // הפענוח כבר בגוף ה-issue או בתגובת ההצטרפות
       summaryPosted: { type: Boolean, default: false },
       attemptAt: { type: Date, default: null },

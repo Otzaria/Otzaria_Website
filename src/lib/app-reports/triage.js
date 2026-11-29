@@ -5,7 +5,10 @@
 import AppReport from '../../models/AppReport.js';
 import { isCrashReport, isHangReport } from './issue-text.js';
 import { resolveGithubToken } from '../github/botToken.js';
-import { DEFAULT_PRODUCT, issueFilter, productOf } from './products.js';
+import { DEFAULT_PRODUCT, isProductKey, productOf } from './products.js';
+import { IssueMovedError } from './github.js';
+import { locationFilter, relocateIfMoved, repoOf } from './transfer.js';
+import { githubForRepo, locationOf } from './issue-location.js';
 
 const DISPATCH_TIMEOUT_MS = 5000;
 export const MAX_TRIAGE_RUNS = 5;
@@ -90,7 +93,7 @@ export function triageComment(reportId, t) {
 export async function isSharedTriageIssue(doc) {
   return doc.triage?.state === 'forced' || Boolean(doc.mergedIntoExisting)
     || Boolean(await AppReport.exists({
-      ...issueFilter(productOf(doc), doc.issueNumber), reportId: { $ne: doc.reportId },
+      ...locationFilter(repoOf(doc), doc.issueNumber), reportId: { $ne: doc.reportId },
     }));
 }
 
@@ -103,8 +106,7 @@ export async function runTriageFollowUp(reportId, github, deps) {
   const now = new Date();
   const doc = await AppReport.findOneAndUpdate(
     {
-      // issue בריפו שאינו של מוצר: הלקוח הוא של ריפו המוצר, ושם אותו מספר הוא issue אחר
-      reportId, issueNumber: { $ne: null }, issueRepo: null,
+      reportId, issueNumber: { $ne: null },
       $or: [{ 'triage.followUp.status': 'pending' }, { 'triage.followUp.status': 'running', 'triage.followUp.attemptAt': { $lt: new Date(now.getTime() - 10 * 60 * 1000) } }],
     },
     { $set: { 'triage.followUp.status': 'running', 'triage.followUp.attemptAt': now } },
@@ -112,23 +114,48 @@ export async function runTriageFollowUp(reportId, github, deps) {
   ).lean();
   if (!doc) return 'skipped';
   const f = doc.triage.followUp;
+  // ה-issue במיקומו הנוכחי: אותו מספר בריפו אחר (או בריפו של מוצר, כשה-issue הועבר אל מחוץ לו) הוא issue אחר
+  const loc = locationOf(doc);
+  const client = github?.repo?.toLowerCase() === loc.repo.toLowerCase() ? github : githubForRepo(deps, loc.repo);
   try {
-    const comments = f.summaryPosted ? [] : await github.listComments(doc.issueNumber);
+    if (!client) throw new Error('GitHub client unavailable');
+    const comments = f.summaryPosted ? [] : await client.listComments(loc.number);
     const marker = doc.triage.commentOnLink ? linkMarker(reportId, doc.triage.runs) : reportMarker(reportId);
     if (!f.summaryPosted && !comments.some((c) => c.body.includes(marker))) {
-      await github.createComment(doc.issueNumber, triageComment(reportId, doc.triage));
+      await client.createComment(loc.number, triageComment(reportId, doc.triage));
     }
-    if (f.assign) await github.addAssignees(doc.issueNumber, [deps.config.triageAssignee]);
+    if (f.assign) await client.addAssignees(loc.number, [deps.config.triageAssignee]);
     // בודקים שוב בזמן הביצוע: דיווח נוסף יכול להצטרף בין ההחלטה לניסיון החוזר ב-cron.
+    let notClosed = null;
     if (f.close && !await isSharedTriageIssue(doc)) {
-      if (f.close === 'duplicate' && f.duplicateOf) await github.closeAsDuplicate(doc.issueNumber, f.duplicateOf);
-      else if (f.close === 'completed' || f.close === 'not_planned') await github.closeIssue(doc.issueNumber, f.close);
+      if (f.close === 'duplicate' && f.duplicateOf) {
+        // מספר הכפילות נקבע בריפו שבו נקבע (duplicateOfRepo), לא בהכרח בריפו שבו ה-issue נמצא עכשיו.
+        // סגירה ככפילות אינה מקשרת לכפילות ממאגר אחר (github.js), ולכן אחרי העברה לא סוגרים: ההחלטה נשמרת
+        // בדיווח ובתגובה ב-issue, והסגירה נשארת למתחזק. ניסיון חוזר לא יועיל, ולכן ההמשך מסומן כהושלם עם הערה.
+        const duplicateRepo = f.duplicateOfRepo || loc.repo;
+        if (duplicateRepo.toLowerCase() !== loc.repo.toLowerCase()) {
+          notClosed = `הכפילות ${duplicateRepo}#${f.duplicateOf} בריפו אחר מה-issue (${loc.repo}): לא נסגר`;
+        } else {
+          try {
+            await client.closeAsDuplicate(loc.number, f.duplicateOf);
+          } catch (err) {
+            // הכפילות עצמה הועברה לריפו אחר: אותה הסיבה
+            if (!(err instanceof IssueMovedError) || err.from?.number !== f.duplicateOf || err.from.number === loc.number) throw err;
+            notClosed = `הכפילות ${duplicateRepo}#${f.duplicateOf} הועברה אל ${err.moved.repo}#${err.moved.number}: לא נסגר`;
+          }
+        }
+      } else if (f.close === 'completed' || f.close === 'not_planned') await client.closeIssue(loc.number, f.close);
     }
-    await AppReport.updateOne({ reportId }, { $set: { 'triage.followUp.status': 'done', 'triage.followUp.error': null } });
+    await AppReport.updateOne({ reportId }, { $set: { 'triage.followUp.status': 'done', 'triage.followUp.error': notClosed } });
     return 'done';
   } catch (err) {
     console.error(`App report ${reportId}: triage follow-up failed:`, err?.message);
     await AppReport.updateOne({ reportId }, { $set: { 'triage.followUp.status': 'pending', 'triage.followUp.error': String(err?.message || err).slice(0, 500) } });
+    // ה-issue הועבר ועוד לא נקלט (או הועבר שוב): מעבירים את הדיווחים ומנסים פעם אחת במיקום החדש. הכתיבה שנכשלה לא בוצעה.
+    if (err?.status === 301 && client && !deps.relocationRetried) {
+      const moved = await relocateIfMoved(client, loc, { now, source: 'triage' }).catch(() => null);
+      if (moved) return runTriageFollowUp(reportId, null, { ...deps, relocationRetried: true });
+    }
     return 'failed';
   }
 }
@@ -176,12 +203,23 @@ export function triageQuestionsMail(questions) {
 }
 
 // קישור לכפילות שנשמר בדיווח שלא נפתח; בבדיקה חוזרת הוא מתבטל, וההחלטה החדשה קובעת מחדש
+// (המוצר מוחזר ל-unlinkedFields: הוא השתנה אם הכפילות הועברה לריפו של מוצר אחר)
 export const UNLINKED = Object.freeze({
   issueNumber: null, issueUrl: null, issueState: null, issueStateReason: null, issueClosedAt: null,
   mergedIntoExisting: false, suppressedAfterClose: false, notifiedClosedAt: null,
   // מיקום ה-issue הקודם (transfer.js): issue חדש או שיוך חדש הם תמיד בריפו של המוצר
   issueRepo: null, issueNodeId: null, issueLocationStatus: null, issueLocationError: null,
 });
+
+/**
+ * ניתוק מ-issue (בדיקה חוזרת, פתיחה בכל זאת, שאלות שלא נשלחו): המיקום מתאפס, והמוצר חוזר למוצר ששלח את הדיווח.
+ * `product` עוקב אחרי הריפו של ה-issue המקושר (transfer.js); בלי החזרה, issue חדש היה נפתח בריפו שאליו הועברה הכפילות.
+ * ההיסטוריה (locationHistory) נשארת.
+ */
+export function unlinkedFields(doc) {
+  const origin = doc?.locationHistory?.[0]?.product;
+  return isProductKey(origin) ? { ...UNLINKED, product: origin } : UNLINKED;
+}
 
 /**
  * בדיקה חוזרת של דיווח שלא נפתח (המדווח השיב). ממתין שוב לפרסום, כך שגם אם השירות לא יענה — ייפתח.
@@ -204,7 +242,7 @@ export function heldRepliesAfterLastQuestion(contactLog, beforeDate = null) {
 export async function requestRetriage(reportId, deps, { requireAwaitingReply = false } = {}) {
   const now = deps.now || new Date();
   const filter = { reportId, 'triage.state': 'held', ...(requireAwaitingReply ? { 'triage.awaitingReply': true } : {}) };
-  const doc = await AppReport.findOne(filter).select('triage').lean();
+  const doc = await AppReport.findOne(filter).select('triage product locationHistory').lean();
   if (!doc) return false;
   const runs = (doc.triage.runs || 0) + 1;
   const next = pendingTriage(now, deps.config, runs);
@@ -212,7 +250,7 @@ export async function requestRetriage(reportId, deps, { requireAwaitingReply = f
   if (runs > MAX_TRIAGE_RUNS) Object.assign(next, { state: 'opened', deadline: now, decidedAt: now, followUp: null });
   const upd = await AppReport.updateOne(
     { ...filter, 'triage.decidedAt': doc.triage.decidedAt },
-    { $set: { ...UNLINKED, issuePending: true, issueError: null, triage: { ...doc.triage, ...next } } },
+    { $set: { ...unlinkedFields(doc), issuePending: true, issueError: null, triage: { ...doc.triage, ...next } } },
   );
   if (!upd.modifiedCount) return false;
   if (runs <= MAX_TRIAGE_RUNS) dispatchTriage(reportId, deps);

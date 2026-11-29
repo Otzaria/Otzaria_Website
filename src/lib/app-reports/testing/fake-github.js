@@ -49,7 +49,8 @@ export class FakeIssuesGitHub {
       const number = this.nextNumber++;
       // טוקן בלי triage: GitHub מתעלם מהתוויות בשקט
       const issue = {
-        number, node_id: `I_${number}`, title: body.title, body: body.body, labels: [], assignees: [], state: 'open', state_reason: null,
+        // ה-node_id כולל את הריפו: בכמה ריפו מדומים אותו מספר issue אינו אותו node
+        number, node_id: `I_${this.repo}_${number}`, title: body.title, body: body.body, labels: [], assignees: [], state: 'open', state_reason: null,
         html_url: `https://github.com/${this.repo}/issues/${number}`, repository_url: `https://api.github.com/repos/${this.repo}`,
       };
       this.issues.set(number, issue);
@@ -99,6 +100,7 @@ export class FakeGitHubRepos {
     this.repos = new Map(repos.map((repo) => [repo.toLowerCase(), new FakeIssuesGitHub({ repo })]));
     // "owner/name#n" (lowercase) → המיקום החדש אחרי העברה
     this.moved = new Map();
+    this.graphqlCalls = [];
     // כמו fetch אמיתי: 301 של issue שהועבר נעקב אוטומטית. false → מחזיר את ה-301 עצמו.
     this.followRedirects = true;
   }
@@ -116,7 +118,8 @@ export class FakeGitHubRepos {
     });
     target.issues.set(newNumber, issue);
     this.moved.set(`${source.repo}#${number}`.toLowerCase(), { repo: target.repo, number: newNumber });
-    return issue;
+    // עותק: העברה נוספת של אותו issue משנה את האובייקט השמור, לא את מה שהוחזר להעברה הקודמת
+    return { ...issue };
   }
 
   /** @returns {FakeIssuesGitHub} */
@@ -128,8 +131,21 @@ export class FakeGitHubRepos {
     return [...this.repos.values()].flatMap((r) => r.calls);
   }
 
+  /** mutation של "Close as duplicate": ה-node מזוהה בכל הריפו, כמו ב-GraphQL האמיתי. */
+  graphql(init) {
+    const { id, dup } = JSON.parse(init.body).variables;
+    const find = (nodeId) => [...this.repos.values()].flatMap((r) => [...r.issues.values()].map((i) => ({ r, i }))).find((x) => x.i.node_id === nodeId);
+    const issue = find(id);
+    const original = find(dup);
+    this.graphqlCalls.push({ id, dup });
+    if (!issue || !original) return json(200, { errors: [{ message: 'Could not resolve to a node' }] });
+    Object.assign(issue.i, { state: 'closed', state_reason: 'duplicate', duplicate_of: original.i.number, duplicate_of_repo: original.r.repo, closed_at: new Date().toISOString() });
+    return json(200, { data: { closeIssue: { issue: { number: issue.i.number } } } });
+  }
+
   fetch = async (url, init = {}) => {
     const u = new URL(url);
+    if (u.pathname === '/graphql' && (init.method || 'GET').toUpperCase() === 'POST') return this.graphql(init);
     const m = u.pathname.match(/^\/repos\/([^/]+\/[^/]+)\/issues\/(\d+)(.*)$/);
     const to = m && this.moved.get(`${m[1]}#${m[2]}`.toLowerCase());
     if (to) {

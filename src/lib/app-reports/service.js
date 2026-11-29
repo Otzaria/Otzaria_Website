@@ -19,8 +19,9 @@ import { normalizeEmailInput, storedEmailPattern } from '../validation-utils.js'
 import {
   buildReplyAddress, validateInboundPayload, isAutoReply, inboundMessageBody, buildInboundComment, buildOutboundComment,
 } from './inbound.js';
-import { PRODUCT_KEYS, getProduct, isProductKey, issueFilter, productFilter, productOf } from './products.js';
-import { handleIssueFetchError } from './transfer.js';
+import { PRODUCT_KEYS, getProduct, isProductKey, issueFilter, originProductFilter, productFilter, productOf } from './products.js';
+import { handleIssueFetchError, relocateIfMoved, repoOf } from './transfer.js';
+import { githubForRepo, locationOf, writeToIssue } from './issue-location.js';
 import { needsTriage, pendingTriage, dispatchTriage, heldRepliesAfterLastQuestion, requestRetriage, runTriageFollowUp, triageComment } from './triage.js';
 import { deliverTriageQuestions, ensureReplyToken } from './triage-questions.js';
 export { ensureReplyToken };
@@ -139,7 +140,7 @@ async function findCompleteReceipt(doc, deps) {
   const before = await AppReport.findOne({ reportId: doc.reportId }).lean();
   if (before) return duplicateReply(before, doc);
   const resent = await AppReport.findOne({
-    ...productFilter(doc.product), schema: 2, resendHash: doc.resendHash,
+    ...originProductFilter(doc.product), schema: 2, resendHash: doc.resendHash,
     createdAt: { $gte: new Date((deps.now || new Date()).getTime() - RESEND_WINDOW_MS) },
   }).sort({ createdAt: 1 }).lean();
   return resent ? { status: 200, body: replyFor(resent, { reportId: doc.reportId, duplicate: true }) } : null;
@@ -226,7 +227,7 @@ export async function ingestAppReport(raw, deps) {
 
   // אותו דיווח שנשלח שוב בלחיצה נוספת מקבל reportId חדש; מפנים לדיווח הקודם במקום תגובה נוספת
   const resent = !(await AppReport.exists({ reportId: value.reportId })) && await AppReport.findOne({
-    ...productFilter(value.product), resendHash,
+    ...originProductFilter(value.product), resendHash,
     createdAt: { $gte: new Date((deps.now || new Date()).getTime() - RESEND_WINDOW_MS) },
   }).sort({ createdAt: 1 }).lean();
   if (resent) return { status: 200, body: replyFor(resent, { reportId: value.reportId, duplicate: true }) };
@@ -368,6 +369,7 @@ export async function publishReport(reportId, deps) {
       set = {
         issueNumber: created.number, issueUrl: created.url || issueHtmlUrl(github.repo, created.number),
         issueState: created.state === 'closed' ? 'closed' : 'open', issueClosedAt: trustedIssueClosedAt(created), mergedIntoExisting: false, previousIssueNumber,
+        issueNodeId: created.nodeId ?? null,
       };
     }
     // השירות לא החליט עד ה-deadline: נפתח כרגיל, ותשובה מאוחרת שלו תטפל ב-issue עצמו
@@ -381,6 +383,16 @@ export async function publishReport(reportId, deps) {
     return await releaseTriageReplies(reportId);
   } catch (err) {
     console.error('App report: GitHub publish failed:', err?.message);
+    // ה-issue שאליו תוכנן הצירוף הועבר (ה-webhook עוד לא הגיע): מעבירים את הדיווחים שלו ומתחילים מחדש פעם אחת.
+    // הדיווחים שהועברו כבר אינם באותו מוצר/מספר, ולכן התכנון החדש לא יכתוב ל-issue שגוי.
+    if (err?.status === 301 && plan && plan.action !== 'create' && !deps.relocationRetried) {
+      const moved = await relocateIfMoved(github, { repo: github.repo, number: plan.issueNumber }, { now, source: 'publish' })
+        .catch((e) => { console.error('App report: relocation after 301 failed:', e?.message); return null; });
+      if (moved) {
+        await AppReport.updateOne({ reportId }, { $set: { issueLeaseUntil: null } });
+        return publishReport(reportId, { ...deps, relocationRetried: true });
+      }
+    }
     // ה-issue נמחק או ננעל: בלי סימונו כסגור כל דיווח נוסף עם אותה חתימה יישאר ממתין לנצח
     if (plan?.action === 'comment' && (err?.status === 404 || err?.status === 410 || (err?.status === 403 && /locked/i.test(String(err?.message))))) {
       await AppReport.updateMany(issueFilter(product, plan.issueNumber), { $set: { issueState: 'closed', issueStateReason: null, issueClosedAt: null } });
@@ -425,10 +437,11 @@ async function syncProduct(product, github, d, summary) {
   for (const { reportId } of questions) {
     const mail = await deliverTriageQuestions(reportId, d);
     // ההעברה עשויה להתרחש אחרי טעינת התור ולפני תפיסת משלוח השאלות.
-    // מספר ה-issue והמוצר חייבים להגיע מאותו snapshot של הדיווח.
-    const mailGithub = mail.issueNumber ? githubFor(d, mail.product) : null;
-    if (mail.sent && mailGithub) await mailGithub.createComment(mail.issueNumber, buildOutboundComment({ reportId, subject: mail.subject, message: mail.message }))
-      .catch((err) => console.error(`App report ${reportId}: triage contact comment failed:`, err?.message));
+    // הריפו והמספר חייבים להגיע מאותו snapshot של הדיווח.
+    if (mail.sent && mail.issueNumber) {
+      await writeToIssue(d, { repo: mail.repo, number: mail.issueNumber }, (gh, number) => gh.createComment(number, buildOutboundComment({ reportId, subject: mail.subject, message: mail.message })), { source: 'triage-question' })
+        .catch((err) => console.error(`App report ${reportId}: triage contact comment failed:`, err?.message));
+    }
   }
   const pending = await AppReport.find({
     ...scope, issuePending: true, $and: [{ $or: [{ issueLeaseUntil: null }, { issueLeaseUntil: { $lt: now } }] }, triageAllowsPublish(now)],
@@ -442,14 +455,13 @@ async function syncProduct(product, github, d, summary) {
   }
 
   // פענוח, שיוך או סגירה של הבדיקה האוטומטית שעוד לא בוצעו (ה-issue נפתח מאוחר יותר, או ש-GitHub נכשל)
-  const followUps = await AppReport.find({ ...scope, issueRepo: null, issueNumber: { $ne: null }, 'triage.followUp.status': { $in: ['pending', 'running'] } })
+  const followUps = await AppReport.find({ ...scope, issueNumber: { $ne: null }, 'triage.followUp.status': { $in: ['pending', 'running'] } })
     .select('reportId').limit(INBOUND_BATCH).lean();
   for (const { reportId } of followUps) await runTriageFollowUp(reportId, github, d);
 
   // תשובות במייל שעוד לא פורסמו ב-issue (ה-issue נוצר מאוחר יותר, או ש-GitHub נכשל בקליטה)
   const withReplies = await AppReport.find({
     ...scope,
-    issueRepo: null,
     issueNumber: { $ne: null },
     contactLog: { $elemMatch: { direction: 'in', issueComment: 'pending' } },
   }).select('reportId').sort({ lastInboundAt: 1 }).limit(INBOUND_BATCH).lean();
@@ -466,22 +478,38 @@ async function syncProduct(product, github, d, summary) {
     { $sort: { checkedAt: 1, _id: 1 } },
     { $limit: STATE_BATCH },
   ]);
-  for (const { _id: number } of issues) {
-    try {
-      const issue = await github.getIssue(number);
-      const r = await handleIssueStateChange(issue, { ...d, product, github });
-      summary.states.checked += 1;
-      if (r.transition === 'closed') summary.states.closed += 1;
-      summary.states.notified += r.notified;
-      summary.states.failed += r.failed;
-    } catch (err) {
-      summary.states.errors += 1;
-      console.error(`App report sync: ${product} issue #${number} failed:`, err?.message);
-      // issue שהועבר עובר למיקום החדש; issue שלא נמצא (404/410) מסומן needs-reconcile — לעולם לא "נסגר",
-      // כדי שלא יישלח מייל סגירה ולא יימחקו הצרופות. issueCheckedAt מתעדכן, כך שלא יחסום את התור.
-      await handleIssueFetchError(err, { repo: getProduct(product).repo, number }, { now, source: 'sync' })
-        .catch((e) => console.error(`App report sync: ${product} issue #${number} relocation failed:`, e?.message));
-    }
+  for (const { _id: number } of issues) await syncIssueState({ repo: getProduct(product).repo, number }, product, github, d, summary);
+
+  // issue שהועבר לריפו שאינו של מוצר: אותו מסלול, מול הריפו שלו. בלי זה לא היה נשלח מייל סגירה,
+  // והצרופות לא היו נמחקות לעולם (ההעברה "מוציאה" את הדיווח מהסנכרון).
+  const relocated = await AppReport.aggregate([
+    { $match: { ...scope, issueRepo: { $ne: null }, issueNumber: { $ne: null } } },
+    { $group: { _id: { repo: '$issueRepo', number: '$issueNumber' }, checkedAt: { $min: '$issueCheckedAt' } } },
+    { $sort: { checkedAt: 1, '_id.number': 1 } },
+    { $limit: STATE_BATCH },
+  ]);
+  for (const { _id: loc } of relocated) {
+    const client = githubForRepo(d, loc.repo);
+    if (client) await syncIssueState(loc, product, client, d, summary);
+  }
+}
+
+/** קריאת מצב issue אחד במיקומו ועדכון הדיווחים שלו (מייל סגירה, מצב). לעולם אינו זורק. */
+async function syncIssueState(loc, product, github, d, summary) {
+  try {
+    const issue = await github.getIssue(loc.number);
+    const r = await handleIssueStateChange(issue, { ...d, product, repo: loc.repo, github });
+    summary.states.checked += 1;
+    if (r.transition === 'closed') summary.states.closed += 1;
+    summary.states.notified += r.notified;
+    summary.states.failed += r.failed;
+  } catch (err) {
+    summary.states.errors += 1;
+    console.error(`App report sync: ${loc.repo} issue #${loc.number} failed:`, err?.message);
+    // issue שהועבר עובר למיקום החדש; issue שלא נמצא (404/410) מסומן needs-reconcile — לעולם לא "נסגר",
+    // כדי שלא יישלח מייל סגירה ולא יימחקו הצרופות. issueCheckedAt מתעדכן, כך שלא יחסום את התור.
+    await handleIssueFetchError(err, loc, { now: d.now, source: 'sync' })
+      .catch((e) => console.error(`App report sync: ${loc.repo} issue #${loc.number} relocation failed:`, e?.message));
   }
 }
 
@@ -656,10 +684,9 @@ export async function contactReporter({ reportId, subject, message, user }, deps
   const entry = { direction: 'out', byUserId: user.id || null, byName: user.name || '', subject: s, message: m, sentAt: deps.now || new Date() };
   await AppReport.updateOne({ reportId }, { $push: { contactLog: entry } });
   // המייל כבר נשלח — כשל ב-GitHub לא מכשיל את הפנייה
-  // issue שהועבר לריפו שאינו של מוצר: אין לבוט ריפו לכתוב בו (המייל עצמו נשלח כרגיל)
-  const github = doc.issueNumber && !doc.issueRepo ? githubFor(deps, productOf(doc)) : null;
-  if (github) {
-    await github.createComment(doc.issueNumber, buildOutboundComment({ reportId, subject: s, message: m }))
+  // ה-issue במיקומו הנוכחי, גם אם הועבר לריפו אחר
+  if (doc.issueNumber && githubForRepo(deps, repoOf(doc))) {
+    await writeToIssue(deps, locationOf(doc), (github, number) => github.createComment(number, buildOutboundComment({ reportId, subject: s, message: m })), { source: 'contact' })
       .catch((err) => console.error(`App report ${reportId}: contact comment failed:`, err?.message));
   }
   return { status: 200, body: { success: true, entry: { ...entry, byUserId: entry.byUserId ? String(entry.byUserId) : null } } };
@@ -765,10 +792,8 @@ export async function ingestInboundReply(raw, deps) {
 export async function postInboundComments(reportId, deps) {
   const result = { posted: 0, errors: 0 };
   const doc = await AppReport.findOne({ reportId }).select('reportId product issueNumber issueRepo contactLog').lean();
-  // issue בריפו שאינו של מוצר: התשובות נשארות ממתינות (לא מתפרסמות ב-issue אחר באותו מספר)
-  if (!doc?.issueNumber || doc.issueRepo) return result;
-  const github = githubFor(deps, productOf(doc));
-  if (!github) return result;
+  // ה-issue במיקומו הנוכחי (ריפו + מספר): אותו מספר בריפו אחר הוא issue אחר
+  if (!doc?.issueNumber || !githubForRepo(deps, repoOf(doc))) return result;
   for (const [i, c] of (doc.contactLog || []).entries()) {
     if (c.direction !== 'in' || c.issueComment !== 'pending') continue;
     const key = `contactLog.${i}`;
@@ -778,7 +803,8 @@ export async function postInboundComments(reportId, deps) {
     );
     if (!claimed.modifiedCount) continue;
     try {
-      const { url } = await github.createComment(doc.issueNumber, buildInboundComment({ reportId, message: c.message, attachments: c.attachments, images: c.images || [] }));
+      const text = buildInboundComment({ reportId, message: c.message, attachments: c.attachments, images: c.images || [] });
+      const { url } = await writeToIssue(deps, locationOf(doc), (github, number) => github.createComment(number, text), { source: 'inbound' });
       await AppReport.updateOne({ reportId }, { $set: { [`${key}.issueComment`]: 'posted', [`${key}.issueCommentUrl`]: url } });
       result.posted += 1;
     } catch (err) {

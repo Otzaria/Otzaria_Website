@@ -133,3 +133,15 @@ test('סגירה ככפול אינה סוגרת issue שהועבר או מקשר
     assert.deepEqual(writes, []);
   }
 });
+
+test('IssueMovedError מציין את המיקום שנקרא: אפשר להבחין בין ה-issue הנסגר לבין הכפילות שהועברה', async () => {
+  for (const [movedNumber, expectedFrom] of [[7, 7], [8, 8]]) {
+    const github = client(async (url, init) => {
+      if (init.method === 'POST') return response({ data: {} });
+      const number = Number(new URL(url).pathname.split('/').at(-1));
+      return response({ number, state: 'open', node_id: `I_${number}`,
+        repository_url: `https://api.github.com/repos/Otzaria/${number === movedNumber ? 'other' : 'otzaria'}` });
+    });
+    await assert.rejects(github.closeAsDuplicate(7, 8), (err) => err instanceof IssueMovedError && err.from.number === expectedFrom && err.from.repo === 'Otzaria/otzaria');
+  }
+});

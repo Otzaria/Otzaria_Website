@@ -61,6 +61,27 @@ export async function relocateIssue(from, to, { Model = AppReport, now = new Dat
     'payloadCleanup.leaseToken': null,
     'payloadCleanup.leaseUntil': null,
     'payloadCleanup.nextAttemptAt': null,
+    // מספרים בתוך הבדיקה האוטומטית הם מספרים במיקום שבו נקבעו, ולכן עוברים עם ה-issue:
+    // הכפילות שאליה הדיווח (שלא נפתח) מקושר היא אותו issue, והכפילות שנסגרת בהמשך נשארת בריפו שבו נקבעה.
+    triage: {
+      $cond: [
+        { $eq: [{ $type: '$triage' }, 'object'] },
+        { $mergeObjects: [
+          '$triage',
+          { $cond: [{ $eq: ['$triage.linkedIssue', '$issueNumber'] }, { linkedIssue: { $literal: to.number } }, {}] },
+          { $cond: [
+            { $and: [
+              { $eq: [{ $type: '$triage.followUp' }, 'object'] },
+              { $gt: ['$triage.followUp.duplicateOf', null] },
+              { $eq: [{ $ifNull: ['$triage.followUp.duplicateOfRepo', null] }, null] },
+            ] },
+            { followUp: { $mergeObjects: ['$triage.followUp', { duplicateOfRepo: { $literal: from.repo } }] } },
+            {},
+          ] },
+        ] },
+        '$triage',
+      ],
+    },
     locationHistory: { $concatArrays: [{ $ifNull: ['$locationHistory', []] }, [previous]] },
     ...(toProduct ? { product: { $literal: toProduct } } : {}),
   };
@@ -68,6 +89,22 @@ export async function relocateIssue(from, to, { Model = AppReport, now = new Dat
   // pipeline: המיקום הישן של כל מסמך (issueUrl/issueNodeId שלו) נכנס להיסטוריה באותה כתיבה אטומית
   const res = await Model.updateMany(locationFilter(from.repo, from.number), [{ $set: set }], { updatePipeline: true });
   return { moved: res.modifiedCount ?? 0 };
+}
+
+/**
+ * כתיבה ל-issue החזירה 301: ה-issue הועבר ועוד לא נקלט (webhook שאבד או שהקדים). קוראים אותו (GET עוקב אחרי
+ * ההפניה) ומעבירים את הדיווחים למיקום החדש. הכתיבה עצמה לא התבצעה, ולכן אפשר לנסות שוב במיקום החדש.
+ * @returns {Promise<{repo:string, number:number}|null>} המיקום החדש, או null אם ה-issue לא הועבר
+ */
+export async function relocateIfMoved(github, from, { Model = AppReport, now = new Date(), source }) {
+  try {
+    await github.getIssue(from.number);
+    return null;
+  } catch (err) {
+    if (err?.status !== 301 || !err.moved) return null;
+    await relocateIssue(from, { repo: err.moved.repo, number: err.moved.number, url: err.moved.url, nodeId: err.moved.nodeId }, { Model, now, source });
+    return { repo: err.moved.repo, number: err.moved.number };
+  }
 }
 
 /**

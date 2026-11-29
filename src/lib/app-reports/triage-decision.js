@@ -5,9 +5,11 @@ import AppReport from '../../models/AppReport.js';
 import { storedEmailPattern } from '../validation-utils.js';
 import { issueHtmlUrl } from './github.js';
 import { buildOutboundComment } from './inbound.js';
-import { getProduct, issueFilter, productOf } from './products.js';
-import { githubFor, loadReportFile, loadReportImage, publishReport } from './service.js';
-import { MAX_TRIAGE_RUNS, UNLINKED, isSharedTriageIssue, heldRepliesAfterLastQuestion, requestRetriage, runTriageFollowUp, validateTriageDecision } from './triage.js';
+import { getProduct, issueFilter, originProductOf, productOf } from './products.js';
+import { loadReportFile, loadReportImage, publishReport } from './service.js';
+import { MAX_TRIAGE_RUNS, isSharedTriageIssue, heldRepliesAfterLastQuestion, requestRetriage, runTriageFollowUp, unlinkedFields, validateTriageDecision } from './triage.js';
+import { githubForRepo, writeToIssue } from './issue-location.js';
+import { repoOf } from './transfer.js';
 
 import { canAskTriageReporter, deliverTriageQuestions } from './triage-questions.js';
 
@@ -23,12 +25,13 @@ export async function listTriageQueue(now = new Date()) {
   const late = await AppReport.find({
     'triage.state': { $in: ['timeout', 'forced'] }, 'triage.lateDecidedAt': null,
     'triage.decidedAt': { $gte: new Date(now.getTime() - LATE_WINDOW_MS) }, issueNumber: { $ne: null },
-  }).select('reportId issueNumber mergedIntoExisting').sort({ 'triage.decidedAt': 1 }).limit(TRIAGE_QUEUE_LIMIT).lean();
+  }).select('reportId product issueNumber issueRepo mergedIntoExisting').sort({ 'triage.decidedAt': 1 }).limit(TRIAGE_QUEUE_LIMIT).lean();
   return {
     items: items.map((d) => ({
       reportId: d.reportId, requestedAt: d.triage.requestedAt, deadline: d.triage.deadline, runs: d.triage.runs || 1,
     })),
-    late: late.map((d) => ({ reportId: d.reportId, issueNumber: d.issueNumber, merged: Boolean(d.mergedIntoExisting) })),
+    // issueRepo: מספר issue בלי ריפו אינו מזהה (אחרי Transfer issue הוא issue אחר בריפו אחר)
+    late: late.map((d) => ({ reportId: d.reportId, issueNumber: d.issueNumber, issueRepo: repoOf(d), merged: Boolean(d.mergedIntoExisting) })),
   };
 }
 
@@ -38,6 +41,7 @@ function statusOf(doc) {
     state: doc.triage?.state ?? null,
     issuePending: Boolean(doc.issuePending),
     issueNumber: doc.triage?.state === 'held' ? null : doc.issueNumber ?? null,
+    issueRepo: doc.triage?.state === 'held' || !doc.issueNumber ? null : repoOf(doc),
     issueUrl: doc.triage?.state === 'held' ? null : doc.issueUrl ?? null,
     merged: Boolean(doc.mergedIntoExisting),
   };
@@ -63,12 +67,14 @@ export async function getTriageMaterial(reportId) {
   if (!doc) return null;
   const t = doc.triage || {};
   return {
-    reportId: doc.reportId, product: productOf(doc), type: doc.type, trigger: doc.trigger, title: doc.title,
+    // המוצר ששלח את הדיווח, גם אם ה-issue שלו הועבר מאז לריפו של מוצר אחר
+    reportId: doc.reportId, product: originProductOf(doc), type: doc.type, trigger: doc.trigger, title: doc.title,
     description: doc.description || '', stepsToReproduce: doc.stepsToReproduce || '', appVersion: doc.appVersion,
     platform: doc.platform, osVersion: doc.osVersion, arch: doc.arch, signature: doc.signature || null,
     createdAt: doc.createdAt, canContact: Boolean(doc.reporterEmail && !doc.unsubscribed),
     triage: { state: t.state ?? null, runs: t.runs || 1, lateDecidedAt: t.lateDecidedAt ?? null },
     issueNumber: t.state === 'held' ? null : doc.issueNumber ?? null,
+    issueRepo: t.state === 'held' || !doc.issueNumber ? null : repoOf(doc),
     // fromReporter: false = תשובה מכתובת אחרת; השירות רואה אותה, אבל היא לא מתפרסמת
     // תשובות זרות נחשפות רק אם הגיעו אחרי השאלה האחרונה (בלי שאלה: אף אחת), עד 3 אחרונות ובקיצור
     contactLog: exposedContactLog(doc.contactLog).map((c) => ({
@@ -95,7 +101,7 @@ export async function loadTriageFile(reportId, kind, readFile) {
 
 /** מצב הדיווח מבחינת השירות: issue שנפתח (גם בלי החלטתו, אחרי deadline) או "לא נפתח". */
 export async function getTriageStatus(reportId) {
-  const doc = await AppReport.findOne({ reportId }).select('reportId triage issuePending issueNumber issueUrl mergedIntoExisting').lean();
+  const doc = await AppReport.findOne({ reportId }).select('reportId product triage issuePending issueNumber issueRepo issueUrl mergedIntoExisting').lean();
   return doc ? statusOf(doc) : null;
 }
 
@@ -160,7 +166,7 @@ export async function applyTriageDecision(reportId, raw, deps) {
     ...issueFilter(productOf(doc), d.linkIssue), reporterEmail: storedEmailPattern(doc.reporterEmail), notifiedClosedAt: { $ne: null },
   });
   const claimed = await AppReport.updateOne(claim, {
-    $set: { ...UNLINKED, ...link, ...(notified ? { notifiedClosedAt: now } : {}), issuePending: false, issueError: null, triage: decided },
+    $set: { ...unlinkedFields(doc), ...link, ...(notified ? { notifiedClosedAt: now } : {}), issuePending: false, issueError: null, triage: decided },
   });
   if (!claimed.modifiedCount) return { status: 409, body: { error: 'not_pending', ...statusOf(await AppReport.findOne({ reportId }).lean()) } };
   if (d.commentOnLink) await followUp(await AppReport.findOne({ reportId }).lean(), deps);
@@ -188,14 +194,15 @@ const LINK_FOLLOW_UP = Object.freeze({ status: 'pending', assign: false, close: 
 /** הפענוח, השיוך והסגירה ב-GitHub — כשיש כבר issue; אחרת ה-cron ישלים אחרי שייפתח. */
 async function followUp(doc, deps) {
   if (!doc?.issueNumber || doc.triage?.followUp?.status !== 'pending') return;
-  const github = githubFor(deps, productOf(doc));
+  // הלקוח נבחר לפי המיקום הנוכחי של ה-issue (גם ריפו שאינו של מוצר)
+  const github = githubForRepo(deps, repoOf(doc));
   if (github) await runTriageFollowUp(doc.reportId, github, deps);
 }
 
 async function commentQuestions(doc, mail, deps) {
-  if (!mail.sent || !mail.issueNumber || !doc) return;
-  const github = githubFor(deps, mail.product);
-  await github?.createComment(mail.issueNumber, buildOutboundComment({ reportId: doc.reportId, subject: mail.subject, message: mail.message }))
+  if (!mail.sent || !mail.issueNumber || !doc || !githubForRepo(deps, mail.repo)) return;
+  const text = buildOutboundComment({ reportId: doc.reportId, subject: mail.subject, message: mail.message });
+  await writeToIssue(deps, { repo: mail.repo, number: mail.issueNumber }, (github, number) => github.createComment(number, text), { source: 'triage-question' })
     .catch((err) => console.error(`App report ${doc.reportId}: triage contact comment failed:`, err?.message));
 }
 
@@ -215,6 +222,8 @@ async function applyLateDecision(doc, d, deps) {
     assign: !shared && d.action === 'open',
     close: close === 'duplicate' && !d.linkIssue ? null : close,
     duplicateOf: close === 'duplicate' ? d.linkIssue : null,
+    // מספר הכפילות מתייחס לריפו שבו ה-issue נמצא עכשיו; אם ה-issue יועבר לפני הביצוע, הריפו הזה נשמר
+    duplicateOfRepo: close === 'duplicate' ? repoOf(doc) : null,
   };
   const claimed = await AppReport.updateOne(
     { reportId: doc.reportId, 'triage.state': doc.triage.state, 'triage.runs': doc.triage.runs, 'triage.lateDecidedAt': null },
@@ -236,13 +245,13 @@ async function applyLateDecision(doc, d, deps) {
 /** "פתח בכל זאת" מדף הדיווח: דיווח שלא נפתח, או שעוד ממתין לבדיקה. */
 export async function forcePublishReport(reportId, deps) {
   const now = deps.now || new Date();
-  const doc = await AppReport.findOne({ reportId }).select('triage').lean();
+  const doc = await AppReport.findOne({ reportId }).select('triage product locationHistory').lean();
   if (!doc) return { status: 404, body: { error: 'Report not found' } };
   if (!['held', 'pending'].includes(doc.triage?.state)) return { status: 409, body: { error: 'not_held' } };
   const upd = await AppReport.updateOne(
     { reportId, 'triage.state': doc.triage.state, $or: [{ issueLeaseUntil: null }, { issueLeaseUntil: { $lt: now } }] },
     { $set: {
-      ...UNLINKED, issuePending: true, issueError: null, 'triage.state': 'forced', 'triage.decidedAt': now, 'triage.awaitingReply': false,
+      ...unlinkedFields(doc), issuePending: true, issueError: null, 'triage.state': 'forced', 'triage.decidedAt': now, 'triage.awaitingReply': false,
       'triage.commentOnLink': false, 'triage.followUp': null,
     } },
   );

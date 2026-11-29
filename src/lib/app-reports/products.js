@@ -30,6 +30,21 @@ export function productFilter(key) {
 /** הדיווחים של issue בריפו של המוצר. issue שהועבר לריפו שאינו ממופה (issueRepo) אינו חלק ממנו. */
 export const issueFilter = (key, issueNumber) => ({ ...productFilter(key), issueRepo: null, issueNumber });
 
+/**
+ * המוצר שממנו נשלח הדיווח. `product` מתעדכן כשה-issue מועבר לריפו של מוצר אחר (transfer.js),
+ * והמוצר המקורי נשמר בהיסטוריית המיקומים.
+ */
+export function originProductOf(doc) {
+  const origin = doc?.locationHistory?.[0]?.product;
+  return isProductKey(origin) ? origin : productOf(doc);
+}
+
+/** דיווחים שנשלחו מהמוצר (גם אלה שה-issue שלהם הועבר מאז לריפו של מוצר אחר). לזיהוי שליחה חוזרת של אותו דיווח. */
+export function originProductFilter(key) {
+  const product = isProductKey(key) ? key : DEFAULT_PRODUCT;
+  return { $or: [{ ...productFilter(product), 'locationHistory.0': { $exists: false } }, { 'locationHistory.0.product': product }] };
+}
+
 /** המוצר לפי שם הריפו המלא (owner/name, בלי תלות ברישיות), או null לריפו שאינו שלנו. */
 export function productByRepo(fullName) {
   if (typeof fullName !== 'string') return null;

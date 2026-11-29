@@ -292,20 +292,21 @@ test('העברה לריפו שאינו ממופה: נשמר issueRepo, המוצ�
   assert.equal(doc.issueUrl, `https://github.com/${OTHER_REPO}/issues/101`);
   assert.equal(doc.contactLog.length, 1);
 
-  // הסגירה בריפו שאינו ממופה לא נוגעת באוצריא #101, ואין לה מייל (כמו כל אירוע מריפו לא ממופה)
+  // הסגירה בריפו שאינו ממופה סוגרת ומודיעה למדווח שהועבר (כמו לפני ההעברה), ואינה נוגעת באוצריא #101
   hub.repo(OTHER_REPO).setState(101, 'closed', 'completed');
-  assert.equal(await hook(closedEvent(OTHER_REPO, 101)), 204);
+  assert.equal(await hook(closedEvent(OTHER_REPO, 101)), 202);
   await sync();
-  assert.equal(mails.length, 0);
+  assert.deepEqual(mails.map((m) => m.to), ['moved@example.com']);
   assert.equal((await find(b.reportId)).issueState, 'open');
+  assert.equal((await find(a.reportId)).issueState, 'closed');
 
-  // סגירת אוצריא #101 שולחת מייל רק למדווח שלו, לא לדיווח שהועבר
+  // סגירת אוצריא #101 שולחת מייל רק למדווח שלו, לא לדיווח שהועבר (שכבר קיבל את שלו)
   hub.repo(OTZ_REPO).setState(101, 'closed', 'completed');
   await sync();
-  assert.deepEqual(mails.map((m) => m.to), ['other@example.com']);
+  assert.deepEqual(mails.map((m) => m.to), ['moved@example.com', 'other@example.com']);
   doc = await find(a.reportId);
-  assert.equal(doc.issueState, 'open');
-  assert.equal(doc.notifiedClosedAt, null);
+  assert.equal(doc.issueState, 'closed');
+  assert.equal(doc.issueRepo, OTHER_REPO);
 });
 
 test('העברה חזרה מריפו שאינו ממופה לריפו של מוצר: issueRepo מתאפס וההיסטוריה מתארכת', async (t) => {
@@ -376,11 +377,14 @@ test('פעולות ההמשך של הבדיקה האוטומטית אינן נו
   const commentsBefore = otz.comments.length;
 
   const github = createGithubClient({ token: 'test-token', repo: OTZ_REPO, fetchImpl: hub.fetch });
-  await runTriageFollowUp(a.reportId, github, { config: { ...config, triageAssignee: 'triager' } });
+  await runTriageFollowUp(a.reportId, github, { config: { ...config, triageAssignee: 'triager' }, fetchImpl: hub.fetch });
 
   assert.equal(otz.comments.length, commentsBefore);
   assert.deepEqual(otz.issues.get(101).assignees, []);
   assert.equal(otz.issues.get(101).state, 'open');
+  // ההמשך מתבצע ב-issue שהועבר (ריפו + מספר), לא בוויתור עליו
+  const other = hub.repo(OTHER_REPO).issues.get(101);
+  assert.deepEqual([other.assignees, other.state, other.state_reason], [['triager'], 'closed', 'completed']);
 });
 
 test('שאלות הבדיקה האוטומטית: התגובה על הפנייה לא נכתבת ב-issue של מוצר שמספרו כמספר ה-issue שהועבר', async (t) => {

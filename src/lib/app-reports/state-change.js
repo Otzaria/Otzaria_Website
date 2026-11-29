@@ -4,7 +4,8 @@
  */
 import AppReport from '../../models/AppReport.js';
 import { buildUnsubscribeUrl } from './unsubscribe.js';
-import { DEFAULT_PRODUCT, getProduct, issueFilter } from './products.js';
+import { DEFAULT_PRODUCT, getProduct, productOf } from './products.js';
+import { locationFilter } from './transfer.js';
 import { normalizeEmailInput } from '../validation-utils.js';
 
 export const CLOSURE_KINDS = Object.freeze(['completed', 'not_planned', 'duplicate', 'other']);
@@ -107,8 +108,9 @@ export function planClosureNotifications(reports) {
 
 /**
  * @param {{number:number, state:string, state_reason?:string|null, url?:string, closed_at?:string|null, closed_by?:string|null}} issue
- * @param {{sendClosedMail:Function, config:object, product?:string, now?:Date, Model?:object, github?:object}} deps
+ * @param {{sendClosedMail:Function, config:object, product?:string, repo?:string, now?:Date, Model?:object, github?:object}} deps
  *   product — המוצר שה-issue בריפו שלו; אותו מספר בריפו אחר שייך לדיווחים אחרים.
+ *   repo — הריפו של ה-issue (ברירת מחדל: ריפו המוצר). ריפו שאינו של מוצר: הדיווחים שהועברו אליו (issueRepo).
  *   github — לקוח הריפו, לשליפת התגובה שאיתה נסגר ה-issue (נשלפת רק כשיש למי לשלוח).
  * @returns {Promise<{transition:string, notified:number, failed:number}>}
  */
@@ -116,7 +118,7 @@ export async function handleIssueStateChange(issue, deps) {
   const Model = deps.Model || AppReport;
   const now = deps.now || new Date();
   const product = deps.product || DEFAULT_PRODUCT;
-  const filter = issueFilter(product, issue.number);
+  const filter = locationFilter(deps.repo || getProduct(product).repo, issue.number);
 
   if (issue.state !== 'open' && issue.state !== 'closed') {
     throw new Error('GitHub returned an unknown issue state');
@@ -132,7 +134,7 @@ export async function handleIssueStateChange(issue, deps) {
 
   const reason = issue.state_reason ?? null;
   const reports = await Model.find({ ...filter, notifiedClosedAt: null, unsubscribed: { $ne: true }, reporterEmail: { $nin: [null, ''] } })
-    .select('_id reportId title reporterEmail unsubscribed notifiedClosedAt issueUrl')
+    .select('_id reportId product title reporterEmail unsubscribed notifiedClosedAt issueUrl')
     .sort({ createdAt: 1 })
     .lean();
 
@@ -147,17 +149,19 @@ export async function handleIssueStateChange(issue, deps) {
     if (!claim.modifiedCount) continue;
 
     const first = group.reports[0];
+    // issue בריפו שאינו של מוצר: המוצר הוא של הדיווח (הוא נשלח ממנו), לא של ריפו ה-issue
+    const mailProduct = productOf(first);
     const kind = closureKind(reason);
     let result;
     try {
       result = await deps.sendClosedMail({
         to: group.email,
-        product,
+        product: mailProduct,
         reportTitle: first.title,
         issueNumber: issue.number,
         issueUrl: issue.url || first.issueUrl || null,
         reasonKind: kind,
-        reasonText: closureText(kind, product),
+        reasonText: closureText(kind, mailProduct),
         closingComment,
         unsubscribeUrl: deps.config?.unsubscribeSecret
           ? buildUnsubscribeUrl(deps.config.siteUrl, first.reportId, deps.config.unsubscribeSecret)

@@ -5,9 +5,9 @@ import { GridFSBucket } from 'mongodb';
 import AppReport from '../../models/AppReport.js';
 import FileStorage from '../../models/FileStorage.js';
 import Upload from '../../models/Upload.js';
-import { createGithubClient } from './github.js';
-import { getProduct, productOf } from './products.js';
 import { issueStateFields, trustedIssueClosedAt } from './state-change.js';
+import { githubForRepo, locationOf } from './issue-location.js';
+import { handleIssueFetchError, repoOf } from './transfer.js';
 
 export const PAYLOAD_RETENTION_MS = 168 * 60 * 60 * 1000;
 export const CLEANUP_REPORT_BATCH = 10;
@@ -92,7 +92,7 @@ async function assertPayloadOwner(id, expectedReportId) {
 function guardFor(doc, token) {
   return {
     _id: doc._id, issueNumber: doc.issueNumber, issueState: 'closed', issuePending: false,
-    issueRepo: null, issueLocationStatus: null,
+    issueRepo: doc.issueRepo ?? null, issueLocationStatus: null,
     issueClosedAt: doc.issueClosedAt, contactLog: readyReplies, 'payloadCleanup.leaseToken': token, 'triage.state': { $ne: 'held' },
     issueStateRevision: doc.issueStateRevision,
   };
@@ -225,8 +225,9 @@ export async function cleanupClosedReportPayloads(deps = {}) {
     }
     if (!remaining) break;
   }
+  // גם issue שהועבר לריפו שאינו של מוצר (issueRepo): הניקוי נקבע לפי מועד הסגירה שאומת, לא לפי הריפו
   const eligible = {
-    issueState: 'closed', issuePending: false, issueRepo: null, issueLocationStatus: null, issueNumber: { $ne: null },
+    issueState: 'closed', issuePending: false, issueLocationStatus: null, issueNumber: { $ne: null },
     issueClosedAt: { $type: 'date', $lte: cutoff }, contactLog: readyReplies,
     // דיווח שלא נפתח ומקושר לכפילות סגורה: הקבצים נדרשים לבדיקה חוזרת או ל"פתח בכל זאת"
     'payloadCleanup.purgedAt': null, 'triage.state': { $ne: 'held' },
@@ -238,26 +239,37 @@ export async function cleanupClosedReportPayloads(deps = {}) {
   const reportBudget = Math.max(0, CLEANUP_REPORT_BATCH - pendingReports.length);
   const candidates = reportBudget ? await AppReport.find({
     ...eligible, _id: { $nin: pendingReports.map((report) => report._id) },
-  }).select('_id reportId product issueNumber issueClosedAt issueCheckedAt issueStateRevision')
+  }).select('_id reportId product issueNumber issueRepo issueClosedAt issueCheckedAt issueStateRevision')
     .sort({ 'payloadCleanup.nextAttemptAt': 1, issueClosedAt: 1, _id: 1 }).limit(reportBudget).lean() : [];
   for (const candidate of candidates) {
     if (!remaining) break;
     summary.checked += 1;
-    const product = productOf(candidate);
-    const github = deps.githubFor ? deps.githubFor(product) : deps.config?.githubToken
-      ? createGithubClient({ token: deps.config.githubToken, repo: getProduct(product).repo, fetchImpl: deps.fetchImpl }) : null;
+    // הלקוח לפי המיקום הנוכחי של ה-issue (ריפו של מוצר, או ריפו אחר שאליו הועבר)
+    const github = githubForRepo(deps, repoOf(candidate));
     let token = null;
     try {
       if (!github) throw new Error('אין חיבור GitHub לאימות הסגירה');
       // מצב ומועד הסגירה נשלפים שוב ממקור האמת, גם אם webhook של פתיחה מחדש אבד.
-      const issue = await github.getIssue(candidate.issueNumber);
+      let issue;
+      try {
+        issue = await github.getIssue(candidate.issueNumber);
+      } catch (err) {
+        // ה-issue הועבר ועוד לא נקלט: מעבירים את הדיווחים. הסגירה שבמסד היא של המיקום הישן, ולכן אין למחוק על פיה;
+        // הסנכרון הבא יקרא את המיקום החדש.
+        if (err?.status === 301 && err.moved) {
+          await handleIssueFetchError(err, locationOf(candidate), { now: clock(), source: 'retention' });
+          summary.deferred += 1;
+          continue;
+        }
+        throw err;
+      }
       if (!['open', 'closed'].includes(issue?.state)) throw new Error('מצב issue לא מוכר');
       const verifiedAt = clock();
       const closedAt = trustedIssueClosedAt(issue);
       // תשובת GET עשויה להיות ישנה ביחס ל-webhook שהגיע בזמן הבקשה.
       // שום תוצאה אינה נכתבת בלי התאמה למצב שקראנו לפני הפנייה החיצונית.
       const snapshotGuard = {
-        ...eligible, _id: candidate._id, issueNumber: candidate.issueNumber,
+        ...eligible, _id: candidate._id, issueNumber: candidate.issueNumber, issueRepo: candidate.issueRepo ?? null,
         issueClosedAt: candidate.issueClosedAt, issueCheckedAt: candidate.issueCheckedAt ?? null,
         issueStateRevision: candidate.issueStateRevision ?? null,
       };
@@ -278,7 +290,7 @@ export async function cleanupClosedReportPayloads(deps = {}) {
           'payloadCleanup.lastAttemptAt': verifiedAt, 'payloadCleanup.lastError': null,
         },
         $inc: { issueStateRevision: 1 },
-      }, { returnDocument: 'after' }).select('_id reportId issueNumber issueClosedAt issueStateRevision fileIds contactLog.images').lean();
+      }, { returnDocument: 'after' }).select('_id reportId issueNumber issueRepo issueClosedAt issueStateRevision fileIds contactLog.images').lean();
       if (!doc) { summary.deferred += 1; continue; }
       const guard = guardFor(doc, token);
       let cancelled = false;

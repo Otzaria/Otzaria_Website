@@ -6,10 +6,10 @@ import crypto from 'crypto';
 import connectDBDefault from '../db.js';
 import AppReport from '../../models/AppReport.js';
 import { getAppReportsConfig } from './config.js';
-import { createGithubClient } from './github.js';
 import { handleIssueStateChange } from './state-change.js';
-import { DEFAULT_PRODUCT, getProduct, issueFilter, productByRepo } from './products.js';
-import { handleIssueFetchError, relocateIssue } from './transfer.js';
+import { DEFAULT_PRODUCT, getProduct, productByRepo } from './products.js';
+import { handleIssueFetchError, locationFilter, relocateIssue } from './transfer.js';
+import { githubForRepo } from './issue-location.js';
 
 // אירוע issues אמיתי קטן בהרבה; התקרה נאכפת לפני חישוב החתימה.
 export const MAX_WEBHOOK_BODY_BYTES = 1024 * 1024;
@@ -75,21 +75,31 @@ export async function handleGithubWebhook(request, deps) {
   const number = payload?.issue?.number;
   const repo = payload?.repository?.full_name;
   if (payload?.action === 'transferred' && Number.isInteger(number) && typeof repo === 'string' && !payload.issue.pull_request) {
-    return handleTransferEvent(payload, request.headers.get('x-github-delivery'), deps);
+    return handleTransferEvent(payload, request.headers.get('x-github-delivery'), { ...deps, config });
   }
   if (!HANDLED_ACTIONS.has(payload?.action) || !Number.isInteger(number) || payload.issue.pull_request) return empty(204);
-  // כל ריפו רשום ממופה למוצר שלו; ריפו אחר — מתעלמים
+  // ריפו של מוצר: הדיווחים שלו. ריפו אחר: רק issue שדיווח הועבר אליו (issueRepo), ובלי דיווח כזה — מתעלמים.
   const product = productByRepo(repo);
-  if (!product) return empty(204);
-  if (!config.githubToken && !deps.githubFor) return json({ error: 'GitHub token not configured' }, 503);
+  if (!product && !(await hasRelocatedReport(repo, number, deps))) return empty(204);
+  if (!config.githubToken && !deps.githubFor && !deps.githubForRepo) return json({ error: 'GitHub token not configured' }, 503);
 
-  const work = () => syncIssueFromGithub(number, { ...deps, config, product });
+  const work = () => syncIssueFromGithub(number, { ...deps, config, product: product || undefined, repo });
   if (deps.schedule) {
     deps.schedule(work);
     return empty(202);
   }
   await work();
   return empty(202);
+}
+
+/** האם דיווח כלשהו נמצא עכשיו ב-issue הזה בריפו שאינו של מוצר. כשל במסד: מעבדים, וה-cron משלים. */
+async function hasRelocatedReport(repo, number, deps) {
+  try {
+    await (deps.connectDB || connectDBDefault)();
+    return Boolean(await (deps.Model || AppReport).exists(locationFilter(repo, number)));
+  } catch {
+    return true;
+  }
 }
 
 /** המיקום החדש מתוך payload של `transferred` (changes.new_issue / new_repository), או null. */
@@ -112,7 +122,13 @@ async function handleTransferEvent(payload, deliveryId, deps) {
   const work = async () => {
     try {
       await (deps.connectDB || connectDBDefault)();
-      await relocateIssue(from, to, { Model: deps.Model, now: new Date(), source: 'webhook', deliveryId: deliveryId || null });
+      const { moved } = await relocateIssue(from, to, { Model: deps.Model, now: new Date(), source: 'webhook', deliveryId: deliveryId || null });
+      // אירועי העברה מגיעים לפעמים בסדר הפוך (A→B→C: האירוע של B→C לפני זה של A→B), ואירוע closed של היעד
+      // יכול להקדים את ה-transferred. כשהדיווח נקלט במיקום חדש קוראים אותו מיד מ-GitHub: זה מזהה העברה נוספת
+      // ומטפל במצב הנוכחי (סגירה שהקדימה) בלי להמתין ל-cron.
+      if (moved > 0 && (deps.githubFor || deps.githubForRepo || deps.config?.githubToken)) {
+        await syncIssueFromGithub(to.number, { ...deps, config: deps.config, product: productByRepo(to.repo) || undefined, repo: to.repo, onlyIfChanged: true });
+      }
     } catch (error) {
       // ה-cron יזהה את ההעברה בקריאת ה-issue (הפניה) בריצה הבאה.
       console.error(`App reports webhook: transfer of ${from.repo}#${from.number} failed:`, error?.message);
@@ -129,29 +145,33 @@ async function handleTransferEvent(payload, deliveryId, deps) {
 /**
  * קורא את ה-issue מ-GitHub ומעדכן את הדיווחים המקושרים; issue שאינו שלנו מתעלם. לעולם אינו זורק.
  * @param {number} number
- * @param {{product?:string, config:object, githubFor?:Function, fetchImpl?:Function, connectDB?:Function, Model?:object, sendClosedMail:Function}} deps
+ * @param {{product?:string, repo?:string, config:object, githubFor?:Function, githubForRepo?:Function, fetchImpl?:Function, connectDB?:Function, Model?:object, sendClosedMail:Function}} deps
+ *   repo — הריפו של ה-issue; ברירת מחדל ריפו המוצר. ריפו שאינו של מוצר: דיווחים שהועברו אליו.
  */
 export async function syncIssueFromGithub(number, deps) {
-  const product = deps.product || DEFAULT_PRODUCT;
+  // ריפו של מוצר בשמו הקנוני (ה-payload של GitHub עשוי להגיע ברישיות אחרת)
+  const mapped = productByRepo(deps.repo);
+  const repo = mapped ? getProduct(mapped).repo : deps.repo || getProduct(deps.product || DEFAULT_PRODUCT).repo;
+  const product = productByRepo(repo) || deps.product || DEFAULT_PRODUCT;
   try {
     await (deps.connectDB || connectDBDefault)();
     const Model = deps.Model || AppReport;
-    if (!(await Model.exists(issueFilter(product, number)))) return;
-    const github = deps.githubFor
-      ? deps.githubFor(product)
-      : createGithubClient({ token: deps.config.githubToken, repo: getProduct(product).repo, fetchImpl: deps.fetchImpl });
+    if (!(await Model.exists(locationFilter(repo, number)))) return;
+    const github = githubForRepo(deps, repo);
     if (!github) return;
     let issue;
     try {
       issue = await github.getIssue(number);
     } catch (err) {
       // issue שהועבר או שלא נמצא אינו "נסגר": מעבירים או מסמנים, בלי מייל סגירה
-      if (await handleIssueFetchError(err, { repo: getProduct(product).repo, number }, { Model, now: new Date(), source: 'webhook' })) return;
+      if (await handleIssueFetchError(err, { repo, number }, { Model, now: new Date(), source: 'webhook' })) return;
       throw err;
     }
-    await handleIssueStateChange(issue, { ...deps, product, github, now: new Date() });
+    // אימות אחרי העברה: מטפלים רק אם המצב ב-GitHub שונה ממה שבמסד (סגירה שהקדימה את ההעברה), בלי לכתוב סתם
+    if (deps.onlyIfChanged && !(await Model.exists({ ...locationFilter(repo, number), $or: [{ issueState: { $ne: issue.state } }, { issueLocationStatus: { $ne: null } }] }))) return;
+    await handleIssueStateChange(issue, { ...deps, product, repo, github, now: new Date() });
   } catch (error) {
     // ה-cron יסנכרן את ה-issue בריצה הבאה.
-    console.error(`App reports webhook: ${product} issue #${number} failed:`, error?.message);
+    console.error(`App reports webhook: ${repo} issue #${number} failed:`, error?.message);
   }
 }

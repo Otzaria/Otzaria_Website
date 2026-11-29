@@ -3,7 +3,8 @@ import AppReport from '../../models/AppReport.js';
 import { normalizeEmailInput } from '../validation-utils.js';
 import { buildReplyAddress, newReplyToken } from './inbound.js';
 import { productOf } from './products.js';
-import { UNLINKED, triageQuestionsMail } from './triage.js';
+import { repoOf } from './transfer.js';
+import { triageQuestionsMail, unlinkedFields } from './triage.js';
 
 const QUESTIONS_LEASE_MS = 10 * 60 * 1000;
 export const canAskTriageReporter = (doc, deps) => Boolean(doc.reporterEmail && !doc.unsubscribed && deps.config?.replyDomain && deps.sendContactMail);
@@ -52,12 +53,12 @@ export async function deliverTriageQuestions(reportId, deps) {
   await AppReport.updateOne(guard, { $set: {
     'triage.questionsPending': false, 'triage.questionsLeaseUntil': null,
     ...(!sent && doc.triage.awaitingReply && doc.triage.state === 'held' ? {
-      ...UNLINKED, issuePending: true, 'triage.state': 'opened', 'triage.awaitingReply': false,
+      ...unlinkedFields(doc), issuePending: true, 'triage.state': 'opened', 'triage.awaitingReply': false,
       'triage.followUp': { status: 'pending', assign: true, close: null, duplicateOf: null },
     } : {}),
   } });
   // דיווח שלא נפתח מקושר לכרטיס של דיווח אחר (כפילות): תגובה על הפנייה לא שייכת לשם.
-  // issue שהועבר לריפו שאינו של מוצר: אותו מספר בריפו המוצר הוא issue אחר.
-  return { sent, subject, message, product: productOf(doc),
-    issueNumber: doc.triage.state === 'held' || doc.issueRepo ? null : doc.issueNumber };
+  // הריפו והמספר מאותו snapshot: אותו מספר בריפו אחר הוא issue אחר.
+  return { sent, subject, message, product: productOf(doc), repo: repoOf(doc),
+    issueNumber: doc.triage.state === 'held' ? null : doc.issueNumber };
 }

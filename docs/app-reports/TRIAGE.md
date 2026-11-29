@@ -65,9 +65,9 @@
 
 | נתיב | תשובה |
 |---|---|
-| `GET /api/app-reports/triage` | `{items: [{reportId, requestedAt, deadline, runs}], late: [{reportId, issueNumber, merged}]}`. `items` הם עד 50 הדיווחים הממתינים, מהוותיק לחדש. `late` הם דיווחים שנפתחו בלי החלטה (`timeout` או `forced`) בשלושת הימים האחרונים ועוד לא קיבלו החלטה מאוחרת. |
-| `GET /api/app-reports/triage/{reportId}` | `{reportId, state, issuePending, issueNumber, issueUrl, merged}`. בדיווח `held` הערכים `issueNumber` ו-`issueUrl` הם `null`, גם כשהוא מקושר לכפילות. `404` אם הדיווח לא קיים. |
-| `GET /api/app-reports/triage/{reportId}/report` | חומר הבדיקה: `{reportId, type, trigger, title, description, stepsToReproduce, appVersion, platform, osVersion, arch, signature, createdAt, canContact, triage: {state, runs, lateDecidedAt}, issueNumber, contactLog: [{direction, sentAt, subject, message, fromReporter?}], files: {errors, diagnostics, images, minidump}}`. בלי כתובות המייל: `canContact` אומר רק אם אפשר לשאול. `fromReporter` קיים רק בפריטי `direction: 'in'`: `false` אומר שהיא נשלחה מכתובת אחרת, ואין לצטט אותה בפענוח. תשובות כאלה נחשפות רק אם הגיעו אחרי השאלה האחרונה ששלחנו (בלי שאלה: אף אחת), לכל היותר 3 האחרונות, וההודעה מקוצרת ל-2000 תווים. |
+| `GET /api/app-reports/triage` | `{items: [{reportId, requestedAt, deadline, runs}], late: [{reportId, issueNumber, issueRepo, merged}]}`. `items` הם עד 50 הדיווחים הממתינים, מהוותיק לחדש. `late` הם דיווחים שנפתחו בלי החלטה (`timeout` או `forced`) בשלושת הימים האחרונים ועוד לא קיבלו החלטה מאוחרת. |
+| `GET /api/app-reports/triage/{reportId}` | `{reportId, state, issuePending, issueNumber, issueRepo, issueUrl, merged}`. בדיווח `held` הערכים `issueNumber`, ‏`issueRepo` ו-`issueUrl` הם `null`, גם כשהוא מקושר לכפילות. `404` אם הדיווח לא קיים. |
+| `GET /api/app-reports/triage/{reportId}/report` | חומר הבדיקה: `{reportId, type, trigger, title, description, stepsToReproduce, appVersion, platform, osVersion, arch, signature, createdAt, canContact, triage: {state, runs, lateDecidedAt}, issueNumber, issueRepo, contactLog: [{direction, sentAt, subject, message, fromReporter?}], files: {errors, diagnostics, images, minidump}}`. בלי כתובות המייל: `canContact` אומר רק אם אפשר לשאול. `fromReporter` קיים רק בפריטי `direction: 'in'`: `false` אומר שהיא נשלחה מכתובת אחרת, ואין לצטט אותה בפענוח. תשובות כאלה נחשפות רק אם הגיעו אחרי השאלה האחרונה ששלחנו (בלי שאלה: אף אחת), לכל היותר 3 האחרונות, וההודעה מקוצרת ל-2000 תווים. |
 | `GET /api/app-reports/triage/{reportId}/files/{kind}` | `errors`, `diagnostics` או `image-{n}` (מ-0), כגוף הקובץ. ה-dump של הקריסה לא מוגש, כי הוא מכיל את זיכרון התהליך. `files.minidump` רק אומר אם הוא קיים, כדי שהשירות לא יסיק שאין dump ויפנה לפענוח ידני. `404` אם אין קובץ כזה. |
 | `POST /api/app-reports/triage/{reportId}` | גוף ההחלטה (טבלה למטה). `200`: המצב אחרי ההחלטה, ועוד `questionsSent`. ב-`hold` מוחזר גם `retriage`. בהחלטה על דיווח שכבר נפתח מוחזר `late: true`. `409`: כבר הוחלט, והתשובה כוללת את המצב. `422`: גוף לא תקין (`field`). `404`: הדיווח לא קיים. |
 
@@ -79,10 +79,18 @@
 | `confidence` | `high`, `medium`, `low` |
 | `summary` | הפענוח ב-Markdown, עד 20,000 תווים. מוצג בדף הניהול, ונכתב ב-issue: בפוסט של הדיווח, או בתגובה נפרדת כשה-issue כבר נפתח, כשהפוסט יחרוג ממגבלת האורך של GitHub, או כשהטקסט של המדווח כולל HTML או גדרות קוד. |
 | `questions` | עד 5 שאלות, כל אחת עד 500 תווים (אופציונלי) |
-| `linkIssue` | מספר issue של הכפילות או התיקון, רק עם `hold` (אופציונלי) |
+| `linkIssue` | מספר issue של הכפילות או התיקון, רק עם `hold` (אופציונלי). המספר הוא בריפו של המוצר ששלח את הדיווח; בהחלטה על דיווח שכבר נפתח (`late`) — בריפו `issueRepo` שלו. |
 | `commentOnLink` | `true`: הפענוח נכתב כתגובה ב-`linkIssue`. דורש `linkIssue`, ולא יחד עם `awaitingReply`. בהחלטה על דיווח שכבר נפתח אין לו השפעה (אופציונלי) |
 | `awaitingReply` | רק עם `hold` ועם שאלות (אופציונלי) |
 | `note` | הערה קצרה לשורת הסיכום שבתחתית התגובה, עד 500 תווים (אופציונלי) |
+
+**מספר issue אינו מזהה בלי ריפו.** אחרי Transfer issue ב-GitHub ה-issue של דיווח נמצא בריפו אחר ובמספר אחר, והמספר הישן מפנה (301). לכן כל מקום שמחזיר `issueNumber` מחזיר גם `issueRepo` (`owner/name`, הריפו שבו ה-issue נמצא עכשיו). השירות **חייב** להשתמש בזוג: `issueNumber` לבדו עלול להצביע על issue אחר באוצריא. `product` בחומר הבדיקה הוא המוצר ששלח את הדיווח, גם אם ה-issue שלו הועבר לריפו של מוצר אחר. ההיסטוריה של המיקומים נשמרת בדיווח (`locationHistory`) ואינה חלק מהחוזה.
+
+אחרי העברה:
+- בדיווח `held` הקישור לכפילות (`triage.linkedIssue`) עוקב אחרי העברת הכפילות.
+- בדיווח שלא נפתח ש"פתח כרטיס בכל זאת" או בדיקה חוזרת מנתקים אותו מהכפילות, `product` חוזר למוצר ששלח אותו, וה-issue החדש נפתח בריפו שלו.
+- סגירה מאוחרת ככפילות (`close: duplicate`) שהתוכננה לפני ההעברה נשארת בריפו שבו נקבעה (`duplicateOfRepo`). אם ה-issue או הכפילות כבר בריפו אחר, ה-issue לא נסגר (סגירה ככפילות אינה מקשרת לריפו אחר), ההמשך מסומן `done`, וההערה נשמרת ב-`triage.followUp.error`. הסגירה נשארת למתחזק.
+- שאר פעולות ההמשך (פענוח, שיוך, שאלות) מתבצעות ב-issue במיקומו החדש, גם כשהוא ריפו שאינו של מוצר.
 
 `open` ב-`200` בלי `issueNumber` אומר ש-GitHub נכשל. ה-cron יפרסם את הדיווח וישלים את הפענוח ואת השיוך.
 

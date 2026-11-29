@@ -20,6 +20,8 @@ export class IssueMovedError extends GithubError {
     super(`GitHub issue ${repo}#${number} moved to ${issue.repo}#${issue.number}`, 301);
     this.name = 'IssueMovedError';
     this.moved = issue;
+    // המיקום שביקשנו: ב-closeAsDuplicate אפשר להבחין בין ה-issue הנסגר לבין הכפילות שאליה הוא מקושר
+    this.from = { repo, number };
   }
 }
 
@@ -94,7 +96,7 @@ export function createGithubClient({ token, repo, fetchImpl = fetch }) {
     repo,
     async createIssue({ title, body, labels }) {
       const d = await call('POST', '/issues', { title, body, labels });
-      return { number: d.number, url: d.html_url, state: d.state };
+      return { number: d.number, url: d.html_url, state: d.state, nodeId: d.node_id ?? null };
     },
     async createComment(issueNumber, body) {
       const d = await call('POST', `/issues/${issueNumber}/comments`, { body });
