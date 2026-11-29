@@ -133,3 +133,34 @@ test('relocateIssue: אותו deliveryId פעמיים — no-op גם אם מיק
   assert.equal((await find(b.reportId)).issueNumber, a.issueNumber);
   assert.equal((await find(a.reportId)).issueUrl, `https://github.com/${UPD_REPO}/issues/7`);
 });
+
+test('reconcile apply מתקדם מעבר לאצווה של issues תקינים במקום לבדוק אותם לנצח', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  await post();
+  await post();
+  const a = await post();
+  const moved = hub.transfer(OTZ_REPO, a.issueNumber, UPD_REPO);
+  await AppReport.updateMany({}, { $set: { issueCheckedAt: null } });
+  const first = await reconcile({ apply: true, limit: 2 });
+  assert.equal(first.ok, 2);
+  const second = await reconcile({ apply: true, limit: 2 });
+  assert.equal(second.moved.length, 1);
+  assert.equal((await find(a.reportId)).issueNumber, moved.number);
+  assert.equal((await find(a.reportId)).product, 'offline-update');
+});
+
+test('איתור מיקום במאגר חיצוני וזיהוי delivery כפול אינם סורקים את כל הדיווחים', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  await AppReport.collection.insertMany(Array.from({ length: 1000 }, (_, i) => ({
+    reportId: `indexed-${i}`, issueRepo: OTHER_REPO, issueNumber: i + 1,
+    locationHistory: [{ deliveryId: `delivery-${i}` }],
+  })));
+  for (const filter of [
+    { issueRepo: OTHER_REPO, issueNumber: 500 },
+    { 'locationHistory.deliveryId': 'delivery-499' },
+  ]) {
+    const plan = await AppReport.find(filter).explain('executionStats');
+    assert.equal(plan.executionStats.nReturned, 1);
+    assert.ok(plan.executionStats.totalDocsExamined <= 1, JSON.stringify(plan.executionStats));
+  }
+});

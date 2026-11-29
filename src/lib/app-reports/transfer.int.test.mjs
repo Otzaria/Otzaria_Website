@@ -15,6 +15,10 @@ import { getAppReportsConfig } from './config.js';
 import { handleGithubWebhook } from './webhook.js';
 import { createGithubClient } from './github.js';
 import { requestRetriage, runTriageFollowUp } from './triage.js';
+import { applyTriageDecision } from './triage-decision.js';
+import { cleanupClosedReportPayloads, PAYLOAD_RETENTION_MS } from './retention.js';
+import { handleIssueStateChange } from './state-change.js';
+import { handleIssueFetchError } from './transfer.js';
 
 const OTZ_REPO = 'Otzaria/otzaria';
 const UPD_REPO = 'Otzaria/Otzaria_Offline_update';
@@ -425,5 +429,115 @@ test('תשובת מדווח שממתינה לפרסום עוברת עם הדיו
   await sync();
   const doc = await find(a.reportId);
   assert.equal(doc.contactLog[0].issueComment, 'posted');
+  assert.equal(hub.repo(UPD_REPO).comments.filter((c) => c.issue === moved.number).length, 1);
+});
+
+test('העברה בזמן אימות ניקוי מבטלת סגירה ישנה גם כשמספר ה-issue ביעד זהה', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const a = await post(manual());
+  const now = new Date();
+  const closedAt = new Date(now.getTime() - PAYLOAD_RETENTION_MS - 1000);
+  hub.repo(OTZ_REPO).setState(a.issueNumber, 'closed', 'completed', { closedAt });
+  await AppReport.updateOne({ reportId: a.reportId }, { $set: { issueState: 'closed', issueClosedAt: closedAt, issueCheckedAt: null } });
+  const github = createGithubClient({ token: 'test-token', repo: OTZ_REPO, fetchImpl: hub.fetch });
+  let deleted = 0;
+  const cleanup = await cleanupClosedReportPayloads({
+    now, githubFor: () => ({ getIssue: async (number) => {
+      const old = await github.getIssue(number);
+      const moved = hub.transfer(OTZ_REPO, number, UPD_REPO);
+      assert.equal(moved.number, number);
+      hub.repo(UPD_REPO).setState(number, 'open');
+      await hook(transferredEvent(OTZ_REPO, number, moved));
+      return old;
+    } }),
+    deletePayloadFile: async () => { deleted += 1; return { bytes: 1 }; },
+  });
+  assert.equal(cleanup.errors, 0);
+  assert.equal(deleted, 0, 'אין למחוק לפי סגירה שאומתה במיקום הישן');
+  assert.ok((await find(a.reportId)).fileIds.diagnostics);
+});
+
+test('העברה מבטלת claim ניקוי קיים ומעלה את גרסת המצב', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const a = await post(manual());
+  await AppReport.updateOne({ reportId: a.reportId }, { $set: {
+    issueStateRevision: 7, 'payloadCleanup.leaseToken': 'old-claim',
+    'payloadCleanup.leaseUntil': new Date(Date.now() + 60_000),
+  } });
+  const moved = hub.transfer(OTZ_REPO, a.issueNumber, UPD_REPO);
+  await hook(transferredEvent(OTZ_REPO, a.issueNumber, moved));
+  const doc = await find(a.reportId);
+  assert.equal(doc.issueStateRevision, 8);
+  assert.equal(doc.payloadCleanup.leaseToken, null);
+  assert.equal(doc.payloadCleanup.leaseUntil, null);
+});
+
+test('404 במהלך ניקוי מבטל את ההרשאה הקודמת למחיקת צרופות', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const a = await post(manual());
+  await AppReport.updateOne({ reportId: a.reportId }, { $set: {
+    issueStateRevision: 7, 'payloadCleanup.leaseToken': 'old-claim',
+    'payloadCleanup.leaseUntil': new Date(Date.now() + 60_000),
+  } });
+  await handleIssueFetchError({ status: 404, message: 'Not Found' }, { repo: OTZ_REPO, number: a.issueNumber }, { source: 'sync' });
+  const doc = await find(a.reportId);
+  assert.equal(doc.issueStateRevision, 8);
+  assert.equal(doc.payloadCleanup.leaseToken, null);
+  assert.equal(doc.payloadCleanup.leaseUntil, null);
+  assert.equal(doc.issueLocationStatus, 'needs-reconcile');
+});
+
+test('מייל סגירה לא נתפס אחרי שהדיווח עבר למיקום אחר בזמן שליפת התגובה', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const a = await post(manual());
+  await handleIssueStateChange({ number: a.issueNumber, state: 'closed', state_reason: 'completed',
+    closed_at: new Date().toISOString(), closed_by: 'maintainer' }, {
+    config, sendClosedMail, github: { listComments: async () => {
+      const moved = hub.transfer(OTZ_REPO, a.issueNumber, UPD_REPO);
+      await hook(transferredEvent(OTZ_REPO, a.issueNumber, moved));
+      return [];
+    } },
+  });
+  assert.equal(mails.length, 0);
+  assert.equal((await find(a.reportId)).notifiedClosedAt, null);
+});
+
+test('שאלות בהחלטה מאוחרת על דיווח שהועבר אינן נכתבות ב-issue אחר במאגר המוצר', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const { a } = await movedToUnmappedWithCollision();
+  await AppReport.updateOne({ reportId: a.reportId }, { $set: {
+    triage: { state: 'timeout', runs: 1, requestedAt: new Date(), decidedAt: new Date() },
+  } });
+  const otz = hub.repo(OTZ_REPO);
+  const before = otz.comments.length;
+  const result = await applyTriageDecision(a.reportId, {
+    action: 'open', verdict: 'needs_human', confidence: 'medium', summary: 'צריך לבדוק', questions: ['באיזה ספר?'],
+  }, { config: { ...config, replyDomain: 'reply.example.org' }, fetchImpl: hub.fetch,
+    sendContactMail: async () => ({ sent: true }),
+  });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.questionsSent, true);
+  assert.equal(otz.comments.length, before);
+});
+
+test('העברה בין טעינת תור השאלות לתפיסת המשלוח שומרת את המוצר והמספר יחד', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const first = await post(manual({ title: 'דיווח ראשון' }));
+  const second = await post(manual({ title: 'דיווח שני' }));
+  const bystander = await post(manual({ title: 'דיווח שלישי' }));
+  hub.repo(UPD_REPO).nextNumber = bystander.issueNumber;
+  await AppReport.updateMany({ reportId: { $in: [first.reportId, second.reportId] } }, { $set: {
+    triage: { state: 'opened', runs: 1, decidedAt: new Date(), questionsPending: true, questions: ['באיזה ספר?'] },
+  } });
+  let moved;
+  await sync({ config: { ...config, replyDomain: 'reply.example.org' }, sendContactMail: async (mail) => {
+    if (mail.reportTitle === 'דיווח ראשון') {
+      moved = hub.transfer(OTZ_REPO, second.issueNumber, UPD_REPO);
+      await hook(transferredEvent(OTZ_REPO, second.issueNumber, moved));
+    }
+    return { sent: true };
+  } });
+  assert.ok(moved);
+  assert.equal(hub.repo(OTZ_REPO).comments.filter((c) => c.issue === bystander.issueNumber).length, 0);
   assert.equal(hub.repo(UPD_REPO).comments.filter((c) => c.issue === moved.number).length, 1);
 });

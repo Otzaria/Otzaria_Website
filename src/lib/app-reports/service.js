@@ -424,7 +424,10 @@ async function syncProduct(product, github, d, summary) {
   }).select('reportId').sort({ 'triage.decidedAt': 1 }).limit(INBOUND_BATCH).lean();
   for (const { reportId } of questions) {
     const mail = await deliverTriageQuestions(reportId, d);
-    if (mail.sent && mail.issueNumber) await github.createComment(mail.issueNumber, buildOutboundComment({ reportId, subject: mail.subject, message: mail.message }))
+    // ההעברה עשויה להתרחש אחרי טעינת התור ולפני תפיסת משלוח השאלות.
+    // מספר ה-issue והמוצר חייבים להגיע מאותו snapshot של הדיווח.
+    const mailGithub = mail.issueNumber ? githubFor(d, mail.product) : null;
+    if (mail.sent && mailGithub) await mailGithub.createComment(mail.issueNumber, buildOutboundComment({ reportId, subject: mail.subject, message: mail.message }))
       .catch((err) => console.error(`App report ${reportId}: triage contact comment failed:`, err?.message));
   }
   const pending = await AppReport.find({

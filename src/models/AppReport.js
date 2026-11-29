@@ -200,6 +200,8 @@ const AppReportSchema = new mongoose.Schema({
 // מספרי issue וחתימות אינם ייחודיים בין מוצרים (ריפו נפרד לכל מוצר)
 AppReportSchema.index({ product: 1, signatureHash: 1 });
 AppReportSchema.index({ product: 1, issueNumber: 1 });
+AppReportSchema.index({ issueRepo: 1, issueNumber: 1 });
+AppReportSchema.index({ 'locationHistory.deliveryId': 1 }, { sparse: true });
 AppReportSchema.index({ issuePending: 1, issueAttemptAt: 1, createdAt: 1 });
 AppReportSchema.index({ createdAt: -1 });
 AppReportSchema.index({ 'triage.state': 1, 'triage.requestedAt': 1 }, { sparse: true });

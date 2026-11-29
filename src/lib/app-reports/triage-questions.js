@@ -58,5 +58,6 @@ export async function deliverTriageQuestions(reportId, deps) {
   } });
   // דיווח שלא נפתח מקושר לכרטיס של דיווח אחר (כפילות): תגובה על הפנייה לא שייכת לשם.
   // issue שהועבר לריפו שאינו של מוצר: אותו מספר בריפו המוצר הוא issue אחר.
-  return { sent, subject, message, issueNumber: doc.triage.state === 'held' || doc.issueRepo ? null : doc.issueNumber };
+  return { sent, subject, message, product: productOf(doc),
+    issueNumber: doc.triage.state === 'held' || doc.issueRepo ? null : doc.issueNumber };
 }

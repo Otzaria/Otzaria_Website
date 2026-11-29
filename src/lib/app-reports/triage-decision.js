@@ -193,9 +193,9 @@ async function followUp(doc, deps) {
 }
 
 async function commentQuestions(doc, mail, deps) {
-  if (!mail.sent || !doc?.issueNumber) return;
-  const github = githubFor(deps, productOf(doc));
-  await github?.createComment(doc.issueNumber, buildOutboundComment({ reportId: doc.reportId, subject: mail.subject, message: mail.message }))
+  if (!mail.sent || !mail.issueNumber || !doc) return;
+  const github = githubFor(deps, mail.product);
+  await github?.createComment(mail.issueNumber, buildOutboundComment({ reportId: doc.reportId, subject: mail.subject, message: mail.message }))
     .catch((err) => console.error(`App report ${doc.reportId}: triage contact comment failed:`, err?.message));
 }
 

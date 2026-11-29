@@ -119,3 +119,17 @@ test('כתיבה ל-issue שהועבר: 301 לא נעקב בשקט כ-GET — נ
   assert.ok(err instanceof GithubError, 'createComment must not silently succeed');
   assert.equal(err.status, 301);
 });
+
+test('סגירה ככפול אינה סוגרת issue שהועבר או מקשרת לכפילות ממאגר אחר', async () => {
+  for (const movedNumber of [7, 8]) {
+    const writes = [];
+    const github = client(async (url, init) => {
+      if (init.method === 'POST') { writes.push(url); return response({ data: {} }); }
+      const number = Number(new URL(url).pathname.split('/').at(-1));
+      return response({ number, state: 'open', node_id: `I_${number}`,
+        repository_url: `https://api.github.com/repos/Otzaria/${number === movedNumber ? 'other' : 'otzaria'}` });
+    });
+    await assert.rejects(github.closeAsDuplicate(7, 8), IssueMovedError);
+    assert.deepEqual(writes, []);
+  }
+});

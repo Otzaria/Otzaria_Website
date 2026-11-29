@@ -78,6 +78,18 @@ export function createGithubClient({ token, repo, fetchImpl = fetch }) {
     return data;
   }
 
+  function issueAtLocation(d, issueNumber) {
+    const issue = {
+      number: d.number, state: d.state, state_reason: d.state_reason ?? null, url: d.html_url,
+      closed_at: d.closed_at ?? null, closed_by: d.closed_by?.login ?? null,
+      repo: repoFromApiUrl(d.repository_url) || repo, nodeId: d.node_id ?? null,
+    };
+    if (issue.number !== issueNumber || issue.repo.toLowerCase() !== repo.toLowerCase()) {
+      throw new IssueMovedError(repo, issueNumber, issue);
+    }
+    return issue;
+  }
+
   return {
     repo,
     async createIssue({ title, body, labels }) {
@@ -101,15 +113,7 @@ export function createGithubClient({ token, repo, fetchImpl = fetch }) {
         if (err?.status !== 301 || !isGithubApiUrl(err.location)) throw err;
         d = await call('GET', `/issues/${issueNumber}`, undefined, err.location);
       }
-      const issue = {
-        number: d.number, state: d.state, state_reason: d.state_reason ?? null, url: d.html_url,
-        closed_at: d.closed_at ?? null, closed_by: d.closed_by?.login ?? null,
-        repo: repoFromApiUrl(d.repository_url) || repo, nodeId: d.node_id ?? null,
-      };
-      if (issue.number !== issueNumber || issue.repo.toLowerCase() !== repo.toLowerCase()) {
-        throw new IssueMovedError(repo, issueNumber, issue);
-      }
-      return issue;
+      return issueAtLocation(d, issueNumber);
     },
     /** דורש הרשאת triage לחשבון הבוט במאגר. */
     async addAssignees(issueNumber, assignees) {
@@ -122,9 +126,13 @@ export function createGithubClient({ token, repo, fetchImpl = fetch }) {
     /** סגירה ככפול, עם הקישור ל-issue המקורי (כמו "Close as duplicate" באתר GitHub). */
     async closeAsDuplicate(issueNumber, duplicateOf) {
       const [issue, original] = await Promise.all([call('GET', `/issues/${issueNumber}`), call('GET', `/issues/${duplicateOf}`)]);
+      // גם המסלול הגרפי כותב רק למיקום שלפיו תוכננה פעולת ההמשך.
+      // GET שעוקב אחרי העברה אינו הרשאה לסגור את ה-node במאגר החדש.
+      const current = issueAtLocation(issue, issueNumber);
+      const duplicate = issueAtLocation(original, duplicateOf);
       await call('POST', '/graphql', {
         query: 'mutation($id:ID!,$dup:ID!){closeIssue(input:{issueId:$id,stateReason:DUPLICATE,duplicateIssueId:$dup}){issue{number}}}',
-        variables: { id: issue.node_id, dup: original.node_id },
+        variables: { id: current.nodeId, dup: duplicate.nodeId },
       }, `${API}/graphql`);
     },
     /** כל התגובות שעודכנו מאז `since` (ISO), בסדר כרונולוגי, כולל עמודי ההמשך. */

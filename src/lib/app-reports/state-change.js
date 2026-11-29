@@ -143,7 +143,7 @@ export async function handleIssueStateChange(issue, deps) {
   for (const group of groups) {
     const ids = group.reports.map((r) => r._id);
     // תפיסה אטומית לפני השליחה: ריצה מקבילה לא תשלח שוב
-    const claim = await Model.updateMany({ _id: { $in: ids }, notifiedClosedAt: null }, { $set: { notifiedClosedAt: now } });
+    const claim = await Model.updateMany({ ...filter, _id: { $in: ids }, issueState: 'closed', notifiedClosedAt: null }, { $set: { notifiedClosedAt: now } });
     if (!claim.modifiedCount) continue;
 
     const first = group.reports[0];

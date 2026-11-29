@@ -55,6 +55,12 @@ export async function relocateIssue(from, to, { Model = AppReport, now = new Dat
     issueLocationError: null,
     // נבדק ראשון בסנכרון הבא, במיקום החדש
     issueCheckedAt: null,
+    // ניקוי/הודעת סגירה שנבדקו במיקום הישן אינם הרשאה לפעול במיקום החדש,
+    // גם כאשר ה-issue קיבל שם את אותו מספר ובדיקתו הקודמת כבר הייתה null.
+    issueStateRevision: { $add: [{ $ifNull: ['$issueStateRevision', 0] }, 1] },
+    'payloadCleanup.leaseToken': null,
+    'payloadCleanup.leaseUntil': null,
+    'payloadCleanup.nextAttemptAt': null,
     locationHistory: { $concatArrays: [{ $ifNull: ['$locationHistory', []] }, [previous]] },
     ...(toProduct ? { product: { $literal: toProduct } } : {}),
   };
@@ -82,7 +88,10 @@ export async function handleIssueFetchError(err, from, { Model = AppReport, now 
 
 async function markNeedsReconcile(from, err, { Model, now }) {
   await Model.updateMany(locationFilter(from.repo, from.number), {
-    $set: { issueLocationStatus: 'needs-reconcile', issueLocationError: String(err?.message || err).slice(0, 500), issueCheckedAt: now },
+    $set: { issueLocationStatus: 'needs-reconcile', issueLocationError: String(err?.message || err).slice(0, 500), issueCheckedAt: now,
+      'payloadCleanup.leaseToken': null, 'payloadCleanup.leaseUntil': null,
+    },
+    $inc: { issueStateRevision: 1 },
   });
 }
 
@@ -121,8 +130,10 @@ export async function reconcileIssueLocations(deps = {}) {
       await github.getIssue(from.number);
       result.ok += 1;
       if (apply) {
-        await Model.updateMany({ ...locationFilter(from.repo, from.number), issueLocationStatus: 'needs-reconcile' }, {
-          $set: { issueLocationStatus: null, issueLocationError: null },
+        await Model.updateMany(locationFilter(from.repo, from.number), {
+          // גם issues תקינים צריכים להתקדם לסוף התור, אחרת האצווה הראשונה
+          // תחזור בכל ריצה ו-issues שהועברו מעבר לה לעולם לא ייבדקו.
+          $set: { issueLocationStatus: null, issueLocationError: null, issueCheckedAt: now },
         });
       }
     } catch (err) {
