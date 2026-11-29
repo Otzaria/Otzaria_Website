@@ -60,7 +60,7 @@ test('permission: role_name; 404 — אין', async () => {
 test('execute: בטוקן הכתיבה, לפי הסדר, עם מזהה מצעד קודם; בלי טוקן כתיבה — נכשל בלי לשלוח', async () => {
   const { impl, calls } = fakeFetch((url, init) => {
     const q = init.body ? JSON.parse(init.body).query || '' : ''
-    return q.includes('addProjectV2ItemById') ? { body: { data: { addProjectV2ItemById: { item: { id: 'NEW_ITEM' } } } } } : { body: { data: {} } }
+    return q.includes('addProjectV2ItemById') ? { body: { data: { addProjectV2ItemById: { item: { id: 'NEW_ITEM' } } } } } : { body: { data: { update: { id: 'NEW_ITEM' } } } }
   })
   const gh = createActionsGithub({ readToken: 'r', writeToken: 'w', fetchImpl: impl })
   const done = await gh.execute([
@@ -105,4 +105,12 @@ test('an ignored assignee or malformed successful write response is not reported
   } })
   await assert.rejects(broken.execute([{ kind: 'rest', method: 'POST', path: '/x' }]), /invalid JSON/)
   assert.equal(calls, 1, 'writes never retry automatically')
+})
+
+
+test('a missing GraphQL mutation payload cannot be reported as successful', async () => {
+  const { impl, calls } = fakeFetch(() => ({ body: { data: { transferIssue: null } } }))
+  const gh = createActionsGithub({ readToken: 'r', writeToken: 'w', fetchImpl: impl })
+  await assert.rejects(gh.execute([{ kind: 'graphql', query: 'mutation{transferIssue{issue{url}}}', variables: {} }]), /mutation returned no result/)
+  assert.equal(calls.length, 1)
 })

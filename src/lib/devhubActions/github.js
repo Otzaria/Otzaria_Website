@@ -125,7 +125,8 @@ export function createActionsGithub({ readToken, writeToken = null, fetchImpl = 
       if (step.kind === 'graphql') {
         const variables = Object.fromEntries(Object.entries(step.variables).map(([k, v]) => [k, v && typeof v === 'object' && v.fromStep ? pick(results[v.fromStep], v.path) : v]))
         const data = await write(`${API}/graphql`, { method: 'POST', body: JSON.stringify({ query: step.query, variables }) })
-        if (step.id) results[step.id] = data?.data
+        if (!data?.data || Object.values(data.data).every((value) => value == null)) throw new DevhubGithubError('GitHub mutation returned no result; verify the operation before retrying', 0, { kind: 'unavailable' })
+        if (step.id) results[step.id] = data.data
       } else if (step.kind === 'rest') {
         const result = await write(`${API}${step.path}`, { method: step.method, body: step.body ? JSON.stringify(step.body) : undefined })
         if (step.verifyAssignee && !result?.assignees?.some((a) => a.login?.toLowerCase() === step.verifyAssignee.toLowerCase())) {
