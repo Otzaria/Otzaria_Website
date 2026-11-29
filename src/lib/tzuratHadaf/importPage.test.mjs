@@ -10,7 +10,7 @@ if (!process.execArgv.includes('--experimental-test-module-mocks')) {
     const env = { ...process.env };
     delete env.NODE_TEST_CONTEXT;
     const result = spawnSync(process.execPath,
-      ['--experimental-test-module-mocks', '--disable-warning=MODULE_TYPELESS_PACKAGE_JSON', '--test', fileURLToPath(import.meta.url)],
+      ['--experimental-test-module-mocks', '--disable-warning=MODULE_TYPELESS_PACKAGE_JSON', '--test', '--test-reporter=tap', fileURLToPath(import.meta.url)],
       { encoding: 'utf8', timeout: 120000, env });
     assert.ifError(result.error);
     t.diagnostic(result.stdout.split('\n').filter((l) => /^# (tests|pass|fail|skipped) /.test(l)).join('; '));
@@ -25,6 +25,15 @@ if (!process.execArgv.includes('--experimental-test-module-mocks')) {
   const key = { slug: 'berakhot', dafKey: '002a' };
   const clone = (value) => structuredClone(value);
   const matches = (query) => stored && Object.entries(query).every(([k, v]) => stored[k] === v);
+  const expression = (value) => {
+    if (typeof value === 'string' && value.startsWith('$')) return stored[value.slice(1)];
+    if (value && typeof value === 'object') {
+      if (Object.hasOwn(value, '$literal')) return value.$literal;
+      if (value.$eq) return expression(value.$eq[0]) === expression(value.$eq[1]);
+      if (value.$cond) return expression(value.$cond[expression(value.$cond[0]) ? 1 : 2]);
+    }
+    return value;
+  };
   const pages = {
     findOne(query, projection) {
       const found = matches(query) ? Object.fromEntries(Object.keys(projection).map((k) => [k, stored[k]])) : null;
@@ -40,7 +49,11 @@ if (!process.execArgv.includes('--experimental-test-module-mocks')) {
         return { upsertedCount: 0, matchedCount: 0, modifiedCount: 0 };
       }
       const before = JSON.stringify(stored);
-      Object.assign(stored, clone(update.$set || {}));
+      if (Array.isArray(update)) {
+        for (const stage of update) Object.assign(stored, clone(Object.fromEntries(
+          Object.entries(stage.$set).map(([k, v]) => [k, expression(v)])
+        )));
+      } else Object.assign(stored, clone(update.$set || {}));
       for (const [k, v] of Object.entries(update.$inc || {})) stored[k] = (stored[k] || 0) + v;
       return { upsertedCount: 0, matchedCount: 1, modifiedCount: JSON.stringify(stored) === before ? 0 : 1 };
     },
