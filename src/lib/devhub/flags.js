@@ -11,3 +11,9 @@ const on = (v) => v === '1' || String(v).toLowerCase() === 'true'
 export function isDevhubEnabled(env = process.env) {
   return on(env.DEVELOPER_HUB_ENABLED)
 }
+
+/** נתיב של אזור המפתחים (/library/developers או מתחתיו) — לשער ב-proxy כשהאזור כבוי */
+export function isDevhubPath(path) {
+  const p = String(path || '')
+  return p === '/library/developers' || p.startsWith('/library/developers/')
+}

@@ -12,6 +12,8 @@ on:
       - 'src/lib/accountMenu*'
       - 'src/components/layout/AccountMenu*'
       - 'src/lib/protected-routes.js'
+      - 'src/proxy.js'
+      - 'src/proxy.test.js'
   workflow_dispatch:
 
 permissions:
@@ -50,7 +52,7 @@ jobs:
         run: |
           node node_modules/vitest/vitest.mjs run --reporter=json --outputFile=build/developer-hub-qa/vitest.json \
             src/components/developers src/app/library/developers \
-            src/components/layout/AccountActions.test.jsx src/components/layout/Header.test.jsx
+            src/components/layout/AccountActions.test.jsx src/components/layout/Header.test.jsx src/proxy.test.js
       - name: אימות שכל בדיקות Vitest בוצעו ללא דילוגים
         run: |
           node --input-type=module <<'JS'
