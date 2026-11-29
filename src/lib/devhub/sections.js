@@ -23,6 +23,7 @@ export const DEVHUB_SECTIONS = Object.freeze([
   { id: 'triage', href: `${DEVHUB_BASE}/queues/triage`, label: 'דיווחים לטיפול', shortLabel: 'דיווחים', icon: 'bug_report', audience: 'developer' },
   { id: 'transfer', href: `${DEVHUB_BASE}/queues/transfer`, label: 'תור העברות', shortLabel: 'העברות', icon: 'swap_horiz', audience: 'developer' },
   { id: 'resolved', href: `${DEVHUB_BASE}/queues/resolved`, label: 'אימות פתרונות', shortLabel: 'אימות', icon: 'fact_check', audience: 'developer' },
+  { id: 'logs', href: `${DEVHUB_BASE}/queues/logs`, label: 'לוגים ואבחון', shortLabel: 'לוגים', icon: 'terminal', audience: 'developer' },
 ])
 
 /** האם הצופה רשאי לראות לשונית מסוג audience */

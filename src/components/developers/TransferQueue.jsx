@@ -20,6 +20,13 @@ const STATUS = {
   missing: { label: 'לא נמצא', tone: 'warning' },
 }
 const CONFIDENCE = { high: 'ודאות גבוהה', medium: 'ודאות בינונית', low: 'ודאות נמוכה' }
+const CONF_RANK = { high: 0, medium: 1, low: 2 }
+const SORTS = [{ value: 'confidence', label: 'ודאות גבוהה קודם' }, { value: 'new', label: 'issue חדש קודם' }, { value: 'old', label: 'issue ותיק קודם' }]
+const SORT_CMP = {
+  confidence: (a, b) => (CONF_RANK[a.confidence] ?? 3) - (CONF_RANK[b.confidence] ?? 3) || b.number - a.number,
+  new: (a, b) => b.number - a.number,
+  old: (a, b) => a.number - b.number,
+}
 
 /**
  * תור העברת issues — תצוגה בלבד: היעד המוצע, הנימוק, ההשלכות, וחסימה לדיווחים מהתוכנה עד תיקון ההעברה.
@@ -31,6 +38,7 @@ export default function TransferQueue({ rows, names = {} }) {
   const [target, setTarget] = useState(null)
   const [onlyBlocked, setOnlyBlocked] = useState(false)
   const [showDone, setShowDone] = useState(false)
+  const [sort, setSort] = useState('confidence')
 
   const active = useMemo(() => rows.filter((r) => showDone || !['closed', 'transferred'].includes(r.status)), [rows, showDone])
   const targets = useMemo(() => {
@@ -39,7 +47,7 @@ export default function TransferQueue({ rows, names = {} }) {
     return [...m].map(([value, count]) => ({ value, label: names[value] || value, count })).sort((a, b) => b.count - a.count)
   }, [active, names])
   const shown = useMemo(() => active.filter((r) => (!target || r.targetRepo === target) && (!onlyBlocked || r.blocked)
-    && (matches([r.title, r.rationale, r.targetRepo, names[r.targetRepo], ...(r.labels || [])].filter(Boolean).join(' '), q) || String(r.number) === q.replace('#', ''))), [active, target, onlyBlocked, q, names])
+    && (matches([r.title, r.rationale, r.targetRepo, names[r.targetRepo], ...(r.labels || [])].filter(Boolean).join(' '), q) || String(r.number) === q.replace('#', ''))).sort(SORT_CMP[sort] || SORT_CMP.confidence), [active, target, onlyBlocked, q, names, sort])
 
   return (
     <section className="flex flex-col gap-4" aria-label="תור העברות">
@@ -47,9 +55,10 @@ export default function TransferQueue({ rows, names = {} }) {
         <SearchField label="חיפוש issue" value={q} onSearch={setQ} placeholder="כותרת, נימוק, מאגר יעד או מספר" className="md:flex-1" />
         <SelectMenu label="מאגר יעד" options={targets} value={target} onChange={(v) => setTarget(v || null)} allLabel="כל היעדים" />
       </div>
-      <div className="flex flex-wrap gap-x-2 gap-y-2.5">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-2.5">
         <Chip selected={onlyBlocked} onClick={() => setOnlyBlocked((v) => !v)} icon="block" count={active.filter((r) => r.blocked).length}>חסום עד תיקון ההעברה</Chip>
         <Chip selected={showDone} onClick={() => setShowDone((v) => !v)} count={rows.length - rows.filter((r) => !['closed', 'transferred'].includes(r.status)).length}>הצג גם שנסגרו או הועברו</Chip>
+        <SelectMenu label="מיון" hideLabel variant="quiet" icon="sort_by_alpha" options={SORTS} value={sort} onChange={(v) => setSort(v || 'confidence')} className="ms-auto" />
       </div>
       <p role="status" className="text-body-sm text-on-surface-variant">{shown.length === 1 ? 'issue אחד' : `${shown.length} issues`}</p>
       {shown.length ? (

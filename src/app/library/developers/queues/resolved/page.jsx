@@ -5,6 +5,7 @@ import Notice from '@/components/ui/Notice'
 import { GithubLoadError, GithubNotConfigured } from '@/components/developers/GithubStates'
 import ResolvedQueue from '@/components/developers/ResolvedQueue'
 import { searchIssues } from '@/lib/devhub/githubQueries'
+import { githubErrorInfo } from '@/lib/devhub/githubErrors'
 import { fetchResolvedQueue } from '@/lib/devhub/resolvedQueue'
 import { DEVELOPER_ONLY_TEXT } from '@/lib/devhub/sections'
 import { devhubDeveloperUser, devhubGithubContext } from '@/lib/devhub/serverContext'
@@ -17,12 +18,14 @@ export default async function DevelopersResolvedPage() {
   if (!(await devhubDeveloperUser(ctx.session))) return <NoAccess description={DEVELOPER_ONLY_TEXT} />
   if (!ctx.configured) return <GithubNotConfigured section={SECTION} />
   let queue = null
+  let loadError = null
   try {
     if (await ctx.access.canSee(REPO)) queue = await fetchResolvedQueue({ github: ctx.github, org: ctx.config.org, repo: REPO, searchIssues })
   } catch (error) {
     console.error('Developer hub: resolved queue failed:', error?.message)
+    loadError = githubErrorInfo(error)
   }
-  if (!queue) return <GithubLoadError section={SECTION} />
+  if (!queue) return <GithubLoadError section={SECTION} error={loadError} />
   return (
     <div className="flex flex-col gap-5">
       <Notice tone="info" role={null}>

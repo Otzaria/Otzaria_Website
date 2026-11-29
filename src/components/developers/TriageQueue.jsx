@@ -9,10 +9,13 @@ import EmptyState from '@/components/ui/EmptyState'
 import Ltr from '@/components/ui/Ltr'
 import RelativeTime from '@/components/ui/RelativeTime'
 import SearchField from '@/components/ui/SearchField'
+import SelectMenu from '@/components/ui/SelectMenu'
 import { cx } from '@/components/ui/cx'
 import { FOCUS_RING } from '@/components/ui/focusRing'
 import { matches } from '@/lib/devhub/heNormalize'
 import { REPORT_TYPES, TRIAGE_BUCKETS } from '@/lib/devhub/triageLabels'
+
+const SORTS = [{ value: 'new', label: 'החדשים קודם' }, { value: 'old', label: 'הוותיקים קודם' }]
 
 /**
  * דיווחים מהתוכנה שעוד לא הגיעו ל-GitHub או שעוכבו — כל שורה מקשרת למסך הדיווח בניהול, שם הטיפול.
@@ -22,17 +25,28 @@ import { REPORT_TYPES, TRIAGE_BUCKETS } from '@/lib/devhub/triageLabels'
 export default function TriageQueue({ rows, total }) {
   const [q, setQ] = useState('')
   const [bucket, setBucket] = useState(null)
+  const [type, setType] = useState(null)
+  const [sort, setSort] = useState('new')
+  const types = useMemo(() => Object.entries(REPORT_TYPES).map(([value, label]) => ({ value, label, count: rows.filter((r) => r.type === value).length })).filter((o) => o.count), [rows])
   const counts = useMemo(() => rows.reduce((a, r) => ({ ...a, [r.bucket]: (a[r.bucket] || 0) + 1 }), {}), [rows])
-  const shown = useMemo(() => rows.filter((r) => (!bucket || r.bucket === bucket)
-    && matches([r.title, r.appVersion, r.platform, REPORT_TYPES[r.type], r.reportId].join(' '), q)), [rows, bucket, q])
+  const shown = useMemo(() => {
+    const list = rows.filter((r) => (!bucket || r.bucket === bucket) && (!type || r.type === type)
+      && matches([r.title, r.appVersion, r.platform, REPORT_TYPES[r.type], r.reportId].join(' '), q))
+    // השרת שולח מהחדש לישן
+    return sort === 'old' ? [...list].reverse() : list
+  }, [rows, bucket, type, q, sort])
 
   return (
     <section className="flex flex-col gap-4" aria-label="דיווחים לטיפול">
-      <SearchField label="חיפוש דיווח" value={q} onSearch={setQ} placeholder="כותרת, גרסה, מערכת הפעלה" />
-      <div className="flex flex-wrap gap-x-2 gap-y-2.5" role="group" aria-label="מצב">
+      <div className="flex flex-col gap-3 md:flex-row md:items-end">
+        <SearchField label="חיפוש דיווח" value={q} onSearch={setQ} placeholder="כותרת, גרסה, מערכת הפעלה" className="md:flex-1" />
+        <SelectMenu label="סוג" options={types} value={type} onChange={(v) => setType(v || null)} allLabel="כל הסוגים" />
+      </div>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-2.5" role="group" aria-label="מצב">
         {Object.entries(TRIAGE_BUCKETS).map(([key, b]) => (
           <Chip key={key} selected={bucket === key} onClick={() => setBucket(bucket === key ? null : key)} count={counts[key] || 0}>{b.label}</Chip>
         ))}
+        <SelectMenu label="מיון" hideLabel variant="quiet" icon="sort_by_alpha" options={SORTS} value={sort} onChange={(v) => setSort(v || 'new')} className="ms-auto" />
       </div>
       <p role="status" className="text-body-sm text-on-surface-variant">
         {shown.length === 1 ? 'דיווח אחד' : `${shown.length} דיווחים`}{total > rows.length ? ` (מתוך ${total}; מוצגים ${rows.length} האחרונים)` : ''}

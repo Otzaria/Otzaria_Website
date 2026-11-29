@@ -18,7 +18,17 @@ vi.mock('@/lib/devhub/triageQueue', () => ({
   }),
 }))
 
+vi.mock('@/lib/devhub/logsQueue', () => ({
+  APP_REPORTS_ADMIN: '/library/admin/app-reports',
+  listDevhubLogReports: async () => ({
+    total: 1,
+    rows: [{ reportId: 'r-2', product: 'otzaria', type: 'crash', title: 'קריסה עם minidump', appVersion: '0.9.99', platform: 'windows',
+      createdAt: '2026-11-28T00:00:00.000Z', issueNumber: 12, files: [{ kind: 'minidump', size: 10 }], adminUrl: '/library/admin/app-reports/r-2' }],
+  }),
+}))
+
 import TriagePage from './triage/page'
+import LogsPage from './logs/page'
 import TransferPage from './transfer/page'
 import ResolvedPage from './resolved/page'
 
@@ -36,9 +46,9 @@ describe('התורים הפנימיים', () => {
     fetchSpy.mockRestore()
   })
 
-  test.each([['user'], ['admin_books'], ['admin_ocr'], [null]])('תפקיד ב-DB %s — "אין הרשאה" בשלושת התורים', async (role) => {
+  test.each([['user'], ['admin_books'], ['admin_ocr'], [null]])('תפקיד ב-DB %s — "אין הרשאה" בכל התורים הפנימיים', async (role) => {
     state.dbRole = role
-    for (const Page of [TriagePage, TransferPage, ResolvedPage]) {
+    for (const Page of [TriagePage, TransferPage, ResolvedPage, LogsPage]) {
       const { unmount } = render(await Page())
       expect(screen.getByText('אין לך הרשאה למסך הזה')).toBeInTheDocument()
       unmount()
@@ -74,5 +84,14 @@ describe('התורים הפנימיים', () => {
     expect(screen.getByRole('heading', { name: 'אימות פתרונות: לא מוגדר' })).toBeInTheDocument()
     expect(screen.queryByRole('listitem')).toBeNull()
     expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  test('לוגים ואבחון (מפתח): קישור לניהול דיווחי התוכנה ולמסך הדיווח; פנייה למדווח רק דרך המנגנון הקיים', async () => {
+    state.dbRole = 'developer'
+    render(await LogsPage())
+    expect(screen.getByRole('link', { name: 'ניהול דיווחי התוכנה' })).toHaveAttribute('href', '/library/admin/app-reports')
+    expect(screen.getByRole('link', { name: 'קריסה עם minidump' })).toHaveAttribute('href', '/library/admin/app-reports/r-2')
+    expect(screen.getByText(/שלח הודעה למדווח/)).toBeInTheDocument()
+    expect(document.body.innerHTML).not.toMatch(/[a-z0-9._-]+@[a-z0-9-]+\.[a-z]/i)
   })
 })
