@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import Button from '@/components/ui/Button'
 import Chip from '@/components/ui/Chip'
 import SearchField from '@/components/ui/SearchField'
 import SelectMenu from '@/components/ui/SelectMenu'
@@ -26,7 +27,9 @@ export default function PrList({ title, rows, names = {}, empty }) {
   const areas = useMemo(() => valueOptions(rows, 'area', { order: PROJECT_AREAS }), [rows])
   const shown = useMemo(() => sortItems(rows.filter((r) => (!repo || r.repo === repo) && (!area || r.area === area)
     && (!waiting || r.waitingOn === waiting) && matchesItem(r, q, names)), sort), [rows, repo, area, waiting, q, sort, names])
-  const many = rows.length > 1
+  const filtered = Boolean(q || repo || area || waiting)
+  const many = rows.length > 1 || filtered
+  const clear = () => { setQ(''); setRepo(null); setArea(null); setWaiting(null) }
 
   return (
     <section className="flex flex-col gap-3" aria-label={title}>
@@ -43,6 +46,7 @@ export default function PrList({ title, rows, names = {}, empty }) {
               const count = rows.filter((r) => r.waitingOn === key).length
               return count ? <Chip key={key} selected={waiting === key} onClick={() => setWaiting(waiting === key ? null : key)} count={count}>{w.label}</Chip> : null
             })}
+            {filtered && <Button variant="text" size="sm" onClick={clear}>נקה סינון</Button>}
             <SelectMenu label="מיון" hideLabel variant="quiet" icon="sort_by_alpha" options={SORTS} value={sort} onChange={(v) => setSort(v || 'updated')} className="ms-auto" />
           </div>
         </>

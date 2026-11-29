@@ -56,3 +56,28 @@ test('login לא תקין נדחה לפני כל בקשה (לא נכנס לשא�
   await assert.rejects(fetchMyPrs({ github: gh, access, org: 'Otzaria', login: null }), /invalid/)
   assert.equal(gh.calls.length, 0)
 })
+
+test('fetchMyPrs filters nested closing issues for each viewer without mutating cached PRs', async () => {
+  const shared = prNode('otzaria', 20)
+  shared.closingIssuesReferences.nodes = [
+    { number: 1, repository: { name: 'otzaria', owner: { login: 'Otzaria' } } },
+    { number: 2, repository: { name: 'secret', owner: { login: 'Otzaria' } } },
+    { number: 3, repository: { name: 'hidden', owner: { login: 'Otzaria' } } },
+    { number: 4, repository: { name: 'otzaria', owner: { login: 'external-org' } } },
+    { number: 5, repository: { name: 'otzaria' } },
+  ]
+  const hidden = prNode('hidden', 21)
+  const gh = createFakeGithub({
+    rest: { '/orgs/Otzaria/repos': REPOS },
+    status: { '/repos/Otzaria/secret/collaborators/dev-a/permission': { status: 200, data: { permission: 'read' } } },
+    graphql: () => ({ search: { issueCount: 2, nodes: [shared, hidden] } }),
+  })
+  const view = (login) => fetchMyPrs({ github: gh, access: createRepoAccess({ github: gh, org: 'Otzaria', login }), org: 'Otzaria', login })
+  const inside = await view('dev-a')
+  assert.deepEqual(inside.authored.map((p) => p.number), [20])
+  assert.deepEqual(inside.authored[0].closes.map((r) => r.number), [1, 2])
+  const outside = await view('dev-b')
+  for (const key of ['authored', 'reviewing']) assert.deepEqual(outside[key][0].closes.map((r) => r.number), [1])
+  assert.equal(shared.closingIssuesReferences.nodes.length, 5, 'shared cached data remains intact')
+  assert.deepEqual((await view('dev-a')).authored[0].closes.map((r) => r.number), [1, 2])
+})

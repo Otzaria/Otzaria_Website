@@ -14,6 +14,11 @@ import { devhubGithubContext } from '@/lib/devhub/serverContext'
 
 const SECTION = 'המשימות וה-PR שלי'
 
+function LoadWarning({ error, section }) {
+  const { title, description } = describeGithubError(githubErrorInfo(error), section)
+  return <Notice tone="warning" role={null}>{title}. {description}</Notice>
+}
+
 export default async function DevelopersMinePage() {
   const ctx = await devhubGithubContext()
   if (!ctx.configured) return <GithubNotConfigured section={SECTION} />
@@ -43,8 +48,11 @@ export default async function DevelopersMinePage() {
       <section className="flex flex-col gap-3" aria-label="המשימות שלי">
         <h2 className="text-title-lg text-on-surface">המשימות שלי</h2>
         {tasks.status === 'fulfilled'
-          ? <TaskList tasks={tasks.value.tasks} truncated={tasks.value.truncated} names={names} emptyText="אין משימות פתוחות שמשויכות אליך." searchLabel="חיפוש במשימות שלי" />
-          : <Notice tone="warning" role={null}>{describeGithubError(githubErrorInfo(tasks.reason), 'המשימות שלי').title}</Notice>}
+          ? <>
+              {tasks.value.metaFailed && <Notice tone="warning" role={null}>לא הצלחנו לקרוא את לוח העבודה (תחום, עדיפות, מצב); התחום מוצג לפי המאגר.</Notice>}
+              <TaskList tasks={tasks.value.tasks} truncated={tasks.value.truncated} names={names} emptyText="אין משימות פתוחות שמשויכות אליך." searchLabel="חיפוש במשימות שלי" />
+            </>
+          : <LoadWarning error={tasks.reason} section="המשימות שלי" />}
       </section>
       {prs.status === 'fulfilled' ? (
         <>
@@ -52,7 +60,7 @@ export default async function DevelopersMinePage() {
           <PrList title="ה-PR שלי" rows={withArea(prs.value.authored)} names={names} empty="אין PR פתוחים שפתחת." />
           <PrList title="ממתינים לסקירה שלי" rows={withArea(prs.value.reviewing)} names={names} empty="אין PR שממתינים לסקירה שלך." />
         </>
-      ) : <Notice tone="warning" role={null}>{describeGithubError(githubErrorInfo(prs.reason), 'ה-PR שלי').title}</Notice>}
+      ) : <LoadWarning error={prs.reason} section="ה-PR שלי" />}
     </div>
   )
 }
