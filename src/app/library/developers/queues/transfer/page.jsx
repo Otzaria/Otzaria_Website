@@ -18,9 +18,11 @@ export default async function DevelopersTransferPage() {
   const { sourceRepo, snapshotDate } = transfer._meta
   let live = null
   let liveFailed = false
-  if (ctx.configured && (await ctx.access.canSee(sourceRepo))) {
+  if (ctx.configured) {
     try {
-      live = await fetchLiveIssues(ctx.github, ctx.config.org, sourceRepo, transfer.proposals.map((p) => p.number))
+      if (await ctx.access.canSee(sourceRepo)) {
+        live = await fetchLiveIssues(ctx.github, ctx.config.org, sourceRepo, transfer.proposals.map((p) => p.number), { access: ctx.access })
+      }
     } catch (error) {
       console.error('Developer hub: transfer live state failed:', error?.message)
       liveFailed = true

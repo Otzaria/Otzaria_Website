@@ -32,7 +32,7 @@ test('אין PR בכלל', () => {
   assert.deepEqual(classifyEvidence([]), { status: 'no-merged-pr', basis: 'none' })
 })
 
-const gqlPr = (o) => ({ number: 7, state: 'MERGED', merged: true, mergedAt: '2026-11-10T00:00:00Z', url: 'https://github.com/Otzaria/otzaria/pull/7', repository: { name: 'otzaria' }, mergeCommit: { oid: 'abc' }, ...o })
+const gqlPr = (o) => ({ number: 7, state: 'MERGED', merged: true, mergedAt: '2026-11-10T00:00:00Z', url: 'https://github.com/Otzaria/otzaria/pull/7', repository: { name: 'otzaria', owner: { login: 'Otzaria' } }, mergeCommit: { oid: 'abc' }, ...o })
 
 test('evidenceRow: PR סוגר + אזכור, תגובות אחרי המיזוג (בוטים וחברים לא נחשבים כשחזור)', async () => {
   const row = await evidenceRow({
@@ -69,12 +69,65 @@ test('fetchResolvedQueue: linked:pr בחיפוש, השוואה לגרסה (behin
     },
     graphql: () => ({ repository: { i1: { number: 1, title: 't', url: 'u', closedByPullRequestsReferences: { nodes: [gqlPr({})] }, timelineItems: { nodes: [] }, comments: { nodes: [] } } } }),
   })
-  const q = await fetchResolvedQueue({ github: gh, org: 'Otzaria', repo: 'otzaria', searchIssues })
+  const q = await fetchResolvedQueue({ github: gh, access: { canSee: async () => true }, org: 'Otzaria', repo: 'otzaria', searchIssues })
   assert.deepEqual(q.rows.map((r) => [r.number, r.status]), [[1, 'released']])
   assert.equal(q.release.tag, 'v1.0')
   const search = gh.calls.find((c) => c.path?.startsWith('/search/issues'))
   assert.equal(new URLSearchParams(search.path.split('?')[1]).get('q'), 'repo:Otzaria/otzaria is:issue is:open linked:pr')
   assert.ok(gh.calls.every((c) => c.kind !== 'graphql' || !/mutation/i.test(c.query)))
+})
+
+
+test('a released closing PR does not hide another closing PR that is still open', () => {
+  assert.equal(classifyEvidence([
+    pr({ closesIssue: true, inLatestRelease: 'yes' }),
+    pr({ closesIssue: true, state: 'OPEN', merged: false, inLatestRelease: null }),
+  ]).status, 'pr-open')
+})
+
+test('an unrelated later mention cannot hide a reproduction after the closing PR merged', async () => {
+  const row = await evidenceRow({
+    number: 1,
+    closedByPullRequestsReferences: { nodes: [gqlPr({})] },
+    timelineItems: { nodes: [{ source: gqlPr({ number: 8, mergedAt: '2026-11-20T00:00:00Z' }), willCloseTarget: false }] },
+    comments: { nodes: [{ author: { login: 'reporter' }, authorAssociation: 'NONE', createdAt: '2026-11-15T00:00:00Z' }] },
+  }, { repo: 'otzaria', inReleaseOf: async () => 'yes' })
+  assert.equal(row.status, 'merged-but-outsider-commented-after')
+})
+
+test('bounded evidence connections cannot prove a released resolution', async () => {
+  for (const incomplete of [
+    { closedByPullRequestsReferences: { pageInfo: { hasNextPage: true }, nodes: [gqlPr({})] } },
+    { timelineItems: { pageInfo: { hasPreviousPage: true }, nodes: [] } },
+    { comments: { pageInfo: { hasPreviousPage: true }, nodes: [{ createdAt: '2026-11-20T00:00:00Z', authorAssociation: 'MEMBER' }] } },
+  ]) {
+    const row = await evidenceRow({ number: 1, closedByPullRequestsReferences: { nodes: [gqlPr({})] }, ...incomplete },
+      { repo: 'otzaria', inReleaseOf: async () => 'yes' })
+    assert.equal(row.status, 'merged-release-unknown')
+    assert.equal(row.evidenceIncomplete, true)
+  }
+})
+
+test('resolved evidence filters linked private and external PRs per viewer without mutating cached data', async () => {
+  const publicPr = gqlPr({})
+  const privatePr = gqlPr({ number: 99, repository: { name: 'secret', owner: { login: 'Otzaria' } }, url: 'https://github.com/Otzaria/secret/pull/99' })
+  const externalPr = gqlPr({ number: 88, repository: { name: 'otzaria', owner: { login: 'someone' } }, url: 'https://github.com/someone/otzaria/pull/88' })
+  const issue = { number: 1, closedByPullRequestsReferences: { nodes: [publicPr, privatePr, externalPr] },
+    timelineItems: { nodes: [{ source: privatePr }, { source: externalPr }] }, comments: { nodes: [] } }
+  const gh = createFakeGithub({ rest: {
+    '/repos/Otzaria/otzaria/releases': [{ tag_name: 'v1' }],
+    '/repos/Otzaria/otzaria/compare/v1...abc': { status: 'behind' },
+  }, graphql: () => ({ repository: { i1: issue } }) })
+  const load = (canSee) => fetchResolvedQueue({ github: gh, access: { canSee }, org: 'Otzaria', repo: 'otzaria',
+    searchIssues: async () => ({ rows: [{ number: 1 }], truncated: false }) })
+  const restricted = await load(async (repo) => repo === 'otzaria')
+  assert.deepEqual(restricted.rows[0].prs.map((p) => p.number), [7])
+  assert.doesNotMatch(JSON.stringify(restricted), /secret|someone|pull\/99|pull\/88/)
+  assert.equal(restricted.rows[0].status, 'merged-release-unknown')
+  const authorized = await load(async () => true)
+  assert.deepEqual(authorized.rows[0].prs.map((p) => p.number), [7, 99])
+  assert.equal(issue.closedByPullRequestsReferences.nodes.length, 3)
+  assert.equal(issue.timelineItems.nodes.length, 2)
 })
 
 test('fetchResolvedQueue: השוואות ו-batches של GraphQL רצים במקביל (מוגבל), והסדר נשמר', async () => {
@@ -99,7 +152,7 @@ test('fetchResolvedQueue: השוואות ו-batches של GraphQL רצים במק
     },
   }
   const searchIssues = async () => ({ rows: Array.from({ length: N }, (_, i) => ({ number: i + 1 })), truncated: false })
-  const q = await fetchResolvedQueue({ github, org: 'Otzaria', repo: 'otzaria', searchIssues })
+  const q = await fetchResolvedQueue({ github, access: { canSee: async () => true }, org: 'Otzaria', repo: 'otzaria', searchIssues })
   assert.deepEqual(q.rows.map((r) => r.number), Array.from({ length: N }, (_, i) => i + 1))
   assert.ok(max.rest > 1, `compare calls ran one at a time (max in flight ${max.rest})`)
   assert.ok(max.rest <= 8, `too many compare calls at once (${max.rest})`)

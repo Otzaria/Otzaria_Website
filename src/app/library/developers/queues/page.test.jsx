@@ -94,4 +94,17 @@ describe('התורים הפנימיים', () => {
     expect(screen.getByText(/שלח הודעה למדווח/)).toBeInTheDocument()
     expect(document.body.innerHTML).not.toMatch(/[a-z0-9._-]+@[a-z0-9-]+\.[a-z]/i)
   })
+
+  test('תור העברות: כישלון בדיקת הרשאת המקור מציג צילום ואזהרה במקום להפיל את הדף', async () => {
+    state.dbRole = 'developer'
+    process.env.GITHUB_DEVHUB_TOKEN = 'read-only-test-token'
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      render(await TransferPage())
+      expect(screen.getByText(/הטעינה של המצב החי מ-GitHub נכשלה/)).toBeInTheDocument()
+      expect(screen.getByRole('region', { name: 'תור העברות' })).toBeInTheDocument()
+      expect(fetchSpy).toHaveBeenCalled()
+    } finally { consoleSpy.mockRestore() }
+  })
+
 })

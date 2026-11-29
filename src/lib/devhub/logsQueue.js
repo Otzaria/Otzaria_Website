@@ -36,7 +36,7 @@ export function toLogRow(doc) {
 
 /** הדיווחים האחרונים שיש להם לפחות קובץ אבחון אחד — מהחדש לישן */
 export async function listDevhubLogReports({ limit = LOGS_LIMIT } = {}) {
-  const q = { $or: KINDS.map((k) => ({ [`fileIds.${k}`]: { $ne: null } })) }
+  const q = { $or: KINDS.map((k) => ({ [`fileIds.${k}.gridfsId`]: { $ne: null } })) }
   const [docs, total] = await Promise.all([
     AppReport.find(q).select(FIELDS).sort({ createdAt: -1 }).limit(limit).lean(),
     AppReport.countDocuments(q),

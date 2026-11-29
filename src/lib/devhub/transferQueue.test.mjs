@@ -40,15 +40,15 @@ test('בלי חיבור ל-GitHub: הצילום כפי שהוא, מסומן snap
 })
 
 test('מצב חי: פתוח / נסגר / כבר הועבר / לא נמצא; תוויות חיות קובעות from-app', async () => {
-  const issue = (o) => ({ number: 1, title: 'חי', url: 'u', state: 'OPEN', repository: { name: 'otzaria' }, assignees: { nodes: [] }, milestone: null,
-    labels: { nodes: [{ name: 'auto-report' }] }, issueType: { name: 'Bug' }, timelineItems: { nodes: [{ __typename: 'CrossReferencedEvent', source: { number: 9, state: 'MERGED', repository: { name: 'otzaria' } } }] }, ...o })
+  const issue = (o) => ({ number: 1, title: 'חי', url: 'u', state: 'OPEN', repository: { name: 'otzaria', owner: { login: 'Otzaria' } }, assignees: { nodes: [] }, milestone: null,
+    labels: { nodes: [{ name: 'auto-report' }] }, issueType: { name: 'Bug' }, timelineItems: { nodes: [{ __typename: 'CrossReferencedEvent', source: { number: 9, state: 'MERGED', repository: { name: 'otzaria', owner: { login: 'Otzaria' } } } }] }, ...o })
   const gh = createFakeGithub({ graphql: (q) => ({ repository: {
     ...(q.includes('i1:') ? { i1: issue({}) } : {}),
     ...(q.includes('i2:') ? { i2: issue({ number: 2, state: 'CLOSED' }) } : {}),
-    ...(q.includes('i3:') ? { i3: issue({ number: 3, repository: { name: 'otzaria-library' } }) } : {}),
+    ...(q.includes('i3:') ? { i3: issue({ number: 3, repository: { name: 'otzaria-library', owner: { login: 'Otzaria' } } }) } : {}),
     i4: null,
   } }) })
-  const live = await fetchLiveIssues(gh, 'Otzaria', 'otzaria', [1, 2, 3, 4])
+  const live = await fetchLiveIssues(gh, 'Otzaria', 'otzaria', [1, 2, 3, 4], { access: { canSee: async () => true } })
   const rows = buildTransferRows({ proposals: [1, 2, 3, 4].map((number) => proposal({ number })), sourceRepo: 'otzaria', org: 'Otzaria', live })
   assert.deepEqual(rows.map((r) => r.status), ['open', 'closed', 'transferred', 'missing'])
   assert.equal(rows[0].title, 'חי')
@@ -68,4 +68,25 @@ test('נתונים: קובץ ההצעות מתוארך, בלי כתובות מי
   assert.ok(_meta.status.includes('הצעה'))
   assert.ok(!/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(raw))
   for (const p of proposals) assert.ok(Number.isInteger(p.number) && p.targetRepo && ['high', 'medium', 'low'].includes(p.confidence), JSON.stringify(p))
+})
+
+
+test('live transfer state filters nested PRs and moved private issues for each viewer', async () => {
+  const privatePr = { number: 77, state: 'OPEN', repository: { name: 'secret', owner: { login: 'Otzaria' } } }
+  const externalPr = { number: 88, state: 'OPEN', repository: { name: 'otzaria', owner: { login: 'someone' } } }
+  const publicPr = { number: 1, state: 'OPEN', repository: { name: 'otzaria', owner: { login: 'Otzaria' } } }
+  const issue = { number: 1, repository: publicPr.repository, timelineItems: { nodes: [
+    { source: privatePr }, { subject: externalPr }, { source: publicPr },
+  ] } }
+  const gh = createFakeGithub({ graphql: () => ({ repository: { i1: issue,
+    i2: { ...issue, title: 'private moved title', repository: privatePr.repository },
+  } }) })
+  const restricted = await fetchLiveIssues(gh, 'Otzaria', 'otzaria', [1, 2], { access: { canSee: async (repo) => repo === 'otzaria' } })
+  assert.deepEqual(restricted.get(1).timelineItems.nodes.map((n) => n.source.number), [1])
+  assert.equal(restricted.get(2), null)
+  assert.doesNotMatch(JSON.stringify([...restricted]), /secret|someone|private moved title/)
+  const authorized = await fetchLiveIssues(gh, 'Otzaria', 'otzaria', [1, 2], { access: { canSee: async () => true } })
+  assert.equal(authorized.get(1).timelineItems.nodes.length, 2)
+  assert.ok(authorized.get(2))
+  assert.equal(issue.timelineItems.nodes.length, 3)
 })

@@ -9,6 +9,8 @@
  * מעקב אחרי issue שהועבר, במקום לסמן אותו כסגור) ימוזג, ייפרס ויאומת בפועל. עד אז ה-webhook רואה את
  * ההעברה כסגירה, והמדווח מקבל הודעה שגויה. DEVELOPER_HUB_TRANSFER_FIX_DEPLOYED=1 מסיר את החסימה בתצוגה.
  */
+import { visibleQueueReference } from './queueReferences.js'
+
 const KEEP_LABELS = new Set(['from-app', 'from-forum', 'auto-report', 'bug', 'enhancement', 'documentation'])
 const FROM_APP_LABELS = ['from-app', 'auto-report']
 const BATCH = 25
@@ -44,20 +46,26 @@ export function parseLinkedPr(s) {
   return m ? { repo: m[1], number: Number(m[2]), state: m[3] } : null
 }
 
-const ISSUE_FIELDS = `number title url state stateReason repository{name}
+const ISSUE_FIELDS = `number title url state stateReason repository{name owner{login}}
  assignees(first:10){nodes{login}} milestone{title} labels(first:30){nodes{name}} issueType{name}
  timelineItems(first:40,itemTypes:[CROSS_REFERENCED_EVENT,CONNECTED_EVENT]){nodes{__typename
-  ... on CrossReferencedEvent{source{... on PullRequest{number state repository{name}}}}
-  ... on ConnectedEvent{subject{... on PullRequest{number state repository{name}}}}}}`
+  ... on CrossReferencedEvent{source{... on PullRequest{number state repository{name owner{login}}}}}
+  ... on ConnectedEvent{subject{... on PullRequest{number state repository{name owner{login}}}}}}}`
 
 /** המצב החי של issues במאגר המקור, באצוות (GraphQL, קריאה בלבד). issue שלא נמצא — null */
-export async function fetchLiveIssues(github, org, repo, numbers) {
+export async function fetchLiveIssues(github, org, repo, numbers, { access } = {}) {
   const out = new Map()
   for (let i = 0; i < numbers.length; i += BATCH) {
     const chunk = numbers.slice(i, i + BATCH)
     const query = `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){${chunk.map((n) => `i${n}:issue(number:${n}){${ISSUE_FIELDS}}`).join(' ')}}}`
     const data = await github.graphql(query, { owner: org, name: repo })
-    for (const n of chunk) out.set(n, data?.repository?.[`i${n}`] ?? null)
+    for (const n of chunk) {
+      const issue = data?.repository?.[`i${n}`]
+      if (!issue || !(await visibleQueueReference(issue, { access, org }))) { out.set(n, null); continue }
+      const nodes = issue.timelineItems?.nodes || []
+      const visible = await Promise.all(nodes.map((t) => visibleQueueReference(t.source || t.subject, { access, org })))
+      out.set(n, { ...issue, timelineItems: { ...issue.timelineItems, nodes: nodes.filter((_, j) => visible[j]) } })
+    }
   }
   return out
 }
