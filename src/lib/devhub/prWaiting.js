@@ -21,7 +21,7 @@ export const WAITING_ON = Object.freeze({
   ci: { label: 'בדיקות רצות', tone: 'neutral' },
 })
 
-export const CI_LABELS = Object.freeze({ none: 'אין בדיקות', failing: 'נכשלו', pending: 'רצות', passing: 'עברו' })
+export const CI_LABELS = Object.freeze({ none: 'אין בדיקות', failing: 'נכשלו', pending: 'רצות', passing: 'עברו', unknown: 'לא ידוע' })
 
 export function classify(pr) {
   const author = pr.author?.login || ''
@@ -31,7 +31,10 @@ export function classify(pr) {
   const failed = ctx.filter((c) => FAILED.has(c.conclusion || c.state)).map((c) => c.name || c.context)
   const pending = ctx.filter((c) => (c.status && c.status !== 'COMPLETED') || c.state === 'PENDING').map((c) => c.name || c.context)
   const skipped = ctx.filter((c) => c.conclusion === 'SKIPPED').map((c) => c.name)
-  const ci = !ctx.length ? 'none' : failed.length ? 'failing' : pending.length ? 'pending' : 'passing'
+  // The rollup covers checks beyond the first page; a partial list cannot prove all checks ran.
+  if (FAILED.has(roll?.state) && !failed.length) failed.push('בדיקה נוספת ב-GitHub')
+  const ci = failed.length ? 'failing' : pending.length || roll?.state === 'PENDING' ? 'pending'
+    : roll?.contexts?.pageInfo?.hasNextPage ? 'unknown' : !ctx.length ? 'none' : 'passing'
   // "CI result" שדולג = הבדיקות האמיתיות לא רצו (חסרה תווית השער), לא "עבר"
   const ciDidNotRun = skipped.includes('CI result')
   const reasons = []
@@ -41,7 +44,7 @@ export function classify(pr) {
   else if (ci === 'failing') { waitingOn = 'author'; reasons.push(`בדיקות נכשלו: ${failed.slice(0, 3).join(', ')}`) }
   else if (pr.mergeable === 'CONFLICTING') { waitingOn = 'author'; reasons.push('התנגשות מיזוג') }
   else if (ci === 'pending') { waitingOn = 'ci'; reasons.push('בדיקות רצות') }
-  else if (pr.reviewDecision === 'APPROVED' || (pr.reviewDecision == null && ci === 'passing' && pr.mergeable === 'MERGEABLE' && !ciDidNotRun)) {
+  else if ((pr.reviewDecision === 'APPROVED' || pr.reviewDecision == null) && ci === 'passing' && pr.mergeable === 'MERGEABLE' && !ciDidNotRun) {
     waitingOn = 'ready-to-merge'
     reasons.push(pr.reviewDecision === 'APPROVED' ? 'אושר, הבדיקות עברו, ניתן למזג' : 'אין חובת סקירה; הבדיקות עברו; ניתן למזג')
   } else {
@@ -56,9 +59,9 @@ export function classify(pr) {
 export const PR_FIELDS = `number title url isDraft createdAt updatedAt author{login __typename} baseRefName headRefName
  repository{name isPrivate} mergeable reviewDecision
  reviewRequests(first:5){nodes{requestedReviewer{... on User{login} ... on Team{name}}}}
- labels(first:10){nodes{name}} closingIssuesReferences(first:5){nodes{number repository{name}}}
+ labels(first:10){nodes{name}} closingIssuesReferences(first:5){nodes{number repository{name owner{login}}}}
  latestReviews(first:5){nodes{author{login} state}}
- commits(last:1){nodes{commit{committedDate statusCheckRollup{state contexts(first:60){nodes{__typename ... on CheckRun{name conclusion status} ... on StatusContext{context state}}}}}}}`
+ commits(last:1){nodes{commit{committedDate statusCheckRollup{state contexts(first:60){pageInfo{hasNextPage} nodes{__typename ... on CheckRun{name conclusion status} ... on StatusContext{context state}}}}}}}`
 
 const DAY_MS = 864e5
 

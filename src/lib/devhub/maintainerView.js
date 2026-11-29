@@ -130,7 +130,7 @@ export async function fetchMaintainerView({ github, access, org, login, repos, n
   const visible = []
   for (const r of repos) if (await access.canSee(r)) visible.push(r)
   const results = await Promise.allSettled(visible.map(async (r) => {
-    const [issues, prs] = await Promise.all([fetchRepoIssues(github, org, r, { now, repoAreas }), fetchRepoPrs(github, org, r, { now })])
+    const [issues, prs] = await Promise.all([fetchRepoIssues(github, org, r, { now, repoAreas }), fetchRepoPrs(github, org, r, { now, access })])
     return { issues, prs }
   }))
   const issueRows = []

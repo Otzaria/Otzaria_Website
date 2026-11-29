@@ -33,12 +33,12 @@ test('PR אוטומטי מזוהה לפי בוט או תחילית ענף של �
   assert.equal(classify(pr()).automated, false)
 })
 
-test('בדיקות רצות → ci; בלי בדיקות כלל → אין "מוכן למיזוג" בלי אישור', () => {
+test('בדיקות רצות → ci; בלי בדיקות כלל → אין "מוכן למיזוג" גם עם אישור', () => {
   assert.equal(classify(pr({}, [{ __typename: 'CheckRun', name: 'Build', status: 'IN_PROGRESS', conclusion: null }])).waitingOn, 'ci')
   const none = classify(pr({}, []))
   assert.equal(none.ci, 'none')
   assert.equal(none.waitingOn, 'maintainer')
-  assert.equal(classify(pr({ reviewDecision: 'APPROVED' }, [])).waitingOn, 'ready-to-merge')
+  assert.equal(classify(pr({ reviewDecision: 'APPROVED' }, [])).waitingOn, 'maintainer')
 })
 
 test('toPrRow: PR מוערם (בסיס = ענף של PR פתוח אחר), גיל ובטלה בימים, סוקרים בלי הכותב', () => {
@@ -75,4 +75,24 @@ test('groupByMaintainer: סוקר מבוקש קודם; אחרת מתחזקים �
   assert.deepEqual(find(null, false).rows.map((r) => r.number), [3])
   assert.equal(groups.length, 3)
   assert.deepEqual(countWaiting(rows), { author: 1, maintainer: 2, 'ready-to-merge': 1, ci: 0 })
+})
+
+
+test('approval does not bypass skipped CI or unknown mergeability', () => {
+  assert.equal(classify(pr({ reviewDecision: 'APPROVED', mergeable: 'UNKNOWN' })).waitingOn, 'maintainer')
+  assert.equal(classify(pr({ reviewDecision: 'APPROVED' })).waitingOn, 'ready-to-merge')
+  const skipped = [{ name: 'CI result', status: 'COMPLETED', conclusion: 'SKIPPED' }]
+  assert.equal(classify(pr({ reviewDecision: 'APPROVED' }, skipped)).waitingOn, 'maintainer')
+})
+
+test('checks beyond the fetched page cannot produce a false ready-to-merge result', () => {
+  for (const [state, ci, waitingOn] of [['FAILURE', 'failing', 'author'], ['PENDING', 'pending', 'ci'], ['SUCCESS', 'unknown', 'maintainer']]) {
+    const input = pr({ reviewDecision: 'APPROVED' })
+    const roll = input.commits.nodes[0].commit.statusCheckRollup
+    roll.state = state
+    roll.contexts.pageInfo = { hasNextPage: true }
+    const actual = classify(input)
+    assert.equal(actual.ci, ci)
+    assert.equal(actual.waitingOn, waitingOn)
+  }
 })
