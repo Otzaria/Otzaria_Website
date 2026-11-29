@@ -24,7 +24,7 @@ const { default: TzuratBatch } = await import('../../models/TzuratBatch.js');
 const { default: TzuratUpload } = await import('../../models/TzuratUpload.js');
 const { startMongo } = await import('../corrections/testing/mongo.js');
 const { createUpload, writeChunk, completeUpload, requeueUpload, cleanupOldUploads } = await import('./uploads.js');
-const { processUpload, PRACTICE_PREFIX } = await import('./importPackage.js');
+const { processUpload, PRACTICE_PREFIX, importPage } = await import('./importPackage.js');
 const { addAnswer, answerChoice, fastItemFor } = await import('./items.js');
 const { itemCrop, pageImage } = await import('./imageServe.js');
 const { packagePath } = await import('./storage.js');
@@ -311,4 +311,84 @@ test('a database write failure marks the upload failed and a retry completes it 
   assert.equal((await TzuratBatch.findOne({ slug: 'berakhot' }).lean()).buildId, 'b2');
   assert.equal(await TzuratItem.countDocuments({ status: { $ne: 'obsolete' } }), 2);
   assert.equal((await TzuratPage.findOne({ dafKey: '002a' }).lean()).round, 2);
+});
+
+
+test('a no-shot import preserves a same-build shot written after its first conditional update misses', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  await processUpload(await upload(await buildZip({ buildId: 'b2', pages: [pageRec('002a')], items: [] })));
+  const originalUpdate = TzuratPage.updateOne;
+  const replacement = { path: '/uploads/tzurat-hadaf/berakhot/002a.ours.png', w: 700, h: 900 };
+  let raced = false;
+  t.mock.method(TzuratPage, 'updateOne', async function (filter, update, ...args) {
+    const result = await originalUpdate.call(this, filter, update, ...args);
+    if (!raced && filter.buildId === 'b1' && result.matchedCount === 0) {
+      raced = true;
+      await originalUpdate.call(this, { slug: 'berakhot', dafKey: '002a' }, { $set: { buildId: 'b1', ours: replacement } });
+    }
+    return result;
+  });
+  const ctx = {
+    manifest: { slug: 'berakhot', masechet: '$literal-name', buildId: 'b1' },
+    images: new Set(), staging: tmpRoot,
+    summary: { images: 0, pages: { created: 0, updated: 0, reopened: 0 } },
+  };
+  const rec = pageRec('002a', { changed: true, ours: null });
+  rec.scan.ext = 'png';
+  rec.model = { blocks: [], note: '$buildId' };
+  await importPage(ctx, rec);
+  const actual = await TzuratPage.findOne({ dafKey: '002a' }).lean();
+  assert.equal(raced, true);
+  assert.deepEqual(actual.ours, replacement);
+  assert.equal(actual.buildId, 'b1');
+  assert.equal(actual.masechet, '$literal-name');
+  assert.equal(actual.model.note, '$buildId');
+  assert.equal(actual.round, 1);
+});
+
+test('real imports preserve same-build bytes and counters, clear other builds, and accept a replacement shot', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  await processUpload(await upload(await buildZip({ pages: [pageRec('002a')], items: [] })));
+  const before = await TzuratPage.findOne({ dafKey: '002a' }).lean();
+  const shotFile = path.join(process.env.UPLOAD_DIR, 'tzurat-hadaf', 'berakhot', '002a.ours.png');
+  const bytes = await fs.readFile(shotFile);
+  await TzuratPage.updateOne({ _id: before._id }, { $set: { activeCount: 2, approvedCount: 1 } });
+  const same = await processUpload(await upload(await buildZip({ pages: [pageRec('002a', { ours: null, changed: true, order: 9 })], items: [] })));
+  let actual = await TzuratPage.findById(before._id).lean();
+  assert.deepEqual(actual.ours, before.ours);
+  assert.deepEqual(await fs.readFile(shotFile), bytes);
+  assert.deepEqual([actual.order, actual.round, actual.activeCount, actual.approvedCount], [9, 1, 2, 1]);
+  assert.equal(same.pages.reopened, 0);
+  const changed = await processUpload(await upload(await buildZip({ buildId: 'b2', pages: [pageRec('002a', { ours: null, changed: true })], items: [] })));
+  actual = await TzuratPage.findById(before._id).lean();
+  assert.equal(actual.ours, null);
+  assert.deepEqual([actual.round, actual.activeCount, actual.approvedCount], [2, 0, 0]);
+  assert.equal(changed.pages.reopened, 1);
+  await processUpload(await upload(await buildZip({ buildId: 'b2', pages: [pageRec('002a')], items: [] })));
+  actual = await TzuratPage.findById(before._id).lean();
+  assert.deepEqual(actual.ours, before.ours);
+  assert.deepEqual(await fs.readFile(shotFile), bytes);
+  assert.equal(actual.round, 2);
+});
+
+test('preservation requires the exact stored build id, including legacy missing/null/numeric values', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  await processUpload(await upload(await buildZip({ pages: [pageRec('002a')], items: [] })));
+  const template = await TzuratPage.findOne({ dafKey: '002a' }).lean();
+  for (const [label, buildId] of [['missing', undefined], ['null', null], ['number', 1], ['different', 'b2'], ['same', '1']]) {
+    await t.test(label, async () => {
+      const stored = { ...template };
+      if (buildId === undefined) delete stored.buildId;
+      else stored.buildId = buildId;
+      await TzuratPage.deleteMany({});
+      await TzuratPage.collection.insertOne(stored);
+      const rec = pageRec('002a', { ours: null });
+      rec.scan.ext = 'png';
+      await importPage({ manifest: { slug: 'berakhot', masechet: 'ברכות', buildId: '1' }, images: new Set(), staging: tmpRoot,
+        summary: { images: 0, pages: { created: 0, updated: 0, reopened: 0 } } }, rec);
+      const actual = await TzuratPage.findById(template._id).lean();
+      assert.deepEqual(actual.ours, label === 'same' ? template.ours : null);
+      assert.equal(actual.buildId, '1');
+    });
+  }
 });
