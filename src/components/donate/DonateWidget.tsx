@@ -6,8 +6,8 @@ import IconTile from '@/components/ui/IconTile'
 import Loader from '@/components/ui/Loader'
 import { cx } from '@/components/ui/cx'
 
-/** טופס התרומה של נדרים פלוס — הכתובת והגובה כמו שהיו בדף (ה-CSP ב-next.config מתיר את nedar.im) */
-export const NEDARIM_WIDGET_SRC = 'https://nedar.im/ezOd'
+/** טופס התרומה של נדרים פלוס — הכתובת והגובה כמו שהיו בדף (ה-CSP ב-next.config מתיר את matara.pro) */
+export const NEDARIM_WIDGET_SRC = 'https://www.matara.pro/nedarimplus/online/?mosad=7019807'
 export const NEDARIM_WIDGET_HEIGHT = '1700px'
 
 /** אחרי כמה זמן מסירים את מחוון הטעינה גם אם אירוע load לא הגיע (חסימה, רשת איטית) */
@@ -27,7 +27,7 @@ export default function DonateWidget({ title, className }: { title: string; clas
   const [loaded, setLoaded] = useState(false)
 
   // ה-iframe התחבר ל-DOM (בהידרציה — אולי אחרי שכבר נטען): מסמך חוצה-מקור = הטופס כבר הגיע.
-  // (המסמך נעשה חוצה-מקור כבר בתחילת הניווט ל-nedar.im, מעט לפני load — אז המחוון עלול לרדת
+  // (המסמך נעשה חוצה-מקור כבר בתחילת הניווט ל-matara.pro, מעט לפני load — אז המחוון עלול לרדת
   // רגע לפני שהטופס מצויר. לא מזיק: ה-iframe לעולם לא מוסתר, והגובה שמור.)
   const checkFrame = useCallback((frame: HTMLIFrameElement | null) => {
     if (!frame) return

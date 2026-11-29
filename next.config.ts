@@ -138,7 +138,7 @@ const nextConfig = {
       // שאפשר ל-XSS להדליף נתוני משתמשים לכל שרת שהוא.
       ["connect-src 'self' blob: https://api.github.com https://raw.githubusercontent.com ws: wss:", ...connectExtra].join(' '),
       // דף התרומות מטמיע את הווידג'ט של נדרים פלוס ב-iframe
-      "frame-src 'self' https://nedar.im https://www.matara.pro",
+      "frame-src 'self' https://www.matara.pro",
       "worker-src 'self' blob:",
       "frame-ancestors 'self'",
       "object-src 'none'",
@@ -169,7 +169,7 @@ const nextConfig = {
           //    נותר זמנית ב-img/media (תמונות/שמע של ספרים מגיעות ממארחים
           //    משתנים) — יש לצמצם כאשר רשימת המארחים תתייצב
           //  • connect: מצומצם ל-self + GitHub API (releases/תוספים) + ws:/wss: ל-HMR
-          //  • frame: ווידג'ט התרומות של נדרים פלוס (הקישור הקצר מפנה ל-matara.pro)
+          //  • frame: ווידג'ט התרומות של נדרים פלוס (מוטמע ישירות מ-matara.pro)
           //  • frame-ancestors 'self': anti-clickjacking
           { key: 'Content-Security-Policy', value: contentSecurityPolicy() },
         ],
