@@ -228,6 +228,17 @@ describe('proxy — אזור המפתחים כבוי (DEVELOPER_HUB_ENABLED)', (
     }
   })
 
+  it('כבוי — גם אורח מקבל את נתיב ה-404 ולא הפניה להתחברות', async () => {
+    delete process.env.DEVELOPER_HUB_ENABLED
+    for (const path of ['/library/developers', '/library/developers/repos']) {
+      const res = await call(path)
+      expect(res.headers.get('x-middleware-rewrite')).toMatch(/\/developers-hub-disabled$/)
+      expect(res.headers.get('location')).toBeNull()
+    }
+    process.env.DEVELOPER_HUB_ENABLED = '1'
+    expect(toLogin(await call('/library/developers/repos'))).toBe(true)
+  })
+
   it('דלוק — עובר כרגיל; נתיב שרק מתחיל באותן אותיות אינו מושפע', async () => {
     process.env.DEVELOPER_HUB_ENABLED = '1'
     expect(passed(await withSession('/library/developers/tasks'))).toBe(true)

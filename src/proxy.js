@@ -105,10 +105,6 @@ const authProxy = withAuth(
     const token = req.nextauth.token;
     const path = req.nextUrl.pathname;
 
-    // אזור המפתחים כבוי: rewrite לנתיב שאינו קיים — דף 404 של האתר עם סטטוס 404. notFound() ב-layout של האזור
-    // לבדו יוצא כ-200 (library/loading.jsx עוטף ב-Suspense והתשובה כבר התחילה), כלומר soft 404.
-    if (isDevhubPath(path) && !isDevhubEnabled()) return NextResponse.rewrite(new URL('/developers-hub-disabled', req.url));
-
     // Redirects מהנתיבים הישנים לחדשים
     // /library/book/* -> /library/books/*
     if (path.startsWith('/library/book/')) {
@@ -177,6 +173,10 @@ export default async function proxy(req, event) {
     const retry = shabbatRetry(new Date());
     return isApi ? blockResponseJson(retry) : blockResponse(retry);
   }
+
+  // Check before withAuth: it otherwise redirects guests before invoking its handler.
+  // Rewriting to an absent route returns a real 404 before the library's Suspense boundary starts streaming.
+  if (isDevhubPath(path) && !isDevhubEnabled()) return NextResponse.rewrite(new URL('/developers-hub-disabled', req.url));
 
   // העברה ללוגיקת ההרשאות הקיימת.
   return authProxy(req, event);
