@@ -64,3 +64,26 @@ test('fetchReviewQueue: מסווג, מזהה PR מוערם, מדלג על מאג
   assert.ok(!gh.calls.some((c) => c.kind === 'graphql' && c.variables.name === 'secret'))
   assert.ok(gh.calls.filter((c) => c.kind === 'graphql').every((c) => !/mutation/i.test(c.query)))
 })
+
+
+test('public PR closing references are filtered per viewer, including on a warmed shared result', async () => {
+  const raw = prNode(8, { closingIssuesReferences: { nodes: [
+    { number: 1, repository: { name: 'otzaria', owner: { login: 'Otzaria' } } },
+    { number: 2, repository: { name: 'secret', owner: { login: 'Otzaria' } } },
+    { number: 3, repository: { name: 'otzaria', owner: { login: 'other-org' } } },
+    { number: 4, repository: { name: 'otzaria-library', owner: { login: 'Otzaria' } } },
+  ] } })
+  const gh = createFakeGithub({
+    rest: { '/orgs/Otzaria/repos': REPOS },
+    status: { '/repos/Otzaria/secret/collaborators/insider/permission': { status: 200, data: { permission: 'read' } } },
+    graphql: () => ({ repository: { defaultBranchRef: { name: 'dev' }, pullRequests: { pageInfo: { hasNextPage: false }, nodes: [raw] } } }),
+  })
+  const view = async (login) => {
+    const result = await fetchReviewQueue({ github: gh, access: createRepoAccess({ github: gh, org: 'Otzaria', login }), org: 'Otzaria', repos: ['otzaria'] })
+    return result.rows[0].closes.map((c) => c.number)
+  }
+  assert.deepEqual(await view('insider'), [1, 2, 4])
+  assert.deepEqual(await view(null), [1, 4])
+  assert.deepEqual(await view('outsider'), [1, 4])
+  assert.equal(raw.closingIssuesReferences.nodes.length, 4, 'shared raw response is not mutated')
+})
