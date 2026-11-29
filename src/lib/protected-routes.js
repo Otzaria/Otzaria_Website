@@ -23,6 +23,7 @@ export const PROTECTED_PREFIXES = [
   '/library/page-proof',
   '/library/tzurat-hadaf',
   '/library/corrections',
+  '/library/developers',
   '/api/admin',
   '/api/ocr-training',
   '/api/ocr-lines',

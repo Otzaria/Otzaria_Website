@@ -71,7 +71,8 @@ function AccountMenuButton({ name, email, unreadMessages, buttonProps }) {
  * (.nav-dropdown-item ב-styles/nav.css), כדי ששני התפריטים בכותרת ייראו אותו דבר.
  */
 export function AccountMenuItems({ user, unreadMessages = 0, signOutCallbackUrl, onNavigate }) {
-  const links = accountMenuLinks(user, unreadMessages)
+  // DEVELOPER_HUB_NAV נקבע בזמן הבנייה מ-DEVELOPER_HUB_ENABLED (next.config.ts) — רכיב לקוח לא קורא env בזמן ריצה
+  const links = accountMenuLinks(user, unreadMessages, { developerHub: process.env.DEVELOPER_HUB_NAV === '1' })
   return (
     <>
       {/* ראש התפריט: האות (באותו עמוד כמו אייקוני הפריטים שמתחת — אותו ריפוד, אותו רוחב) ולצדה
