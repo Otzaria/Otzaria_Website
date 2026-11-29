@@ -7,11 +7,12 @@
  */
 import AppReport from '../../models/AppReport.js'
 import { productOf } from '../app-reports/products.js'
+import { reportIssueRef } from './reportIssueRef.js'
 export { TRIAGE_BUCKETS, REPORT_TYPES } from './triageLabels.js'
 
 export const TRIAGE_QUEUE_LIMIT = 200
 
-const FIELDS = 'reportId product type trigger title appVersion platform createdAt issuePending issueError issueAttemptAt issueNumber triage.state triage.deadline triage.runs triage.verdict triage.awaitingReply triage.linkedIssue'
+const FIELDS = 'reportId product type trigger title appVersion platform createdAt issuePending issueError issueAttemptAt issueNumber issueRepo triage.state triage.deadline triage.runs triage.verdict triage.awaitingReply triage.linkedIssue'
 
 /** לאיזה סל שייך דיווח (טהור) */
 export function triageBucket(doc, now = new Date()) {
@@ -23,8 +24,21 @@ export function triageBucket(doc, now = new Date()) {
   return 'pending-publish'
 }
 
+/**
+ * ה-issue שהדיווח מקושר אליו, עם הריפו שלו. triage.linkedIssue הוא מספר בלבד: כשהדיווח מקושר אליו (issueNumber זהה, או עוד
+ * אין מספר) הריפו הוא מיקומו הנוכחי של ה-issue — אחרי Transfer, transfer.js מעדכן יחד את issueNumber ואת linkedIssue.
+ * מספר שונה מ-issueNumber נקבע בריפו של המוצר (קישור הבדיקה האוטומטית), ולכן אינו עובר דרך issueRepo.
+ */
+function linkedIssueRef(doc) {
+  const number = doc.triage?.linkedIssue
+  if (!number) return null
+  const sameIssue = doc.issueNumber == null || doc.issueNumber === number
+  return reportIssueRef(sameIssue ? doc : { product: doc.product }, number)
+}
+
 /** שורת תצוגה — רשימה סגורה של שדות; שום שדה אחר מהמסמך לא עובר */
 export function toTriageRow(doc, now = new Date()) {
+  const linked = linkedIssueRef(doc)
   return {
     reportId: doc.reportId,
     product: productOf(doc),
@@ -38,6 +52,8 @@ export function toTriageRow(doc, now = new Date()) {
     hasError: Boolean(doc.issueError),
     triageRuns: doc.triage?.runs || 0,
     linkedIssue: doc.triage?.linkedIssue ?? null,
+    linkedIssueRepo: linked?.repo ?? null,
+    linkedIssueUrl: linked?.url ?? null,
     adminUrl: `/library/admin/app-reports/${encodeURIComponent(doc.reportId)}`,
   }
 }

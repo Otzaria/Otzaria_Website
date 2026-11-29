@@ -10,6 +10,7 @@ import Ltr from '@/components/ui/Ltr'
 import RelativeTime from '@/components/ui/RelativeTime'
 import SearchField from '@/components/ui/SearchField'
 import SelectMenu from '@/components/ui/SelectMenu'
+import ReportIssueRef from './ReportIssueRef'
 import { cx } from '@/components/ui/cx'
 import { FOCUS_RING } from '@/components/ui/focusRing'
 import { matches } from '@/lib/devhub/heNormalize'
@@ -66,7 +67,7 @@ export default function LogReports({ rows, total }) {
                 <span>{REPORT_TYPES[r.type] || r.type}</span>
                 {r.appVersion && <span>גרסה <Ltr>{r.appVersion}</Ltr></span>}
                 {r.platform && <Ltr>{r.platform}</Ltr>}
-                {r.issueNumber && <span>issue <Ltr>#{r.issueNumber}</Ltr></span>}
+                {r.issueNumber && <ReportIssueRef label="issue" number={r.issueNumber} repo={r.issueRepo} url={r.issueUrl} />}
                 {r.createdAt && <RelativeTime date={r.createdAt} prefix="התקבל" />}
               </p>
               <ul className="flex flex-wrap gap-1.5" aria-label="קבצים מצורפים">
