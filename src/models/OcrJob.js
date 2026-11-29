@@ -112,6 +112,7 @@ const OcrJobSchema = new mongoose.Schema({
   taskType: { type: String, default: 'ocr' },
   trainingSelection: { type: new mongoose.Schema({ pageNumbers: [Number], approved: Boolean }, { _id: false }) },
   trainingOptions: { type: new mongoose.Schema({ script: { type: String, enum: ['square', 'rashi'] }, epochs: Number, bookId: String }, { _id: false }) },
+  trainingSourcePdfPages: { type: Number },          // כמה מתמונות האימון רונדרו מה-PDF המקורי (השאר: תמונות האתר)
   requestId: { type: String },                      // מזהה בקשת היצירה מהלקוח (אידמפוטנטיות)
   requestFingerprint: { type: String },             // sha256 של פרמטרי הבקשה — אותו requestId לבקשה אחרת → 409
   workerId: { type: String },

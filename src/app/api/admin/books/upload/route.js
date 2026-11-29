@@ -12,6 +12,8 @@ import { queueBookNotification } from '@/lib/book-notifications/request';
 import { z } from 'zod';
 import { hasBookLibraryAccess } from '@/lib/roles';
 import { convertPdfToImages } from '@/lib/pdfConverter';
+import { removeBookSourcePdf } from '@/lib/bookSourcePdf';
+import { keepBookSourcePdf } from '@/lib/bookSourcePdfStore';
 import { CACHE_TAGS, revalidateNow } from '@/lib/cacheTags';
 import { badRequest, requireAccess, serverError } from '@/lib/apiResponse';
 
@@ -131,7 +133,9 @@ export async function POST(request) {
     }));
 
     await Page.insertMany(pagesData);
-    await fs.remove(tempPdfPath); 
+    // התמונות שבאתר מוקטנות; ה-PDF המקורי נשמר פרטית (מחוץ ל-public) לאימון מודל לספר.
+    await keepBookSourcePdf(newBook._id, pdfBuffer, result.length);
+    await fs.remove(tempPdfPath);
 
     // ההודעה למנויים נכנסת לתור ונשלחת ברקע במנות (issue #306) — לא בתוך הבקשה
     const notification = sendNotification && !isHidden
@@ -161,6 +165,8 @@ export async function POST(request) {
             
             await Page.deleteMany({ book: createdBookId });
             console.log('- Deleted associated Page documents');
+
+            await removeBookSourcePdf(createdBookId);
         }
 
         // 2. מחיקת התיקייה הפיזית

@@ -15,7 +15,12 @@ const BookSchema = new mongoose.Schema({
   
   ownerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   originalOwnerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
-  isPrivate: { type: Boolean, default: false }
+  isPrivate: { type: Boolean, default: false },
+  // ה-PDF המקורי שהועלה, שמור פרטית לאימון מודל (src/lib/bookSourcePdf.js). חסר בספרים ישנים ובמיזוג.
+  sourcePdf: {
+    type: new mongoose.Schema({ sha256: String, bytes: Number, pages: Number, storedAt: Date }, { _id: false }),
+    default: undefined,
+  },
 }, { timestamps: true });
 
 BookSchema.index({ isHidden: 1 });

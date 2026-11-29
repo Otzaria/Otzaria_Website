@@ -8,6 +8,7 @@ import sharp from 'sharp';
 import { PDFDocument, rgb, degrees } from 'pdf-lib';
 import { convertPdfToImages } from './pdfConverter.js';
 import { pdfConversionGate } from './pdfConversionGate.js';
+import { renderPdfPagesPng } from './pdfRendererRaw.js';
 
 async function fixture() {
   const doc = await PDFDocument.create();
@@ -254,4 +255,34 @@ test('excessively large raster pages are rejected before native canvas allocatio
       await assert.rejects(convertPdfToImages(data, dir), { code: 'PDF_PAGE_TOO_LARGE' });
     }
   });
+});
+
+test('training render: selected pages at the requested DPI as single-channel lossless PNG', { timeout: 60000 }, async () => {
+  const doc = await PDFDocument.create();
+  for (let i = 0; i < 4; i++) {
+    const page = doc.addPage([144, 288]); // 2×4 inch
+    page.drawRectangle({ x: 10, y: 10 + i * 20, width: 50, height: 10, color: rgb(0, 0, 0) });
+  }
+  const data = Buffer.from(await doc.save());
+  const out = await renderPdfPagesPng(data, [4, 2, 2], { dpi: 300 });
+  assert.deepEqual([...out.keys()], [4, 2]);
+  for (const page of out.values()) {
+    assert.equal(page.width, 600);
+    assert.equal(page.height, 1200);
+    assert.equal(page.dpi, 300);
+    const meta = await sharp(page.data).metadata();
+    assert.deepEqual([meta.format, meta.width, meta.height, meta.channels], ['png', 600, 1200, 1]);
+  }
+  assert.notDeepEqual(out.get(4).data, out.get(2).data);
+
+  const budget = await renderPdfPagesPng(data, [1], { dpi: 300, maxPixels: 200_000 });
+  const capped = budget.get(1);
+  assert.ok(capped.width * capped.height <= 200_000);
+  assert.equal(capped.dpi, Math.round(72 * Math.sqrt(200_000 / (144 * 288)))); // 158
+
+  await assert.rejects(renderPdfPagesPng(data, [5]), { code: 'PDF_PAGE_OUT_OF_RANGE' });
+  await assert.rejects(renderPdfPagesPng(data, [0]), RangeError);
+  await assert.rejects(renderPdfPagesPng(data, [1], { dpi: 0 }), RangeError);
+  // The gate was released after the failures: a later conversion is admitted.
+  assert.equal((await renderPdfPagesPng(data, [1], { dpi: 72 })).get(1).width, 144);
 });

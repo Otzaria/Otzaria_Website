@@ -10,6 +10,8 @@ import User from '@/models/User';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import { convertPdfToImages } from '@/lib/pdfConverter';
+import { removeBookSourcePdf } from '@/lib/bookSourcePdf';
+import { keepBookSourcePdf } from '@/lib/bookSourcePdfStore';
 import { unauthorized, badRequest, apiError, serverError } from '@/lib/apiResponse';
 
 const UPLOAD_ROOT = process.env.UPLOAD_DIR || path.join(/*turbopackIgnore: true*/ process.cwd(), 'public', 'uploads');
@@ -100,6 +102,8 @@ export async function POST(request) {
     }));
 
     await Page.insertMany(pagesData);
+    // התמונות שבאתר מוקטנות; ה-PDF המקורי נשמר פרטית (מחוץ ל-public) לאימון מודל לספר.
+    await keepBookSourcePdf(newBook._id, pdfBuffer, result.length);
     await fs.remove(tempPdfPath);
 
     return NextResponse.json({ 
@@ -116,6 +120,7 @@ export async function POST(request) {
         if (createdBookId) {
             await Book.findByIdAndDelete(createdBookId);
             await Page.deleteMany({ book: createdBookId });
+            await removeBookSourcePdf(createdBookId);
         }
         if (createdFolderPath && await fs.pathExists(/*turbopackIgnore: true*/ createdFolderPath)) {
             await fs.remove(createdFolderPath);

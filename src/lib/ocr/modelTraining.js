@@ -9,9 +9,11 @@ import { load } from 'cheerio';
 
 
 import { resolveImageFsPath } from './images';
+import { bookSourcePdfPath, sourcePdfPageFor } from '@/lib/bookSourcePdf';
+import { renderPdfPagesPng } from '@/lib/pdfRendererRaw';
 
 import { normalizeLineText } from './textStandard';
-import { writeJobFileDurable } from './localStorage';
+import { sha256File, writeJobFileDurable } from './localStorage';
 import { TRAINING_LIMITS, trainingAlignmentFailures, trainingReleaseLink } from './modelTraining.pure';
 
 const DURABLE = { writeConcern: { w: 1, j: true } };
@@ -24,7 +26,8 @@ export function trainingView(job) {
     pages: job.totalPages, phase: job.progressPhase, message: job.workerMessage,
     error: job.resultError?.code === 'quality_gate' ? 'המודל החדש לא עבר את בדיקת האיכות. המודל הקודם נשאר פעיל.' : job.error || job.resultError?.message, before: trainingReleaseLink(training?.before), after: trainingReleaseLink(training?.after),
     alignmentFailures: trainingAlignmentFailures(training?.alignment, job.trainingSelection?.pageNumbers),
-    activated: training?.activated, downloadable: Boolean(job.inputPath && !job.inputPurgedAt) };
+    activated: training?.activated, downloadable: Boolean(job.inputPath && !job.inputPurgedAt),
+    sourcePdfPages: Number.isInteger(job.trainingSourcePdfPages) ? job.trainingSourcePdfPages : null };
 }
 
 function plainText(value) {
@@ -35,9 +38,30 @@ function plainText(value) {
   return $.root().text().split(/\r?\n/).map(normalizeLineText).filter(Boolean).join('\n');
 }
 
+// רזולוציית הרינדור מה-PDF המקורי. תמונות העמודים שבאתר הן כ־144 DPI עם תקרת 1200×1600 (pdfConverter.js).
+export const TRAINING_SOURCE_DPI = 300;
+
+// תמונות העמודים מה-PDF המקורי של הספר, כשהוא נשמר בהעלאה ועדיין תואם לעמודים: Map(pageId → PNG).
+// מקור חסר, שהשתנה או שנכשל ברינדור — מפה ריקה, והאימון משתמש בתמונות האתר כמו לפני כן.
+async function sourcePdfImages(book, pages) {
+  const wanted = pages.map(page => [page, sourcePdfPageFor(book, page)]).filter(([, n]) => n);
+  if (!wanted.length) return new Map();
+  try {
+    const pdfPath = bookSourcePdfPath(book._id);
+    if (await sha256File(pdfPath) !== book.sourcePdf.sha256) throw Object.assign(new Error('source pdf changed'), { code: 'SOURCE_PDF_CHANGED' });
+    const rendered = await renderPdfPagesPng(pdfPath, wanted.map(([, n]) => n), { dpi: TRAINING_SOURCE_DPI });
+    return new Map(wanted.map(([page, n]) => [String(page._id), rendered.get(n).data]));
+  } catch (err) {
+    console.warn(`[model-training] source PDF not used for book ${book._id}: ${String(err?.code || err?.name || 'unknown')}`);
+    return new Map();
+  }
+}
+
 async function snapshot(req) {
   const pages = await Page.find({ book: req.bookId, pageNumber: { $in: req.pageNumbers } }).sort({ pageNumber: 1 }).lean();
   if (pages.length !== 5 || pages.some(p => p.status !== 'completed')) throw new Error('five_completed_pages_required');
+  const book = await Book.findById(req.bookId, { folderPath: 1, sourcePdf: 1 }).lean();
+  const sourceImages = await sourcePdfImages(book, pages);
   const chunks = []; let bytes = 0;
   const zip = new Zip((err, chunk) => {
     if (err) throw err;
@@ -50,19 +74,20 @@ async function snapshot(req) {
   for (const page of pages) {
     const text = plainText(page.isTwoColumns ? [page.rightColumn, page.leftColumn].filter(Boolean).join('\n') : page.content);
     if (!text || text.length > 20000) throw new Error('invalid_corrected_page_text');
-    const image = await sharp(resolveImageFsPath(page.imagePath)).rotate().png().toBuffer();
+    const fromSource = sourceImages.get(String(page._id));
+    const image = fromSource ?? await sharp(resolveImageFsPath(page.imagePath)).rotate().png().toBuffer();
     const imageSha256 = createHash('sha256').update(image).digest('hex');
     const name = `images/${page._id}.png`;
     add(name, image);
     frozen.push({ image: name, text, book: req.bookId, pageId: String(page._id), pageNumber: page.pageNumber,
-      imageSha256, expectedUpdatedAt: page.updatedAt, isTwoColumns: page.isTwoColumns });
+      imageSha256, imageSource: fromSource ? 'source-pdf' : 'page-image', expectedUpdatedAt: page.updatedAt, isTwoColumns: page.isTwoColumns });
     pageMap.push({ pdfPageIndex: pageMap.length + 1, page: page._id, pageNumber: page.pageNumber,
       expectedUpdatedAt: page.updatedAt, imageSha256 });
   }
   add('dataset.json', Buffer.from(JSON.stringify({ schemaVersion: 1, kind: 'corrected-pages',
     script: req.script, bookId: req.bookId, pages: frozen })));
   zip.end();
-  return { data: Buffer.concat(chunks), pageMap };
+  return { data: Buffer.concat(chunks), pageMap, sourcePdfPages: sourceImages.size };
 }
 
 export async function createTraining(req, session, workerId) {
@@ -98,7 +123,8 @@ export async function createTraining(req, session, workerId) {
     const file = await writeJobFileDurable(String(job._id), 'training', pack.data);
     await OcrJob.updateOne({ _id: job._id, status: 'preparing', active: true, prepLeaseUntil: leaseUntil }, { $set: {
       inputPath: file.relPath, inputBytes: file.bytes, inputSha256: file.sha256, pageMap: pack.pageMap,
-      totalPages: pack.pageMap.length, preparedAt: new Date(), prepLeaseUntil: null, status: 'queued' } }, DURABLE);
+      totalPages: pack.pageMap.length, trainingSourcePdfPages: pack.sourcePdfPages,
+      preparedAt: new Date(), prepLeaseUntil: null, status: 'queued' } }, DURABLE);
   } catch (e) {
     await OcrJob.updateOne({ _id: job._id, status: 'preparing', prepLeaseUntil: leaseUntil }, { $set: { status: 'failed', active: false,
       finishedAt: new Date(), prepLeaseUntil: null, error: 'הכנת חומר האימון נכשלה. נדרשים חמישה עמודים שהושלמו, עם הטקסט המתוקן שלהם.' } }, DURABLE);

@@ -101,3 +101,15 @@ it('identifies the rejected page and separates low coverage from too few lines i
   expect(screen.getByText(/עמוד 1.*45 מתוך 100/)).toBeVisible()
   expect(screen.getByText(/עמוד 4.*7 שורות/)).toBeVisible()
 })
+
+it('tells the admin whether the training images came from the original PDF or the downscaled site images', async () => {
+  const job = { status: 'queued', active: false, script: 'rashi', bookId: book.id, pages: 5 }
+  m.fetch.mockImplementation(async () => response({ enabled: true, jobs: [
+    { ...job, id: 'c'.repeat(24), sourcePdfPages: 5 }, { ...job, id: 'd'.repeat(24), sourcePdfPages: 2 },
+    { ...job, id: 'e'.repeat(24), sourcePdfPages: 0 }, { ...job, id: 'f'.repeat(24), sourcePdfPages: null }] }))
+  render(<ModelTrainingPanel book={book} />)
+  expect(await screen.findByText('תמונות האימון: מה-PDF המקורי, ברזולוציה גבוהה (300 DPI)')).toBeVisible()
+  expect(screen.getByText('תמונות האימון: 2 מתוך 5 מה-PDF המקורי, השאר מהתמונות המוקטנות שבאתר')).toBeVisible()
+  expect(screen.getByText('תמונות האימון: התמונות המוקטנות שבאתר (ה-PDF המקורי לא נשמר לספר זה)')).toBeVisible()
+  expect(screen.getAllByText(/^תמונות האימון:/)).toHaveLength(3)
+})
