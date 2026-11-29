@@ -16,6 +16,8 @@ export const DEVHUB_BASE = '/library/developers'
 export const DEVHUB_SECTIONS = Object.freeze([
   { id: 'overview', href: DEVHUB_BASE, label: 'מסלול הצטרפות', shortLabel: 'הצטרפות', icon: 'school', audience: 'member' },
   { id: 'repos', href: `${DEVHUB_BASE}/repos`, label: 'קטלוג המאגרים', shortLabel: 'מאגרים', icon: 'account_tree', audience: 'member' },
+  { id: 'tasks', href: `${DEVHUB_BASE}/tasks`, label: 'משימות פתוחות', shortLabel: 'משימות', icon: 'task_alt', audience: 'member' },
+  { id: 'reviews', href: `${DEVHUB_BASE}/reviews`, label: 'תור הסקירה', shortLabel: 'סקירה', icon: 'rate_review', audience: 'member' },
   { id: 'glossary', href: `${DEVHUB_BASE}/glossary`, label: 'מילון מונחים', shortLabel: 'מילון', icon: 'label', audience: 'member' },
 ])
 

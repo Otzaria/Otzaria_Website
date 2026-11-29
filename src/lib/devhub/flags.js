@@ -17,3 +17,25 @@ export function isDevhubPath(path) {
   const p = String(path || '')
   return p === '/library/developers' || p.startsWith('/library/developers/')
 }
+
+export const DEVHUB_ORG = 'Otzaria'
+// המאגרים שבתור הסקירה כברירת מחדל (מאגרי הפיילוט של הסקר); DEVELOPER_HUB_REVIEW_REPOS מחליף
+export const DEFAULT_REVIEW_REPOS = Object.freeze(['otzaria', 'otzaria-library', 'Otzaria_Website', 'OtzariaLinker'])
+const REPO_NAME_RE = /^[A-Za-z0-9._-]{1,100}$/
+
+/**
+ * הגדרות הקריאה מ-GitHub (לשוניות "משימות פתוחות", "תור סקירה" ואלה שאחריהן).
+ * GITHUB_DEVHUB_TOKEN — טוקן קריאה בלבד ונפרד בכוונה מטוקן הבוט (GITHUB_APP_ID ו-DICTA_LIBRARY_GITHUB_TOKEN):
+ * לבוט יש הרשאות כתיבה, ואזור המפתחים לא כותב ל-GitHub כלל. בלי הטוקן הלשוניות מציגות "לא מוגדר" —
+ * בלי נתוני דמה.
+ * @returns {{ token: string|null, org: string, reviewRepos: string[] }}
+ */
+export function getDevhubGithubConfig(env = process.env) {
+  const token = (env.GITHUB_DEVHUB_TOKEN || '').trim() || null
+  const custom = String(env.DEVELOPER_HUB_REVIEW_REPOS || '').split(',').map((s) => s.trim()).filter((s) => REPO_NAME_RE.test(s))
+  return { token, org: DEVHUB_ORG, reviewRepos: custom.length ? [...new Set(custom)] : [...DEFAULT_REVIEW_REPOS] }
+}
+
+export function isDevhubGithubConfigured(env = process.env) {
+  return Boolean(getDevhubGithubConfig(env).token)
+}

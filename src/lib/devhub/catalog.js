@@ -86,3 +86,15 @@ export function labelSearchUrl(label, repo = 'otzaria') {
   const q = `is:open label:"${label}"`
   return `https://github.com/Otzaria/${encodeURIComponent(repo)}/issues?q=${encodeURIComponent(q)}`
 }
+
+// ===== אינדקסים לדפים שמציגים נתוני GitHub =====
+
+/** repo → השם המוצע בעברית (רק מאגרים שיש להם) */
+export function repoHebrewNames(repos) {
+  return Object.fromEntries(repos.filter((r) => r.heName).map((r) => [r.repo, r.heName]))
+}
+
+/** repo → המתחזקים המשוערים (לא מאושרים) */
+export function maintainersByRepo(repos) {
+  return Object.fromEntries(repos.filter((r) => r.maintainersUnconfirmed?.length).map((r) => [r.repo, r.maintainersUnconfirmed]))
+}

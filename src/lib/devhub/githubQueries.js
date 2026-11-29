@@ -1,0 +1,95 @@
+/**
+ * השאילתות של אזור המפתחים מול GitHub (קריאה בלבד): משימות פתוחות לתרומה ותור הסקירה.
+ * מקבלות את הלקוח (github.js) ואת בודק ההרשאה (visibility.js) — בבדיקות שניהם מדומים.
+ */
+import { repoFromApiUrl } from './github.js'
+import { PR_FIELDS, toPrRow } from './prWaiting.js'
+
+export const CONTRIBUTION_LABELS = Object.freeze(['good first issue', 'help wanted'])
+const MAX_SEARCH_PAGES = 3
+const MAX_PR_PAGES = 2
+
+/** issue מתוצאת חיפוש REST לשורת תצוגה */
+export function toIssueRow(item) {
+  return {
+    repo: repoFromApiUrl(item.repository_url),
+    number: item.number,
+    title: item.title,
+    url: item.html_url,
+    author: item.user?.login || null,
+    labels: (item.labels || []).map((l) => (typeof l === 'string' ? l : l.name)).filter(Boolean),
+    assignees: (item.assignees || []).map((a) => a.login),
+    comments: item.comments ?? 0,
+    createdAt: item.created_at,
+    updatedAt: item.updated_at,
+  }
+}
+
+/** חיפוש issues (REST /search/issues), עם עמודי המשך עד תקרה; PR מסוננים החוצה */
+export async function searchIssues(github, q, { maxPages = MAX_SEARCH_PAGES } = {}) {
+  const rows = []
+  let total = 0
+  for (let page = 1; page <= maxPages; page += 1) {
+    const qs = new URLSearchParams({ q, per_page: '100', page: String(page), sort: 'updated', order: 'desc' })
+    const data = await github.rest(`/search/issues?${qs}`)
+    total = data?.total_count ?? 0
+    const items = Array.isArray(data?.items) ? data.items : []
+    rows.push(...items.filter((it) => !it.pull_request).map(toIssueRow))
+    if (items.length < 100) break
+  }
+  return { rows, total, truncated: total > rows.length }
+}
+
+/**
+ * משימות פתוחות לתרומה: issues פתוחים בארגון עם good first issue או help wanted, בלי assignee,
+ * במאגרים לא-ארכיוניים — מסוננים לפי מה שהצופה רשאי לראות.
+ */
+export async function fetchOpenTasks({ github, access, org }) {
+  const labels = CONTRIBUTION_LABELS.map((l) => `"${l}"`).join(',')
+  const { rows, truncated } = await searchIssues(github, `org:${org} is:issue is:open no:assignee archived:false label:${labels}`)
+  return { tasks: await access.filter(rows), truncated }
+}
+
+const REPO_PRS_QUERY = `query($owner:String!,$name:String!,$cursor:String){repository(owner:$owner,name:$name){
+ defaultBranchRef{name}
+ pullRequests(states:OPEN,first:50,after:$cursor,orderBy:{field:UPDATED_AT,direction:DESC}){pageInfo{hasNextPage endCursor} nodes{${PR_FIELDS}}}}}`
+
+/** כל ה-PR הפתוחים של מאגר אחד (עד 100), כשורות מסווגות */
+export async function fetchRepoPrs(github, org, name, { now = Date.now() } = {}) {
+  const prs = []
+  let defaultBranch = null
+  let cursor = null
+  let truncated = false
+  for (let page = 1; page <= MAX_PR_PAGES; page += 1) {
+    const data = await github.graphql(REPO_PRS_QUERY, { owner: org, name, cursor })
+    const repo = data?.repository
+    if (!repo) break
+    defaultBranch = repo.defaultBranchRef?.name ?? null
+    prs.push(...repo.pullRequests.nodes)
+    cursor = repo.pullRequests.pageInfo.hasNextPage ? repo.pullRequests.pageInfo.endCursor : null
+    if (!cursor) break
+    if (page === MAX_PR_PAGES) truncated = true
+  }
+  const heads = new Map(prs.map((pr) => [`${name}:${pr.headRefName}`, pr.number]))
+  return { rows: prs.map((pr) => toPrRow({ ...pr, repository: pr.repository || { name } }, { defaultBranch, heads, now })), truncated }
+}
+
+/**
+ * תור הסקירה: ה-PR הפתוחים במאגרים שהוגדרו, מסווגים (classify) — רק במאגרים שהצופה רשאי לראות.
+ * מאגר שנכשל לא מפיל את כל התור: הוא מדווח ב-failedRepos.
+ */
+export async function fetchReviewQueue({ github, access, org, repos, now = Date.now() }) {
+  const visible = []
+  for (const r of repos) if (await access.canSee(r)) visible.push(r)
+  const results = await Promise.allSettled(visible.map((r) => fetchRepoPrs(github, org, r, { now })))
+  const rows = []
+  const failedRepos = []
+  const truncatedRepos = []
+  results.forEach((res, i) => {
+    if (res.status === 'fulfilled') {
+      rows.push(...res.value.rows)
+      if (res.value.truncated) truncatedRepos.push(visible[i])
+    } else failedRepos.push(visible[i])
+  })
+  return { rows, repos: visible, failedRepos, truncatedRepos }
+}
