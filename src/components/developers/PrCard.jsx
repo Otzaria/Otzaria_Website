@@ -5,7 +5,7 @@ import ExternalLink from './ExternalLink'
 import RepoName from './RepoName'
 import { CI_LABELS, WAITING_ON } from '@/lib/devhub/prWaiting'
 
-const CI_TONE = { none: 'neutral', failing: 'error', pending: 'neutral', passing: 'success' }
+const CI_TONE = { none: 'neutral', failing: 'error', pending: 'neutral', passing: 'success', unknown: 'warning' }
 
 /**
  * PR ברשימה (תור הסקירה, ה-PR שלי): על מי הוא מחכה ולמה, מצב הבדיקות (כולל "CI result" שדולג — הבדיקות

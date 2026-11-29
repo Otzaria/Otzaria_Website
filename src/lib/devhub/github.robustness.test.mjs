@@ -108,3 +108,24 @@ test('describeGithubError: הודעה בעברית לכל סוג; זמן האי�
   // רק שדות בטוחים עוברים ללקוח — לא ההודעה הגולמית
   assert.deepEqual(Object.keys(githubErrorInfo(new DevhubGithubError('secret path', 500, { kind: 'unavailable' }))).sort(), ['kind', 'resetAt', 'timeout'])
 })
+
+
+test('response body timeouts and malformed successful JSON retry instead of caching empty data', async () => {
+  for (const failure of ['timeout', 'json', 'empty', 'null']) {
+    let calls = 0
+    const gh = createDevhubGithub({ token: 't', sleep: noSleep, fetchImpl: async () => ({
+      status: 200, ok: true, headers: { get: () => null },
+      text: async () => {
+        calls += 1
+        if (calls === 1) {
+          if (failure === 'timeout') throw Object.assign(new Error('body timeout'), { name: 'TimeoutError' })
+          return failure === 'empty' ? '' : failure === 'null' ? 'null' : '<html>upstream error</html>'
+        }
+        return JSON.stringify({ ok: true })
+      },
+    }) })
+    assert.deepEqual(await gh.rest('/body'), { ok: true })
+    assert.deepEqual(await gh.rest('/body'), { ok: true })
+    assert.equal(calls, 2)
+  }
+})
