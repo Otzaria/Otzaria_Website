@@ -355,6 +355,7 @@ test('a no-shot import preserves a same-build shot written after its first condi
   assert.equal(actual.masechet, '$literal-name');
   assert.equal(actual.model.note, '$buildId');
   assert.equal(actual.round, 1);
+  assert.deepEqual(ctx.summary.pages, { created: 0, updated: 1, reopened: 0 });
 });
 
 test('real imports preserve same-build bytes and counters, clear other builds, and accept a replacement shot', async (t) => {
