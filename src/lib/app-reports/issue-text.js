@@ -19,8 +19,8 @@ export const issueLabels = (report) => [
 
 // טקסט משתמש: בלי מייל, נתיב עם שם משתמש, טלפון, שם מחשב, IP או טוקן,
 // בלי תיוג משתמשי GitHub ובלי סימונים שמתחזים למרקרים שלנו
-export function sanitizeUserText(text) {
-  return redactPersonalData(text)
+export function sanitizeUserText(text, options) {
+  return redactPersonalData(text, options)
     .replace(/<!--/g, '&lt;!--')
     .replace(/-->/g, '--&gt;')
     .replace(/@(?=[A-Za-z0-9])/g, '@​');
@@ -38,7 +38,7 @@ export function canAppendTriage(report, { isMerge = false } = {}) {
     .every((field) => !/<|`{3}|~{3}/.test(sanitizeUserText(report[field]).replace(REDACTION_PLACEHOLDER_RE, '')));
 }
 
-const tableCell = (text) => sanitizeUserText(text).replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+const tableCell = (text, options) => sanitizeUserText(text, options).replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
 
 function codeBlock(lines) {
   const content = lines.join('\n');
@@ -80,9 +80,10 @@ export function buildMarkers(report) {
   return lines.join('\n');
 }
 
-function osText(report) {
-  const extra = [report.osVersion, report.arch ? `(${report.arch})` : ''].filter(Boolean).join(' ');
-  return extra ? `${report.platform} ${extra}` : report.platform;
+function osCell(report) {
+  const extra = [tableCell(report.osVersion, { versionField: true }), report.arch ? `(${tableCell(report.arch)})` : ''].filter(Boolean).join(' ');
+  const platform = tableCell(report.platform);
+  return extra ? `${platform} ${extra}` : platform;
 }
 
 export const publicImageUrl = (token) => `${PUBLIC_SITE_URL}/api/app-reports/images/${encodeURIComponent(token)}`;
@@ -107,8 +108,8 @@ export function buildIssueBody(report, { previousIssueNumber = null } = {}) {
     '| פרט | ערך |',
     '|---|---|',
     `| סוג | ${TYPE_LABELS_HE[report.type] || report.type} |`,
-    `| גרסה | ${tableCell(report.appVersion)} |`,
-    `| מערכת הפעלה | ${tableCell(osText(report))} |`,
+    `| גרסה | ${tableCell(report.appVersion, { versionField: true })} |`,
+    `| מערכת הפעלה | ${osCell(report)} |`,
     `| מקור | ${triggerLabel(report)} |`,
   ].join('\n'));
   if (report.signature?.exceptionType) {
@@ -129,8 +130,8 @@ export function buildMergeComment(report) {
   parts.push([
     '| פרט | ערך |',
     '|---|---|',
-    `| גרסה | ${tableCell(report.appVersion)} |`,
-    `| מערכת הפעלה | ${tableCell(osText(report))} |`,
+    `| גרסה | ${tableCell(report.appVersion, { versionField: true })} |`,
+    `| מערכת הפעלה | ${osCell(report)} |`,
     `| מקור | ${triggerLabel(report)} |`,
   ].join('\n'));
   if (report.description) parts.push(sanitizeUserText(report.description));

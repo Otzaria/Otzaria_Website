@@ -5,8 +5,10 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { redactEmails, redactPersonalData } from './redact.js';
-import { sanitizeUserText, buildIssueBody, canAppendTriage } from './issue-text.js';
+import { sanitizeUserText, buildIssueTitle, buildIssueBody, buildMergeComment, canAppendTriage } from './issue-text.js';
+import { buildInboundComment, buildOutboundComment } from './inbound.js';
 
 test('מייל: נשמרת ההתנהגות הקיימת', () => {
   assert.equal(redactEmails('כתבו אל a.b+c@mail.co.il או x@y.io'), 'כתבו אל <email> או <email>');
@@ -102,4 +104,79 @@ test('השמטה בתיאור אינה מונעת צירוף הפענוח לגו
   assert.equal(canAppendTriage(report), true);
   assert.equal(canAppendTriage({ ...report, description: 'יש כאן <details> פתוח' }), false);
   assert.equal(canAppendTriage({ ...report, description: 'נפל ב-C:\\Users\\yossi\\x <details>' }), false);
+});
+
+test('שם תיקיית הבית מושמט בשלמותו: עברית, רווחים, URI ושמות ארוכים', () => {
+  for (const name of ['משה', 'משה כהן', 'Moshe Cohen', 'Moshe%20Cohen', "O'Connor", 'm'.repeat(100)]) {
+    for (const root of ['/home/', '/Users/', 'file:///Users/', 'C:\\Users\\', 'd:/users/']) {
+      const separator = root.startsWith('C:') ? '\\' : '/';
+      assert.equal(redactPersonalData(`${root}${name}${separator}Documents${separator}x.txt`), `${root}<user>${separator}Documents${separator}x.txt`);
+    }
+  }
+  assert.equal(redactPersonalData('נשמר ב-/Users/משה.'), 'נשמר ב-/Users/<user>');
+  for (const text of ['/home/%USER%/x', '/Users/Default User/x', '/Users/$USER/x', '/Users/{USER}/x']) {
+    assert.equal(redactPersonalData(text), text);
+  }
+});
+
+test('גרסה מספרית בת ארבעה רכיבים נשמרת רק בשדות גרסה ידועים', () => {
+  const report = {
+    reportId: 'test-report', type: 'bug', trigger: 'manual', platform: 'linux',
+    title: 'הקובץ ב-/home/משה/x', description: 'from 84.229.10.7',
+    appVersion: '1.2.3.4', osVersion: '6.12.10.2', arch: 'arm64',
+  };
+  for (const body of [buildIssueBody(report), buildMergeComment(report)]) {
+    assert.match(body, /\| גרסה \| 1\.2\.3\.4 \|/);
+    assert.match(body, /\| מערכת הפעלה \| linux 6\.12\.10\.2 \(arm64\) \|/);
+    assert.doesNotMatch(body, /84\.229\.10\.7/);
+  }
+  assert.equal(redactPersonalData('1.2.3.4'), '<ip>');
+  assert.equal(redactPersonalData('version: 1.2.3.4'), 'version: 1.2.3.4');
+  assert.equal(redactPersonalData('גרסה: 1.2.3.4'), 'גרסה: 1.2.3.4');
+  const hostile = { ...report, osVersion: 'from 84.229.10.7 C:\\Users\\משה\\x|bad\nline' };
+  assert.match(buildIssueBody(hostile), /from <ip> C:\\\\Users\\\\<user>\\\\x\\\|bad line/);
+});
+
+test('טוקני Bearer ושמות מחשב אינם תלויים ברישיות, ומזהי ארכיטקטורה נשמרים', () => {
+  assert.equal(redactPersonalData('bearer ' + 'b'.repeat(30)), 'bearer <token>');
+  assert.equal(redactPersonalData('desktop-ab12cd3 LAPTOP-aB12Cd3'), '<host> <host>');
+  assert.equal(redactPersonalData('WIN-ARM64'), '<host>');
+  for (const value of ['win-arm64', 'win-amd64', 'win-arm32', 'win-x64']) assert.equal(redactPersonalData(value), value);
+});
+
+test('JWT מושמט גם לצד מקטע לא תואם, בלי לפגוע בטקסט או בנקודות שאחריו', () => {
+  const jwt = `eyJ${'a'.repeat(15)}.${'b'.repeat(15)}.${'c'.repeat(15)}`;
+  for (const prefix of ['', 'prefix-', 'eyJbad.']) {
+    assert.equal(redactPersonalData(`${prefix}${jwt}.suffix`), `${prefix}<token>.suffix`);
+  }
+  assert.equal(redactPersonalData('eyJ-not-a-valid.jwt.x'), 'eyJ-not-a-valid.jwt.x');
+});
+
+test('כל הערוצים הציבוריים משחירים שמות בית בלי לשנות את הדיווח הפנימי', () => {
+  const sensitive = '/Users/משה כהן/Documents/x.txt';
+  const report = { reportId: 'test-report', type: 'bug', trigger: 'manual', title: sensitive, description: sensitive, platform: 'linux' };
+  const before = structuredClone(report);
+  const outputs = [buildIssueTitle(report), buildIssueBody(report), buildMergeComment(report),
+    buildInboundComment({ reportId: report.reportId, message: sensitive }),
+    buildOutboundComment({ reportId: report.reportId, subject: sensitive, message: sensitive })];
+  for (const output of outputs) { assert.doesNotMatch(output, /משה|כהן/); assert.match(output, /<user>/); }
+  assert.deepEqual(report, before);
+  const mixed = `${sensitive} 050-1234567 desktop-ab12cd3 bearer ${'b'.repeat(30)}`;
+  assert.equal(redactPersonalData(redactPersonalData(mixed)), redactPersonalData(mixed));
+});
+
+test('כמעט-התאמות ארוכות ל-JWT, נתיבי בית ו-IP מסתיימות בזמן חסום', () => {
+  const moduleUrl = new URL('./redact.js', import.meta.url).href;
+  const child = spawnSync(process.execPath, ['--disable-warning=MODULE_TYPELESS_PACKAGE_JSON', '--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import {redactPersonalData} from ${JSON.stringify(moduleUrl)};
+    const jwt = 'eyJaaaaaaaaaa-'.repeat(40000);
+    assert.equal(redactPersonalData(jwt), jwt);
+    const path = '/home/' + 'a '.repeat(100000) + '?';
+    assert.ok(redactPersonalData(path).startsWith('/home/<user>'));
+    const ips = '111.111.111.1111 '.repeat(20000);
+    assert.equal(redactPersonalData(ips), ips);
+  `], { encoding: 'utf8', timeout: 2000 });
+  assert.equal(child.error, undefined, child.error?.message);
+  assert.equal(child.status, 0, child.stderr);
 });
