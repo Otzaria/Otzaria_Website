@@ -19,14 +19,14 @@ export default function ModelTrainingPanel({ book = null, canRunBookOcr = false 
   const [error, setError] = useState(''), [note, setNote] = useState('')
   const request = useRef(null)
   const load = useCallback(async () => {
-    const data = await requestJson(`/api/admin/model-training${book ? `?bookId=${book.id}` : ''}`)
+    const data = await requestJson(`/api/admin/model-training${book ? `?bookId=${book.id}` : ''}`, { fallback: 'לא הצלחנו לטעון את עבודות האימון.', cache: 'no-store' })
     setJobs(data.jobs); setEnabled(data.enabled)
   }, [book])
   useEffect(() => {
     let live = true
     // eslint-disable-next-line react-hooks/set-state-in-effect -- עדכון רק לאחר תשובת השרת
     load().catch(e => { if (live) setError(e.message) })
-    if (!book) requestJson('/api/admin/ocr-training/books').then(data => { if (live) setBooks(data.books) }).catch(e => { if (live) setError(e.message) })
+    if (!book) requestJson('/api/admin/ocr-training/books', { fallback: 'לא הצלחנו לטעון את רשימת הספרים.' }).then(data => { if (live) setBooks(data.books) }).catch(e => { if (live) setError(e.message) })
     return () => { live = false }
   }, [book, load])
   useEffect(() => {
@@ -37,7 +37,7 @@ export default function ModelTrainingPanel({ book = null, canRunBookOcr = false 
   const post = async params => {
     setBusy(true); setError(''); setNote('')
     try {
-      const data = await requestJson('/api/admin/model-training', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(params) })
+      const data = await requestJson('/api/admin/model-training', { method: 'POST', body: params, fallback: 'לא הצלחנו לשלוח את העמודים לאימון.', timeoutMs: 300000 })
       setNote(data.preparing ? 'הכנת החומר עדיין בתהליך. אפשר להמשיך אותה מהרשימה אם נקטעה.' : 'בקשת האימון נשמרה. אפשר לצאת מהמסך.')
       await load()
     } catch (e) { setError(e.message) }
