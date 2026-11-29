@@ -21,8 +21,9 @@ export default function OnboardingSteps({ steps }) {
               <span className="sr-only">שלב {i + 1}: </span>{s.title}
             </h3>
             {s.body.map((p, k) => <p key={k} className="text-body-md text-on-surface">{p}</p>)}
+            {/* בלוק הפקודות גולל לרוחב במסך צר — לכן נגיש מהמקלדת (tabIndex) ועם שם */}
             {s.commands?.length > 0 && (
-              <pre dir="ltr" className="scrollbar-thin overflow-x-auto rounded-(--radius-control) bg-surface-container-highest px-4 py-3 text-left font-mono text-body-sm text-on-surface">
+              <pre dir="ltr" tabIndex={0} role="region" aria-label={`פקודות: ${s.title}`} className={cx('scrollbar-thin overflow-x-auto rounded-(--radius-control) bg-surface-container-highest px-4 py-3 text-left font-mono text-body-sm text-on-surface', FOCUS_RING)}>
                 <code>{s.commands.join('\n')}</code>
               </pre>
             )}
