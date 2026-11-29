@@ -20,7 +20,7 @@
     "משימות למתחילים מסומנות בתווית good first issue, ומשימות שמחכות לעזרה בתווית help wanted. משימה פנויה היא משימה בלי assignee.",
     "לפני שמתחילים לעבוד — כותבים תגובה ב-issue שמתחילים, כדי שאחרים לא יעבדו על אותו דבר במקביל."
    ],
-   "links": [{ "label": "משימות פתוחות לתרומה", "href": "https://github.com/issues?q=is%3Aopen%20is%3Aissue%20org%3AOtzaria%20no%3Aassignee" }]
+   "links": [{ "label": "משימות פתוחות לתרומה", "href": "https://github.com/search?q=is%3Aopen%20is%3Aissue%20org%3AOtzaria%20no%3Aassignee&type=issues" }]
   },
   {
    "id": "fork",
