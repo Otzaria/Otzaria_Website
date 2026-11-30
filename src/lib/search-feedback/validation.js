@@ -247,6 +247,9 @@ function validateSearchPayload(e, f) {
       scope: {
         facets: facets.map((x, i) => string(x, pf(`scope.facets[${i}]`), 1000)),
         allLibrary: bool(scope.allLibrary, pf('scope.allLibrary')),
+        ...(scope.headingRangeFiltered === undefined ? {} : {
+          headingRangeFiltered: bool(scope.headingRangeFiltered, pf('scope.headingRangeFiltered')),
+        }),
       },
       pageSize: int(p.pageSize, pf('pageSize'), { min: 1, max: 1000 }),
       ranking: rankingOptions(p.ranking, pf('ranking')),
