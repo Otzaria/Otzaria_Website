@@ -29,6 +29,10 @@
 הלוגיקה עצמה נמצאת באתר: `src/lib/app-reports/inbound.js` ו-`inbound-handler.js`. ה-Worker רק מפענח
 את המייל ומעביר אותו הלאה.
 
+## פקודות הרשמה לעדכוני אוצריא
+
+אותו Worker מטפל גם ב־`updates-software`, `updates-library`, `updates-plugins` ובכתובות `c+<id>.<mac>` / `u+<id>.<mac>` בדומיין המענה. אלה מנותבות ל־`/api/update-notifications/inbound-email`, עם אותו Bearer ואותו חוזה retry שלמטה. גוף המייל והקבצים אינם נקראים או נשלחים בפקודות האלה. האתר מאמת טוקן ייעודי לאישור או להסרה; כותרת `From` לבדה אינה מאשרת הרשמה. פרטי ההפעלה, סדר הפריסה והאימות נמצאים ב־[UPDATE_EMAILS.md](../../docs/UPDATE_EMAILS.md). התכונה כבויה כברירת מחדל, ו־Preview נשאר health-only.
+
 ## חוזה מול האתר
 
 הבקשה: `POST {SITE_URL}/api/app-reports/inbound-email`, עם `Authorization: Bearer <INBOUND_SECRET>`.

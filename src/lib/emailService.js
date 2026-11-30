@@ -15,6 +15,9 @@ import { REPLY_ABOVE_MARKER } from '@/lib/app-reports/inbound';
 import { hebrewDays, PAGE_RELEASE_AFTER_DAYS, PAGE_REMIND_AFTER_DAYS } from '@/lib/pageClaimPolicy';
 import { appReportMailBranding } from '@/lib/app-reports/mail-text';
 
+// הודעות העדכונים נבנות כאן; השליחה נעשית בתור המנות המשותף.
+export { buildUpdateNotificationMail } from '@/lib/update-notifications/mail';
+
 // Transporter מרכזי — הגדרות TLS/timeouts מאוחדות ב-src/lib/smtp-transport.js
 function createTransporter() {
     return createSmtpTransport();

@@ -17,6 +17,7 @@ const PENDING_TTL_SECONDS = 14 * 24 * 60 * 60;
 const RETRY_BATCH = 50;
 const PERMANENT = new Set([404, 413, 422]);
 const REPLY_RE = /^reply\+[0-9a-f]{40}@/i;
+const UPDATE_RE = /^(?:updates-(?:software|library|plugins)|[cu]\+[0-9a-f]{24}\.[0-9a-f]{32})@/i;
 const HEADERS = ['auto-submitted', 'precedence', 'x-autoreply', 'x-autorespond', 'x-auto-response-suppress'];
 // אותן תקרות כמו בצילומי המסך של הדיווח (src/lib/app-reports/validation.js באתר)
 const MAX_IMAGES = 5;
@@ -96,6 +97,19 @@ function splitAttachments(list, html) {
 }
 
 async function buildPayload(message) {
+  if (UPDATE_RE.test(message.to)) {
+    // פקודות הרשמה מכילות את הנושא/הטוקן בכתובת בלבד; אין צורך לקרוא גוף או קבצים.
+    const headers = {};
+    for (const name of HEADERS) {
+      const value = message.headers.get(name);
+      if (value) headers[name] = value;
+    }
+    return {
+      to: message.to, from: message.from, headers,
+      messageId: message.headers.get('message-id') || `updates:${crypto.randomUUID()}`,
+      receivedAt: new Date().toISOString(),
+    };
+  }
   const raw = await new Response(message.raw).arrayBuffer();
   const email = await PostalMime.parse(raw, { attachmentEncoding: 'base64' });
   const html = (email.html || '').slice(0, MAX_TEXT_CHARS);
@@ -124,7 +138,8 @@ async function buildPayload(message) {
 async function deliver(payload, env) {
   let res;
   try {
-    res = await fetch(`${env.SITE_URL.replace(/\/+$/, '')}/api/app-reports/inbound-email`, {
+    const endpoint = UPDATE_RE.test(payload.to) ? '/api/update-notifications/inbound-email' : '/api/app-reports/inbound-email';
+    res = await fetch(`${env.SITE_URL.replace(/\/+$/, '')}${endpoint}`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -160,7 +175,7 @@ const worker = {
       message.setReject('Email delivery is disabled in this health-only Preview');
       return;
     }
-    if (!REPLY_RE.test(message.to) || message.rawSize > MAX_RAW_BYTES) {
+    if ((!REPLY_RE.test(message.to) && !UPDATE_RE.test(message.to)) || message.rawSize > MAX_RAW_BYTES) {
       await forwardToHuman(message, env, 'not a reply address or too large');
       return;
     }
