@@ -56,7 +56,7 @@ jobs:
       - name: Verify queues, consent, APIs and UI with mock SMTP
         run: >-
           npx vitest run src/lib/book-notifications/worker.test.js
-          src/lib/mailing/queue.test.js src/lib/update-notifications
+          src/lib/mailing src/lib/update-notifications
           src/components/updates src/components/dashboard/NotificationSubscriptionModal.test.jsx
           src/components/layout/OtzariaSoftwareHeader.test.jsx src/components/layout/AccountActions.test.jsx
           --maxWorkers=1 --no-file-parallelism

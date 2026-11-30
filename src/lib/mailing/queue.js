@@ -113,10 +113,16 @@ export function createMailingQueue({ Model, subscribedEmails, buildMail, log, en
 
   async function scheduleNext() {
     if (!enabled()) return;
-    const job = await Model.findOne({ status: 'queued' }).sort({ nextAttemptAt: 1 }).select('nextAttemptAt leaseUntil').lean();
-    if (!job) return;
+    // עבודה ותיקה שנעולה בידי תהליך שנפל אינה דוחה עבודות אחרות שכבר זמינות.
+    // מצמצמים ב-DB למועד הזמינות המוקדם ביותר, בלי להביא את רשימות הנמענים.
+    const [next] = await Model.aggregate([
+      { $match: { status: 'queued' } },
+      { $project: { readyAt: { $max: ['$nextAttemptAt', '$leaseUntil'] } } },
+      { $group: { _id: null, readyAt: { $min: '$readyAt' } } },
+    ]);
+    if (!next) return;
     const shared = await MailingBatchLease.findById('mailing_list').lean();
-    const due = Math.max(...[job.nextAttemptAt, job.leaseUntil, shared?.nextAttemptAt, shared?.leaseUntil].map((date) => date ? new Date(date).getTime() : 0));
+    const due = Math.max(...[next.readyAt, shared?.nextAttemptAt, shared?.leaseUntil].map((date) => date ? new Date(date).getTime() : 0));
     const delay = Math.min(Math.max(due - Date.now(), 1_000), 60 * 60_000);
     const target = Date.now() + delay;
     if (timer && timerAt <= target) return;

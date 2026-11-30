@@ -40,7 +40,7 @@
 
 `UpdateMailJob.eventKey` ייחודי לפי מאגר+תג או מזהה תוסף+גרסה. הוא נשמר גם כשהריצה היא seed או כשאין נמענים, ולכן מנוי חדש לא מקבל פרסום ישן בהרצה חוזרת. שינוי חוזר לאותו תג, cron כפול או חידוש אחרי תקלה אינם יוצרים עבודה חדשה. לכל מקור יש lease נפרד; כשל לפני השלמת האתחול אינו מסמן אותו כמוכן.
 
-התור החדש משתמש במנגנון המנות של תור הספרים (`src/lib/mailing/queue.js`) ובאותה הגדרת SMTP `mailing_list`. סכמת `BookNotification` והאינדקס הייחודי על `book` נשארים ללא שינוי. `MailingBatchLease` משתף בין שני התורים lease, מרווח בין מנות ו־backoff של הספק. גם סיום עבודה אחת אינו פותח מיד מנה נוספת בתור השני. הגדרות `BOOK_NOTIFY_*` הקיימות חלות על שניהם.
+התור החדש משתמש במנגנון המנות של תור הספרים (`src/lib/mailing/queue.js`) ובאותה הגדרת SMTP `mailing_list`. סכמת `BookNotification` והאינדקס הייחודי על `book` נשארים ללא שינוי. `MailingBatchLease` משתף בין שני התורים lease, מרווח בין מנות ו־backoff של הספק. גם סיום עבודה אחת אינו פותח מיד מנה נוספת בתור השני. הגדרות `BOOK_NOTIFY_*` הקיימות חלות על שניהם. תזמון ההמשך בוחר את מועד הזמינות המוקדם ביותר מבין כל העבודות הממתינות; נעילה שנותרה מעבודה שתהליך הביצוע שלה נפל אינה מעכבת עבודות אחרות שזמינות לפניה.
 
 לפני כל מייל עדכון נבדקות שוב ההסכמה והגרסה הציבורית. הסרה בזמן המתנה או באמצע מנה מונעת מסירה לנמענים שטרם טופלו. SMTP מדווח על נמען שגוי לצמיתות — הנמען מדולג; כשל זמני עוצר את המנה ומשאיר את היתרה בתור. שגיאת הכנת מייל אחרי מסירות מוצלחות נשמרת עם ההתקדמות שכבר הושלמה.
 
@@ -72,7 +72,7 @@ curl -fsS -m 300 -X POST \
 node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \
   src/lib/book-notifications/policy.test.mjs src/lib/update-notifications/*.test.mjs
 REQUIRE_MONGODB_TESTS=1 MONGOMS_VERSION=7.0.24 npx vitest run \
-  src/lib/book-notifications/worker.test.js src/lib/mailing/queue.test.js \
+  src/lib/book-notifications/worker.test.js src/lib/mailing \
   src/lib/update-notifications src/components/updates \
   src/components/dashboard/NotificationSubscriptionModal.test.jsx \
   src/components/layout/OtzariaSoftwareHeader.test.jsx src/components/layout/AccountActions.test.jsx \
