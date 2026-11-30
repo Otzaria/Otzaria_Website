@@ -47,6 +47,8 @@ export default function RichTextArea({
   tracking = null,
   paraWindow = false,
   paraFunnel = false,
+  // קריאה בלבד (עמוד הדוגמה): השדה לא ניתן לעריכה, אבל אפשר לסמן ולהעתיק ממנו
+  readOnly = false,
   'data-column': dataColumn,
   spellCheck: _spellCheck,
   rows: _rows,
@@ -120,10 +122,12 @@ export default function RichTextArea({
         data-column={dataColumn}
         data-numbers={tracking?.lineNumbers ? '' : undefined}
         data-placeholder={placeholder}
-        contentEditable
+        contentEditable={!readOnly}
         suppressContentEditableWarning
         role="textbox"
         aria-multiline="true"
+        aria-readonly={readOnly || undefined}
+        tabIndex={readOnly ? 0 : undefined}
         aria-placeholder={placeholder}
         spellCheck={false}
         autoCorrect="off"
