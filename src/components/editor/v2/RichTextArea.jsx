@@ -58,11 +58,11 @@ export default function RichTextArea({
   const layerRef = useRef(/** @type {HTMLDivElement|null} */ (null))
   const ctlRef = useRef(/** @type {ReturnType<typeof createRichController>|null} */ (null))
   const book = paraWindow || paraFunnel ? { window: paraWindow, funnel: paraFunnel } : null
-  const propsRef = useRef({ onChange, tracking, book })
+  const propsRef = useRef({ onChange, tracking, book, readOnly })
   const column = dataColumn || 'content'
 
   useIsoLayoutEffect(() => {
-    propsRef.current = { onChange, tracking, book }
+    propsRef.current = { onChange, tracking, book, readOnly }
   })
 
   // העדפות העימוד, הגופן, הגודל או היישור אולי השתנו — הבקר משווה חתימה ומעמד מחדש רק אם צריך

@@ -63,6 +63,14 @@ export default function ExamplePageViewer() {
     fetchExample()
   }, [bookPath])
 
+  // הגיליון מציג ומשנה את התצוגה של העמוד הזה (מעוצב / קוד) — לא את ההעדפה של העורך
+  const sheetValue = { ...prefs, textView }
+  const handleSheetChange = (patch) => {
+    const { textView: nextView, ...rest } = patch
+    if (nextView) setTextViewOverride(nextView)
+    if (Object.keys(rest).length > 0) setPrefs(rest)
+  }
+
   const zoomBy = (delta) => setImageZoom((z) => clampZoom(z + delta))
   const handleFitZoom = () => {
     const host = document.querySelector('[data-editor-shell] [data-scan-host]')
@@ -175,7 +183,7 @@ export default function ExamplePageViewer() {
       }
     >
       {showDisplay && (
-        <DisplaySettingsSheet value={prefs} onChange={setPrefs} onReset={resetPrefs} onClose={() => setShowDisplay(false)} />
+        <DisplaySettingsSheet viewOnly value={sheetValue} onChange={handleSheetChange} onReset={() => { setTextViewOverride(null); resetPrefs() }} onClose={() => setShowDisplay(false)} />
       )}
     </EditorShell>
   )
