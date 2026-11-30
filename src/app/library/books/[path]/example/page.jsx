@@ -14,6 +14,7 @@ import ScanToolbar from '@/components/editor/v2/ScanToolbar'
 import DisplaySettingsSheet from '@/components/editor/v2/DisplaySettingsSheet'
 import { clampZoom, editorFontFamily, editorStyleVars, fitZoomPercent, IMAGE_ZOOM, scanFilterCss } from '@/components/editor/v2/editorShellLogic'
 import { useEditorPrefs } from '@/hooks/useEditorPrefs'
+import { DEFAULT_EDITOR_PREFS } from '@/hooks/editorPrefs'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { computeImagePanelWidth } from '../[pageNumber]/panelResizeGeometry'
 import '@/app/styles/editor-themes.css'
@@ -33,7 +34,7 @@ export default function ExamplePageViewer() {
   const [error, setError] = useState(null)
   const [data, setData] = useState(null)
 
-  const { prefs, setPrefs, resetPrefs } = useEditorPrefs()
+  const { prefs, setPrefs } = useEditorPrefs()
   const isMobile = useMediaQuery('(max-width: 767px)')
   const isPortraitTablet = useMediaQuery('(min-width: 768px) and (max-width: 1023px) and (orientation: portrait)')
   const orientation = isMobile || isPortraitTablet ? 'horizontal' : 'vertical'
@@ -69,6 +70,11 @@ export default function ExamplePageViewer() {
     const { textView: nextView, ...rest } = patch
     if (nextView) setTextViewOverride(nextView)
     if (Object.keys(rest).length > 0) setPrefs(rest)
+  }
+  const handleResetDisplay = () => {
+    setTextViewOverride(DEFAULT_EDITOR_PREFS.textView)
+    // מצב התצוגה של הדוגמה מקומי גם באיפוס: שומרים את הבחירה של העורך.
+    setPrefs((current) => ({ ...DEFAULT_EDITOR_PREFS, textView: current.textView }))
   }
 
   const zoomBy = (delta) => setImageZoom((z) => clampZoom(z + delta))
@@ -131,7 +137,7 @@ export default function ExamplePageViewer() {
           displayOpen={showDisplay}
         />
       }
-      scanToolbar={isMobile ? null : (
+      scanToolbar={
         <ScanToolbar
           zoom={imageZoom}
           onZoomIn={() => zoomBy(IMAGE_ZOOM.step)}
@@ -140,7 +146,7 @@ export default function ExamplePageViewer() {
           onFit={handleFitZoom}
           hasImage={Boolean(data.image)}
         />
-      )}
+      }
       scan={
         <ImagePanel
           thumbnailUrl={data.image}
@@ -183,7 +189,7 @@ export default function ExamplePageViewer() {
       }
     >
       {showDisplay && (
-        <DisplaySettingsSheet viewOnly value={sheetValue} onChange={handleSheetChange} onReset={() => { setTextViewOverride(null); resetPrefs() }} onClose={() => setShowDisplay(false)} />
+        <DisplaySettingsSheet viewOnly value={sheetValue} onChange={handleSheetChange} onReset={handleResetDisplay} onClose={() => setShowDisplay(false)} />
       )}
     </EditorShell>
   )
