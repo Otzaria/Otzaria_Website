@@ -8,6 +8,7 @@ import { unzipSync, strFromU8 } from 'fflate';
 import { createHash } from 'node:crypto';
 import { PDFDocument } from 'pdf-lib';
 import { bookSourcePdfPath, storeBookSourcePdf } from '@/lib/bookSourcePdf';
+import * as pdfRenderer from '@/lib/pdfRendererRaw';
 import { startMongo } from '@/lib/corrections/testing/mongo';
 import Book from '@/models/Book';
 import Page from '@/models/Page';
@@ -106,4 +107,15 @@ it('falls back to the site images when the stored PDF no longer matches its reco
   const { dataset, zip } = await frozen(result.body.job.id);
   expect(dataset.pages.every(p => p.imageSource === 'page-image')).toBe(true);
   expect((await sharp(zip[dataset.pages[0].image]).metadata()).width).toBe(100);
+});
+
+it('rejects invalid corrected text before occupying the shared PDF renderer', async () => {
+  await bookWithSourcePdf();
+  await Page.updateOne({ book: book._id, pageNumber: 5 }, { $set: { content: '<p><br></p>' } });
+  const render = vi.spyOn(pdfRenderer, 'renderPdfPagesPng');
+  try {
+    await expect(createTraining(req(), actor, 'worker-1')).rejects.toThrow('invalid_corrected_page_text');
+    expect(render).not.toHaveBeenCalled();
+    expect((await OcrJob.findOne()).status).toBe('failed');
+  } finally { render.mockRestore(); }
 });

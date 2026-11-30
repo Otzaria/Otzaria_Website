@@ -60,6 +60,12 @@ async function sourcePdfImages(book, pages) {
 async function snapshot(req) {
   const pages = await Page.find({ book: req.bookId, pageNumber: { $in: req.pageNumbers } }).sort({ pageNumber: 1 }).lean();
   if (pages.length !== 5 || pages.some(p => p.status !== 'completed')) throw new Error('five_completed_pages_required');
+  // Validate the text before spending the shared conversion slot on high-resolution images.
+  const correctedTexts = pages.map(page => {
+    const text = plainText(page.isTwoColumns ? [page.rightColumn, page.leftColumn].filter(Boolean).join('\n') : page.content);
+    if (!text || text.length > 20000) throw new Error('invalid_corrected_page_text');
+    return text;
+  });
   const book = await Book.findById(req.bookId, { folderPath: 1, sourcePdf: 1 }).lean();
   const sourceImages = await sourcePdfImages(book, pages);
   const chunks = []; let bytes = 0;
@@ -71,9 +77,8 @@ async function snapshot(req) {
   });
   const add = (name, data) => { const f = new ZipPassThrough(name); zip.add(f); f.push(data, true); };
   const frozen = [], pageMap = [];
-  for (const page of pages) {
-    const text = plainText(page.isTwoColumns ? [page.rightColumn, page.leftColumn].filter(Boolean).join('\n') : page.content);
-    if (!text || text.length > 20000) throw new Error('invalid_corrected_page_text');
+  for (const [index, page] of pages.entries()) {
+    const text = correctedTexts[index];
     const fromSource = sourceImages.get(String(page._id));
     const image = fromSource ?? await sharp(resolveImageFsPath(page.imagePath)).rotate().png().toBuffer();
     const imageSha256 = createHash('sha256').update(image).digest('hex');

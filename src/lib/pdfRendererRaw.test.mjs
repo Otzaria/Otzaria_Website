@@ -286,3 +286,26 @@ test('training render: selected pages at the requested DPI as single-channel los
   // The gate was released after the failures: a later conversion is admitted.
   assert.equal((await renderPdfPagesPng(data, [1], { dpi: 72 })).get(1).width, 144);
 });
+
+test('training rendering shares admission control and releases the slot after timeout or abort', { timeout: 10000 }, async () => {
+  const doc = await PDFDocument.create();
+  doc.addPage([72, 144]);
+  const data = Buffer.from(await doc.save());
+  const releases = [];
+  try {
+    do { releases.push(await pdfConversionGate.acquire()); }
+    while (pdfConversionGate.active < (process.env.PDF_CONVERSION_PARALLELISM === '2' ? 2 : 1));
+    await within(assert.rejects(renderPdfPagesPng(data, [1], { timeoutMs: 30 }), { name: 'TimeoutError' }));
+    assert.equal(pdfConversionGate.queued, 0);
+  } finally { releases.forEach(release => release()); }
+
+  const controller = new AbortController();
+  const reason = new Error('training preparation cancelled');
+  controller.abort(reason);
+  await assert.rejects(renderPdfPagesPng(data, [1], { signal: controller.signal }), error => error === reason);
+  assert.equal(pdfConversionGate.active, 0);
+  const stalled = new ReadableStream({ pull() { return new Promise(() => {}); } });
+  await within(assert.rejects(renderPdfPagesPng(stalled, [1], { timeoutMs: 30 }), { name: 'TimeoutError' }));
+  assert.equal(pdfConversionGate.active, 0);
+  assert.equal((await renderPdfPagesPng(data, [1], { dpi: 72 })).get(1).width, 72);
+});
