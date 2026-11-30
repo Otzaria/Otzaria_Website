@@ -9,8 +9,6 @@ import Page from '@/models/Page';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import { queueBookNotification } from '@/lib/book-notifications/request';
-import { checkRateLimit } from '@/lib/rate-limit';
-import { getClientIp } from '@/lib/client-ip';
 import { z } from 'zod';
 import { hasBookLibraryAccess } from '@/lib/roles';
 import { convertPdfToImages } from '@/lib/pdfConverter';
@@ -43,17 +41,7 @@ export async function POST(request) {
     const denied = requireAccess(session, hasBookLibraryAccess);
     if (denied) return denied;
 
-    // 2. Rate Limiting - מגבלה של 10 העלאות לשעה לאדמין — IP אמין
-    const ip = getClientIp(request);
-    const isAllowed = checkRateLimit(ip, 'admin_upload', 10, 'hour');
-    
-    if (!isAllowed) {
-        return NextResponse.json(
-            { error: 'יותר מדי העלאות. נסה שוב מאוחר יותר.' }, 
-            { status: 429 }
-        );
-    }
-
+    // 2. חשבונות הניהול המורשים להעלות ספרים פטורים ממגבלת קצב העלאות.
     await connectDB();
     
     // 3. קבלת הנתונים מהבקשה
