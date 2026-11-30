@@ -1,5 +1,6 @@
 // בדיקת עשן מקומית: node smoke.mjs — מדמה מייל נכנס, אתר ו-KV, בלי Cloudflare.
 import assert from 'node:assert/strict';
+import './endpoint-smoke.mjs';
 import worker from './src/index.js';
 // חוזה מול האתר: אותו payload עובר את האימות של האתר
 import { validateInboundPayload } from '../../src/lib/app-reports/inbound.js';

@@ -139,7 +139,11 @@ async function deliver(payload, env) {
   let res;
   try {
     const endpoint = UPDATE_RE.test(payload.to) ? '/api/update-notifications/inbound-email' : '/api/app-reports/inbound-email';
-    res = await fetch(`${env.SITE_URL.replace(/\/+$/, '')}${endpoint}`, {
+    const siteUrl = env.SITE_URL;
+    // סריקה אחת מהסוף; regex לא מעוגן היה חוזר על רצפי '/' פנימיים בזמן ריבועי.
+    let end = siteUrl.length;
+    while (end > 0 && siteUrl[end - 1] === '/') end -= 1;
+    res = await fetch(`${siteUrl.slice(0, end)}${endpoint}`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
