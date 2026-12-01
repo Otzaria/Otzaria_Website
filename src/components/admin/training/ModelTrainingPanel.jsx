@@ -10,6 +10,13 @@ const labels = { preparing: 'מכין את חמשת העמודים', queued: 'מ
   completed: 'מודל הספר מוכן לזיהוי יתר העמודים', failed: 'המודל הקודם נשאר פעיל', needs_attention: 'נדרשת בדיקה במחשב המקומי', cancelled: 'בוטל' }
 const phases = { waiting_gpu: 'ממתין לכרטיס', snapshot_before: 'שומר את המודל הקודם', aligning_corrected_pages: 'מתאים את הטקסט המוגה לתמונות השורות', training: 'מאמן ובודק את מודל הספר', publish_after: 'שומר את המודל החדש', activate: 'מפעיל את מודל הספר' }
 
+function alignmentFailureText({ reason, coveredWords, totalWords, trainingLines }) {
+  if (reason === 'no_source_lines') return 'לא נמצאו שורות בסריקה'
+  if (reason === 'invalid_size') return 'גודל הטקסט אינו מתאים לעיבוד'
+  if (reason === 'insufficient_script_lines') return `נמצאו ${trainingLines} שורות בכתב הנבחר. נדרשות לפחות 10.`
+  return `הותאמו ${coveredWords} מתוך ${totalWords} מילים. נדרשת התאמה של לפחות 75%.`
+}
+
 export default function ModelTrainingPanel({ book = null, canRunBookOcr = false }) {
   const [books, setBooks] = useState([]), [bookId, setBookId] = useState(book?.id || '')
   const [pageNumbers, setPageNumbers] = useState('1,2,3,4,5')
@@ -72,6 +79,9 @@ export default function ModelTrainingPanel({ book = null, canRunBookOcr = false 
       {j.active && phases[j.phase] && <p>{phases[j.phase]}</p>}
       {j.status === 'preparing' && <Button variant="text" onClick={() => post({ bookId: j.bookId, requestId: j.requestId, script: j.script, epochs: j.epochs, ...j.selection })} disabled={busy}>המשך הכנת חומר האימון</Button>}
       {j.message && <p>{j.message}</p>}{j.error && <p>{j.error}</p>}
+      {j.alignmentFailures?.length > 0 && <ul aria-label="עמודים שלא התאימו לאימון" className="list-disc ps-5">
+        {j.alignmentFailures.map(failure => <li key={failure.pageNumber}>עמוד {failure.pageNumber} — {alignmentFailureText(failure)}</li>)}
+      </ul>}
       {j.downloadable && <a className="underline me-3" href={`/api/admin/model-training/${j.id}/download`} download>הורד את חמשת העמודים והטקסט המתוקן (ZIP)</a>}
       {j.before && <a className="underline me-3" href={j.before.url} target="_blank" rel="noopener noreferrer">מודל לפני האימון</a>}
       {j.after && <a className="underline me-3" href={j.after.url} target="_blank" rel="noopener noreferrer">מודל אחרי האימון</a>}

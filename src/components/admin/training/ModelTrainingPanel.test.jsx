@@ -87,3 +87,17 @@ it('resumes preparing the saved selection with a JSON object at the HTTP boundar
   expect(JSON.parse(options.body)).toEqual({ bookId: book.id, requestId: job.requestId,
     script: 'rashi', epochs: 3, ...job.selection })
 })
+
+it('identifies the rejected page and separates low coverage from too few lines in the requested script', async () => {
+  m.fetch.mockImplementation(async () => response({ enabled: true, jobs: [{
+    id: 'c'.repeat(24), status: 'failed', active: false, script: 'rashi', bookId: book.id,
+    alignmentFailures: [
+      { pageNumber: 1, reason: 'low_coverage', coveredWords: 45, totalWords: 100 },
+      { pageNumber: 4, reason: 'insufficient_script_lines', trainingLines: 7 },
+    ],
+  }] }))
+  render(<ModelTrainingPanel book={book} />)
+  expect(await screen.findByRole('list', { name: 'עמודים שלא התאימו לאימון' })).toBeVisible()
+  expect(screen.getByText(/עמוד 1.*45 מתוך 100/)).toBeVisible()
+  expect(screen.getByText(/עמוד 4.*7 שורות/)).toBeVisible()
+})

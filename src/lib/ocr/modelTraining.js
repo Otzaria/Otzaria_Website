@@ -12,7 +12,7 @@ import { resolveImageFsPath } from './images';
 
 import { normalizeLineText } from './textStandard';
 import { writeJobFileDurable } from './localStorage';
-import { TRAINING_LIMITS, trainingReleaseLink } from './modelTraining.pure';
+import { TRAINING_LIMITS, trainingAlignmentFailures, trainingReleaseLink } from './modelTraining.pure';
 
 const DURABLE = { writeConcern: { w: 1, j: true } };
 
@@ -23,15 +23,16 @@ export function trainingView(job) {
     bookId: String(job.book), requestId: job.requestId, selection: job.trainingSelection,
     pages: job.totalPages, phase: job.progressPhase, message: job.workerMessage,
     error: job.resultError?.code === 'quality_gate' ? 'המודל החדש לא עבר את בדיקת האיכות. המודל הקודם נשאר פעיל.' : job.error || job.resultError?.message, before: trainingReleaseLink(training?.before), after: trainingReleaseLink(training?.after),
+    alignmentFailures: trainingAlignmentFailures(training?.alignment, job.trainingSelection?.pageNumbers),
     activated: training?.activated, downloadable: Boolean(job.inputPath && !job.inputPurgedAt) };
 }
 
 function plainText(value) {
   const $ = load(String(value || ''), null, false);
   $('script,style,img').remove();
-  $('br').replaceWith(' ');
-  $('p,div,h1,h2,h3,h4,li').each((_, el) => { $(el).append(' '); });
-  return normalizeLineText($.root().text());
+  $('br').replaceWith('\n');
+  $('p,div,h1,h2,h3,h4,h5,h6,li,blockquote').before('\n').after('\n');
+  return $.root().text().split(/\r?\n/).map(normalizeLineText).filter(Boolean).join('\n');
 }
 
 async function snapshot(req) {
