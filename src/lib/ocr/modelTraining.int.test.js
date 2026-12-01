@@ -30,6 +30,9 @@ async function pages() {
 }
 it('freezes the actual five completed book pages and their corrected text, without separate line annotations', async () => {
   const source = await pages();
+  await Page.updateOne({ _id: source[2]._id }, { $set: {
+    content: '<p>ראשי <b>תיבות</b><br>שורה שנייה</p><p>פסקה חדשה</p><script>hidden</script>',
+  } });
   await Page.updateOne({ _id: source[1]._id }, { $set: { isTwoColumns: true, rightColumn: 'גוף הספר', leftColumn: 'פירוש מוגה' } });
   const result = await createTraining(req(), actor, 'worker-1');
   expect(result.status).toBe(202);
@@ -42,7 +45,8 @@ it('freezes the actual five completed book pages and their corrected text, witho
   const dataset = JSON.parse(strFromU8(zip['dataset.json']));
   expect(dataset.kind).toBe('corrected-pages'); expect(dataset.pages).toHaveLength(5);
   expect(dataset.pages[0].text).toBe('טקסט מוגה על ידי הקהילה');
-  expect(dataset.pages[1].text).toBe('גוף הספר פירוש מוגה');
+  expect(dataset.pages[1].text).toBe('גוף הספר\nפירוש מוגה');
+  expect(dataset.pages[2].text).toBe('ראשי תיבות\nשורה שנייה\nפסקה חדשה');
   expect((await sharp(zip[dataset.pages[0].image]).metadata()).width).toBe(100);
   await Page.updateOne({ _id: source[0]._id }, { $set: { content: 'changed later' } });
   expect((await createTraining(req(), actor, 'worker-1')).body.job.id).toBe(String(job._id));
