@@ -28,7 +28,7 @@ export async function GET(request) {
     }
     const [snapshot, pending] = await Promise.all([getForkSnapshot(), listOpenChangeSets()])
     return NextResponse.json(
-      { success: true, headSha: snapshot.headSha, books: snapshot.books.map(({ title, aliases }) => ({ title, aliases })), pending },
+      { success: true, headSha: snapshot.headSha, books: snapshot.books.map(({ title, aliases }) => ({ title, aliases })), rules: snapshot.rules || [], pending },
       { headers: { 'Cache-Control': 'private, no-store' } }
     )
   } catch (error) {

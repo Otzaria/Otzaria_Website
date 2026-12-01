@@ -5,7 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
-import { parseDump, exportDump, listBooks } from './dump.js'
+import { parseDump, exportDump, listBooks, listRules, cloneState } from './dump.js'
 import { aliasKey, aliasProblem, conflictingTitle, duplicateAlias, hasQuotes, matchesLibraryTitle, normalizeAlias, suggestLibraryTitles } from './normalize.js'
 import { applyChangeSet, parseExcluded, planAddAliases, summarizeChangeSet, validateChangeSet } from './changes.js'
 
@@ -211,7 +211,7 @@ test('summarizeChangeSet: a checkbox per change grouped by book, strike-through 
     { type: 'rename', book: "ספר קנאת ה' צבאות", from: 'קנאת ה צבאות', to: 'קנאת ה|צבאות' },
   ])
   const s = summarizeChangeSet(results)
-  assert.deepEqual(s.counts, { add: 1, remove: 1, rename: 1, noop: 1, excluded: 0 })
+  assert.deepEqual(s.counts, { add: 1, remove: 1, rename: 1, rules: 0, noop: 1, excluded: 0 })
   const lines = s.text.split('\n')
   assert.equal(lines[0], '**3 שינויים ב-2 ספרים**: 1 הוספות, 1 מחיקות, 1 עריכות; ועוד 1 ללא השפעה.')
   assert.deepEqual(lines.slice(1, 8), [
@@ -251,4 +251,83 @@ test('parseExcluded reads unchecked boxes, and keeps the state of changes the bo
   assert.deepEqual(parseExcluded(body), [1])
   assert.deepEqual(parseExcluded(body, [2, 7]), [1, 7])
   assert.deepEqual(parseExcluded(null, [3]), [3])
+})
+
+// --- AliasRules: כללים כלליים בפורק ---
+
+const RULE_ROWS = [
+  "INSERT INTO AliasRules(id,kind,pattern,replacement) VALUES(1,'collective','רמבם על משנה','פירוש המשניות');\n",
+  "INSERT INTO AliasRules(id,kind,pattern,replacement) VALUES(2,'phrase','תוספות','תוס');\n",
+  "INSERT INTO AliasRules(id,kind,pattern,replacement) VALUES(5,'after_al','משנה תורה הלכות','');\n",
+  "INSERT INTO AliasRules(id,kind,pattern,replacement) VALUES(6,'future_kind','it''s','x');\n",
+].join('')
+const WITH_RULES = FIXTURE.replace('COMMIT;\n', RULE_ROWS + 'COMMIT;\n')
+
+test('AliasRules rows round-trip byte for byte, after the links, with id gaps, quotes and unknown kinds', () => {
+  const state = parseDump(WITH_RULES)
+  assert.equal(state.rules.size, 4)
+  assert.deepEqual(state.rules.get(6), { kind: 'future_kind', pattern: "it's", replacement: 'x' })
+  assert.equal(exportDump(state), WITH_RULES)
+  assert.equal(exportDump(cloneState(state)), WITH_RULES)
+  assert.deepEqual(listRules(state).map((r) => r.id), [1, 2, 5, 6])
+})
+
+test('a dump without AliasRules still exports without them', () => {
+  const state = parseDump(FIXTURE)
+  assert.equal(state.rules.size, 0)
+  assert.equal(exportDump(state), FIXTURE)
+})
+
+test('alias changes keep every AliasRules row in place', () => {
+  const { state } = applyChangeSet(parseDump(WITH_RULES), [{ type: 'add', book: 'בראשית', alias: 'ברא' }, { type: 'remove', book: 'בראשית', alias: 'ספר בראשית' }])
+  const out = exportDump(state)
+  assert.ok(out.endsWith(RULE_ROWS + 'COMMIT;\n'))
+})
+
+test('rule ops: validated like validate-db.sh, applied by natural key, new ids after the highest', () => {
+  const base = parseDump(WITH_RULES)
+  const checked = validateChangeSet([
+    { type: 'rule-add', kind: 'phrase', pattern: ' שו״ע ', replacement: 'שולחן-ערוך' },
+    { type: 'rule-remove', kind: 'phrase', pattern: 'תוספות', replacement: 'תוס' },
+    { type: 'add', book: 'בראשית', alias: 'ברא' },
+  ], base)
+  assert.deepEqual(checked.ops.slice(0, 2), [
+    { type: 'rule-add', kind: 'phrase', pattern: 'שוע', replacement: 'שולחן ערוך' },
+    { type: 'rule-remove', kind: 'phrase', pattern: 'תוספות', replacement: 'תוס' },
+  ])
+  assert.match(validateChangeSet([{ type: 'rule-add', kind: 'nope', pattern: 'א', replacement: 'ב' }], base).error, /לא מוכר/)
+  assert.match(validateChangeSet([{ type: 'rule-add', kind: 'section', pattern: 'ברכות', replacement: '' }], base).error, /חובה/)
+  assert.match(validateChangeSet([{ type: 'rule-add', kind: 'novellae_prefix', pattern: 'חידושי הר', replacement: '' }], base).error, /מילה אחת/)
+  assert.match(validateChangeSet([{ type: 'rule-remove', kind: 'phrase', pattern: 'אין', replacement: 'כזה' }], base).error, /לא נמצא/)
+
+  const { state, results } = applyChangeSet(base, [...checked.ops, { type: 'rule-add', kind: 'phrase', pattern: 'שוע', replacement: 'שולחן ערוך' }])
+  assert.deepEqual(results.map((r) => r.status), ['applied', 'applied', 'applied', 'noop'])
+  assert.deepEqual(listRules(state).map((r) => [r.id, r.pattern]), [[1, 'רמבם על משנה'], [5, 'משנה תורה הלכות'], [6, "it's"], [7, 'שוע']])
+  assert.match(exportDump(state), /VALUES\(6,'future_kind','it''s','x'\);\nINSERT INTO AliasRules\(id,kind,pattern,replacement\) VALUES\(7,'phrase','שוע','שולחן ערוך'\);\nCOMMIT;\n$/)
+  assert.equal(base.rules.size, 4, 'the cached state is not modified')
+})
+
+test('summarizeChangeSet lists rule changes first, with checkboxes that exclusion reads back', () => {
+  const ops = [
+    { type: 'add', book: 'בראשית', alias: 'ברא' },
+    { type: 'rule-add', kind: 'after_al', pattern: 'משנה', replacement: '' },
+    { type: 'rule-remove', kind: 'phrase', pattern: 'תוספות', replacement: 'תוס' },
+  ]
+  const { state, results } = applyChangeSet(parseDump(WITH_RULES), ops, [2])
+  assert.equal(state.rules.size, 5, 'the excluded removal is not applied')
+  const s = summarizeChangeSet(results)
+  assert.equal(s.counts.rules, 1)
+  assert.equal(s.books, 1)
+  const lines = s.text.split('\n')
+  assert.equal(lines[0], '**1 שינויים בכללים הכלליים**; **1 שינויים ב-1 ספרים**: 1 הוספות, 0 מחיקות, 0 עריכות; 1 שהסימון שלהם הוסר.')
+  assert.deepEqual(lines.slice(1, 8), [
+    '',
+    '**כללים כלליים** _(טבלת AliasRules)_',
+    '- [x] ➕ כלל חדש (צירוף אחרי "על"): `משנה` ← _(השמטה)_ <!-- op:1 -->',
+    '- [ ] ~~➖ מחיקת כלל (צירוף בכתיב מקוצר): `תוספות` ← `תוס`~~ <!-- op:2 -->',
+    '',
+    '**בראשית**',
+    '- [x] ➕ הוספה: `ברא` <!-- op:0 -->',
+  ])
+  assert.deepEqual(parseExcluded(s.text), [2])
 })
