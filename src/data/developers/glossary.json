@@ -1,0 +1,737 @@
+{
+ "_meta": {
+  "source": "סקר הארגון, data/terminology-he-en.json, 26.11.2026",
+  "status": "השמות בעברית הם הצעה לתצוגה בלבד. השם המקורי (באנגלית) הוא מה שמופיע ב-GitHub — אין לשנות שמות של תוויות שאוטומציה תלויה בהן."
+ },
+ "terms": [
+  {
+   "group": "labels",
+   "groupHe": "תוויות",
+   "en": "run-ci",
+   "he": "הרץ בדיקות מלאות",
+   "explanation": "במאגרים המשתמשים בשער זה, למשל otzaria, מפעיל את הבדיקות המלאות על PR. דחיפה חדשה מסירה את התווית אוטומטית.",
+   "usage": "מתחזק/מפתח מוסיף לפי הוראות המאגר",
+   "automation": "yes"
+  },
+  {
+   "group": "labels",
+   "groupHe": "תוויות",
+   "en": "automerge",
+   "he": "מיזוג אוטומטי",
+   "explanation": "ממזג את ה-PR אוטומטית כשכל הבדיקות עברו. כל דחיפה מסירה את התגית.",
+   "usage": "מתחזק מוסיף ל-PR מוכן",
+   "automation": "yes"
+  },
+  {
+   "group": "labels",
+   "groupHe": "תוויות",
+   "en": "goldens-approved",
+   "he": "אושרו תמונות ייחוס",
+   "explanation": "מאשר שינוי מכוון בתמונות הייחוס (golden) של בדיקות ממשק.",
+   "usage": "מתחזק ממשק מאשר",
+   "automation": "yes"
+  },
+  {
+   "group": "labels",
+   "groupHe": "תוויות",
+   "en": "ui-baseline",
+   "he": "עדכון קו-בסיס ממשק",
+   "explanation": "PR שמעדכן את קו הבסיס הוויזואלי של הממשק.",
+   "usage": "מפתח ממשק",
+   "automation": "yes"
+  },
+  {
+   "group": "labels",
+   "groupHe": "תוויות",
+   "en": "flaky-ci",
+   "he": "בדיקה לא יציבה",
+   "explanation": "נוצר אוטומטית כשבדיקה נכשלה ועברה בהרצה חוזרת. מעקב אחר חוסר יציבות.",
+   "usage": "נוצר ע\"י CI; מתחזק בודק",
+   "automation": "yes"
+  },
+  {
+   "group": "labels",
+   "groupHe": "תוויות",
+   "en": "plugin-developer",
+   "he": "שייך למפתח התוסף",
+   "explanation": "הבעיה בתוסף ולא בתוכנה. נסגר אוטומטית עם הפניה למפתח התוסף.",
+   "usage": "מסווג",
+   "automation": "yes"
+  },
+  {
+   "group": "labels",
+   "groupHe": "תוויות",
+   "en": "from-app",
+   "he": "דווח מהתוכנה",
+   "explanation": "נפתח מדיווח שנשלח מתוך התוכנה (נוצר ע\"י האתר).",
+   "usage": "אוטומטי; סינון בדף הדיווחים",
+   "automation": "yes"
+  },
+  {
+   "group": "labels",
+   "groupHe": "תוויות",
+   "en": "auto-report",
+   "he": "דיווח אוטומטי",
+   "explanation": "נשלח אוטומטית מהתוכנה אחרי קריסה, בלי פעולה של המשתמש.",
+   "usage": "אוטומטי",
+   "automation": "yes"
+  },
+  {
+   "group": "labels",
+   "groupHe": "תוויות",
+   "en": "from-forum",
+   "he": "מהפורום",
+   "explanation": "נוצר מפוסט בפורום. התגית וה-marker בגוף ה-issue מפעילים תיוג אוטומטי.",
+   "usage": "אוטומטי (גשר פורום)",
+   "automation": "yes"
+  },
+  {
+   "group": "labels",
+   "groupHe": "תוויות",
+   "en": "crash",
+   "he": "קריסה",
+   "explanation": "התוכנה קרסה.",
+   "usage": "אוטומטי (triage) וידני",
+   "automation": "yes"
+  },
+  {
+   "group": "labels",
+   "groupHe": "תוויות",
+   "en": "performance",
+   "he": "ביצועים",
+   "explanation": "האטה, תקיעה או צריכת משאבים חריגה.",
+   "usage": "אוטומטי (triage) וידני",
+   "automation": "yes"
+  },
+  {
+   "group": "labels",
+   "groupHe": "תוויות",
+   "en": "platform:windows",
+   "he": "Windows",
+   "explanation": "מערכת ההפעלה בה התרחשה הבעיה.",
+   "usage": "אוטומטי (האתר)",
+   "automation": "yes"
+  },
+  {
+   "group": "labels",
+   "groupHe": "תוויות",
+   "en": "platform:macos",
+   "he": "macOS",
+   "explanation": "מערכת ההפעלה בה התרחשה הבעיה.",
+   "usage": "אוטומטי (האתר)",
+   "automation": "yes"
+  },
+  {
+   "group": "labels",
+   "groupHe": "תוויות",
+   "en": "platform:linux",
+   "he": "Linux",
+   "explanation": "מערכת ההפעלה בה התרחשה הבעיה.",
+   "usage": "אוטומטי (האתר)",
+   "automation": "yes"
+  },
+  {
+   "group": "labels",
+   "groupHe": "תוויות",
+   "en": "platform:android",
+   "he": "Android",
+   "explanation": "מערכת ההפעלה בה התרחשה הבעיה.",
+   "usage": "אוטומטי (האתר)",
+   "automation": "yes"
+  },
+  {
+   "group": "labels",
+   "groupHe": "תוויות",
+   "en": "platform:ios",
+   "he": "iOS",
+   "explanation": "מערכת ההפעלה בה התרחשה הבעיה.",
+   "usage": "אוטומטי (האתר)",
+   "automation": "yes"
+  },
+  {
+   "group": "labels",
+   "groupHe": "תוויות",
+   "en": "bug",
+   "he": "באג",
+   "explanation": "משהו לא עובד כצפוי. (בחפיפה חלקית עם Issue Type \"Bug\")",
+   "usage": "ידני/אוטומטי",
+   "automation": "unknown"
+  },
+  {
+   "group": "labels",
+   "groupHe": "תוויות",
+   "en": "suggestion",
+   "he": "הצעה",
+   "explanation": "הצעת שיפור מהמשתמש (בעיקר מדיווחי תוכנה).",
+   "usage": "אוטומטי (האתר)",
+   "automation": "yes"
+  },
+  {
+   "group": "labels",
+   "groupHe": "תוויות",
+   "en": "enhancement",
+   "he": "שיפור",
+   "explanation": "בקשת תכונה או שיפור. (בחפיפה עם Issue Type \"Feature\")",
+   "usage": "ידני",
+   "automation": "unknown"
+  },
+  {
+   "group": "labels",
+   "groupHe": "תוויות",
+   "en": "search",
+   "he": "חיפוש",
+   "explanation": "קשור למנוע החיפוש ולתוצאותיו.",
+   "usage": "ידני/אוטומטי",
+   "automation": "unknown"
+  },
+  {
+   "group": "labels",
+   "groupHe": "תוויות",
+   "en": "PDF",
+   "he": "PDF",
+   "explanation": "קשור להצגת/עיבוד PDF.",
+   "usage": "ידני",
+   "automation": "unknown"
+  },
+  {
+   "group": "labels",
+   "groupHe": "תוויות",
+   "en": "plugin-sdk",
+   "he": "SDK לתוספים",
+   "explanation": "קשור לממשק הפיתוח לתוספים.",
+   "usage": "ידני",
+   "automation": "unknown"
+  },
+  {
+   "group": "labels",
+   "groupHe": "תוויות",
+   "en": "codex",
+   "he": "נוצר ע\"י סוכן",
+   "explanation": "עבודה שנוצרה/הוגשה בעזרת סוכן AI (לא נבדק אם אוטומציה קוראת לה).",
+   "usage": "ידני/סוכן",
+   "automation": "unknown"
+  },
+  {
+   "group": "labels",
+   "groupHe": "תוויות",
+   "en": "wiki-log",
+   "he": "יומן ויקי",
+   "explanation": "יומן אוטומטי של עריכות הוויקי.",
+   "usage": "אוטומטי",
+   "automation": "unknown"
+  },
+  {
+   "group": "labels",
+   "groupHe": "תוויות",
+   "en": "dependencies",
+   "he": "עדכון תלויות",
+   "explanation": "עדכון מכוון של תלויות וקובץ הנעילה (Dependabot/Renovate).",
+   "usage": "אוטומטי",
+   "automation": "yes"
+  },
+  {
+   "group": "labels",
+   "groupHe": "תוויות",
+   "en": "good first issue",
+   "he": "מתאים למתחיל",
+   "explanation": "משימה מוגדרת היטב, מתאימה לתורם חדש. תגית סטנדרטית של GitHub (מזינה את דף ההצטרפות של GitHub).",
+   "usage": "מתחזק מסמן",
+   "automation": "yes"
+  },
+  {
+   "group": "labels",
+   "groupHe": "תוויות",
+   "en": "help wanted",
+   "he": "דרושה עזרה",
+   "explanation": "המתחזקים מבקשים תורם. תגית סטנדרטית של GitHub.",
+   "usage": "מתחזק מסמן",
+   "automation": "yes"
+  },
+  {
+   "group": "labels",
+   "groupHe": "תוויות",
+   "en": "duplicate",
+   "he": "כפילות",
+   "explanation": "כבר קיים issue/PR זהה.",
+   "usage": "ידני",
+   "automation": "yes"
+  },
+  {
+   "group": "labels",
+   "groupHe": "תוויות",
+   "en": "invalid",
+   "he": "לא תקין",
+   "explanation": "הדיווח אינו תקף או אינו בר-טיפול.",
+   "usage": "ידני",
+   "automation": "no"
+  },
+  {
+   "group": "labels",
+   "groupHe": "תוויות",
+   "en": "wontfix",
+   "he": "לא יטופל",
+   "explanation": "הוחלט לא לטפל.",
+   "usage": "ידני",
+   "automation": "no"
+  },
+  {
+   "group": "labels",
+   "groupHe": "תוויות",
+   "en": "question",
+   "he": "שאלה",
+   "explanation": "נדרש מידע נוסף / שאלה ולא תקלה.",
+   "usage": "ידני",
+   "automation": "no"
+  },
+  {
+   "group": "labels",
+   "groupHe": "תוויות",
+   "en": "documentation",
+   "he": "תיעוד",
+   "explanation": "שיפור או תוספת תיעוד.",
+   "usage": "ידני",
+   "automation": "no"
+  },
+  {
+   "group": "issue_types",
+   "groupHe": "סוגי issue",
+   "en": "Bug",
+   "he": "באג",
+   "explanation": "תקלה: התנהגות לא צפויה.",
+   "usage": "",
+   "automation": "no"
+  },
+  {
+   "group": "issue_types",
+   "groupHe": "סוגי issue",
+   "en": "Feature",
+   "he": "תכונה",
+   "explanation": "בקשה, רעיון או יכולת חדשה.",
+   "usage": "",
+   "automation": "no"
+  },
+  {
+   "group": "issue_types",
+   "groupHe": "סוגי issue",
+   "en": "Task",
+   "he": "משימה",
+   "explanation": "עבודה מוגדרת (כולל תיקון קטן או משימה טכנית).",
+   "usage": "",
+   "automation": "no"
+  },
+  {
+   "group": "issue_fields",
+   "groupHe": "שדות issue",
+   "en": "Priority",
+   "he": "עדיפות",
+   "explanation": "דחיפות הטיפול. ערכים: Urgent=דחוף, High=גבוהה, Medium=בינונית, Low=נמוכה.",
+   "usage": "",
+   "automation": "unknown"
+  },
+  {
+   "group": "issue_fields",
+   "groupHe": "שדות issue",
+   "en": "Effort",
+   "he": "מאמץ",
+   "explanation": "גודל העבודה המשוער. Low=קטן, Medium=בינוני, High=גדול. משמש גם לזיהוי משימות לתורם חדש.",
+   "usage": "",
+   "automation": "unknown"
+  },
+  {
+   "group": "project_statuses",
+   "groupHe": "מצבים בלוח הפרויקט",
+   "en": "Needs triage",
+   "he": "ממתין לסיווג",
+   "explanation": "דיווח חדש שטרם נבדק.",
+   "usage": "",
+   "automation": "no"
+  },
+  {
+   "group": "project_statuses",
+   "groupHe": "מצבים בלוח הפרויקט",
+   "en": "Needs info",
+   "he": "ממתין למידע",
+   "explanation": "חסר מידע מהמדווח או ממפתח אחר. השעון עוצר.",
+   "usage": "",
+   "automation": "no"
+  },
+  {
+   "group": "project_statuses",
+   "groupHe": "מצבים בלוח הפרויקט",
+   "en": "Ready",
+   "he": "מוכן לטיפול",
+   "explanation": "מוגדר היטב וניתן לקחת.",
+   "usage": "",
+   "automation": "no"
+  },
+  {
+   "group": "project_statuses",
+   "groupHe": "מצבים בלוח הפרויקט",
+   "en": "In progress",
+   "he": "בעבודה",
+   "explanation": "יש מטפל או PR פתוח.",
+   "usage": "",
+   "automation": "no"
+  },
+  {
+   "group": "project_statuses",
+   "groupHe": "מצבים בלוח הפרויקט",
+   "en": "In review",
+   "he": "בסקירה",
+   "explanation": "PR ממתין לסקירה או לתיקוני סקירה.",
+   "usage": "",
+   "automation": "no"
+  },
+  {
+   "group": "project_statuses",
+   "groupHe": "מצבים בלוח הפרויקט",
+   "en": "Merged, not released",
+   "he": "מוזג, טרם שוחרר",
+   "explanation": "התיקון במוזג אך עוד לא בגרסה שפורסמה.",
+   "usage": "",
+   "automation": "no"
+  },
+  {
+   "group": "project_statuses",
+   "groupHe": "מצבים בלוח הפרויקט",
+   "en": "Done",
+   "he": "הושלם",
+   "explanation": "נסגר או שוחרר.",
+   "usage": "",
+   "automation": "no"
+  },
+  {
+   "group": "pr_states",
+   "groupHe": "מצבי PR",
+   "en": "Draft",
+   "he": "טיוטה",
+   "explanation": "PR שעוד לא מוכן לסקירה.",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "pr_states",
+   "groupHe": "מצבי PR",
+   "en": "Open",
+   "he": "פתוח",
+   "explanation": "ממתין לסקירה/בדיקות.",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "pr_states",
+   "groupHe": "מצבי PR",
+   "en": "Merged",
+   "he": "מוזג",
+   "explanation": "שולב בענף היעד.",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "pr_states",
+   "groupHe": "מצבי PR",
+   "en": "Closed",
+   "he": "נסגר ללא מיזוג",
+   "explanation": "נדחה או ננטש.",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "pr_states",
+   "groupHe": "מצבי PR",
+   "en": "Mergeable",
+   "he": "ניתן למיזוג",
+   "explanation": "אין התנגשות עם ענף היעד. זה לא אומר שהבדיקות עברו או שיש אישור",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "pr_states",
+   "groupHe": "מצבי PR",
+   "en": "Conflicting",
+   "he": "יש התנגשות",
+   "explanation": "השינויים מתנגשים בענף היעד. מחבר ה-PR צריך לעדכן את הענף (rebase או merge)",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "pr_states",
+   "groupHe": "מצבי PR",
+   "en": "Ready for review",
+   "he": "מוכן לסקירה",
+   "explanation": "ה-PR כבר אינו טיוטה. כדאי לבקש סקירה ממתחזק המאגר (Request review)",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "review_states",
+   "groupHe": "מצבי סקירה",
+   "en": "Review required",
+   "he": "נדרשת סקירה",
+   "explanation": "",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "review_states",
+   "groupHe": "מצבי סקירה",
+   "en": "Changes requested",
+   "he": "נדרשים תיקונים",
+   "explanation": "",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "review_states",
+   "groupHe": "מצבי סקירה",
+   "en": "Approved",
+   "he": "אושר",
+   "explanation": "",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "review_states",
+   "groupHe": "מצבי סקירה",
+   "en": "Commented",
+   "he": "הערות בלבד",
+   "explanation": "אינו אישור ואינו חסימה",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "ci_results",
+   "groupHe": "תוצאות בדיקות (CI)",
+   "en": "Success",
+   "he": "עבר",
+   "explanation": "הבדיקה רצה על הקומיט האחרון ועברה",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "ci_results",
+   "groupHe": "תוצאות בדיקות (CI)",
+   "en": "Failure",
+   "he": "נכשל",
+   "explanation": "דורש פעולה",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "ci_results",
+   "groupHe": "תוצאות בדיקות (CI)",
+   "en": "Pending",
+   "he": "רץ/ממתין",
+   "explanation": "הבדיקה עדיין רצה, או ממתינה לתנאי (למשל תווית). חוסם מיזוג עד שתסתיים",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "ci_results",
+   "groupHe": "תוצאות בדיקות (CI)",
+   "en": "Skipped",
+   "he": "דולג",
+   "explanation": "הבדיקה לא רצה. זה יכול להיות כי לא היה צורך (אין שינוי בנתיבים שלה), או כי היא לא הופעלה (למשל בלי run-ci). דולג אינו \"עבר\"",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "ci_results",
+   "groupHe": "תוצאות בדיקות (CI)",
+   "en": "Flaky",
+   "he": "לא יציב",
+   "explanation": "נכשל ועבר בהרצה חוזרת (תגית flaky-ci)",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "ci_results",
+   "groupHe": "תוצאות בדיקות (CI)",
+   "en": "CI result: skipped",
+   "he": "הבדיקות המלאות לא רצו",
+   "explanation": "ב-otzaria הבדיקות המלאות רצות רק אחרי שמתחזק מוסיף run-ci. עד אז ה-PR לא נבדק, גם אם GitHub מציג אותו כתקין",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "common_actions",
+   "groupHe": "פעולות נפוצות",
+   "en": "Triage",
+   "he": "סיווג",
+   "explanation": "",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "common_actions",
+   "groupHe": "פעולות נפוצות",
+   "en": "Assign",
+   "he": "הקצאה",
+   "explanation": "",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "common_actions",
+   "groupHe": "פעולות נפוצות",
+   "en": "Transfer issue",
+   "he": "העברה למאגר אחר",
+   "explanation": "",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "common_actions",
+   "groupHe": "פעולות נפוצות",
+   "en": "Fork",
+   "he": "פיצול (עותק אישי)",
+   "explanation": "",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "common_actions",
+   "groupHe": "פעולות נפוצות",
+   "en": "Pull request",
+   "he": "בקשת מיזוג",
+   "explanation": "",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "common_actions",
+   "groupHe": "פעולות נפוצות",
+   "en": "Review",
+   "he": "סקירה",
+   "explanation": "",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "common_actions",
+   "groupHe": "פעולות נפוצות",
+   "en": "Merge",
+   "he": "מיזוג",
+   "explanation": "",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "common_actions",
+   "groupHe": "פעולות נפוצות",
+   "en": "Squash",
+   "he": "מיזוג מרוכז",
+   "explanation": "",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "common_actions",
+   "groupHe": "פעולות נפוצות",
+   "en": "Rebase",
+   "he": "סידור מחדש",
+   "explanation": "",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "common_actions",
+   "groupHe": "פעולות נפוצות",
+   "en": "Release",
+   "he": "שחרור גרסה",
+   "explanation": "",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "common_actions",
+   "groupHe": "פעולות נפוצות",
+   "en": "Milestone",
+   "he": "ציון דרך (גרסה מתוכננת)",
+   "explanation": "",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "common_actions",
+   "groupHe": "פעולות נפוצות",
+   "en": "Sub-issue",
+   "he": "תת-משימה",
+   "explanation": "",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "common_actions",
+   "groupHe": "פעולות נפוצות",
+   "en": "Blocked by",
+   "he": "חסום ע\"י",
+   "explanation": "",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "common_actions",
+   "groupHe": "פעולות נפוצות",
+   "en": "Maintainer",
+   "he": "מתחזק",
+   "explanation": "",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "common_actions",
+   "groupHe": "פעולות נפוצות",
+   "en": "Contributor",
+   "he": "תורם",
+   "explanation": "",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "common_actions",
+   "groupHe": "פעולות נפוצות",
+   "en": "Reporter",
+   "he": "מדווח",
+   "explanation": "",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "common_actions",
+   "groupHe": "פעולות נפוצות",
+   "en": "Repository",
+   "he": "מאגר",
+   "explanation": "",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "common_actions",
+   "groupHe": "פעולות נפוצות",
+   "en": "Branch",
+   "he": "ענף",
+   "explanation": "",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "common_actions",
+   "groupHe": "פעולות נפוצות",
+   "en": "Commit",
+   "he": "שמירה (commit)",
+   "explanation": "",
+   "usage": "",
+   "automation": ""
+  },
+  {
+   "group": "common_actions",
+   "groupHe": "פעולות נפוצות",
+   "en": "CI",
+   "he": "בדיקות אוטומטיות",
+   "explanation": "",
+   "usage": "",
+   "automation": ""
+  }
+ ]
+}
