@@ -28,6 +28,8 @@ const PageMapEntrySchema = new mongoose.Schema({
   pageNumber: { type: Number },
   expectedUpdatedAt: { type: Date },
   imageSha256: { type: String },
+  // Internal display geometry. Worker envelopes continue to use the existing contract.
+  displayImageSize: { type: [Number], default: undefined },
 }, { _id: false });
 
 // גוף ה-ack שנשמר ומוחזר כמו שהוא לעובד (ack.schema.json בחוזה השירות)

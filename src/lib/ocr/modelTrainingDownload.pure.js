@@ -6,6 +6,7 @@
 //   - download.json — מה יש בקובץ ומאיפה (עבודה, inputSha256, העמודים, מצב ה-layout לכל עמוד).
 // הארכיון שבדיסק והמעטפה לשירות אינם משתנים; התוספות קיימות רק בקובץ שהמנהל מוריד.
 // imports יחסיים/חבילות בלבד (נבדק ב-node:test).
+import { layoutForDisplay } from './ocrLayoutGeometry.js';
 import { strFromU8, strToU8 } from 'fflate';
 
 export const DOWNLOAD_SCHEMA_VERSION = 1;
@@ -54,7 +55,7 @@ export function layoutEntry({ pageId, record, imageSha256Now = null }) {
     pipelineVersion: record.pipelineVersion || null, receivedAt: record.receivedAt || null,
     ocrImageSha256: ocrImage, imageSha256Now,
     sameImageAsOcr: ocrImage && imageSha256Now ? ocrImage === imageSha256Now : null,
-    layout,
+    layout: layoutForDisplay(layout, record.displayImageSize),
   } };
 }
 

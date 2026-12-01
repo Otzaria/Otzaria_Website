@@ -2,7 +2,7 @@
 // Storage is supplied by the live installation, not bundled build assets.
 //
 // תמונות העמודים שבאתר מוקטנות (scale 2 ותקרת 1200×1600, JPEG) כדי שהעורך יישאר קל. אימון מודל לספר
-// צריך את הרזולוציה המקורית, ולכן ה-PDF שהועלה נשמר כמו שהוא ומרונדר מחדש רק בהכנת חומר אימון.
+// צריך את הרזולוציה המקורית, ולכן ה-PDF שהועלה נשמר כמו שהוא ומרונדר מחדש בהכנת חומר אימון. בזיהוי רגיל מועתקים עמודי המקור ל־PDF הקלט.
 // - השורש: BOOK_SOURCE_DIR, ברירת מחדל <cwd>/storage/book-sources — **לא** תחת public/ (src/app/uploads
 //   מגיש כל קובץ שם לכולם). storage/ ב-.gitignore, מוחרג מ-tracing ומקושר בין פריסות.
 // - מבנה: <root>/<bookId>/source.pdf; ב-Book.sourcePdf נשמרים sha256, גודל ומספר העמודים.

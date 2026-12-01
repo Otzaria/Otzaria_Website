@@ -1,5 +1,6 @@
 // צורת התשובה של GET /api/page-content/ocr-data (נתוני OCR מקומי לעמוד: layout, metadata,
 // אזהרות, בדיקת התמונה) — מודול טהור, imports יחסיים בלבד (נבדק ב-node:test).
+import { layoutForDisplay } from './ocrLayoutGeometry.js';
 import { ocrWarningLabel } from './ocrWarningLabels.js';
 import { PENDING_CONFLICT_STATUSES } from './ocrConflictView.js';
 
@@ -54,7 +55,7 @@ const iso = (d) => (d ? new Date(d).toISOString() : null);
  * }} args
  */
 export function serializeOcrPageData({ page, record, state, contentSha256, image }) {
-  const layout = record.layoutStatus === 'ok' ? parseJson(record.layoutJson) : null;
+  const layout = record.layoutStatus === 'ok' ? layoutForDisplay(parseJson(record.layoutJson), record.displayImageSize) : null;
   const expected = typeof record.imageSha256 === 'string' ? record.imageSha256 : null;
   const layoutImage = layout && typeof layout.image === 'object' ? layout.image : null;
   const sizeMatches = layoutImage && image && image.width != null && image.height != null
