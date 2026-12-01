@@ -58,6 +58,13 @@ test('unknown kinds are ignored', () => {
   assert.deepEqual(derivedAliases('תוספות על ברכות', rules), [])
 })
 
+test('invalid rows are skipped like the app does: empty pattern, empty required replacement', () => {
+  const rules = compileRules(rows(['phrase', 'תוספות'], ['collective', 'רמבם על משנה'], ['section', 'ברכות'], ['phrase', '', 'תוס'], ['after_al', '']))
+  assert.equal(rules.size, 0)
+  assert.deepEqual(derivedAliases('רמבם על משנה ברכות', rules), [])
+  assert.deepEqual(derivedAliases('תוספות על ברכות', rules), [])
+})
+
 test('the comparison form drops inner "על"/"מסכת" and double vav/yod, like the app', () => {
   assert.equal(comparisonForm('ריטבא על מסכת ראש השנה'), 'ריטבא ראש השנה')
   assert.equal(comparisonForm('על התורה'), 'על התורה')

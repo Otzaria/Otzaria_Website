@@ -52,6 +52,8 @@ const isNormalized = (s) => /^[א-תa-z0-9 ]+$/.test(s) && s === s.trim() && !s.
 export function compileRules(rows) {
   const rules = { collective: [], section: [], novellae: [], phrases: new Map(), size: 0 }
   for (const r of [...rows].sort((a, b) => a.id - b.id)) {
+    // שורה פסולה נשמטת כמו באפליקציה, גם אם עקפה את validate-db.sh
+    if (!r.pattern || (!r.replacement && !EMPTY_REPLACEMENT_KINDS.has(r.kind))) continue
     if (r.kind === 'collective') rules.collective.push(r)
     else if (r.kind === 'section') rules.section.push(r)
     else if (r.kind === 'novellae_prefix') rules.novellae.push(r)
