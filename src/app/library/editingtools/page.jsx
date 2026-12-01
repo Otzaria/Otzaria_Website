@@ -229,7 +229,7 @@ export default function EditingToolsPage() {
                             <li>הורד קובץ HTML יחיד</li>
                             <li>פתח אותו בדפדפן (Chrome, Firefox, Edge)</li>
                             <li>ערוך טקסטים עם כל הכלים המתקדמים</li>
-                            <li>שמור את העבודה למחשב שלך</li>
+                            <li>שמור את העבודה למחשב שלך (בכרום ובאדג&apos; ישירות לקובץ שפתחת, בפיירפוקס כהורדה)</li>
                           </ul>
                         </div>
                       </div>
