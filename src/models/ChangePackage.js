@@ -19,6 +19,9 @@ const ChangePackageSchema = new mongoose.Schema({
   createdBy: imm(String, { enum: ['service', 'volunteer'], required: true }),
   createdById: imm(mongoose.Schema.Types.ObjectId, { ref: 'User', default: null }),
   serviceChangeId: imm(String, { default: null }),
+  // 'pr' — החבילה מתפרסמת רק כ-PR גם כשמצב הפרסום הכללי direct (אישור של כלל בניסיון); null — לפי המצב הכללי.
+  publishMode: imm(String, { enum: ['pr', null], default: null }),
+  trialRule: imm(String, { default: null }),
 }, { timestamps: { createdAt: true, updatedAt: false } });
 
 ChangePackageSchema.index({ report: 1, createdAt: -1 });

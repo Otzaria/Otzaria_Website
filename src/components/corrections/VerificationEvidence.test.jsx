@@ -75,4 +75,27 @@ describe('VerificationEvidence', () => {
       expect(screen.queryByText('qwen3-8b')).toBeNull()
     })
   })
+  it('תפקיד הראיה מוצג בעברית; בלי role — בלי תווית', () => {
+    const items = [
+      { kind: 'parallel_text', snippet: 'א', role: 'same_work_witness' },
+      { kind: 'parallel_text', snippet: 'ב', role: 'quotation' },
+      { kind: 'parallel_text', snippet: 'ג', role: 'copy_of:grp1' },
+      { kind: 'lexical', snippet: 'ד', role: 'weak_lexical' },
+      { kind: 'lexical', snippet: 'ה' },
+    ]
+    render(<VerificationEvidence verification={{ decision: 'approved', reasonCode: 'ok', evidence: items }} />)
+    expect(screen.getByText('עד מאותו חיבור')).toBeInTheDocument()
+    expect(screen.getByText('ציטוט בחיבור אחר')).toBeInTheDocument()
+    expect(screen.getByText('עותק של אותו נוסח (נספר כמקור אחד)')).toBeInTheDocument()
+    expect(screen.getByText('ראיה מילונית חלשה')).toBeInTheDocument()
+    expect(screen.getAllByTestId('evidence-role')).toHaveLength(4)
+  })
+
+  it('אישור של כלל בניסיון — תווית "כלל בניסיון — PR"; בלעדיו — אין', () => {
+    const { unmount } = render(<VerificationEvidence verification={{ decision: 'approved', reasonCode: 'ok', trialRule: 'approve_quote_lexical' }} />)
+    expect(screen.getByText('כלל בניסיון — PR')).toBeInTheDocument()
+    unmount()
+    render(<VerificationEvidence verification={{ decision: 'approved', reasonCode: 'ok' }} />)
+    expect(screen.queryByText('כלל בניסיון — PR')).toBeNull()
+  })
 })

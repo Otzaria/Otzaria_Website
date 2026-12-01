@@ -1,7 +1,7 @@
 'use client'
 
 import {
-  VERIFY_DECISION_LABELS, VERIFY_REASON_LABELS, EVIDENCE_KIND_LABELS, EVIDENCE_SUPPORTS_LABELS,
+  VERIFY_DECISION_LABELS, VERIFY_REASON_LABELS, EVIDENCE_KIND_LABELS, EVIDENCE_SUPPORTS_LABELS, TRIAL_RULE_LABEL, evidenceRoleLabel,
 } from '@/lib/corrections/states'
 
 // כמה פריטי ראיה מוצגים לפני "הצגת כל הראיות" (השירות מחזיר עד 24).
@@ -15,11 +15,13 @@ const TONE = {
 function EvidenceItem({ item }) {
   const where = [item.source, item.edition, item.ref, item.page ? `עמוד ${item.page}` : null].filter(Boolean).join(' · ')
   const supports = item.supports ? EVIDENCE_SUPPORTS_LABELS[item.supports] : null
+  const role = evidenceRoleLabel(item.role)
   return (
     <li className="rounded-lg border border-outline-variant bg-white p-2 space-y-1 min-w-0">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
         <span className="font-medium">{EVIDENCE_KIND_LABELS[item.kind] || item.kind || 'ראיה'}</span>
         {supports && <span className={`rounded-full border px-2 py-0.5 ${TONE[item.supports]}`}>{supports}</span>}
+        {role && <span className="rounded-full border border-outline-variant bg-surface-variant/40 px-2 py-0.5 text-on-surface/70" data-testid="evidence-role">{role}</span>}
         {typeof item.score === 'number' && <span className="text-on-surface/60">ציון {item.score.toFixed(2)}</span>}
       </div>
       {where && <div className="text-xs text-on-surface/60 break-words">{where}</div>}
@@ -42,12 +44,18 @@ export default function VerificationEvidence({ verification, source = null }) {
   if (source?.matchBasis === 'tags') notes.push('השורה אותרה לפי התוכן בלי התגיות — בקובץ התגיות שונות מאלה שבדיווח, והשינוי מחושב על השורה שבקובץ.')
   if (source?.pathMatch === 'name_fallback') notes.push('הקובץ אותר לפי שם הספר או שם הקובץ, כי הנתיב שנשלח מהתוכנה חסר או לא עדכני.')
   const rest = evidence.slice(SHOWN)
+  const trialRule = typeof verification.trialRule === 'string' && verification.trialRule ? verification.trialRule : null
   const explanation = typeof verification.volunteerExplanation?.text === 'string' && verification.volunteerExplanation.text ? verification.volunteerExplanation : null
   return (
     <section className="glass rounded-xl p-4 space-y-3 text-sm" aria-label="ממצאי שירות הבדיקה">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="font-bold text-base">ממצאי שירות הבדיקה</h3>
-        <span className="font-medium">{VERIFY_DECISION_LABELS[decision] || decision}</span>
+        <span className="flex flex-wrap items-baseline gap-2">
+          {trialRule && (
+            <span className="rounded-full border border-info-200 bg-info-50 text-info-800 px-2 py-0.5 text-xs" title={trialRule} dir="rtl">{TRIAL_RULE_LABEL}</span>
+          )}
+          <span className="font-medium">{VERIFY_DECISION_LABELS[decision] || decision}</span>
+        </span>
       </div>
       {(reason || verification.message) && (
         <div className="space-y-1">
