@@ -1,0 +1,55 @@
+/**
+ * הלשוניות של אזור המפתחים ומי רואה כל אחת — לוגיקה טהורה (נבדקת ב-sections.test.mjs).
+ *
+ * audience:
+ *   member    — כל משתמש מחובר. כל /library/developers דורש התחברות (protected-routes.js), כמו שאר
+ *               /library/**: התוכן הסטטי (קטלוג, מילון, מסלול הצטרפות) אינו סודי, אבל ההתחברות
+ *               שומרת על מוסכמת "/library/** פרטי ו-no-store", ובהמשך גם מונעת שימוש אנונימי
+ *               בטוקן ה-GitHub של האתר. ההרשמה לאתר פתוחה לכל מי שרוצה לתרום.
+ *   developer — מפתח או מנהל כללי בלבד (hasAppReportsAccess): התורים הפנימיים.
+ */
+import { hasAppReportsAccess } from '../roles.js'
+
+export const DEVHUB_BASE = '/library/developers'
+
+/** @type {ReadonlyArray<{id:string, href:string, label:string, shortLabel?:string, icon:string, audience:'member'|'developer'}>} */
+export const DEVHUB_SECTIONS = Object.freeze([
+  { id: 'overview', href: DEVHUB_BASE, label: 'מסלול הצטרפות', shortLabel: 'הצטרפות', icon: 'school', audience: 'member' },
+  { id: 'repos', href: `${DEVHUB_BASE}/repos`, label: 'קטלוג המאגרים', shortLabel: 'מאגרים', icon: 'account_tree', audience: 'member' },
+  { id: 'tasks', href: `${DEVHUB_BASE}/tasks`, label: 'משימות פתוחות', shortLabel: 'משימות', icon: 'task_alt', audience: 'member' },
+  { id: 'reviews', href: `${DEVHUB_BASE}/reviews`, label: 'תור הסקירה', shortLabel: 'סקירה', icon: 'rate_review', audience: 'member' },
+  { id: 'maintainer', href: `${DEVHUB_BASE}/maintainer`, label: 'תצוגת מתחזק', shortLabel: 'מתחזק', icon: 'manage_accounts', audience: 'member' },
+  { id: 'glossary', href: `${DEVHUB_BASE}/glossary`, label: 'מילון מונחים', shortLabel: 'מילון', icon: 'label', audience: 'member' },
+  { id: 'triage', href: `${DEVHUB_BASE}/queues/triage`, label: 'דיווחים לטיפול', shortLabel: 'דיווחים', icon: 'bug_report', audience: 'developer' },
+  { id: 'transfer', href: `${DEVHUB_BASE}/queues/transfer`, label: 'תור העברות', shortLabel: 'העברות', icon: 'swap_horiz', audience: 'developer' },
+  { id: 'resolved', href: `${DEVHUB_BASE}/queues/resolved`, label: 'אימות פתרונות', shortLabel: 'אימות', icon: 'fact_check', audience: 'developer' },
+  { id: 'logs', href: `${DEVHUB_BASE}/queues/logs`, label: 'לוגים ואבחון', shortLabel: 'לוגים', icon: 'terminal', audience: 'developer' },
+  { id: 'actions', href: `${DEVHUB_BASE}/actions`, label: 'פעולות', shortLabel: 'פעולות', icon: 'edit', audience: 'developer', requires: 'actions' },
+])
+
+/** האם הצופה רשאי לראות לשונית מסוג audience */
+export function canSeeAudience(user, audience) {
+  if (!user) return false
+  return audience === 'member' ? true : hasAppReportsAccess(user)
+}
+
+/**
+ * הלשוניות שהצופה רואה, לפי הסדר. requires:'actions' — רק כשחבילת הפעולות פועלת (DEVELOPER_HUB_ACTIONS_ENABLED).
+ * @param {{ actionsEnabled?: boolean }} [opts]
+ */
+export function devhubTabs(user, { actionsEnabled = false } = {}) {
+  return DEVHUB_SECTIONS.filter((s) => canSeeAudience(user, s.audience) && (s.requires !== 'actions' || actionsEnabled))
+}
+
+/** הלשונית הפעילה לפי הכתובת: ההתאמה הארוכה ביותר (כך ש-/repos לא נבלע ב-/) */
+export function activeSectionId(pathname, sections = DEVHUB_SECTIONS) {
+  const path = String(pathname || '').replace(/\/+$/, '')
+  let best = null
+  for (const s of sections) {
+    if ((path === s.href || path.startsWith(s.href + '/')) && (!best || s.href.length > best.href.length)) best = s
+  }
+  return best?.id ?? null
+}
+
+/** ההסבר במסך "אין הרשאה" של התורים הפנימיים */
+export const DEVELOPER_ONLY_TEXT = 'המסך פתוח למפתחים ולמנהל כללי. אם אתה אמור לראות אותו, פנה למנהל האתר.'

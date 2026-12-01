@@ -47,9 +47,11 @@ export function unreadMessagesLabel(count) {
 /**
  * הקישורים בתפריט החשבון, לפי הסדר. ההתנתקות אינה כאן — היא כפתור (signOut), לא קישור.
  * "ניהול" — רק למורשים (adminHref), עם מונה ההודעות שלא נקראו.
+ * "אזור המפתחים" — לכל מחובר, רק כשהמתג דולק (developerHub; ראו src/lib/devhub/flags.js).
  */
-export function accountMenuLinks(role, unreadMessages = 0) {
+export function accountMenuLinks(role, unreadMessages = 0, { developerHub = false } = {}) {
   const links = [{ href: '/library/dashboard', label: 'האזור האישי', icon: 'dashboard' }]
+  if (developerHub) links.push({ href: '/library/developers', label: 'אזור המפתחים', icon: 'code' })
   const admin = adminHref(role)
   if (admin) {
     links.push({

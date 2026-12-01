@@ -1,0 +1,517 @@
+{
+ "_meta": {
+  "source": "סקר הארגון, data/repository-dependencies.csv (29.11.2026), נמצא בסריקת קבצי התלויות וה-workflows של המאגרים",
+  "scope": "רק תלויות בין מאגרים ציבוריים שבקטלוג; בלי אזכורים בתיעוד בלבד (doc-link). צילום — לא מתעדכן מעצמו.",
+  "kinds": {
+   "code": "תלות קוד (pubspec / cargo / npm)",
+   "workflow": "workflow שקורא מהמאגר האחר",
+   "trigger": "הפעלה (dispatch) של המאגר האחר"
+  }
+ },
+ "dependencies": [
+  {
+   "from": "LinkerToOtzaria",
+   "to": "SefariaExport",
+   "kind": "workflow",
+   "type": "workflow-gh-api/cli",
+   "evidence": ".github/workflows/relink.yml:333 ; .github/workflows/relink.yml:610"
+  },
+  {
+   "from": "LinkerToOtzaria",
+   "to": "SeforimLibrary",
+   "kind": "workflow",
+   "type": "workflow-gh-api/cli",
+   "evidence": ".github/workflows/relink.yml:334 ; .github/workflows/relink.yml:595"
+  },
+  {
+   "from": "otzaria",
+   "to": "archive",
+   "kind": "code",
+   "type": "pubspec-git-override",
+   "evidence": "pubspec.yaml:dependency_overrides.archive"
+  },
+  {
+   "from": "otzaria",
+   "to": "bidi",
+   "kind": "code",
+   "type": "pubspec-git-override",
+   "evidence": "pubspec.yaml:dependency_overrides.bidi"
+  },
+  {
+   "from": "otzaria",
+   "to": "bloc",
+   "kind": "code",
+   "type": "pubspec-git-dep",
+   "evidence": "pubspec.yaml:dependencies.bloc_concurrency (path packages/bloc_concurrency)"
+  },
+  {
+   "from": "otzaria",
+   "to": "core",
+   "kind": "code",
+   "type": "pubspec-git-override",
+   "evidence": "pubspec.yaml:dependency_overrides.characters (path pkgs/characters) ; pubspec.yaml:dependency_overrides.collection (path pkgs/collection)"
+  },
+  {
+   "from": "otzaria",
+   "to": "dart_pdf",
+   "kind": "code",
+   "type": "pubspec-git-override",
+   "evidence": "pubspec.yaml:dependency_overrides.printing (path printing) ; pubspec.yaml:dependency_overrides.pdf (path pdf)"
+  },
+  {
+   "from": "otzaria",
+   "to": "dart-xml",
+   "kind": "code",
+   "type": "pubspec-git-override",
+   "evidence": "pubspec.yaml:dependency_overrides.xml"
+  },
+  {
+   "from": "otzaria",
+   "to": "equatable",
+   "kind": "code",
+   "type": "pubspec-git-override",
+   "evidence": "pubspec.yaml:dependency_overrides.equatable"
+  },
+  {
+   "from": "otzaria",
+   "to": "flutter_file_picker",
+   "kind": "code",
+   "type": "pubspec-git-override",
+   "evidence": "pubspec.yaml:dependency_overrides.file_picker (path packages/file_picker) ; pubspec.yaml:dependency_overrides.file_picker_platform_interface (path packages/file_picker_platform_interface)"
+  },
+  {
+   "from": "otzaria",
+   "to": "flutter_inappwebview",
+   "kind": "code",
+   "type": "pubspec-git-dep",
+   "evidence": "pubspec.yaml:dependencies.flutter_inappwebview (path flutter_inappwebview)"
+  },
+  {
+   "from": "otzaria",
+   "to": "flutter_inappwebview",
+   "kind": "code",
+   "type": "pubspec-git-override",
+   "evidence": "pubspec.yaml:dependency_overrides.flutter_inappwebview_windows (path flutter_inappwebview_windows) ; pubspec.yaml:dependency_overrides.flutter_inappwebview_platform_interface (path flutter_inappwebview_platform_interface)"
+  },
+  {
+   "from": "otzaria",
+   "to": "flutter_local_notifications",
+   "kind": "code",
+   "type": "pubspec-git-override",
+   "evidence": "pubspec.yaml:dependency_overrides.flutter_local_notifications_windows (path flutter_local_notifications_windows)"
+  },
+  {
+   "from": "otzaria",
+   "to": "flutter_spinbox",
+   "kind": "code",
+   "type": "pubspec-git-dep",
+   "evidence": "pubspec.yaml:dependencies.flutter_spinbox"
+  },
+  {
+   "from": "otzaria",
+   "to": "flutter_widget_from_html",
+   "kind": "code",
+   "type": "pubspec-git-override",
+   "evidence": "pubspec.yaml:dependency_overrides.flutter_widget_from_html_core (path packages/core)"
+  },
+  {
+   "from": "otzaria",
+   "to": "flutter-quill",
+   "kind": "code",
+   "type": "pubspec-git-dep",
+   "evidence": "pubspec.yaml:dependencies.flutter_quill"
+  },
+  {
+   "from": "otzaria",
+   "to": "irondash",
+   "kind": "code",
+   "type": "pubspec-git-override",
+   "evidence": "pubspec.yaml:dependency_overrides.irondash_engine_context (path engine_context/dart)"
+  },
+  {
+   "from": "otzaria",
+   "to": "labs",
+   "kind": "code",
+   "type": "pubspec-git-override",
+   "evidence": "pubspec.yaml:dependency_overrides.timezone (path pkgs/timezone)"
+  },
+  {
+   "from": "otzaria",
+   "to": "opentype_shaper",
+   "kind": "code",
+   "type": "pubspec-hosted-dep(pub.dev, Otzaria-published)",
+   "evidence": "pubspec.yaml:dependencies.opentype_shaper"
+  },
+  {
+   "from": "otzaria",
+   "to": "otzar-HB_catalog",
+   "kind": "workflow",
+   "type": "workflow-release-asset(latest)",
+   "evidence": ".github/workflows/build-and-announce.yml:243 ; .github/workflows/build-and-announce.yml:1448"
+  },
+  {
+   "from": "otzaria",
+   "to": "otzaria_icons",
+   "kind": "code",
+   "type": "pubspec-git-dep",
+   "evidence": "pubspec.yaml:dependencies.otzaria_icons"
+  },
+  {
+   "from": "otzaria",
+   "to": "otzaria_library_updater",
+   "kind": "code",
+   "type": "pubspec-git-dep",
+   "evidence": "pubspec.yaml:dependencies.seforim_library_updater"
+  },
+  {
+   "from": "otzaria",
+   "to": "Otzaria_Offline_update",
+   "kind": "workflow",
+   "type": "workflow-git-clone",
+   "evidence": ".github/workflows/reporting_qa.yml:165"
+  },
+  {
+   "from": "otzaria",
+   "to": "otzaria_search_engine",
+   "kind": "code",
+   "type": "pubspec-hosted-dep(pub.dev, Otzaria-published)",
+   "evidence": "pubspec.yaml:dependencies.otzaria_search_engine"
+  },
+  {
+   "from": "otzaria",
+   "to": "Otzaria_Website",
+   "kind": "workflow",
+   "type": "workflow-git-clone",
+   "evidence": ".github/workflows/reporting_qa.yml:144"
+  },
+  {
+   "from": "otzaria",
+   "to": "otzaria-library",
+   "kind": "workflow",
+   "type": "workflow-raw-file",
+   "evidence": ".github/actions/fetch-biographies/action.yml:31"
+  },
+  {
+   "from": "otzaria",
+   "to": "otzaria-library",
+   "kind": "workflow",
+   "type": "workflow-release-asset(latest)",
+   "evidence": ".github/workflows/build-and-announce.yml:244 ; .github/workflows/build-and-announce.yml:1449"
+  },
+  {
+   "from": "otzaria",
+   "to": "otzaria-wpe-runtime",
+   "kind": "workflow",
+   "type": "workflow-gh-api/cli",
+   "evidence": ".github/workflows/wpe_strip_contracts.yml:57"
+  },
+  {
+   "from": "otzaria",
+   "to": "otzaria-wpe-runtime",
+   "kind": "workflow",
+   "type": "workflow-release-asset(pinned tag)",
+   "evidence": ".github/workflows/installed_plugin_probe_linux.yml:192 ; .github/workflows/perf_probe_paired.yml:258"
+  },
+  {
+   "from": "otzaria",
+   "to": "packages",
+   "kind": "code",
+   "type": "pubspec-git-override",
+   "evidence": "pubspec.yaml:dependency_overrides.flutter_svg (path third_party/packages/flutter_svg)"
+  },
+  {
+   "from": "otzaria",
+   "to": "positioned_sliver_list",
+   "kind": "code",
+   "type": "pubspec-hosted-dep(pub.dev, Otzaria-published)",
+   "evidence": "pubspec.yaml:dependencies.positioned_sliver_list"
+  },
+  {
+   "from": "otzaria",
+   "to": "provider",
+   "kind": "code",
+   "type": "pubspec-git-override",
+   "evidence": "pubspec.yaml:dependency_overrides.provider (path packages/provider)"
+  },
+  {
+   "from": "otzaria",
+   "to": "SeforimLibrary",
+   "kind": "trigger",
+   "type": "workflow-dispatch(api)",
+   "evidence": ".github/workflows/build-and-announce.yml:287 ; .github/workflows/library_index_schema_trigger.yml:67"
+  },
+  {
+   "from": "otzaria",
+   "to": "SeforimLibrary",
+   "kind": "workflow",
+   "type": "workflow-raw-file",
+   "evidence": ".github/workflows/flutter_tests.yml:293"
+  },
+  {
+   "from": "otzaria",
+   "to": "SeforimLibrary",
+   "kind": "workflow",
+   "type": "workflow-reference",
+   "evidence": ".github/workflows/build-and-announce.yml:278 ; .github/workflows/build-and-announce.yml:288"
+  },
+  {
+   "from": "otzaria",
+   "to": "SeforimLibrary",
+   "kind": "workflow",
+   "type": "workflow-release-asset(latest)",
+   "evidence": ".github/workflows/build-and-announce.yml:69 ; .github/workflows/library_index_schema_trigger.yml:53"
+  },
+  {
+   "from": "otzaria",
+   "to": "SeforimLibrary",
+   "kind": "workflow",
+   "type": "workflow-release-asset(pinned tag)",
+   "evidence": ".github/workflows/build-and-announce.yml:253"
+  },
+  {
+   "from": "otzaria",
+   "to": "SeforimMagicIndexer",
+   "kind": "workflow",
+   "type": "workflow-release-asset(latest)",
+   "evidence": ".github/workflows/build-and-announce.yml:246 ; .github/workflows/build-and-announce.yml:247"
+  },
+  {
+   "from": "otzaria",
+   "to": "toldot-gedolei-yisrael",
+   "kind": "workflow",
+   "type": "workflow-reference",
+   "evidence": ".github/actions/fetch-biographies/action.yml:4"
+  },
+  {
+   "from": "otzaria",
+   "to": "toldot-gedolei-yisrael",
+   "kind": "workflow",
+   "type": "workflow-release-asset(latest)",
+   "evidence": ".github/actions/fetch-biographies/action.yml:18"
+  },
+  {
+   "from": "otzaria",
+   "to": "tools",
+   "kind": "code",
+   "type": "pubspec-git-override",
+   "evidence": "pubspec.yaml:dependency_overrides.csslib (path pkgs/csslib) ; pubspec.yaml:dependency_overrides.html (path pkgs/html)"
+  },
+  {
+   "from": "otzaria",
+   "to": "window_manager",
+   "kind": "code",
+   "type": "pubspec-git-dep",
+   "evidence": "pubspec.yaml:dependencies.window_manager (path packages/window_manager)"
+  },
+  {
+   "from": "otzaria_library_updater",
+   "to": "SeforimLibrary",
+   "kind": "workflow",
+   "type": "workflow-reference",
+   "evidence": ".github/workflows/contract.yml:29 ; .github/workflows/contract.yml:47"
+  },
+  {
+   "from": "otzaria_mcp",
+   "to": "otzaria_search_engine",
+   "kind": "code",
+   "type": "cargo-git-dep",
+   "evidence": "mcp/Cargo.toml:28 search_engine"
+  },
+  {
+   "from": "otzaria_mcp",
+   "to": "otzaria_search_engine",
+   "kind": "code",
+   "type": "cargo-git-patch",
+   "evidence": "Cargo.toml:9 tantivy-fst"
+  },
+  {
+   "from": "otzaria_mcp",
+   "to": "tantivy",
+   "kind": "code",
+   "type": "cargo-git-patch",
+   "evidence": "Cargo.toml:10 tantivy"
+  },
+  {
+   "from": "Otzaria_Offline_update",
+   "to": "otzaria_library_updater",
+   "kind": "code",
+   "type": "pubspec-git-dep",
+   "evidence": "launcher_app/pubspec.yaml:dependencies.seforim_library_updater ; library_manager/pubspec.yaml:dependencies.seforim_library_updater"
+  },
+  {
+   "from": "Otzaria_Offline_update",
+   "to": "otzaria_search_engine",
+   "kind": "code",
+   "type": "pubspec-hosted-dep(pub.dev, Otzaria-published)",
+   "evidence": "library_manager/pubspec.yaml:dependencies.otzaria_search_engine"
+  },
+  {
+   "from": "otzaria_search_engine",
+   "to": "otzaria-semantic-search",
+   "kind": "code",
+   "type": "cargo-git-dep",
+   "evidence": "rust/Cargo.toml:150 otzaria-semantic-search"
+  },
+  {
+   "from": "otzaria_search_engine",
+   "to": "otzaria-semantic-search",
+   "kind": "workflow",
+   "type": "workflow-checkout",
+   "evidence": ".github/workflows/rust-quality.yml:411"
+  },
+  {
+   "from": "otzaria_search_engine",
+   "to": "tantivy",
+   "kind": "code",
+   "type": "cargo-git-patch",
+   "evidence": "rust/Cargo.toml:171 tantivy"
+  },
+  {
+   "from": "Otzaria_Website",
+   "to": "otzaria-plugin-validator",
+   "kind": "code",
+   "type": "npm-github-dep",
+   "evidence": "package.json:dependencies.otzaria-plugin-validator"
+  },
+  {
+   "from": "Otzaria_Website",
+   "to": "otzaria-plugin-validator",
+   "kind": "code",
+   "type": "npm-github-dep(ci)",
+   "evidence": ".github/workflows/book-offline-qa.yml:92 ; .github/workflows/deploy.yml:124"
+  },
+  {
+   "from": "Otzaria_Website",
+   "to": "otzaria-plugin-validator",
+   "kind": "workflow",
+   "type": "workflow-reference",
+   "evidence": ".github/workflows/deploy.yml:48"
+  },
+  {
+   "from": "otzaria-library",
+   "to": "otzaria-library",
+   "kind": "trigger",
+   "type": "repository_dispatch(self: otzaria-published)",
+   "evidence": "otzaria-library .github/workflows/update-library.yml:418-419; consumed by saga-continue.yml on: repository_dispatch"
+  },
+  {
+   "from": "otzaria-library",
+   "to": "SefariaExport",
+   "kind": "trigger",
+   "type": "workflow-dispatch(api)",
+   "evidence": "otzaria-library .github/workflows/weekly-pipeline.yml:270 (gh workflow run release.yml -R Otzaria/SefariaExport)"
+  },
+  {
+   "from": "otzaria-library",
+   "to": "SefariaExport",
+   "kind": "workflow",
+   "type": "workflow-gh-api/cli",
+   "evidence": ".github/workflows/sync-manual-links.yml:250 ; .github/workflows/validate-sefaria-shadowed-books.yml:123"
+  },
+  {
+   "from": "otzaria-library",
+   "to": "SefariaExport",
+   "kind": "workflow",
+   "type": "workflow-reference",
+   "evidence": ".github/workflows/validate-sefaria-shadowed-books.yml:127 ; .github/workflows/validate-sefaria-shadowed-books.yml:128"
+  },
+  {
+   "from": "otzaria-library",
+   "to": "SeforimLibrary",
+   "kind": "workflow",
+   "type": "workflow-checkout",
+   "evidence": ".github/workflows/sync-manual-links.yml:213 ; .github/workflows/update-fordb.yml:161"
+  },
+  {
+   "from": "otzaria-library",
+   "to": "SeforimLibrary",
+   "kind": "trigger",
+   "type": "workflow-dispatch(api)",
+   "evidence": "otzaria-library .github/workflows/saga-continue.yml:312 (gh workflow run manual-generate-release.yml -R Otzaria/SeforimLibrary)"
+  },
+  {
+   "from": "otzaria-library",
+   "to": "SeforimLibrary",
+   "kind": "workflow",
+   "type": "workflow-gh-api/cli",
+   "evidence": ".github/workflows/saga-continue.yml:124 ; .github/workflows/saga-continue.yml:294"
+  },
+  {
+   "from": "otzaria-library",
+   "to": "SeforimLibrary",
+   "kind": "workflow",
+   "type": "workflow-git-clone",
+   "evidence": ".github/workflows/saga-continue.yml:293 ; .github/workflows/sync-manual-links.yml:205"
+  },
+  {
+   "from": "otzaria-library",
+   "to": "SeforimLibrary",
+   "kind": "workflow",
+   "type": "workflow-reference",
+   "evidence": ".github/workflows/saga-continue.yml:104 ; .github/workflows/saga-continue.yml:300"
+  },
+  {
+   "from": "otzaria-library",
+   "to": "toldot-gedolei-yisrael",
+   "kind": "workflow",
+   "type": "workflow-release-asset(latest)",
+   "evidence": ".github/workflows/validate-author-biographies.yml:36"
+  },
+  {
+   "from": "otzaria-plugin-validator",
+   "to": "otzaria",
+   "kind": "workflow",
+   "type": "data-file-copy(spec.json)",
+   "evidence": "otzaria-plugin-validator README.md:339 (src/spec.json is a bundled copy of docs/plugin-sdk/spec.json from the app repo)"
+  },
+  {
+   "from": "otzaria-plugin-validator",
+   "to": "Otzaria_Website",
+   "kind": "trigger",
+   "type": "repository_dispatch(validator-release)",
+   "evidence": "otzaria-plugin-validator .github/workflows/release.yml:107-109 -> Otzaria_Website deploy.yml on: repository_dispatch"
+  },
+  {
+   "from": "otzaria-plugin-validator",
+   "to": "Otzaria_Website",
+   "kind": "workflow",
+   "type": "workflow-checkout",
+   "evidence": ".github/workflows/release.yml:52"
+  },
+  {
+   "from": "otzaria-plugin-validator",
+   "to": "Otzaria_Website",
+   "kind": "trigger",
+   "type": "workflow-dispatch(api)",
+   "evidence": ".github/workflows/release.yml:107"
+  },
+  {
+   "from": "otzaria-plugins-store",
+   "to": "otzaria-plugin-validator",
+   "kind": "workflow",
+   "type": "workflow-action-use",
+   "evidence": ".github/workflows/foreground-restore.yml:22 ; .github/workflows/release.yml:11"
+  },
+  {
+   "from": "SeforimLibrary",
+   "to": "LinkerToOtzaria",
+   "kind": "trigger",
+   "type": "workflow-dispatch(serial pipeline)",
+   "evidence": "LinkerToOtzaria .github/workflows/relink.yml:10 (SeforimLibrary build dispatches relink in SERIAL MODE)"
+  },
+  {
+   "from": "zmanenu-library",
+   "to": "otzaria",
+   "kind": "workflow",
+   "type": "workflow-checkout",
+   "evidence": ".github/actions/setup-tools/action.yml:43"
+  },
+  {
+   "from": "zmanenu-library",
+   "to": "otzaria",
+   "kind": "workflow",
+   "type": "workflow-reference",
+   "evidence": ".github/actions/setup-tools/action.yml:3 ; .github/actions/setup-tools/action.yml:39"
+  }
+ ]
+}

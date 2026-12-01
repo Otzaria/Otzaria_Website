@@ -6,6 +6,12 @@ import { shabbatGate } from '@/lib/shabbat-cache';
 import { shabbatRetry } from '@/lib/shabbat-retry';
 // רשימת הנתיבים המוגנים במקום אחד: src/lib/protected-routes.js
 import { isProtectedPath } from '@/lib/protected-routes';
+// אזור המפתחים כבוי (DEVELOPER_HUB_ENABLED) — 404 אמיתי (ראו למטה)
+import { isDevhubEnabled, isDevhubPath } from '@/lib/devhub/flags';
+import { isActionsEnabled } from '@/lib/devhubActions/flags';
+
+const ACTIONS_PATH = '/library/developers/actions';
+const isActionsPath = (path) => path === ACTIONS_PATH || path.startsWith(`${ACTIONS_PATH}/`);
 // מפתח-גישה של תוכנת-הספר לנתיבי הניהול של הגהת-העמודים (טהור, בלי מסד)
 import { proxyLetsBearerThrough } from '@/lib/pageProof/tokenRules';
 import { proxyLetsBearerThrough as tzuratLetsBearerThrough } from '@/lib/tzuratHadaf/tokenRules';
@@ -171,6 +177,10 @@ export default async function proxy(req, event) {
     const retry = shabbatRetry(new Date());
     return isApi ? blockResponseJson(retry) : blockResponse(retry);
   }
+
+  // The disabled hub must return the same 404 for guests and signed-in viewers.
+  // Check before withAuth, which otherwise redirects guests before invoking its handler.
+  if ((isDevhubPath(path) && !isDevhubEnabled()) || (isActionsPath(path) && !isActionsEnabled())) return NextResponse.rewrite(new URL('/developers-hub-disabled', req.url));
 
   // העברה ללוגיקת ההרשאות הקיימת.
   return authProxy(req, event);
