@@ -8,6 +8,12 @@ import { CHECKBOX, FIELD_LABEL } from '@/components/ui/fieldStyles'
 const labels = { preparing: 'מכין את חמשת העמודים', queued: 'ממתין לאימון', running: 'אימון בתהליך',
   paused_runner: 'מושהה בזמן עבודת תחנה אחרת', pausing: 'ממתין לעצירה בטוחה', delivery_pending: 'שולח סיכום',
   completed: 'מודל הספר מוכן לזיהוי יתר העמודים', failed: 'המודל הקודם נשאר פעיל', needs_attention: 'נדרשת בדיקה במחשב המקומי', cancelled: 'בוטל' }
+// מאיפה נלקחו תמונות האימון: ה-PDF המקורי (רזולוציה מלאה) או התמונות המוקטנות שבאתר
+export function sourceImagesLabel(fromPdf, total) {
+  if (fromPdf === 0) return 'תמונות האימון: התמונות המוקטנות שבאתר (ה-PDF המקורי לא נשמר לספר זה)'
+  if (fromPdf >= total) return 'תמונות האימון: מה-PDF המקורי, ברזולוציה גבוהה (300 DPI)'
+  return `תמונות האימון: ${fromPdf} מתוך ${total} מה-PDF המקורי, השאר מהתמונות המוקטנות שבאתר`
+}
 const phases = { waiting_gpu: 'ממתין לכרטיס', snapshot_before: 'שומר את המודל הקודם', aligning_corrected_pages: 'מתאים את הטקסט המוגה לתמונות השורות', training: 'מאמן ובודק את מודל הספר', publish_after: 'שומר את המודל החדש', activate: 'מפעיל את מודל הספר' }
 
 function alignmentFailureText({ reason, coveredWords, totalWords, trainingLines }) {
@@ -77,6 +83,7 @@ export default function ModelTrainingPanel({ book = null, canRunBookOcr = false 
     <ul className="flex flex-col gap-2">{jobs.map(j => <li key={j.id} className="text-body-sm">
       <span>{j.script === 'rashi' ? 'רש״י' : 'מרובע'} · {labels[j.status] || j.status}</span>
       {j.active && phases[j.phase] && <p>{phases[j.phase]}</p>}
+      {j.sourcePdfPages != null && <p>{sourceImagesLabel(j.sourcePdfPages, j.pages)}</p>}
       {j.status === 'preparing' && <Button variant="text" onClick={() => post({ bookId: j.bookId, requestId: j.requestId, script: j.script, epochs: j.epochs, ...j.selection })} disabled={busy}>המשך הכנת חומר האימון</Button>}
       {j.message && <p>{j.message}</p>}{j.error && <p>{j.error}</p>}
       {j.alignmentFailures?.length > 0 && <ul aria-label="עמודים שלא התאימו לאימון" className="list-disc ps-5">

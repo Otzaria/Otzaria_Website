@@ -11,6 +11,7 @@ import OcrConflict from '@/models/OcrConflict';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import { hasBookLibraryAccess } from '@/lib/roles';
+import { removeBookSourcePdf } from '@/lib/bookSourcePdf';
 import { CACHE_TAGS, revalidateNow } from '@/lib/cacheTags';
 import { badRequest, notFound, requireAccess, serverError } from '@/lib/apiResponse';
 import {
@@ -187,6 +188,8 @@ export async function POST(request) {
             // התנגשויות OCR (OcrConflict, כולל ocrText מלא) מצביעות על העמודים הישנים שנמחקו — נמחקות איתם.
             await OcrConflict.deleteMany({ book: oldBook._id });
             await Book.findByIdAndDelete(oldBook._id);
+            // הספר הממוזג ממספר עמודים מחדש, כך שה-PDF המקורי כבר לא תואם לעמודיו — נמחק עם הספר הישן
+            await removeBookSourcePdf(oldBook._id);
 
             // 2. טיפול במחיקת הקבצים הפיזיים
             const folderPathRaw = oldBook.folderPath || (oldBook.path ? `/uploads/books/${oldBook.path}` : null);
