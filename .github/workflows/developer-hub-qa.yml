@@ -1,0 +1,68 @@
+name: Developer hub QA
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/developer-hub-qa.yml'
+      - 'package*.json'
+      - 'src/lib/devhub/**'
+      - 'src/data/developers/**'
+      - 'src/components/developers/**'
+      - 'src/app/library/developers/**'
+      - 'src/lib/accountMenu*'
+      - 'src/components/layout/AccountMenu*'
+      - 'src/lib/protected-routes.js'
+      - 'src/proxy.js'
+      - 'src/proxy.test.js'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: developer-hub-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  developer-hub:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MONGOMS_VERSION: '7.0.24'
+      MONGOMS_DOWNLOAD_DIR: ${{ github.workspace }}/.mongodb-binaries
+      REQUIRE_MONGODB_TESTS: '1'
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '24'
+          cache: npm
+      - name: התקנת התלויות הנעולות
+        run: npm ci --no-audit --no-fund
+      - name: לוגיקה, נתונים, חיפוש עברי והרשאות
+        run: |
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test --test-reporter=tap \
+            src/lib/devhub/*.test.mjs src/lib/accountMenu.test.mjs src/lib/sitemapEntries.test.mjs \
+            2>&1 | tee devhub-node.tap
+          grep -Eq '^# fail 0$' devhub-node.tap && grep -Eq '^# skipped 0$' devhub-node.tap
+      - name: רכיבים ודפים
+        run: |
+          node node_modules/vitest/vitest.mjs run --reporter=json --outputFile=build/developer-hub-qa/vitest.json \
+            src/components/developers src/app/library/developers \
+            src/components/layout/AccountActions.test.jsx src/components/layout/Header.test.jsx src/proxy.test.js
+      - name: אימות שכל בדיקות Vitest בוצעו ללא דילוגים
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          const report = JSON.parse(readFileSync('build/developer-hub-qa/vitest.json', 'utf8'));
+          assert.equal(report.success, true);
+          assert.ok(report.numTotalTests > 0, 'No tests ran');
+          assert.equal(report.numPassedTests, report.numTotalTests, 'Some tests did not pass');
+          for (const key of ['numFailedTests', 'numPendingTests', 'numTodoTests']) assert.equal(report[key], 0, key);
+          JS
+      - name: בדיקת הקוד
+        run: node node_modules/eslint/bin/eslint.js src/lib/devhub src/components/developers src/app/library/developers
