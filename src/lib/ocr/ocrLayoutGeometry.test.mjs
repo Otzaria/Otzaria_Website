@@ -47,3 +47,14 @@ test('wordBox: x מהמילה, y מהשורה', () => {
   const line = L1.lines[0];
   assert.deepEqual(wordBox(line, line.words[2]), [208, 299, 420, 347]);
 });
+
+test('original PDF layout maps back to the editor JPEG without altering stored OCR geometry', async () => {
+  const { layoutForDisplay } = await import('./ocrLayoutGeometry.js');
+  const raw = { image: { width: 3000, height: 4000, imageSha256: 'a'.repeat(64) }, toSource: [1, 0.1, 10, -0.1, 1, 20], lines: [{ bbox: [50, 40, 100, 80] }] };
+  const before = structuredClone(raw);
+  const display = layoutForDisplay(raw, [750, 1000]);
+  assert.deepEqual(toSourcePoint(display.toSource, 200, 300), [60, 75]);
+  assert.deepEqual(display.image, { ...raw.image, width: 750, height: 1000 });
+  assert.deepEqual(raw, before);
+  assert.equal(layoutForDisplay(raw), raw);
+});
