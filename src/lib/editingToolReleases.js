@@ -16,6 +16,7 @@ const REVALIDATE_SECONDS = 15 * 60
 export const EDITING_TOOLS = {
   dictaEditor: { repo: 'Otzaria/EditingDictaBooks', source: 'release' },
   orechMenachem: { repo: 'Otzaria/Orech-Menachem', source: 'release' },
+  orechMenachemPy: { repo: 'Otzaria/OrechMenachemPy', source: 'release' },
   headerProcessor: { repo: 'Otzaria/Header-processor-and-file-splitter', source: 'release' },
   linkNotes: { repo: 'Otzaria/Link-Notes', source: 'file', path: 'index.html', branch: 'main' },
   otzariaLinker: { repo: 'Otzaria/OtzariaLinker', source: 'file', path: 'index.html', branch: 'main' },
@@ -50,6 +51,12 @@ export function pickDictaDownloads(assets = []) {
     installer: assets.find(asset => asset.name.includes('Installation'))?.url ?? null,
     portable: assets.find(asset => !asset.name.includes('Installation') && asset.name.endsWith('.exe'))?.url ?? null,
   }
+}
+
+// קובץ ה-EXE של עורך מנחם בפייתון. שמו כולל את הגרסה (OrechMenachem_v1.0.6.exe), ולכן
+// אין לו כתובת releases/latest/download קבועה, והוא נלקח מה-Release עצמו.
+export function pickExeDownload(assets = []) {
+  return assets.find(asset => asset.name.toLowerCase().endsWith('.exe'))?.url ?? null
 }
 
 // קובץ הגרסה של העורך האופליין, כפי שהבנייה כותבת אותו. ערך לא תקין → null (הדף מוריד בלי גרסה).
