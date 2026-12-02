@@ -217,3 +217,42 @@ test('ראיות השירות: סניטציה — חיתוך, supports מוכר 
   assert.equal(out[1].score, null);
   assert.equal(sanitizeEvidence(Array.from({ length: 60 }, () => ({ kind: 'lexical' }))).length, MAX_EVIDENCE);
 });
+
+// ---- גופי הערות משולבים בגיטהאב (במסד עברו ל-line_note) — #5891 ----
+
+const NOTE = '<i class="footnote">כך כותב בספר <i>הישר</i></i>';
+const NOTE2 = '<i class="footnote">הערה שנייה</i>';
+const DB_NOTE = 'פטירת לאחי <sup class="footnote-marker">87</sup> (חיה 51 שנה) ואחריה <sup class="footnote-marker">88</sup> שנה לבריאת העולם';
+const GIT_NOTE = 'פטירת לאחי <sup class="footnote-marker">87</sup>' + NOTE + ' (חיה 51 שנה) ואחריה <sup class="footnote-marker">88</sup>' + NOTE2 + ' שנה לבריאת העולם';
+
+test('הערות משולבות: שורת המסד בלי גופי ההערות → relocated, השינוי מוחל והגופים נשארים כמו שהם', async () => {
+  const { git } = setup({ [PATH]: file(PAD[0], GIT_NOTE, PAD[2]) });
+  const r = await resolve(git, report({ location: { lineIndex: 2 } }), rev({ originalLine: DB_NOTE, proposedText: DB_NOTE.replace('לאחי', 'לאה') }));
+  assert.equal(r.status, 'relocated');
+  assert.equal(r.matchBasis, 'tags');
+  assert.equal(r.lineIndex, 2);
+  assert.equal(r.currentLine, GIT_NOTE);
+  assert.equal(r.rebasedNewLine, GIT_NOTE.replace('לאחי', 'לאה'));
+});
+
+test('הערות משולבות: שינוי צמוד לסמן, ותגיות שונות מחוץ להערה → הגופים לא נוגעים', async () => {
+  const inFile = GIT_NOTE.replace('פטירת', '<b>פטירת</b>');
+  const { git } = setup({ [PATH]: file(PAD[0], inFile) });
+  const r = await resolve(git, report({ location: { lineIndex: 2 } }), rev({ originalLine: DB_NOTE, proposedText: DB_NOTE.replace('(חיה', '(חי') }));
+  assert.equal(r.status, 'relocated');
+  assert.equal(r.rebasedNewLine, inFile.replace('(חיה', '(חי'));
+});
+
+test('הערות משולבות: שתי שורות זהות בלי הגופים → עמום, ידני', async () => {
+  const other = GIT_NOTE.replace(NOTE, '<i class="footnote">גוף אחר</i>');
+  const { git } = setup({ [PATH]: file(PAD[0], GIT_NOTE, PAD[2], other) });
+  const r = await resolve(git, report({ location: { lineIndex: 2 } }), rev({ originalLine: DB_NOTE, proposedText: DB_NOTE.replace('לאחי', 'לאה') }));
+  assert.equal(r.status, 'source_changed');
+  assert.equal(r.rebasedNewLine, null);
+});
+
+test('הערות משולבות: דיווח שנושא גוף הערה, או גוף שלא נסגר בקובץ → אין התאמה בלי הגופים', () => {
+  assert.equal(matchLineLoose(file(PAD[0], GIT_NOTE), { originalLine: `${DB_NOTE}${NOTE2}`, newLine: `${DB_NOTE.replace('לאחי', 'לאה')}${NOTE2}` }), null);
+  const unclosed = GIT_NOTE.replace(`${NOTE2}`, '<i class="footnote">לא נסגר');
+  assert.equal(matchLineLoose(file(PAD[0], unclosed), { originalLine: DB_NOTE, newLine: DB_NOTE.replace('לאחי', 'לאה') }), null);
+});

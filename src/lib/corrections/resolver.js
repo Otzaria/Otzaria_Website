@@ -10,6 +10,7 @@ import { lineIndex as indexLines, locateEdit, canon, rawCanon, LOCATE } from './
 import { rawPartHeld, editState, lineEdit } from './absorption.js';
 import { rebaseLineChange } from './rebase-change.js';
 import { isDistinctiveLine } from './already-applied.js';
+import { hasNoteBodies, splitNoteBodies } from './inline-notes.js';
 
 const LIB_PREFIX = 'אוצריא/';
 const BOOKS_SEGMENT = 'ספרים/אוצריא';
@@ -236,9 +237,41 @@ export function matchLineLoose(content, { originalLine, newLine }) {
   const orig = bom && originalLine.startsWith(BOM_CHAR) ? originalLine.slice(1) : originalLine;
   const target = bom && newLine.startsWith(BOM_CHAR) ? newLine.slice(1) : newLine;
   if (!isDistinctiveLine(orig) || target === orig || /[\r\n]/.test(target)) return null;
+  const direct = matchLooseIn(texts, orig, target);
+  if (direct || hasNoteBodies(orig) || hasNoteBodies(target)) return direct;
+  return matchWithoutNoteBodies(texts, orig, target);
+}
+
+const looseBase = (orig, target) => ({ originalLine: orig, newLine: target, candidates: [], match: 'unique_normalized', matchBasis: 'tags' });
+
+/**
+ * שורת המסד בלי גופי ההערות (עברו ל-line_note) מול שורת גיטהאב שבה הם משולבים: האיתור נעשה על הקובץ בלי הגופים,
+ * והשינוי מוחל על השורה המלאה. הגופים חייבים לצאת מהמיזוג בדיוק כמו שנכנסו — אחרת ידני.
+ */
+function matchWithoutNoteBodies(texts, orig, target) {
+  if (!texts.some(hasNoteBodies)) return null;
+  const parts = texts.map((t) => (hasNoteBodies(t) ? splitNoteBodies(t) : null) ?? { text: t, bodies: [] });
+  const stripped = parts.map((p) => p.text);
+  const exact = [];
+  for (let i = 0; i < stripped.length && exact.length < 2; i++) if (stripped[i] === orig) exact.push(i);
+  if (exact.length > 1) return null;
+  const m = exact.length === 1 ? { ...looseBase(orig, target), status: 'relocated', lineIndex: exact[0] } : matchLooseIn(stripped, orig, target);
+  if (!m || !parts[m.lineIndex].bodies.length) return null;
+  const cur = texts[m.lineIndex];
+  if (m.status === 'already_applied') return { ...m, currentLine: cur };
+  const merged = rebaseLineChange(orig, target, cur);
+  if (!merged.clean || merged.conflicts !== 0 || merged.applied < 1 || /[\r\n]/.test(merged.line)) return null;
+  const after = splitNoteBodies(merged.line);
+  const { bodies } = parts[m.lineIndex];
+  if (!after || after.bodies.length !== bodies.length || after.bodies.some((b, i) => b !== bodies[i])) return null;
+  if (canon(after.text) !== canon(target)) return null;
+  return { ...m, currentLine: cur, rebasedNewLine: merged.line };
+}
+
+function matchLooseIn(texts, orig, target) {
   const index = indexLines(texts);
   const loc = locateEdit({ original: orig, proposed: target, current: index });
-  const base = { originalLine: orig, newLine: target, candidates: [], match: 'unique_normalized', matchBasis: 'tags' };
+  const base = looseBase(orig, target);
 
   if (loc.status === LOCATE.FIXED) {
     const [from, to] = loc.lines ?? [null, null];
