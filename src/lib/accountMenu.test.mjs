@@ -59,3 +59,12 @@ test('accountMenuLinks: האזור האישי לכולם; ניהול רק למו
   assert.equal(accountMenuLinks('admin', 0)[1].badge, undefined)
   assert.equal(accountMenuLinks('developer')[1].href, '/library/admin/app-reports')
 })
+
+test('accountMenuLinks: אזור המפתחים — רק כשהמתג דולק, לכל מחובר, אחרי האזור האישי', () => {
+  assert.ok(!accountMenuLinks('user').some(l => l.href === '/library/developers'))
+  assert.deepEqual(accountMenuLinks('user', 0, { developerHub: true }).map(l => l.href), ['/library/dashboard', '/library/developers'])
+  const admin = accountMenuLinks('admin', 2, { developerHub: true })
+  assert.deepEqual(admin.map(l => l.href), ['/library/dashboard', '/library/developers', '/library/admin'])
+  assert.equal(admin[1].label, 'אזור המפתחים')
+  assert.equal(admin[2].badge, 2)
+})

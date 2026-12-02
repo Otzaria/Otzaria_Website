@@ -6,6 +6,8 @@ import { shabbatGate } from '@/lib/shabbat-cache';
 import { shabbatRetry } from '@/lib/shabbat-retry';
 // רשימת הנתיבים המוגנים במקום אחד: src/lib/protected-routes.js
 import { isProtectedPath } from '@/lib/protected-routes';
+// אזור המפתחים כבוי (DEVELOPER_HUB_ENABLED) — 404 אמיתי (ראו למטה)
+import { isDevhubEnabled, isDevhubPath } from '@/lib/devhub/flags';
 // מפתח-גישה של תוכנת-הספר לנתיבי הניהול של הגהת-העמודים (טהור, בלי מסד)
 import { proxyLetsBearerThrough } from '@/lib/pageProof/tokenRules';
 import { proxyLetsBearerThrough as tzuratLetsBearerThrough } from '@/lib/tzuratHadaf/tokenRules';
@@ -171,6 +173,10 @@ export default async function proxy(req, event) {
     const retry = shabbatRetry(new Date());
     return isApi ? blockResponseJson(retry) : blockResponse(retry);
   }
+
+  // Check before withAuth: it otherwise redirects guests before invoking its handler.
+  // Rewriting to an absent route returns a real 404 before the library's Suspense boundary starts streaming.
+  if (isDevhubPath(path) && !isDevhubEnabled()) return NextResponse.rewrite(new URL('/developers-hub-disabled', req.url));
 
   // העברה ללוגיקת ההרשאות הקיימת.
   return authProxy(req, event);

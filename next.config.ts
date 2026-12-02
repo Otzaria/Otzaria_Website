@@ -25,6 +25,8 @@ const nextConfig = {
   compress: false,
   env: {
     DEPLOY_VERSION: readDeployVersion(),
+    // הקישור ל"אזור המפתחים" בתפריט החשבון (רכיב לקוח). הדפים עצמם בודקים את DEVELOPER_HUB_ENABLED בזמן ריצה.
+    DEVELOPER_HUB_NAV: ['1', 'true'].includes(String(process.env.DEVELOPER_HUB_ENABLED).toLowerCase()) ? '1' : '',
   },
   serverExternalPackages: ['pdf-to-img', 'pdfjs-dist', '@napi-rs/canvas'],
   // Workers execute these source files directly, outside the route bundles.

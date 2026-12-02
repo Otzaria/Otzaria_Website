@@ -208,3 +208,41 @@ describe('proxy — תוספי שירות', () => {
     expect(res.status).toBe(503)
   })
 })
+
+describe('proxy — אזור המפתחים כבוי (DEVELOPER_HUB_ENABLED)', () => {
+  // library/loading.jsx עוטף את הדפים ב-Suspense, ולכן notFound() ב-layout של האזור יוצא כ-200 עם תוכן "לא נמצא"
+  // (soft 404). השער ב-proxy מחזיר 404 אמיתי לפני שהעמוד מתחיל להיבנות.
+  const withSession = async (path) => {
+    const { encode } = await import('next-auth/jwt')
+    const jwt = await encode({ secret: process.env.NEXTAUTH_SECRET, token: { id: 'u1', sub: 'u1', role: 'developer', roles: ['developer'] } })
+    return proxy(new NextRequest(`http://localhost:3000${path}`, { headers: { cookie: `next-auth.session-token=${jwt}` } }), event)
+  }
+  const saved = process.env.DEVELOPER_HUB_ENABLED
+  afterEach(() => { if (saved === undefined) delete process.env.DEVELOPER_HUB_ENABLED; else process.env.DEVELOPER_HUB_ENABLED = saved })
+
+  it('כבוי — כל /library/developers/** נשלח לדף 404 של האתר (rewrite לנתיב שאינו קיים)', async () => {
+    delete process.env.DEVELOPER_HUB_ENABLED
+    for (const path of ['/library/developers', '/library/developers/tasks', '/library/developers/queues/logs']) {
+      const res = await withSession(path)
+      expect(res.headers.get('x-middleware-rewrite'), path).toMatch(/\/developers-hub-disabled$/)
+    }
+  })
+
+  it('כבוי — גם אורח מקבל את נתיב ה-404 ולא הפניה להתחברות', async () => {
+    delete process.env.DEVELOPER_HUB_ENABLED
+    for (const path of ['/library/developers', '/library/developers/repos']) {
+      const res = await call(path)
+      expect(res.headers.get('x-middleware-rewrite')).toMatch(/\/developers-hub-disabled$/)
+      expect(res.headers.get('location')).toBeNull()
+    }
+    process.env.DEVELOPER_HUB_ENABLED = '1'
+    expect(toLogin(await call('/library/developers/repos'))).toBe(true)
+  })
+
+  it('דלוק — עובר כרגיל; נתיב שרק מתחיל באותן אותיות אינו מושפע', async () => {
+    process.env.DEVELOPER_HUB_ENABLED = '1'
+    expect(passed(await withSession('/library/developers/tasks'))).toBe(true)
+    delete process.env.DEVELOPER_HUB_ENABLED
+    expect((await withSession('/library/developersX')).headers.get('x-middleware-rewrite')).toBeNull()
+  })
+})
