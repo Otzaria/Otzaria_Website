@@ -3,6 +3,7 @@
  * חריגה נדחית, לעולם לא נחתכת.
  */
 import { computeContentDigest, Ocj1Error } from './ocj1.js';
+import { LINK_TARGET_KIND, validateLinkTarget } from './link-target.js';
 
 export const LIMITS = {
   originalLine: 20_000,
@@ -104,6 +105,7 @@ export function validateIntakePayload(raw) {
   const sv = raw.schema_version;
   if (sv !== undefined && sv !== null && sv !== 1 && sv !== 2) return fail('unsupported_schema_version');
   const schemaVersion = sv === 2 ? 2 : 1;
+  if (raw.report_kind === LINK_TARGET_KIND && schemaVersion !== 2) return fail('unsupported_schema_version');
 
   if (raw.report_id !== undefined && raw.report_id !== null) {
     if (typeof raw.report_id !== 'string' || raw.report_id.length > LIMITS.reportId) return fail('invalid_report_id');
@@ -114,13 +116,15 @@ export function validateIntakePayload(raw) {
   let location = null;
   let sourceHint = null;
   let client = null;
+  let linkContext = null;
+  let proposedTarget = null;
 
   if (schemaVersion === 2) {
     if (typeof raw.report_id !== 'string' || !raw.report_id.trim()) return fail('report_id_required');
-    if (raw.report_kind !== undefined && raw.report_kind !== 'free_text' && raw.report_kind !== 'text_correction') {
+    if (raw.report_kind !== undefined && !['free_text', 'text_correction', LINK_TARGET_KIND].includes(raw.report_kind)) {
       return fail('invalid_report_kind');
     }
-    kind = raw.report_kind === 'text_correction' ? 'text_correction' : 'free_text';
+    kind = raw.report_kind ?? 'free_text';
     for (const field of DISPLAY_FIELDS) {
       if (raw[field] != null && typeof raw[field] !== 'string') return fail(`invalid_${field}`);
     }
@@ -161,6 +165,15 @@ export function validateIntakePayload(raw) {
     } else if (raw.correction != null) {
       return fail('correction_not_allowed_for_free_text');
     }
+    if (kind === LINK_TARGET_KIND) {
+      const r = validateLinkTarget(raw);
+      if (!r.ok) return r;
+      linkContext = r.linkContext;
+      proposedTarget = r.proposedTarget;
+    }
+  }
+  if (kind !== LINK_TARGET_KIND && (raw.link_context != null || raw.proposed_target != null)) {
+    return fail('link_target_fields_not_allowed');
   }
 
   let contentDigest;
@@ -174,5 +187,5 @@ export function validateIntakePayload(raw) {
     if (typeof raw.content_digest !== 'string' || raw.content_digest.toLowerCase() !== contentDigest) return fail('digest_mismatch');
   }
 
-  return { ok: true, schemaVersion, kind, correction, location, sourceHint, client, contentDigest };
+  return { ok: true, schemaVersion, kind, correction, location, sourceHint, client, contentDigest, linkContext, proposedTarget };
 }

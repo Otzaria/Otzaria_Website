@@ -67,7 +67,9 @@ const ErrorReportSchema = new mongoose.Schema({
 
   // ---- מערכת תיקוני הטקסט (כל השדות אופציונליים; דיווח ישן = free_text) ----
   schemaVersion: { type: Number, default: 1 },
-  reportKind: { type: String, enum: ['free_text', 'text_correction'], default: 'free_text' },
+  reportKind: { type: String, enum: ['free_text', 'text_correction', 'link_target'], default: 'free_text' },
+  linkContext: { type: mongoose.Schema.Types.Mixed, default: undefined },
+  proposedTarget: { type: String, default: undefined },
   contentDigest: { type: String, default: null },
   location: {
     type: { lineIndex: Number, bookId: Number, libraryBuildId: String, heRef: String, _id: false },

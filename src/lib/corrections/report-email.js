@@ -137,15 +137,15 @@ async function releaseClaims(claims, contentHash) {
  * האם מייל הדיווח מגיע לתיבת אוצריא (כנמען ראשי או בעותק) — תנאי הכניסה למערכת התיקונים.
  * נגזר מ-getEmailRecipients בלבד, כדי שלא יהיו שני כללים שיכולים לסטות זה מזה.
  */
-export function reachesOtzariaInbox(sourceFolder) {
-  const { primary, cc } = getEmailRecipients(sourceFolder);
+export function reachesOtzariaInbox(sourceFolder, reportKind) {
+  const { primary, cc } = getEmailRecipients(sourceFolder, reportKind);
   const otzaria = normalizeRecipient(REPORTING_ERRORS_RECIPIENT);
   return normalizeRecipient(primary) === otzaria || normalizeRecipient(cc) === otzaria;
 }
 
 /** נמעני המייל של מקור הספר בלבד (בלי תיבת אוצריא). ריק = למקור אין כתובת משלו. */
-export function sourceRecipients(sourceFolder) {
-  const { primary, cc } = getEmailRecipients(sourceFolder);
+export function sourceRecipients(sourceFolder, reportKind) {
+  const { primary, cc } = getEmailRecipients(sourceFolder, reportKind);
   const otzaria = normalizeRecipient(REPORTING_ERRORS_RECIPIENT);
   return [...new Set([primary, cc].map(normalizeRecipient).filter((r) => r && r !== otzaria))];
 }
@@ -158,8 +158,9 @@ export const NON_OTZARIA_SOURCE_FOLDER_RE = /sefaria/i;
  * @returns {Promise<{emailSent:boolean, duplicate:boolean, error:(string|null)}>}
  */
 export async function notifyReportByEmail(payload, { transportFactory = createSmtpTransport, excludeOtzaria = false } = {}) {
+  const sourceOnly = excludeOtzaria && payload.report_kind !== 'link_target';
   // הצעת תיקון מטופלת באתר ולא בתיבת אוצריא — אבל המקור החיצוני (פנינים, בן יהודה וכו') עדיין מקבל מייל.
-  if (excludeOtzaria && !sourceRecipients(payload.source_folder).length) return { emailSent: false, duplicate: false, error: null };
+  if (sourceOnly && !sourceRecipients(payload.source_folder, payload.report_kind).length) return { emailSent: false, duplicate: false, error: null };
   const missingSmtp = ensureSmtpConfig();
   if (missingSmtp.length > 0) {
     await markEmail(payload.report_id, { emailSent: false, adminNotes: `מייל לא נשלח: חסרים משתני סביבה ${missingSmtp.join(', ')}` });
@@ -173,9 +174,9 @@ export async function notifyReportByEmail(payload, { transportFactory = createSm
     const transporter = transportFactory();
     const senderValidation = validateEmail(payload.sender_email);
     const replyTo = senderValidation.isValid ? payload.sender_email : undefined;
-    const emailInfo = getEmailRecipients(payload.source_folder);
-    const candidateRecipients = excludeOtzaria
-      ? sourceRecipients(payload.source_folder)
+    const emailInfo = getEmailRecipients(payload.source_folder, payload.report_kind);
+    const candidateRecipients = sourceOnly
+      ? sourceRecipients(payload.source_folder, payload.report_kind)
       : [...new Set([emailInfo.primary, emailInfo.cc].map(normalizeRecipient).filter(Boolean))];
 
     // מניעת כפילות אטומית: תפיסת כל נמען לפני השליחה (ראו claimRecipient).
