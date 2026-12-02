@@ -1,0 +1,73 @@
+name: GitHub link QA
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/github-link-qa.yml'
+      - 'package*.json'
+      - 'src/lib/githubLink*'
+      - 'src/models/User.js'
+      - 'src/app/api/user/github/**'
+      - 'src/components/dashboard/GithubLinkSection*'
+      - 'src/app/library/dashboard/page.jsx'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-link-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  github-link:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MONGOMS_VERSION: '7.0.24'
+      MONGOMS_DOWNLOAD_DIR: ${{ github.workspace }}/.mongodb-binaries
+      REQUIRE_MONGODB_TESTS: '1'
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '24'
+          cache: npm
+      - name: התקנת התלויות הנעולות
+        run: npm ci --no-audit --no-fund
+      - name: state חתום, מזהה יציב וקישור בלי מייל
+        run: |
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/githubLink.test.mjs
+      - name: נתיבי הקישור והניתוק, ואזור לוח הבקרה
+        run: |
+          node node_modules/vitest/vitest.mjs run --reporter=json --outputFile=build/github-link-qa/vitest.json \
+            src/app/api/user/github/route.test.js \
+            src/lib/githubLinkService.test.js \
+            src/components/dashboard/GithubLinkSection.test.jsx
+      - name: אימות שכל בדיקות Vitest בוצעו ללא דילוגים
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          import { resolve } from 'node:path';
+          const report = JSON.parse(readFileSync('build/github-link-qa/vitest.json', 'utf8'));
+          const expected = ['src/app/api/user/github/route.test.js', 'src/lib/githubLinkService.test.js', 'src/components/dashboard/GithubLinkSection.test.jsx'];
+          assert.equal(report.success, true);
+          assert.ok(report.numTotalTests >= 21, 'Missing focused tests');
+          assert.equal(report.numPassedTests, report.numTotalTests, 'Some tests did not pass');
+          for (const key of ['numFailedTests', 'numPendingTests', 'numTodoTests']) assert.equal(report[key], 0, key);
+          assert.equal(report.testResults.length, expected.length, 'Missing focused test files');
+          for (const file of expected) {
+            const result = report.testResults.find(item => item.name === resolve(file));
+            assert.ok(result && result.status === 'passed' && result.assertionResults.length > 0 &&
+              result.assertionResults.every(test => test.status === 'passed'), `Incomplete test file: ${file}`);
+          }
+          JS
+      - name: בדיקת הקוד ששונה
+        run: |
+          node node_modules/eslint/bin/eslint.js \
+            src/lib/githubLink.js src/lib/githubLinkService.js src/lib/githubLink.test.mjs \
+            src/app/api/user/github src/components/dashboard/GithubLinkSection.jsx src/models/User.js
