@@ -9,12 +9,15 @@ import BookAliasesCard from '@/components/acronyms/BookAliasesCard'
 import BulkReplacePanel from '@/components/acronyms/BulkReplacePanel'
 import NewBookForm from '@/components/acronyms/NewBookForm'
 import ChangeBasketBar from '@/components/acronyms/ChangeBasketBar'
+import AliasRulesPanel from '@/components/acronyms/AliasRulesPanel'
+import useRuleCatalog from '@/components/acronyms/useRuleCatalog'
 import { addToBasket, basketOps, filterBooks, removeFromBasket, unmergedAliases } from '@/lib/acronyms/basket'
 import { MAX_OPS_PER_CHANGE_SET } from '@/lib/acronyms/changes'
 import { aliasKey } from '@/lib/acronyms/normalize'
 
 const BASKET_KEY = 'acronyms-basket-v1'
 const PAGE_SIZE = 30
+const NO_DERIVED = []
 
 function readStoredBasket() {
   try {
@@ -37,13 +40,14 @@ export default function LibraryAcronymsPage() {
   const { status } = useRequireAuth()
   const { showAlert, showConfirm } = useDialog()
   const [books, setBooks] = useState([])
+  const [rules, setRules] = useState([])
   const [pending, setPending] = useState([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [visible, setVisible] = useState(PAGE_SIZE)
   const [basket, setBasket] = useState([])
   const [newTitles, setNewTitles] = useState([])
-  const [panel, setPanel] = useState(null) // 'replace' | 'new-book' | null
+  const [panel, setPanel] = useState(null) // 'replace' | 'new-book' | 'rules' | null
   const [submitting, setSubmitting] = useState(false)
   const [lastPr, setLastPr] = useState(null)
 
@@ -62,6 +66,7 @@ export default function LibraryAcronymsPage() {
       const data = await response.json()
       if (!response.ok || !data.success) throw new Error(data.error || 'שגיאה בטעינת הכינויים')
       setBooks(data.books || [])
+      setRules(data.rules || [])
       setPending(data.pending || [])
     } catch (loadError) {
       showAlert('שגיאה', loadError.message)
@@ -84,10 +89,13 @@ export default function LibraryAcronymsPage() {
 
   const titlesByKey = useMemo(() => new Map(allBooks.map((b) => [aliasKey(b.title), b.title])), [allBooks])
 
+  const catalog = useRuleCatalog(books, rules, basket)
+
   const pendingByBook = useMemo(() => {
     const map = new Map()
     for (const cs of pending) {
       for (const op of cs.ops || []) {
+        if (!op.book) continue // שינוי בכלל כללי, מוצג בחלונית הכללים
         const list = map.get(op.book) || []
         list.push({ op, prNumber: cs.prNumber, prUrl: cs.prUrl })
         map.set(op.book, list)
@@ -96,14 +104,21 @@ export default function LibraryAcronymsPage() {
     return map
   }, [pending])
 
+  const cardRules = (title) => ({
+    master: catalog.master.get(title) || NO_DERIVED,
+    effective: catalog.effective.get(title) || NO_DERIVED,
+    owners: catalog.owners,
+    rulesById: catalog.rulesById,
+  })
+
   const extraAliases = useMemo(() => unmergedAliases(basket, pending), [basket, pending])
   const filtered = useMemo(() => filterBooks(allBooks, search, extraAliases), [allBooks, search, extraAliases])
 
   const onError = (message) => showAlert('לא ניתן להוסיף לסל', message)
-  const onConflict = (alias, otherTitle, apply) =>
+  const onConflict = (alias, warnings, apply) =>
     showConfirm(
-      'הכינוי הוא שם של ספר אחר',
-      `"${alias}" הוא גם שם הספר "${otherTitle}". מי שיחפש את הספר ההוא בתוכנה עלול להגיע לספר הזה במקומו. להוסיף בכל זאת?`,
+      warnings.length === 1 ? warnings[0].title : 'כמה הערות על הכינוי',
+      `${warnings.map((w) => w.message).join('\n\n')}\n\nלהוסיף בכל זאת?`,
       apply,
       'להוסיף בכל זאת',
     )
@@ -169,6 +184,10 @@ export default function LibraryAcronymsPage() {
                   <span className="material-symbols-outlined text-base">find_replace</span>
                   כינוי קבוע למילה
                 </button>
+                <button type="button" onClick={() => setPanel(panel === 'rules' ? null : 'rules')} className="px-3 py-1.5 rounded-lg border border-primary text-primary flex items-center gap-1 text-sm">
+                  <span className="material-symbols-outlined text-base">rule</span>
+                  כללים כלליים
+                </button>
                 <button type="button" onClick={() => setPanel(panel === 'new-book' ? null : 'new-book')} className="px-3 py-1.5 rounded-lg border border-primary text-primary flex items-center gap-1 text-sm">
                   <span className="material-symbols-outlined text-base">add</span>
                   ספר שאינו ברשימה
@@ -188,6 +207,18 @@ export default function LibraryAcronymsPage() {
           )}
 
           {panel === 'replace' && <BulkReplacePanel books={books} room={MAX_OPS_PER_CHANGE_SET - basket.length} onAdd={addReplacements} onClose={() => setPanel(null)} />}
+          {panel === 'rules' && (
+            <AliasRulesPanel
+              rules={rules}
+              catalog={catalog}
+              basket={basket}
+              pending={pending}
+              room={MAX_OPS_PER_CHANGE_SET - basket.length}
+              onAdd={addOp}
+              onError={onError}
+              onClose={() => setPanel(null)}
+            />
+          )}
           {panel === 'new-book' && (
             <NewBookForm
               onClose={() => setPanel(null)}
@@ -206,7 +237,7 @@ export default function LibraryAcronymsPage() {
               <div className="text-sm text-on-surface/60 mb-2">{filtered.length} ספרים</div>
               <div className="space-y-4">
                 {filtered.slice(0, visible).map((book) => (
-                  <BookAliasesCard key={book.title} book={book} basket={basket} pending={pendingByBook.get(book.title) || []} titlesByKey={titlesByKey} onOp={addOp} onError={onError} onConflict={onConflict} />
+                  <BookAliasesCard key={book.title} book={book} basket={basket} pending={pendingByBook.get(book.title) || []} titlesByKey={titlesByKey} rules={cardRules(book.title)} onOp={addOp} onError={onError} onConflict={onConflict} />
                 ))}
               </div>
               {filtered.length > visible && (
