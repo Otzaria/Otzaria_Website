@@ -256,3 +256,27 @@ test('הערות משולבות: דיווח שנושא גוף הערה, או ג�
   const unclosed = GIT_NOTE.replace(`${NOTE2}`, '<i class="footnote">לא נסגר');
   assert.equal(matchLineLoose(file(PAD[0], unclosed), { originalLine: DB_NOTE, newLine: DB_NOTE.replace('לאחי', 'לאה') }), null);
 });
+
+test('הערות משולבות: התיקון כבר בקובץ (עם הגופים) → already_applied, נסגר לפי הכלל המחמיר', async () => {
+  const { git } = setup({ [PATH]: file(PAD[0], GIT_NOTE.replace('לאחי', 'לאה'), PAD[2]) });
+  const v = rev({ originalLine: DB_NOTE, proposedText: DB_NOTE.replace('לאחי', 'לאה') });
+  const r = await resolve(git, report({ location: { lineIndex: 2 } }), v);
+  assert.equal(r.status, 'already_applied');
+  assert.equal(r.lineIndex, 2);
+  assert.equal(isExactlyApplied(r, v), true);
+});
+
+test('הערות משולבות: sup בלי class בגיטהאב → relocated, ה-sup נשאר כמו שהוא', async () => {
+  const inFile = GIT_NOTE.replaceAll(' class="footnote-marker"', '');
+  const { git } = setup({ [PATH]: file(PAD[0], inFile) });
+  const r = await resolve(git, report({ location: { lineIndex: 2 } }), rev({ originalLine: DB_NOTE, proposedText: DB_NOTE.replace('לאחי', 'לאה') }));
+  assert.equal(r.status, 'relocated');
+  assert.equal(r.rebasedNewLine, inFile.replace('לאחי', 'לאה'));
+});
+
+test('הערות משולבות: התאמה לפי תגיות בשורה אחרת, כשבלי הגופים יש עוד שורה זהה → עמום, ידני', async () => {
+  const { git } = setup({ [PATH]: file(PAD[0], GIT_NOTE, DB_NOTE.replace('פטירת', '<b>פטירת</b>')) });
+  const r = await resolve(git, report({ location: { lineIndex: 2 } }), rev({ originalLine: DB_NOTE, proposedText: DB_NOTE.replace('לאחי', 'לאה') }));
+  assert.notEqual(r.status, 'relocated');
+  assert.equal(r.rebasedNewLine, null);
+});
