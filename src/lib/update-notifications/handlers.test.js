@@ -49,6 +49,18 @@ describe('inbound command boundary', () => {
     expect(response.headers.get('cache-control')).toBe('private, no-store');
   });
 
+  it('rate-limits repeated subscription requests per address without calling the store or retrying', async () => {
+    const from = 'flood@example.test';
+    for (let i = 0; i < 5; i += 1) {
+      expect((await handleUpdateInbound(inbound(payload({ from, messageId: `m${i}` })), { env, now })).status).toBe(200);
+    }
+    expect(mocks.request).toHaveBeenCalledTimes(5);
+    const limited = await handleUpdateInbound(inbound(payload({ from, messageId: 'm6' })), { env, now });
+    expect(limited.status).toBe(200);
+    expect(await limited.json()).toEqual({ status: 'ignored' });
+    expect(mocks.request).toHaveBeenCalledTimes(5);
+  });
+
   it('rejects a wrong recipient domain, unknown topic, oversized payload and invalid clock', async () => {
     for (const extra of [{ to: 'updates-software@attacker.test' }, { to: 'updates-all@reply.otzaria.test' }, { receivedAt: 'invalid' }]) {
       expect((await handleUpdateInbound(inbound(payload(extra)), { env, now })).status).toBe(422);

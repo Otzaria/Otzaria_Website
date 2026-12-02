@@ -1,3 +1,4 @@
+import { checkRateLimit } from '@/lib/rate-limit';
 import { authorizeCron } from '@/lib/corrections/runtime';
 import { readJsonBodyLimited } from '@/lib/corrections/report-email';
 import { isAutoReply } from '@/lib/app-reports/inbound';
@@ -38,6 +39,12 @@ export async function handleUpdateInbound(request, { env = process.env, now = ne
         const receivedAt = new Date(raw.receivedAt);
         if (!match || !Number.isFinite(receivedAt.getTime()) || receivedAt > new Date(now.getTime() + 5 * 60_000)) {
           return json({ error: 'Invalid subscription request' }, 422);
+        }
+        // מניעת הצפת התור המשותף: תקרה לכתובת ותקרה גלובלית. החזרת 200 (ולא שגיאה)
+        // כדי שה-Worker לא ינסה שוב. מונה בזיכרון התהליך (best-effort).
+        const requester = typeof raw.from === 'string' ? raw.from.trim().toLowerCase().slice(0, 320) : '';
+        if (!checkRateLimit('global', 'update-subscribe', 300, 'hour') || !checkRateLimit(requester, 'update-subscribe-address', 5, 'hour')) {
+          return json({ status: 'ignored' });
         }
         result = await requestSubscription({ email: raw.from, topic: match[1], messageId: raw.messageId, receivedAt }, { now });
       }
