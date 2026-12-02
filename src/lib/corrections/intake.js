@@ -108,7 +108,8 @@ export async function ingestReport({ legacy, validated, config, now = new Date()
 }
 
 async function compareExisting(existing, validated, legacy) {
-  if (validated.kind === 'link_target' && (existing.reportKind !== 'link_target' || existing.schemaVersion !== 2
+  if ((validated.kind === 'link_target' || existing.reportKind === 'link_target')
+    && (validated.kind !== 'link_target' || validated.schemaVersion !== 2 || existing.reportKind !== 'link_target' || existing.schemaVersion !== 2
     || existing.contentDigest !== validated.contentDigest || !existing.linkContext
     || existing.proposedTarget !== validated.proposedTarget || canonicalJson(existing.linkContext) !== canonicalJson(validated.linkContext))) {
     return { outcome: 'conflict', report: existing };

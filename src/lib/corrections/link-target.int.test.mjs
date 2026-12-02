@@ -173,6 +173,35 @@ test('missing or altered stored evidence cannot be acknowledged by replay, even 
   }
 });
 
+test('legacy and other-kind retries cannot reroute a stored link report after an SMTP failure', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const body = payload('no-downgrade');
+  const first = await post(body, { notify: async () => ({ emailSent: false, duplicate: false }) });
+  assert.equal(first.body.link_target_supported, true);
+  for (const kind of ['legacy', 'free_text', 'text_correction']) {
+    const other = payload('no-downgrade', (r) => {
+      delete r.link_context; delete r.proposed_target;
+      if (kind === 'legacy') { delete r.schema_version; delete r.report_kind; }
+      else r.report_kind = kind;
+      if (kind === 'text_correction') r.correction = { original_line: 'מקור', proposed_text: 'שינוי' };
+    });
+    if (kind === 'legacy') delete other.content_digest;
+    const result = await post(other);
+    assert.equal(result.status, 409, kind);
+    assert.equal(result.body.link_target_supported, undefined, kind);
+    assert.equal(sent.length, 0, kind);
+  }
+  const stored = await ErrorReport.findOne({ reportId: body.report_id }).lean();
+  assert.equal(stored.emailSent, false);
+  assert.deepEqual(stored.linkContext, body.link_context);
+  const replay = await post(body);
+  assert.equal(replay.body.link_target_supported, true);
+  assert.equal(replay.body.email_sent, true);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].to, REPORTING_ERRORS_RECIPIENT);
+  assert.equal(sent[0].cc, undefined);
+});
+
 test('SMTP failure retains typed evidence and can retry notification; failed persistence never acknowledges it', async (t) => {
   if (db.skip) return t.skip(db.skip);
   const failedMail = await post(payload('smtp'), {
