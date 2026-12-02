@@ -145,3 +145,26 @@ test('IssueMovedError מציין את המיקום שנקרא: אפשר להבח
     await assert.rejects(github.closeAsDuplicate(7, 8), (err) => err instanceof IssueMovedError && err.from.number === expectedFrom && err.from.repo === 'Otzaria/otzaria');
   }
 });
+
+test('כתיבה: 307/308 נעקב פעם אחת באותה שיטה ובאותו גוף, רק בתוך api.github.com', async () => {
+  for (const [location, ok] of [['https://api.github.com/repositories/9/issues', true], ['https://evil.example/x', false]]) {
+    const seen = [];
+    const github = client(async (url, init = {}) => {
+      seen.push([url, init.method, init.body]);
+      if (url.includes('/repos/Otzaria/otzaria/issues')) {
+        return new Response(null, { status: 307, headers: { location } });
+      }
+      return response({ number: 5, html_url: 'u', state: 'open' }, 201);
+    });
+    const res = await github.createIssue({ title: 't', body: 'b', labels: [] }).then((r) => r, (e) => e);
+    if (ok) {
+      assert.equal(res.number, 5);
+      assert.equal(seen.length, 2);
+      assert.equal(seen[1][1], 'POST');
+      assert.equal(seen[1][2], seen[0][2]);
+    } else {
+      assert.ok(res instanceof GithubError);
+      assert.equal(seen.length, 1);
+    }
+  }
+});

@@ -45,7 +45,7 @@ function repoFromApiUrl(url) {
 export function createGithubClient({ token, repo, fetchImpl = fetch }) {
   if (!token) throw new Error('GitHub token missing');
 
-  async function call(method, path, body, url = `${API}/repos/${repo}${path}`) {
+  async function call(method, path, body, url = `${API}/repos/${repo}${path}`, redirected = false) {
     let res;
     try {
       const auth = await resolveGithubToken(token, repo);
@@ -66,6 +66,12 @@ export function createGithubClient({ token, repo, fetchImpl = fetch }) {
       });
     } catch (err) {
       throw new GithubError(`GitHub request failed: ${err?.message}`, 0);
+    }
+    // 307/308 (למשל ריפו ששונה שמו) שומרים על השיטה והגוף: עוקבים פעם אחת, רק בתוך api.github.com.
+    // 301/302 נשארים שגיאה גלויה (ראו הערה למעלה).
+    if (method !== 'GET' && !redirected && (res.status === 307 || res.status === 308)) {
+      const next = res.headers?.get?.('location');
+      if (next && isGithubApiUrl(next)) return call(method, path, body, next, true);
     }
     const text = await res.text();
     let data = null;
