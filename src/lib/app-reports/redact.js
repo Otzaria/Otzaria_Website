@@ -16,10 +16,17 @@ const UNIX_HOME_RE = /(?<![\w.~%])(\/(?:home|Users)\/)([^\\/\r\n"`|<>:*?]+(?=\/)
 
 // 05X-XXXXXXX, 0X-XXXXXXX, 07X-XXXXXXX, +972 ... / 00972 ..., בלי להיצמד לספרות/נקודות (גרסאות)
 const PHONE_RE = /(?<![\w.+])(?:(?:\+|00)972[-\s]?(?:5\d|[2-489]|7\d)|0(?:5\d|[2-489]|7\d))(?:[-\s]?\d){7}(?!\w|\.\d)/g;
+// (050) 123-4567 וגם 972501234567 (בלי +, בלי מפרידים)
+const PHONE_PAREN_RE = /(?<![\w.+])\(0(?:5\d|[2-489]|7\d)\)[-\s]?\d(?:[-\s]?\d){6}(?!\w|\.\d)/g;
+const PHONE_INTL_BARE_RE = /(?<![\w.+])9725\d{8}(?!\w|\.\d)/g;
+// כתובת MAC מלאה (שישה זוגות הקסה)
+const MAC_RE = /(?<![\w:-])(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}(?![\w:-])/g;
+// user:pass@ בתוך כתובת (https://, mongodb://...) - לפני הסרת מיילים
+const URL_CREDS_RE = /(\b[A-Za-z][A-Za-z0-9+.-]{1,20}:\/\/)[^\s/@:]{1,64}:[^\s/@]{1,128}@/g;
 const HOST_RE = /\b(?:DESKTOP|LAPTOP|WIN)-[A-Z0-9]{5,15}\b/gi;
 const WINDOWS_ARCH = /^win-(?:arm32|arm64|amd64)$/;
 const IPV4_RE = /(?<![\w.])(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?![\w.])/g;
-const TOKEN_RE = /\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AIza[0-9A-Za-z_-]{35}|sk-[A-Za-z0-9_-]{20,}|xox[abpr]-[A-Za-z0-9-]{10,})/g;
+const TOKEN_RE = /\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AIza[0-9A-Za-z_-]{35}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|glpat-[A-Za-z0-9_-]{20,}|xox[abpr]-[A-Za-z0-9-]{10,})/g;
 const JWT_CHUNK_RE = /[A-Za-z0-9_.-]+/g;
 // הסימונים שההשמטה משאירה בטקסט
 export const REDACTION_PLACEHOLDER_RE = /<(?:email|user|phone|host|ip|token)>/g;
@@ -67,7 +74,7 @@ export function redactPersonalData(text, { versionField = false } = {}) {
   // A numeric value from a known version field is not an IP address. Other contents of
   // these fields still pass through all redactors, including IPs embedded in prose.
   const numericVersion = versionField && isNumericVersion(String(text ?? ''));
-  return redactEmails(text)
+  return redactEmails(String(text ?? '').replace(URL_CREDS_RE, '$1<token>@'))
     .replace(TOKEN_RE, '<token>')
     .replace(JWT_CHUNK_RE, redactJwtChunk)
     .replace(BEARER_RE, '$1<token>')
@@ -75,5 +82,8 @@ export function redactPersonalData(text, { versionField = false } = {}) {
     .replace(UNIX_HOME_RE, (m, prefix, name) => (GENERIC_PROFILES.test(name.trim()) ? m : `${prefix}<user>`))
     .replace(HOST_RE, (host) => (WINDOWS_ARCH.test(host) ? host : '<host>'))
     .replace(PHONE_RE, '<phone>')
+    .replace(PHONE_PAREN_RE, '<phone>')
+    .replace(PHONE_INTL_BARE_RE, '<phone>')
+    .replace(MAC_RE, '<host>')
     .replace(IPV4_RE, (m, a, b, c, d, offset, whole) => (!numericVersion && isPublicIpv4([a, b, c, d], whole.slice(Math.max(0, offset - 20), offset)) ? '<ip>' : m));
 }

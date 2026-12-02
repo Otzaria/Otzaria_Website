@@ -180,3 +180,25 @@ test('כמעט-התאמות ארוכות ל-JWT, נתיבי בית ו-IP מסת�
   assert.equal(child.error, undefined, child.error?.message);
   assert.equal(child.status, 0, child.stderr);
 });
+
+test('הרחבות: טלפון בסוגריים/בלי +, MAC, AKIA/glpat, סיסמה בכתובת', () => {
+  assert.equal(redactPersonalData('התקשר (050) 123-4567 עכשיו'), 'התקשר <phone> עכשיו');
+  assert.equal(redactPersonalData('tel 972501234567.'), 'tel <phone>.');
+  assert.equal(redactPersonalData('mac aa:bb:cc:dd:ee:ff ok'), 'mac <host> ok');
+  assert.equal(redactPersonalData('key AKIAABCDEFGHIJKLMNOP x'), 'key <token> x');
+  assert.equal(redactPersonalData('t glpat-abcdefghij0123456789 x'), 't <token> x');
+  assert.equal(redactPersonalData('mongodb://u:p4ss@db.example.com/x'), 'mongodb://<token>@db.example.com/x');
+  assert.equal(redactPersonalData('https://user:pass@x.com/a'), 'https://<token>@x.com/a');
+});
+
+test('הרחבות: טקסט לגיטימי לא נפגע ואידמפוטנטי', () => {
+  for (const t of ['12:34:56 שעה', '(ראו סעיף 5) 1234567', 'id 97250123456789012', 'http://localhost:3000/a', 'a:b:c', 'ver (05) 12', 'פונקציה (0) 123']) {
+    assert.equal(redactPersonalData(t), t);
+  }
+  const once = redactPersonalData('(050) 123-4567 aa:bb:cc:dd:ee:ff https://u:p@x.com');
+  assert.equal(redactPersonalData(once), once);
+  const t0 = Date.now();
+  redactPersonalData('https://' + 'a'.repeat(50000) + ':' + 'b'.repeat(50000));
+  redactPersonalData('aa:'.repeat(30000));
+  assert.ok(Date.now() - t0 < 1500);
+});
