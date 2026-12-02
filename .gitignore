@@ -51,6 +51,7 @@ files.json
 # Migration scripts (temporary - exclude from git except main migration script)
 scripts/*
 !scripts/build-offline-editor.js
+!scripts/offline-editor-version.cjs
 !scripts/test-book-offline.cjs
 # סקריפטי build אמיתיים — נדרשים ל-npm run build ולכן נשמרים
 !scripts/build-icon-font.mjs
@@ -97,6 +98,9 @@ public/tessdata/*
 /public/vendor/tesseract/
 public/version.json
 public/export-editor/dicta-editor-offline.html
+public/export-editor/dicta-editor-offline.json
+# מצב הגרסה של העורך האופליין בבנייה מקומית (בפריסה: otzaria-shared/offline-editor-version.json)
+/.offline-editor-version.json
 .vscode/settings.json
 .gstack/
 

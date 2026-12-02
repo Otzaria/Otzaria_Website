@@ -1,55 +1,23 @@
 'use client'
 
-import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import Header from '@/components/layout/Header'
 import { useDialog } from '@/components/providers/DialogContext'
-import Loader from '@/components/ui/Loader'
+import ToolVersionInfo from '@/components/editingTools/ToolVersionInfo'
+import useEditingToolReleases from '@/components/editingTools/useEditingToolReleases'
+import { pickDictaDownloads, versionedFileName } from '@/lib/editingToolReleases'
 
 export default function EditingToolsPage() {
   const { showAlert } = useDialog()
-  const [releases, setReleases] = useState(null)
-  const [loading, setLoading] = useState(true)
-
-  const fetchReleases = async () => {
-    try {
-      const response = await fetch('https://api.github.com/repos/YOSEFTT/EditingDictaBooks/releases/latest', {
-        headers: {
-          'Accept': 'application/vnd.github.v3+json',
-          'User-Agent': 'Otzaria-Website'
-        }
-      })
-
-      if (!response.ok) throw new Error('Failed to fetch releases')
-
-      const data = await response.json()
-      const assets = data.assets || []
-
-      setReleases({
-        version: data.tag_name,
-        installer: assets.find(a => a.name.includes('Installation'))?.browser_download_url,
-        portable: assets.find(a => !a.name.includes('Installation') && a.name.endsWith('.exe'))?.browser_download_url,
-        releaseUrl: data.html_url
-      })
-    } catch (error) {
-      console.error('Error fetching releases:', error)
-      showAlert('שגיאה', 'לא ניתן לטעון את גרסאות התוכנה')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- טעינה מהשרת; ה-setState קורה אחרי await
-    fetchReleases()
-  // fetch חד-פעמי בעליה; fetchReleases מוחרג
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  const { loading, tools, offlineEditor } = useEditingToolReleases()
+  const dictaRelease = tools.dictaEditor ?? null
+  const dictaDownloads = pickDictaDownloads(dictaRelease?.assets)
 
   const handleDownloadOfflineEditor = () => {
     const link = document.createElement('a')
     link.href = '/export-editor/dicta-editor-offline.html'
-    link.download = 'dicta-editor-offline.html'
+    // שם הקובץ כולל את מספר הגרסה, כדי שיהיה אפשר לדעת איזו גרסה שמורה במחשב
+    link.download = offlineEditor?.fileName ?? 'dicta-editor-offline.html'
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
@@ -62,7 +30,7 @@ export default function EditingToolsPage() {
       const url = window.URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
-      a.download = 'מעבד כותרות ומחלק קבצים.html'
+      a.download = versionedFileName('מעבד כותרות ומחלק קבצים', tools.headerProcessor?.version, ' ')
       document.body.appendChild(a)
       a.click()
       document.body.removeChild(a)
@@ -80,7 +48,7 @@ export default function EditingToolsPage() {
       const url = window.URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
-      a.download = 'מקשר-הערות-אוטומטי.html'
+      a.download = versionedFileName('מקשר-הערות-אוטומטי', tools.linkNotes?.version)
       document.body.appendChild(a)
       a.click()
       document.body.removeChild(a)
@@ -99,7 +67,7 @@ export default function EditingToolsPage() {
       const url = window.URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
-      a.download = 'מנהל-הקישורים-אוצריא.html'
+      a.download = versionedFileName('מנהל-הקישורים-אוצריא', tools.otzariaLinker?.version)
       document.body.appendChild(a)
       a.click()
       document.body.removeChild(a)
@@ -144,23 +112,14 @@ export default function EditingToolsPage() {
                   <p className="text-on-surface/70 mb-6">
                     תוכנה ייעודית לעריכת ספרי דיקטה עם כלים מתקדמים לניקוי טקסט, הוספת כותרות, ניקוד ועוד
                   </p>
+                  <ToolVersionInfo info={dictaRelease} loading={loading} />
 
-                  {loading ? (
-                    <div className="flex items-center gap-2 text-on-surface/60">
-                      <Loader size="inline" decorative />
-                      <span>טוען מידע על גרסאות...</span>
-                    </div>
-                  ) : releases ? (
+                  {loading ? null : dictaRelease ? (
                     <div className="space-y-4">
-                      <div className="flex items-center gap-2 text-sm text-on-surface/60">
-                        <span className="material-symbols-outlined text-base">info</span>
-                        <span>גרסה נוכחית: {releases.version}</span>
-                      </div>
-
                       <div className="flex flex-wrap gap-3">
-                        {releases.installer && (
+                        {dictaDownloads.installer && (
                           <a
-                            href={releases.installer}
+                            href={dictaDownloads.installer}
                             className="inline-flex items-center gap-2 px-6 py-3 bg-primary text-on-primary rounded-lg font-bold hover:bg-accent transition-colors"
                           >
                             <span className="material-symbols-outlined">download</span>
@@ -168,9 +127,9 @@ export default function EditingToolsPage() {
                           </a>
                         )}
 
-                        {releases.portable && (
+                        {dictaDownloads.portable && (
                           <a
-                            href={releases.portable}
+                            href={dictaDownloads.portable}
                             className="inline-flex items-center gap-2 px-6 py-3 bg-secondary text-on-primary rounded-lg font-bold hover:bg-accent transition-colors"
                           >
                             <span className="material-symbols-outlined">download</span>
@@ -179,7 +138,7 @@ export default function EditingToolsPage() {
                         )}
 
                         <a
-                          href={releases.releaseUrl}
+                          href={dictaRelease.url}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-2 px-6 py-3 border-2 border-primary text-primary rounded-lg font-bold hover:bg-primary/10 transition-colors"
@@ -216,6 +175,7 @@ export default function EditingToolsPage() {
                   <p className="text-on-surface/70 mb-6">
                     ממשק עריכה מלא כמו באתר, בקובץ HTML יחיד שניתן להוריד ולהשתמש בו ללא חיבור לאינטרנט
                   </p>
+                  <ToolVersionInfo info={offlineEditor} />
 
                   <div className="space-y-4">
                     <div className="bg-primary-container/50 border border-primary/20 rounded-lg p-4">
@@ -265,6 +225,7 @@ export default function EditingToolsPage() {
                   <p className="text-on-surface/70 mb-6">
                     תבנית וורד (dotm) לעריכת קבצי טקסט של אוצריא בתוכנת Word, עם כרטיסייה ייעודית לפתיחה, עריכה ושמירה נוחה
                   </p>
+                  <ToolVersionInfo info={tools.orechMenachem} />
 
                   <div className="space-y-4">
                     <div className="bg-secondary-container/50 border border-secondary/20 rounded-lg p-4">
@@ -326,6 +287,7 @@ export default function EditingToolsPage() {
                   <p className="text-on-surface/70 mb-6">
                     כלי מתקדם לחלוקת ספרים, נירמול כותרות, חיבור כותרות דינמי וסינכרון שמות קבצים
                   </p>
+                  <ToolVersionInfo info={tools.headerProcessor} />
 
                   <div className="space-y-4">
                     <div className="bg-secondary-container/50 border border-secondary/20 rounded-lg p-4">
@@ -390,6 +352,7 @@ export default function EditingToolsPage() {
                   <p className="text-on-surface/70 mb-6">
                     כלי לקישור אוטומטי בין הערות בקובץ הספר לקובץ ההערות הנפרד, יוצר קובץ JSON המקשר בין ההערות
                   </p>
+                  <ToolVersionInfo info={tools.linkNotes} />
 
                   <div className="space-y-4">
                     <div className="bg-primary-container/50 border border-primary/20 rounded-lg p-4">
@@ -461,6 +424,7 @@ export default function EditingToolsPage() {
                   <p className="text-on-surface/70 mb-6">
                     כלי ליצירת קובצי הקישורים של אוצריא: בין ספר לפירושו, בין גמרא למפרשים ובין טקסט להערות. קובץ HTML יחיד, קורא בלבד, ועובד גם ללא אינטרנט
                   </p>
+                  <ToolVersionInfo info={tools.otzariaLinker} />
 
                   <div className="space-y-4">
                     <div className="bg-primary-container/50 border border-primary/20 rounded-lg p-4">
