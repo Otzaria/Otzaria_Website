@@ -9,7 +9,7 @@ export const APPROVAL_SCOPE = ['none', 'technical_only', 'technical_and_content'
 export const MANUAL_STATUS = ['none', 'queued', 'claimed', 'released'];
 export const PUBLISH_STATUS = ['not_ready', 'ready', 'in_progress', 'unknown_needs_reconcile', 'pr_opened', 'committed', 'failed', 'skipped_already_fixed'];
 export const INCLUSION_STATUS = ['unknown', 'merged_to_main', 'included_in_release'];
-// email_only: המייל אינו מגיע לתיבת אוצריא (reachesOtzariaInbox) — נשמר ונשלח כמו תמיד, בלי עיבוד.
+// email_only: נשמר ונשלח במייל, בלי עיבוד במסלול תיקוני הטקסט; כולל דיווחי יעד קישור לצוות אוצריא.
 export const REPORT_STATE = ['open', 'email_only', 'closed_published', 'closed_already_fixed', 'closed_rejected', 'closed_manual'];
 export const JOB_TYPES = ['verify', 'publish'];
 export const JOB_STATUS = ['pending', 'leased', 'done', 'failed', 'cancelled'];

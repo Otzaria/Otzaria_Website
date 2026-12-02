@@ -331,7 +331,7 @@ export function verifyDeadline(config, now) {
 export async function dispatchVerifyOutbox({ config, now, limit = 50 }) {
   if (!config.verify.enabled) return 0;
   let created = 0;
-  const reports = await ErrorReport.find({ 'dispatch.verify': true, state: 'open' }).limit(limit).lean();
+  const reports = await ErrorReport.find({ 'dispatch.verify': true, state: 'open', reportKind: { $ne: 'link_target' } }).limit(limit).lean();
   for (const r of reports) created += await dispatchVerifyFor(r, config, now);
   return created;
 }
@@ -376,7 +376,7 @@ async function dispatchVerifyFor(r, config, now) {
 export async function dispatchOutbox({ config, now, limit = 50 }) {
   let created = await dispatchVerifyOutbox({ config, now, limit });
   if (config.publish.mode !== 'disabled') {
-    const reports = await ErrorReport.find({ 'dispatch.publish': true, state: 'open' }).limit(limit).lean();
+    const reports = await ErrorReport.find({ 'dispatch.publish': true, state: 'open', reportKind: { $ne: 'link_target' } }).limit(limit).lean();
     for (const r of reports) {
       const gen = r.workflowGeneration;
       const key = `publish:${r._id}`;
@@ -525,7 +525,7 @@ async function verifyLocallyAlreadyFixed({ source, rev }, config, deps) {
 }
 
 /** משימה שכבר אינה תואמת לדיווח: נסגר, ה-generation או הבקשה התחלפו, או שמתנדב לקח אותו. */
-export const isStaleVerifyJob = (job, report) => !report || report.state !== 'open' || report.workflowGeneration !== job.generation
+export const isStaleVerifyJob = (job, report) => !report || report.reportKind === 'link_target' || report.state !== 'open' || report.workflowGeneration !== job.generation
   || report.verification?.requestId !== job.requestId || report.manual?.status === 'claimed';
 
 // המקור שאותר באותו generation (נשמר בהכנה) — אותו מקור שממנו נבנתה הבקשה שנשלחה.
@@ -911,6 +911,10 @@ export function publishModeFor(change, config) {
 
 export async function processPublishJob(job, { config, deps, now }) {
   const report = await ErrorReport.findById(job.report).lean();
+  if (report?.reportKind === 'link_target') {
+    await finishJob(job, 'cancelled', 'link_target_requires_registry_review');
+    return 'superseded';
+  }
   // כל ניסיון שהתחיל ולא תועד (גם לחבילה קודמת) נבדק מול GitHub לפני כתיבה נוספת.
   const pendingAttempt = await PublishAttempt.findOne({ report: job.report, status: { $in: ['started', 'unknown'] } }).sort({ createdAt: -1 }).lean();
   const stale = !report || report.state !== 'open' || report.workflowGeneration !== job.generation

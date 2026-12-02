@@ -78,7 +78,10 @@ export async function handleReportingErrorsPost(request, deps = {}) {
   const email = result.outcome === 'replay' && result.report.emailSent
     ? { emailSent: false, duplicate: true }
     : await notify(
-      { ...payload, he_ref: validated.location?.heRef ?? null, correction: validated.correction },
+      {
+        ...payload, he_ref: validated.location?.heRef ?? null, correction: validated.correction,
+        report_kind: validated.kind, link_context: validated.linkContext, proposed_target: validated.proposedTarget,
+      },
       emailOnly ? {} : { excludeOtzaria: true },
     );
 
@@ -88,6 +91,7 @@ export async function handleReportingErrorsPost(request, deps = {}) {
     reportId: payload.report_id,
     savedToDatabase: true,
     correction_supported: true,
+    ...(result.report.reportKind === 'link_target' ? { link_target_supported: true } : {}),
     email_sent: Boolean(email.emailSent),
     duplicate: Boolean(email.duplicate),
     ...(result.outcome === 'replay' ? { idempotent_replay: true } : {}),
