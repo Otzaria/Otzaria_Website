@@ -7,9 +7,12 @@ import { computeNewLine } from './payload.js';
 import { reachesOtzariaInbox } from './report-email.js';
 import { newId, logEvent } from './store.js';
 import { libraryVersionSortFields } from './listSort.js';
+import { canonicalJson } from './ocj1.js';
 
 /** מחשב את ניתוב הקליטה (טהור). */
 export function planIntakeRouting({ kind, correction, reachesOtzaria, verifyConfig }) {
+  // Link decisions are reviewed in the generator registry, never by the text publisher.
+  if (kind === 'link_target') return { route: 'email_only', reason: 'link_target_review' };
   if (!reachesOtzaria) return { route: 'email_only' };
   // דיווח חופשי נשאר במייל בלבד. "הצעת תיקון" בלי הצעה (proposedText=null) היא בעצם דיווח חופשי.
   if (kind !== 'text_correction' || !correction || correction.proposedText === null) return { route: 'email_only', reason: 'free_text' };
@@ -51,12 +54,16 @@ function buildDoc({ legacy, validated, config, now }) {
     doc.proposals = [{ revision: 1, author: 'user', ...validated.correction, createdAt: now }];
     doc.currentRevision = 1;
   }
+  if (validated.kind === 'link_target') {
+    doc.linkContext = validated.linkContext;
+    doc.proposedTarget = validated.proposedTarget;
+  }
 
   const plan = planIntakeRouting({
     kind: validated.kind,
     correction: validated.correction,
     // אותו ערך שהמייל מנותב לפיו, כדי שהשרת לא יכריע אחרת מתיבת הדואר.
-    reachesOtzaria: reachesOtzariaInbox(legacy.source_folder),
+    reachesOtzaria: reachesOtzariaInbox(legacy.source_folder, validated.kind),
     verifyConfig: config.verify,
   });
   if (plan.route === 'email_only') {
@@ -101,6 +108,12 @@ export async function ingestReport({ legacy, validated, config, now = new Date()
 }
 
 async function compareExisting(existing, validated, legacy) {
+  if ((validated.kind === 'link_target' || existing.reportKind === 'link_target')
+    && (validated.kind !== 'link_target' || validated.schemaVersion !== 2 || existing.reportKind !== 'link_target' || existing.schemaVersion !== 2
+    || existing.contentDigest !== validated.contentDigest || !existing.linkContext
+    || existing.proposedTarget !== validated.proposedTarget || canonicalJson(existing.linkContext) !== canonicalJson(validated.linkContext))) {
+    return { outcome: 'conflict', report: existing };
+  }
   // דיווח ישן בלי digest: לא ניתן להשוות, ולכן ההתנהגות הישנה (upsert שקט) נשמרת.
   if (!existing.contentDigest || existing.contentDigest === validated.contentDigest) return { outcome: 'replay', report: existing };
   if (validated.schemaVersion === 2) return { outcome: 'conflict', report: existing };
