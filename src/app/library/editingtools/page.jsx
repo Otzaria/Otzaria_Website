@@ -237,7 +237,7 @@ export default function EditingToolsPage() {
 
                     <button
                       onClick={handleDownloadOfflineEditor}
-                      className="inline-flex items-center gap-2 px-6 py-3 bg-accent text-on-primary rounded-lg font-bold hover:bg-primary transition-colors"
+                      className="inline-flex items-center gap-2 px-6 py-3 bg-accent text-on-primary rounded-lg font-bold hover:bg-primary transition-colors cursor-pointer"
                     >
                       <span className="material-symbols-outlined">download</span>
                       הורד עורך אופליין
@@ -351,7 +351,7 @@ export default function EditingToolsPage() {
                     <div className="flex flex-wrap gap-3">
                       <button
                         onClick={handleDownloadHeaderProcessor}
-                        className="inline-flex items-center gap-2 px-6 py-3 bg-secondary text-on-primary rounded-lg font-bold hover:bg-accent transition-colors"
+                        className="inline-flex items-center gap-2 px-6 py-3 bg-secondary text-on-primary rounded-lg font-bold hover:bg-accent transition-colors cursor-pointer"
                       >
                         <span className="material-symbols-outlined">download</span>
                         הורד כלי עיבוד כותרות
@@ -422,7 +422,7 @@ export default function EditingToolsPage() {
 
                       <button
                         onClick={handleDownloadLinkNotes}
-                        className="inline-flex items-center gap-2 px-6 py-3 bg-secondary text-on-primary rounded-lg font-bold hover:bg-accent transition-colors"
+                        className="inline-flex items-center gap-2 px-6 py-3 bg-secondary text-on-primary rounded-lg font-bold hover:bg-accent transition-colors cursor-pointer"
                       >
                         <span className="material-symbols-outlined">download</span>
                         הורד לעבודה אופליין
@@ -493,7 +493,7 @@ export default function EditingToolsPage() {
 
                       <button
                         onClick={handleDownloadOtzariaLinker}
-                        className="inline-flex items-center gap-2 px-6 py-3 bg-secondary text-on-primary rounded-lg font-bold hover:bg-accent transition-colors"
+                        className="inline-flex items-center gap-2 px-6 py-3 bg-secondary text-on-primary rounded-lg font-bold hover:bg-accent transition-colors cursor-pointer"
                       >
                         <span className="material-symbols-outlined">download</span>
                         הורד לעבודה אופליין
