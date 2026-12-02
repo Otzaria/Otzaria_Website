@@ -261,7 +261,9 @@ test('issue שנסגר ואז נמחק: 404/410 לפני או אחרי cron → 
         if (syncBeforeReport) {
           await runAppReportsSync(deps);
           const old = await AppReport.findOne({ reportId: a.body.reportId }).lean();
-          assert.equal(old.issueStateReason, null);
+          // 404/410 בסנכרון אינו "נסגר" (ייתכן שהועבר לריפו בלי גישה): המצב נשמר, ומסומן לבדיקה
+          assert.equal(old.issueStateReason, 'completed');
+          assert.equal(old.issueLocationStatus, 'needs-reconcile');
         }
         const b = await post(crash({ appVersion: '0.9.98+99802', description: 'אחרי מחיקת ה-issue' }), { deps: { fetchImpl } });
         assert.equal(b.status, 200);

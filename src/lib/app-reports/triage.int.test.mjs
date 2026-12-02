@@ -587,7 +587,7 @@ test('תשובה בזמן ההמתנה ופתיחה ב-timeout: התשובה מ�
   assert.equal(doc.triage.state, 'timeout');
   assert.equal(doc.contactLog.at(-1).issueComment, 'posted');
   assert.ok(gh.comments.some((c) => c.body.includes('בבוקר')));
-  assert.deepEqual((await listTriageQueue()).late, [{ reportId: body.reportId, issueNumber: doc.issueNumber, merged: false }]);
+  assert.deepEqual((await listTriageQueue()).late, [{ reportId: body.reportId, issueNumber: doc.issueNumber, issueRepo: 'Otzaria/otzaria', merged: false }]);
 });
 
 test('ממתינים לתשובה רק כשאפשר לשאול: בלי כתובת מענה, או כשהמייל נכשל — נפתח', async (t) => {
