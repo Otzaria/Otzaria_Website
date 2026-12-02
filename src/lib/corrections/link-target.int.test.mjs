@@ -287,7 +287,11 @@ test('worker refuses link reports even when outbox flags or a job have been popu
   assert.equal(await CorrectionJob.countDocuments(), 0);
   const deps = { githubFetch: async () => { throw new Error('must not contact GitHub'); } };
   for (const type of ['verify', 'publish']) {
-    const job = await CorrectionJob.create({ type, report: report._id, status: 'leased', generation: 1, fence: 0, leaseOwner: 'test', leaseExpiresAt: new Date(now.getTime() + 60_000), nextAttemptAt: now });
+    const job = await CorrectionJob.create({
+      type, report: report._id, status: 'leased', generation: 1, fence: 0, leaseOwner: 'test',
+      leaseExpiresAt: new Date(now.getTime() + 60_000), nextAttemptAt: now,
+      maxAttempts: 1, deadlineAt: new Date(now.getTime() + 60_000),
+    });
     if (type === 'verify') assert.equal((await prepareVerify(job.toObject(), { config, deps, now })).ready, false);
     else assert.equal(await processPublishJob(job.toObject(), { config, deps, now }), 'superseded');
     assert.equal((await CorrectionJob.findById(job._id).lean()).status, 'cancelled');
