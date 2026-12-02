@@ -5,13 +5,17 @@ import Header from '@/components/layout/Header'
 import { useDialog } from '@/components/providers/DialogContext'
 import ToolVersionInfo from '@/components/editingTools/ToolVersionInfo'
 import useEditingToolReleases from '@/components/editingTools/useEditingToolReleases'
-import { pickDictaDownloads, versionedFileName } from '@/lib/editingToolReleases'
+import { pickDictaDownloads, pickExeDownload, versionedFileName } from '@/lib/editingToolReleases'
+
+const ORECH_MENACHEM_PY_RELEASES_URL = 'https://github.com/Otzaria/OrechMenachemPy/releases/latest'
 
 export default function EditingToolsPage() {
   const { showAlert } = useDialog()
   const { loading, tools, offlineEditor } = useEditingToolReleases()
   const dictaRelease = tools.dictaEditor ?? null
   const dictaDownloads = pickDictaDownloads(dictaRelease?.assets)
+  // בלי מידע מ-GitHub — הכפתור מוביל לדף ה-Release, ששם ה-EXE להורדה
+  const orechMenachemPyExe = pickExeDownload(tools.orechMenachemPy?.assets)
 
   const handleDownloadOfflineEditor = () => {
     const link = document.createElement('a')
@@ -262,6 +266,68 @@ export default function EditingToolsPage() {
                       >
                         <span className="material-symbols-outlined">forum</span>
                         מדריך ודיון בפורום
+                      </a>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* עורך מנחם — גרסת פייתון */}
+            <div className="glass p-8 rounded-2xl">
+              <div className="flex items-start gap-6">
+                <div className="flex-shrink-0">
+                  <div className="w-16 h-16 bg-secondary/10 rounded-xl flex items-center justify-center">
+                    <span className="material-symbols-outlined text-4xl text-secondary">
+                      rocket_launch
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex-1">
+                  <h2 className="text-2xl font-bold mb-2 font-frank">
+                    עורך מנחם — המרה מהירה (גרסת פייתון)
+                  </h2>
+                  <p className="text-on-surface/70 mb-6">
+                    אותה המרה של עורך מנחם מקובצי Word לטקסט עם תגי העיצוב של אוצריא, בלי עריכה ידנית בתוך Word — ומהירה הרבה יותר. תוכנה ניידת לווינדוס שאינה צריכה Word מותקן, וממירה הרבה קבצים בבת אחת
+                  </p>
+                  <ToolVersionInfo info={tools.orechMenachemPy} />
+
+                  <div className="space-y-4">
+                    <div className="bg-secondary-container/50 border border-secondary/20 rounded-lg p-4">
+                      <div className="flex items-start gap-3">
+                        <span className="material-symbols-outlined text-secondary mt-0.5">
+                          lightbulb
+                        </span>
+                        <div className="text-sm text-on-surface/80">
+                          <p className="font-bold mb-1">איך זה עובד?</p>
+                          <ul className="list-disc list-inside space-y-1 mr-4">
+                            <li>הורד את קובץ ה-EXE והפעל אותו — אין צורך בהתקנה</li>
+                            <li>בחר קובץ Word אחד או כמה (מסוג docx) ותיקיית יעד</li>
+                            <li>כותרות, הדגשות, גודל כתב והערות שוליים הופכים לתגים של אוצריא, כמו בעורך מנחם</li>
+                            <li>הערות השוליים נשמרות בקובץ נפרד: &quot;הערות על &lt;שם הספר&gt;&quot;</li>
+                          </ul>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-3">
+                      <a
+                        href={orechMenachemPyExe ?? ORECH_MENACHEM_PY_RELEASES_URL}
+                        className="inline-flex items-center gap-2 px-6 py-3 bg-secondary text-on-primary rounded-lg font-bold hover:bg-accent transition-colors"
+                      >
+                        <span className="material-symbols-outlined">download</span>
+                        הורד עורך מנחם בפייתון
+                      </a>
+
+                      <a
+                        href="https://github.com/Otzaria/OrechMenachemPy"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2 px-6 py-3 border-2 border-secondary text-secondary rounded-lg font-bold hover:bg-secondary/10 transition-colors"
+                      >
+                        <span className="material-symbols-outlined">code</span>
+                        מדריך וקוד המקור
                       </a>
                     </div>
                   </div>

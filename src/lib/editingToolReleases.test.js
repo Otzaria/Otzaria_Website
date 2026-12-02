@@ -7,6 +7,7 @@ import {
   lastPageFromLinkHeader,
   parseOfflineEditorManifest,
   pickDictaDownloads,
+  pickExeDownload,
   versionedFileName,
 } from './editingToolReleases'
 
@@ -60,6 +61,15 @@ describe('pure helpers', () => {
     ]
     expect(pickDictaDownloads(assets)).toEqual({ installer: 'https://d/installer.exe', portable: 'https://d/portable.exe' })
     expect(pickDictaDownloads(undefined)).toEqual({ installer: null, portable: null })
+  })
+
+  it('picks the exe of OrechMenachemPy, whose name changes with every version', () => {
+    expect(pickExeDownload([
+      { name: 'notes.txt', url: 'https://d/notes.txt' },
+      { name: 'OrechMenachem_v1.0.6.exe', url: 'https://d/OrechMenachem_v1.0.6.exe' },
+    ])).toBe('https://d/OrechMenachem_v1.0.6.exe')
+    expect(pickExeDownload([])).toBeNull()
+    expect(pickExeDownload(undefined)).toBeNull()
   })
 
   it('accepts only a well-formed offline editor manifest', () => {
