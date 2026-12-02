@@ -298,7 +298,11 @@ test('rule ops: validated like validate-db.sh, applied by natural key, new ids a
   assert.match(validateChangeSet([{ type: 'rule-add', kind: 'nope', pattern: 'א', replacement: 'ב' }], base).error, /לא מוכר/)
   assert.match(validateChangeSet([{ type: 'rule-add', kind: 'section', pattern: 'ברכות', replacement: '' }], base).error, /חובה/)
   assert.match(validateChangeSet([{ type: 'rule-add', kind: 'novellae_prefix', pattern: 'חידושי הר', replacement: '' }], base).error, /מילה אחת/)
-  assert.match(validateChangeSet([{ type: 'rule-remove', kind: 'phrase', pattern: 'אין', replacement: 'כזה' }], base).error, /לא נמצא/)
+  assert.match(validateChangeSet([{ type: 'rule-remove', kind: 'nope', pattern: 'אין', replacement: 'כזה' }], base).error, /לא נמצא/)
+  // מחיקת כלל שכבר נעלם (סל ישן) לא פוסלת את הסל: היא נרשמת כ"כבר נמחק"
+  const stale = validateChangeSet([{ type: 'rule-remove', kind: 'phrase', pattern: 'אין', replacement: 'כזה' }, { type: 'add', book: 'בראשית', alias: 'ברא' }], base)
+  assert.equal(stale.ops.length, 2)
+  assert.deepEqual(applyChangeSet(base, stale.ops).results.map((r) => r.status), ['noop', 'applied'])
 
   const { state, results } = applyChangeSet(base, [...checked.ops, { type: 'rule-add', kind: 'phrase', pattern: 'שוע', replacement: 'שולחן ערוך' }])
   assert.deepEqual(results.map((r) => r.status), ['applied', 'applied', 'applied', 'noop'])
@@ -330,4 +334,17 @@ test('summarizeChangeSet lists rule changes first, with checkboxes that exclusio
     '- [x] ➕ הוספה: `ברא` <!-- op:0 -->',
   ])
   assert.deepEqual(parseExcluded(s.text), [2])
+})
+
+test('rule-remove deletes every duplicate row of the rule', () => {
+  const state = parseDump(WITH_RULES)
+  const key = { kind: 'phrase', pattern: 'תוספות', replacement: 'תוס' }
+  state.rules.set(99, { ...key })
+  const out = applyChangeSet(state, [{ type: 'rule-remove', ...key }])
+  assert.equal(listRules(out.state).some((r) => r.pattern === key.pattern && r.replacement === key.replacement), false)
+})
+
+test('summarizeChangeSet of rule changes only has no "0 changes in 0 books" line', () => {
+  const { results } = applyChangeSet(parseDump(WITH_RULES), [{ type: 'rule-add', kind: 'after_al', pattern: 'משנה', replacement: '' }])
+  assert.equal(summarizeChangeSet(results).text.split('\n')[0], '**1 שינויים בכללים הכלליים**.')
 })

@@ -11,15 +11,20 @@ import { RULE_KIND_INFO, describeRule, normalizeRuleText, ruleProblem, sameRule 
 /** שינוי בכלל כללי (AliasRules), מזוהה לפי (kind, pattern, replacement) ולא לפי id. */
 export const isRuleOp = (op) => op?.type === 'rule-add' || op?.type === 'rule-remove'
 
-const findRuleId = (rules, key) => {
-  for (const [id, r] of rules) if (sameRule(r, key)) return id
-  return undefined
+const findRuleIds = (rules, key) => {
+  const ids = []
+  for (const [id, r] of rules) if (sameRule(r, key)) ids.push(id)
+  return ids
 }
 
 function validateRuleOp(raw, state, where) {
   if (raw.type === 'rule-remove') {
     const key = { kind: raw.kind, pattern: raw.pattern, replacement: raw.replacement ?? '' }
-    if (findRuleId(state.rules || new Map(), key) === undefined) return { error: `${where}: הכלל "${describeRule(key)}" לא נמצא` }
+    // כלל שכבר נמחק ב-master (סל ישן) אינו שגיאה: applyChangeSet מסמן אותו "כבר נמחק" ולא פוסל את כל הסל.
+    if (findRuleIds(state.rules || new Map(), key).length === 0) {
+      const problem = ruleProblem({ ...key, pattern: normalizeRuleText(key.pattern), replacement: normalizeRuleText(key.replacement) })
+      if (typeof raw.pattern !== 'string' || problem) return { error: `${where}: הכלל "${describeRule(key)}" לא נמצא` }
+    }
     return { op: { type: 'rule-remove', ...key } }
   }
   const op = { type: 'rule-add', kind: String(raw.kind ?? ''), pattern: normalizeRuleText(raw.pattern), replacement: normalizeRuleText(raw.replacement) }
@@ -164,12 +169,12 @@ export function applyChangeSet(baseState, ops, excluded = []) {
     }
     const push = (r) => results.push({ op, index: i, ...r })
     if (isRuleOp(op)) {
-      const id = findRuleId(state.rules, op)
-      if (op.type === 'rule-add' && id === undefined) {
+      const ids = findRuleIds(state.rules, op)
+      if (op.type === 'rule-add' && ids.length === 0) {
         state.rules.set(nextRuleId++, { kind: op.kind, pattern: op.pattern, replacement: op.replacement })
         push({ status: 'applied' })
-      } else if (op.type === 'rule-remove' && id !== undefined) {
-        state.rules.delete(id)
+      } else if (op.type === 'rule-remove' && ids.length > 0) {
+        for (const id of ids) state.rules.delete(id)
         push({ status: 'applied' })
       } else {
         push({ status: 'noop', reason: op.type === 'rule-add' ? 'כבר קיים' : 'כבר נמחק' })
@@ -300,8 +305,9 @@ export function summarizeChangeSet(results, { maxLength = Infinity } = {}) {
   for (const r of results) counts[r.status !== 'applied' ? r.status : isRuleOp(r.op) ? 'rules' : r.op.type]++
   const applied = counts.add + counts.remove + counts.rename
   const books = new Set(results.filter((r) => r.status === 'applied' && !isRuleOp(r.op)).map((r) => r.op.book)).size
-  const head = (counts.rules ? `**${counts.rules} שינויים בכללים הכלליים**; ` : '') +
-    `**${applied} שינויים ב-${books} ספרים**: ${counts.add} הוספות, ${counts.remove} מחיקות, ${counts.rename} עריכות` +
+  const rulesPart = counts.rules ? `**${counts.rules} שינויים בכללים הכלליים**` : ''
+  const booksPart = applied || !counts.rules ? `**${applied} שינויים ב-${books} ספרים**: ${counts.add} הוספות, ${counts.remove} מחיקות, ${counts.rename} עריכות` : ''
+  const head = [rulesPart, booksPart].filter(Boolean).join('; ') +
     (counts.excluded ? `; ${counts.excluded} שהסימון שלהם הוסר` : '') +
     (counts.noop ? `; ועוד ${counts.noop} ללא השפעה.` : '.')
   const NOTE = '\n\n… הרשימה קוצרה. הפירוט המלא נמצא ב-diff ובתגובת ההבדלים.'
