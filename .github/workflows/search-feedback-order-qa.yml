@@ -6,6 +6,7 @@ on:
       - '.github/workflows/search-feedback-order-qa.yml'
       - 'src/lib/search-feedback/**'
       - 'docs/SEARCH_FEEDBACK_ORDER.md'
+      - 'docs/SEARCH_FEEDBACK_HEADING_RANGE.md'
   workflow_dispatch:
 
 permissions:
@@ -31,5 +32,8 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Validate the v1 order contract and legacy client fixture
-        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/search-feedback/validation-order.test.mjs
+      - name: Validate the v1 order and heading-range contracts with the legacy client fixture
+        run: >-
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test
+          src/lib/search-feedback/validation-order.test.mjs
+          src/lib/search-feedback/validation-heading-range.test.mjs
