@@ -10,6 +10,7 @@ import { lineIndex as indexLines, locateEdit, canon, rawCanon, LOCATE } from './
 import { rawPartHeld, editState, lineEdit } from './absorption.js';
 import { rebaseLineChange } from './rebase-change.js';
 import { isDistinctiveLine } from './already-applied.js';
+import { hasNoteBodies, splitNoteBodies } from './inline-notes.js';
 
 const LIB_PREFIX = 'אוצריא/';
 const BOOKS_SEGMENT = 'ספרים/אוצריא';
@@ -236,9 +237,44 @@ export function matchLineLoose(content, { originalLine, newLine }) {
   const orig = bom && originalLine.startsWith(BOM_CHAR) ? originalLine.slice(1) : originalLine;
   const target = bom && newLine.startsWith(BOM_CHAR) ? newLine.slice(1) : newLine;
   if (!isDistinctiveLine(orig) || target === orig || /[\r\n]/.test(target)) return null;
+  const direct = matchLooseIn(texts, orig, target);
+  if (hasNoteBodies(orig) || hasNoteBodies(target) || !texts.some(hasNoteBodies)) return direct;
+  const parts = texts.map((t) => (hasNoteBodies(t) ? splitNoteBodies(t) : null) ?? { text: t, bodies: [] });
+  if (!direct) return matchWithoutNoteBodies(texts, parts, orig, target);
+  // שורה אחרת שזהה רק אחרי הסרת הגופים — עמום, לא בוחרים בשקט
+  const key = canon(direct.status === 'already_applied' ? target : orig);
+  return parts.filter((p) => canon(p.text) === key).length > 1 ? null : direct;
+}
+
+const looseBase = (orig, target) => ({ originalLine: orig, newLine: target, candidates: [], match: 'unique_normalized', matchBasis: 'tags' });
+
+/**
+ * שורת המסד בלי גופי ההערות (עברו ל-line_note) מול שורת גיטהאב שבה הם משולבים: האיתור נעשה על הקובץ בלי הגופים,
+ * והשינוי מוחל על השורה המלאה. הגופים חייבים לצאת מהמיזוג בדיוק כמו שנכנסו — אחרת ידני.
+ */
+function matchWithoutNoteBodies(texts, parts, orig, target) {
+  const stripped = parts.map((p) => p.text);
+  const exact = [];
+  for (let i = 0; i < stripped.length && exact.length < 2; i++) if (stripped[i] === orig) exact.push(i);
+  if (exact.length > 1) return null;
+  // כאן גם שורה זהה להצעה נבדקת: הכלל המדויק (matchLine) רץ על השורות עם הגופים ולא ימצא אותה
+  const m = exact.length === 1 ? { ...looseBase(orig, target), status: 'relocated', lineIndex: exact[0] } : matchLooseIn(stripped, orig, target, true);
+  if (!m || !parts[m.lineIndex].bodies.length) return null;
+  const cur = texts[m.lineIndex];
+  if (m.status === 'already_applied') return { ...m, currentLine: cur };
+  const merged = rebaseLineChange(orig, target, cur);
+  if (!merged.clean || merged.conflicts !== 0 || merged.applied < 1 || /[\r\n]/.test(merged.line)) return null;
+  const after = splitNoteBodies(merged.line);
+  const { bodies } = parts[m.lineIndex];
+  if (!after || after.bodies.length !== bodies.length || after.bodies.some((b, i) => b !== bodies[i])) return null;
+  if (canon(after.text) !== canon(target)) return null;
+  return { ...m, currentLine: cur, rebasedNewLine: merged.line };
+}
+
+function matchLooseIn(texts, orig, target, allowSameAsTarget = false) {
   const index = indexLines(texts);
   const loc = locateEdit({ original: orig, proposed: target, current: index });
-  const base = { originalLine: orig, newLine: target, candidates: [], match: 'unique_normalized', matchBasis: 'tags' };
+  const base = looseBase(orig, target);
 
   if (loc.status === LOCATE.FIXED) {
     const [from, to] = loc.lines ?? [null, null];
@@ -246,7 +282,7 @@ export function matchLineLoose(content, { originalLine, newLine }) {
     const cur = texts[from];
     // שורה זהה להצעה (גם אם זזה) היא עניינו של הכלל המדויק (matchLine/isExactlyApplied) — כאן רק שורה בתגיות אחרות.
     // העריכה נבדקת בנרמול בלי תגיות (כמו האיתור); שינוי התגיות של ההצעה עצמה נבדק בנפרד (rawPartHeld).
-    if (cur === target || editState(canon(cur), lineEdit(canon(orig), canon(target))) !== 'applied' || rawPartHeld({ originalLine: orig, newLine: target }, texts)) return null;
+    if ((cur === target && !allowSameAsTarget) || editState(canon(cur), lineEdit(canon(orig), canon(target))) !== 'applied' || rawPartHeld({ originalLine: orig, newLine: target }, texts)) return null;
     return {
       ...base, status: 'already_applied', lineIndex: from, currentLine: cur, match: 'none', editApplied: true,
       occurrences: { original: countLines(texts, orig), proposed: countLines(texts, target) },
