@@ -78,6 +78,15 @@ describe("edit routes for a service plugin", () => {
     expect(body).toMatchObject({ _id: ID, version: "1.0.0", hasService: true, editBlocked: true });
   });
 
+  it("GET exposes serviceEnabled from the env flag, so the form knows whether to offer the conversion", async () => {
+    plugin.hasService = false;
+    vi.stubEnv("SERVICE_PLUGINS_ENABLED", "true");
+    expect((await (await ownerGET(request(), context)).json()).serviceEnabled).toBe(true);
+    vi.stubEnv("SERVICE_PLUGINS_ENABLED", "");
+    expect((await (await ownerGET(request(), context)).json()).serviceEnabled).toBe(false);
+    vi.unstubAllEnvs();
+  });
+
   it("GET for a regular plugin has no editBlocked flag", async () => {
     plugin.hasService = false;
     m.session.mockResolvedValue({ user: { id: "admin", role: "admin" } });

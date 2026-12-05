@@ -66,6 +66,32 @@ describe('PluginEditModal (עמוד התוסף + /library/admin/plugins)', () =>
     await waitFor(() => expect(onSuccess).toHaveBeenCalledWith({ message: 'נשמר' }))
   })
 
+  it('דורש שירות חיצוני: התיבה מוצגת רק כשהתכונה דלוקה (serviceEnabled), ובלי סימון לא נשלח requiresService', async () => {
+    const { unmount } = render(<PluginEditModal plugin={PLUGIN} endpoint="/x" onClose={() => {}} onSuccess={() => {}} />)
+    expect(screen.queryByRole('checkbox', { name: /דורש שירות חיצוני/ })).toBeNull()
+    unmount()
+
+    fetchSpy.mockResolvedValue({ ok: true, json: () => Promise.resolve({ message: 'נשמר' }) })
+    render(<PluginEditModal plugin={{ ...PLUGIN, serviceEnabled: true }} endpoint="/x" onClose={() => {}} onSuccess={() => {}} />)
+    expect(screen.getByRole('checkbox', { name: /דורש שירות חיצוני/ })).not.toBeChecked()
+    fireEvent.submit(document.getElementById('plugin-edit-form')!)
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalled())
+    expect((fetchSpy.mock.calls[0][1].body as FormData).has('requiresService')).toBe(false)
+  })
+
+  it('דורש שירות חיצוני: סימון שולח requiresService=true ומעביר לדף הגשת השירות במקום onSuccess', async () => {
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign })
+    fetchSpy.mockResolvedValue({ ok: true, json: () => Promise.resolve({ message: 'נשמר', serviceSubmissionUrl: '/plugins/p1/service' }) })
+    const onSuccess = vi.fn()
+    render(<PluginEditModal plugin={{ ...PLUGIN, serviceEnabled: true }} endpoint="/x" onClose={() => {}} onSuccess={onSuccess} />)
+    fireEvent.click(screen.getByRole('checkbox', { name: /דורש שירות חיצוני/ }))
+    fireEvent.submit(document.getElementById('plugin-edit-form')!)
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/plugins/p1/service'))
+    expect((fetchSpy.mock.calls[0][1].body as FormData).get('requiresService')).toBe('true')
+    expect(onSuccess).not.toHaveBeenCalled()
+  })
+
   it('תגיות: הוספה והסרה עם שם נגיש', () => {
     render(<PluginEditModal plugin={PLUGIN} endpoint="/x" onClose={() => {}} onSuccess={() => {}} />)
     fireEvent.change(screen.getByRole('combobox', { name: 'הוסף תגית' }), { target: { value: 'מילון' } })
