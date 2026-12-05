@@ -30,7 +30,8 @@ import { CACHE_TAGS, revalidateNow } from '@/lib/cacheTags'
 import { archiveCurrentVersion } from '@/lib/pluginVersions'
 import { validatePluginArchive, OTZARIA_DESIGN_TAG } from '@/lib/pluginValidation'
 import { sendPluginReportNoticeIfNeeded } from '@/lib/systemMessages'
-import { isServicePlugin, serviceBlockedBody } from '@/lib/servicePlugins/existingPaths'
+import { isServicePlugin, serviceBlockedBody, serviceManageUrl } from '@/lib/servicePlugins/existingPaths'
+import { getServicePluginConfig } from '@/lib/servicePlugins/config'
 import {
   MAX_IMAGE_BYTES,
   MAX_PLUGIN_BYTES,
@@ -186,7 +187,12 @@ export async function GET(request, { params }, { asOwner = false } = {}) {
 
     const source = getEditableSource(access.plugin)
     const blocked = isServicePlugin(access.plugin) ? { hasService: true, editBlocked: true } : {}
-    return NextResponse.json({ ...buildEditResponse(access.plugin, source), ...blocked })
+    // serviceEnabled: האם להציג בטופס את תיבת "דורש שירות חיצוני" (הדגל נקרא מ-env של השרת)
+    return NextResponse.json({
+      ...buildEditResponse(access.plugin, source),
+      ...blocked,
+      serviceEnabled: getServicePluginConfig().enabled
+    })
   } catch (error) {
     console.error('Error loading plugin for edit:', error)
     return bad('Failed to load plugin', 500)
@@ -214,6 +220,9 @@ export async function PUT(request, { params }, { asOwner = false } = {}) {
     const livePlugin = getLivePluginData(plugin)
     const editableSource = getEditableSource(plugin)
     const formData = await request.formData()
+    // המרה לתוסף שירות: חד-כיוונית, כמו בהעלאה ראשונה (hasService אינו מתבטל), ורק כשהתכונה דלוקה
+    const convertToService = getServicePluginConfig().enabled &&
+      (formData.get('requiresService') || '').toString().trim() === 'true'
 
     let name = (formData.get('name') || '').toString().trim()
     let shortDescription = (formData.get('shortDescription') || '').toString().trim()
@@ -588,6 +597,8 @@ export async function PUT(request, { params }, { asOwner = false } = {}) {
       plugin.pluginUid = pluginUidToPersist
     }
 
+    if (convertToService) plugin.hasService = true
+
     await plugin.save()
     // עריכה ישירה (ללא pendingApproval) משנה את הנתונים החיים → רענון אינדקס החיפוש
     invalidatePluginSearchIndex()
@@ -628,8 +639,10 @@ export async function PUT(request, { params }, { asOwner = false } = {}) {
         id: plugin._id.toString(),
         name: plugin.name,
         slug: plugin.slug,
-        isApproved: plugin.isApproved
-      }
+        isApproved: plugin.isApproved,
+        ...(convertToService ? { hasService: true } : {})
+      },
+      ...(convertToService ? { serviceSubmissionUrl: serviceManageUrl(plugin._id.toString()) } : {})
     })
   } catch (error) {
     if (error && error.code === 11000 && error.keyPattern && error.keyPattern.pluginUid) {
