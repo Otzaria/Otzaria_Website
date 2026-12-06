@@ -61,3 +61,11 @@ test('כל /library/developers דורש התחברות (protected-routes)', asyn
   assert.equal(isProtectedPath('/library/developers'), true)
   assert.equal(isProtectedPath('/library/developers/repos'), true)
 })
+
+test('devhubTabs: "כל האיסויים" ו"כל ה-PR" גלויות לכל משתמש מחובר ולא לאורח', () => {
+  for (const id of ['issues', 'prs']) {
+    assert.ok(devhubTabs({ role: 'user' }).some((s) => s.id === id), id)
+    assert.ok(!devhubTabs(null).some((s) => s.id === id), id)
+    assert.equal(activeSectionId(`/library/developers/${id}`), id)
+  }
+})

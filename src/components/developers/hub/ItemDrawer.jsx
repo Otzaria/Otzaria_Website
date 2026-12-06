@@ -1,0 +1,112 @@
+'use client'
+
+import Badge from '@/components/ui/Badge'
+import Button from '@/components/ui/Button'
+import Drawer from '@/components/ui/Drawer'
+import EmptyState from '@/components/ui/EmptyState'
+import Ltr from '@/components/ui/Ltr'
+import Notice from '@/components/ui/Notice'
+import RelativeTime from '@/components/ui/RelativeTime'
+import Skeleton from '@/components/ui/Skeleton'
+import { CI_LABELS, ITEM_STATE_LABELS, PR_STATE_LABELS, REVIEW_DECISION_LABELS, describeActivity, labelOf } from '@/lib/devhub/hub/labels'
+import { priorityLabel } from '@/lib/devhub/projectFields'
+import ExternalLink from '@/components/developers/ExternalLink'
+import { useItemDetails } from './useItemDetails'
+
+const REVIEW_STATE_LABELS = { APPROVED: 'אישר', CHANGES_REQUESTED: 'ביקש שינויים', COMMENTED: 'הוסיף הערות', DISMISSED: 'הסקירה בוטלה', PENDING: 'בהמתנה' }
+const prState = (p) => (p.merged ? PR_STATE_LABELS.merged : p.draft ? PR_STATE_LABELS.draft : labelOf(ITEM_STATE_LABELS, p.state))
+
+function Section({ title, children }) {
+  return (
+    <section className="flex flex-col gap-2" aria-label={title}>
+      <h3 className="text-title-sm text-on-surface">{title}</h3>
+      {children}
+    </section>
+  )
+}
+
+function RefList({ items, render, empty }) {
+  return items?.length ? <ul className="flex flex-col gap-1 text-body-sm">{items.map((i) => <li key={i.key}>{render(i)}</li>)}</ul> : <p className="text-body-sm text-on-surface-variant">{empty}</p>
+}
+
+/** טקסט גולמי בלבד (כתוב ע"י אחרים): בלי HTML ובלי המרת קישורים */
+function PlainText({ text, truncated }) {
+  return (
+    <div>
+      <p dir="auto" className="whitespace-pre-wrap break-words text-body-md text-on-surface">{text || <span className="text-on-surface-variant">אין תוכן.</span>}</p>
+      {truncated && <p className="mt-1 text-label-sm text-on-surface-variant">התוכן קוצר. את המלא אפשר לראות ב-GitHub.</p>}
+    </div>
+  )
+}
+
+function Body({ item, state, details, retry }) {
+  if (state === 'loading' || state === 'idle') return <div role="status" aria-label="טוען פרטים" className="flex flex-col gap-3"><Skeleton className="h-6 w-2/3" /><Skeleton className="h-24 w-full" /><Skeleton className="h-16 w-full" /></div>
+  if (state === 'notfound') return <EmptyState tone="plain" icon="search_off" title="הפריט לא נמצא" description="ייתכן שהוא נמחק, הועבר, או שאין לכם הרשאה לראות אותו." />
+  if (state === 'error') return <Notice tone="error" role="alert" action={<Button size="sm" variant="tonal" onClick={retry}>ניסיון חוזר</Button>}>טעינת הפרטים נכשלה.</Notice>
+  const isPr = details.kind === 'pr'
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap gap-2">
+        <Badge tone={details.state === 'open' ? 'success' : 'neutral'}>{isPr && details.merged ? PR_STATE_LABELS.merged : labelOf(ITEM_STATE_LABELS, details.state)}</Badge>
+        {item.priority && <Badge tone="warning">עדיפות: {priorityLabel(item.priority)}</Badge>}
+        {item.status && <Badge tone="info">{item.status}</Badge>}
+        {item.milestone && <Badge>גרסת יעד: <Ltr>{item.milestone.title}</Ltr></Badge>}
+        {isPr && item.reviewDecision && <Badge>{labelOf(REVIEW_DECISION_LABELS, item.reviewDecision)}</Badge>}
+        {isPr && <Badge>בדיקות: {labelOf(CI_LABELS, item.ci)}</Badge>}
+      </div>
+      <p className="text-body-sm text-on-surface-variant">
+        {details.author && <>נפתח ע״י <Ltr>{details.author}</Ltr> · </>}
+        <RelativeTime date={details.createdAt} prefix="נפתח" /> · <RelativeTime date={details.updatedAt} prefix="עודכן" />
+      </p>
+      {item.assignees?.length > 0 && <p className="text-body-sm">מטפלים: {item.assignees.map((a) => <span key={a} className="me-2"><Ltr>{a}</Ltr></span>)}</p>}
+      <Section title="תוכן"><PlainText text={details.body} truncated={details.bodyTruncated} /></Section>
+      {isPr ? (
+        <>
+          <Section title="איסויים שה-PR סוגר"><RefList items={details.closingIssues} empty="אין איסויים מקושרים." render={(i) => <><Ltr>{i.key}</Ltr> {i.title} <span className="text-on-surface-variant">({labelOf(ITEM_STATE_LABELS, i.state)})</span></>} /></Section>
+          <Section title="סקירות">{details.reviews.length ? <ul className="text-body-sm">{details.reviews.map((r) => <li key={r.author}><Ltr>{r.author}</Ltr>: {labelOf(REVIEW_STATE_LABELS, r.state)}</li>)}</ul> : <p className="text-body-sm text-on-surface-variant">עדיין אין סקירות.</p>}</Section>
+        </>
+      ) : (
+        <>
+          <Section title={`משימות משנה${details.subIssuesTotal ? ` (${details.subIssuesTotal})` : ''}`}><RefList items={details.subIssues} empty="אין משימות משנה." render={(i) => <><Ltr>{i.key}</Ltr> {i.title} <span className="text-on-surface-variant">({labelOf(ITEM_STATE_LABELS, i.state)})</span></>} /></Section>
+          <Section title="תלויות (נחסם ע״י)"><RefList items={details.blockedBy} empty="אין תלויות." render={(i) => <><Ltr>{i.key}</Ltr> {i.title} <span className="text-on-surface-variant">({labelOf(ITEM_STATE_LABELS, i.state)})</span></>} /></Section>
+          <Section title="PRs מקושרים"><RefList items={details.linkedPrs} empty="אין PR מקושרים." render={(p) => <><Ltr>{p.key}</Ltr> {p.title} <span className="text-on-surface-variant">({prState(p)})</span></>} /></Section>
+        </>
+      )}
+      <Section title={`תגובות (${details.commentsTotal})`}>
+        {details.comments.length ? (
+          <ul className="flex flex-col gap-3">
+            {details.comments.map((c) => (
+              <li key={c.id} className="rounded-(--radius-control) bg-surface-container p-3">
+                <p className="mb-1 text-label-md text-on-surface-variant">{c.author ? <Ltr>{c.author}</Ltr> : 'משתמש שנמחק'} · <RelativeTime date={c.createdAt} /></p>
+                <PlainText text={c.body} truncated={c.truncated} />
+              </li>
+            ))}
+          </ul>
+        ) : <p className="text-body-sm text-on-surface-variant">אין תגובות.</p>}
+        {details.commentsTotal > details.comments.length && <p className="text-label-sm text-on-surface-variant">מוצגות {details.comments.length} התגובות הראשונות. את כולן אפשר לראות ב-GitHub.</p>}
+      </Section>
+      <Section title="היסטוריית פעילות">
+        {details.activity.length ? (
+          <ul className="flex flex-col gap-1 text-body-sm">
+            {details.activity.map((a, i) => <li key={`${a.at}-${i}`}>{a.actor ? <Ltr>{a.actor}</Ltr> : 'מערכת'} {describeActivity(a)} · <RelativeTime date={a.at} /></li>)}
+          </ul>
+        ) : <p className="text-body-sm text-on-surface-variant">אין פעילות להצגה.</p>}
+      </Section>
+      {details.reportLink && <Section title="דיווח מקורי"><p className="text-body-sm">יש דיווח מקורי מקושר.</p></Section>}
+    </div>
+  )
+}
+
+/**
+ * חלונית הפרטים של פריט (§27): נפתחת מעל הרשימה בלי ניווט. התוכן נטען רק עכשיו (useItemDetails), פריט אחד בכל פעם.
+ * @param {{ item: object, onClose: () => void, returnFocus?: any }} props
+ */
+export default function ItemDrawer({ item, onClose, returnFocus }) {
+  const { status, details, retry } = useItemDetails(item)
+  return (
+    <Drawer title={item.title} subtitle={<span>{item.repoHe} <Ltr>#{item.number}</Ltr></span>} onClose={onClose} returnFocus={returnFocus}
+      footer={<ExternalLink href={item.url}>פתיחה ב-GitHub{item.kind === 'pr' ? ' (כולל Diff)' : ''}</ExternalLink>}>
+      <Body item={item} state={status} details={details} retry={retry} />
+    </Drawer>
+  )
+}

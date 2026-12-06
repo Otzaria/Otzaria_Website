@@ -18,6 +18,8 @@ export const DEVHUB_SECTIONS = Object.freeze([
   { id: 'mine', href: `${DEVHUB_BASE}/mine`, label: 'המשימות וה-PR שלי', shortLabel: 'שלי', icon: 'person', audience: 'member' },
   { id: 'repos', href: `${DEVHUB_BASE}/repos`, label: 'קטלוג המאגרים', shortLabel: 'מאגרים', icon: 'account_tree', audience: 'member' },
   { id: 'tasks', href: `${DEVHUB_BASE}/tasks`, label: 'משימות פתוחות', shortLabel: 'משימות', icon: 'task_alt', audience: 'member' },
+  { id: 'issues', href: `${DEVHUB_BASE}/issues`, label: 'כל האיסויים', shortLabel: 'איסויים', icon: 'list_alt', audience: 'member' },
+  { id: 'prs', href: `${DEVHUB_BASE}/prs`, label: 'כל ה-PR', shortLabel: 'PR', icon: 'merge', audience: 'member' },
   { id: 'reviews', href: `${DEVHUB_BASE}/reviews`, label: 'תור הסקירה', shortLabel: 'סקירה', icon: 'rate_review', audience: 'member' },
   { id: 'maintainer', href: `${DEVHUB_BASE}/maintainer`, label: 'תצוגת מתחזק', shortLabel: 'מתחזק', icon: 'manage_accounts', audience: 'member' },
   { id: 'glossary', href: `${DEVHUB_BASE}/glossary`, label: 'מילון מונחים', shortLabel: 'מילון', icon: 'label', audience: 'member' },
