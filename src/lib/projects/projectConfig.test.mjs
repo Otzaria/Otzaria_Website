@@ -249,3 +249,25 @@ test('in single mode the registry holds one Project and answers for both keys', 
   assert.equal(reg.fieldId('issues', 'status'), 'PVTSSF_one')
   assert.equal(reg.fieldId('pullRequests', 'status'), 'PVTSSF_one')
 })
+
+// ---------- PR-only fields ----------
+test('PR-only fields (CI, review, conflicts, author, waiting-since, linked issues) exist only in the PR Project', () => {
+  const split = loadProjectsConfig({ OTZ_PROJECT_ISSUES_NUMBER: '2', OTZ_PROJECT_PRS_NUMBER: '3' })
+  const prKeys = Object.keys(projectForKind(split, 'pr').fields)
+  for (const k of ['ci', 'review', 'conflicts', 'author', 'waitingSince', 'linkedIssues', 'dependsOn']) {
+    assert.ok(prKeys.includes(k), `${k} in PR project`)
+    assert.ok(!(k in projectForKind(split, 'issue').fields), `${k} not in issues project`)
+  }
+  throwsCode(() => fieldValueFragment(split, 'issues', ['ci']), 'unknown_field')
+  assert.match(fieldValueFragment(split, 'pullRequests', ['ci', 'author', 'waitingSince']), /waitingSince:fieldValueByName\(name:"ממתין מאז"\)\{\.\.\. on ProjectV2ItemFieldDateValue\{date\}\}/)
+  const single = loadProjectsConfig({})
+  throwsCode(() => fieldValueFragment(single, 'pullRequests', ['ci']), 'unknown_field')
+  throwsCode(() => buildConfig({ projects: { issues: { number: 2, fields: { ci: { name: 'CI' } } } } }), 'unknown_field')
+})
+
+test('PR project field names are unique inside the project, and can be renamed independently of the issues project', () => {
+  throwsCode(() => buildConfig({ projects: { issues: { number: 2 }, pullRequests: { number: 3, fields: { ci: { name: 'Checks' }, review: { name: 'Checks' } } } } }), 'duplicate_field_name')
+  const cfg = buildConfig({ projects: { issues: { number: 2 }, pullRequests: { number: 3, fields: { waiting: { name: 'WaitingOn' } } } } })
+  assert.equal(projectForKind(cfg, 'pr').fields.waiting.name, 'WaitingOn')
+  assert.equal(projectForKind(cfg, 'issue').fields.waiting.name, 'ממתין')
+})
