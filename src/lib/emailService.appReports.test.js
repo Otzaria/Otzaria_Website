@@ -55,6 +55,21 @@ describe('מיילי דיווחי התוכנה לפי מוצר', () => {
     expect(fingerprint(sent[1])).toBe(GOLDEN_CLOSED)
   })
 
+  it('מייל סגירה עם כתובת reply+ של הדיווח: התשובה חוזרת לדיווח (ול-issue), ובראש המייל שורת החיתוך', async () => {
+    const replyTo = `reply+${'ab'.repeat(20)}@reply.otzaria.org`
+    expect(await sendAppReportClosedNotification(closed({ replyTo, closingComment: 'חסר מידע. כמה זיכרון יש במחשב?' }))).toEqual({ sent: true })
+    const mail = sent[0]
+    expect(mail.replyTo).toBe(replyTo)
+    expect(mail.html).toContain('↑ אפשר להשיב מעל שורה זו')
+    // שורת החיתוך לפני התוכן: כל מה שמתחתיה בתשובה הוא ציטוט
+    expect(mail.html.indexOf('אפשר להשיב מעל שורה זו')).toBeLessThan(mail.html.indexOf('תגובת הצוות בסגירת הדיווח:'))
+    // בלי כתובת: המענה הכללי ובלי שורת החיתוך (המייל זהה לקודם — ראו הטביעה למעלה)
+    await sendAppReportClosedNotification(closed({ replyTo: null }))
+    expect(sent[1].replyTo).toBe('office@otzaria.org')
+    expect(sent[1].html).not.toContain('אפשר להשיב מעל שורה זו')
+    expect(fingerprint(sent[1])).toBe(GOLDEN_CLOSED)
+  })
+
   it('עדכוני אוצריא: שם המוצר בשולח, בכותרת ובשורת התודה', async () => {
     await sendAppReportClosedNotification(closed({ product: 'offline-update' }))
     await sendAppReportContactEmail(contact({ product: 'offline-update' }))

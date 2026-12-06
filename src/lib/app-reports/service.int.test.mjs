@@ -436,6 +436,8 @@ test('סגירה: מייל פעם אחת לכל מדווח עם מייל שלא 
   assert.equal(mails[0].reasonKind, 'not_planned');
   assert.equal(mails[0].issueUrl, `https://github.com/Otzaria/otzaria/issues/${a.body.issueNumber}`);
   assert.match(mails[0].unsubscribeUrl, /^https:\/\/otzaria\.org\/api\/app-reports\/unsubscribe\?token=/);
+  // בלי APP_REPORTS_REPLY_DOMAIN אין כתובת ייעודית: המייל חוזר למענה הכללי, כמו בפנייה
+  assert.equal(mails[0].replyTo, null);
   const closedDoc = await AppReport.findOne({ reportId: a.body.reportId }).lean();
   assert.equal(closedDoc.issueState, 'closed');
   assert.equal(closedDoc.issueStateReason, 'not_planned');
@@ -727,6 +729,49 @@ test('תשובה במייל: GitHub נכשל → נשמרת כממתינה, וה
   doc = await AppReport.findOne({ reportId: rep.body.reportId }).lean();
   assert.equal(doc.contactLog.at(-1).issueComment, 'posted');
   assert.equal(gh.comments.length, 1);
+});
+
+test('מייל סגירה: עם כתובת המענה של הדיווח, ותשובה אליו מתפרסמת ב-issue הסגור ולא בתיבה הכללית', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const rep = await post(manual());
+  // עוד לא נשלחה פנייה: הטוקן נוצר במייל הסגירה עצמו
+  assert.equal((await AppReport.findOne({ reportId: rep.body.reportId }).lean()).replyToken, undefined);
+  gh.setState(rep.body.issueNumber, 'closed', 'not_planned');
+  await runAppReportsSync({ ...syncDeps(), config: replyConfig });
+  assert.equal(mails.length, 1);
+  const { replyToken } = await AppReport.findOne({ reportId: rep.body.reportId }).lean();
+  assert.equal(mails[0].replyTo, `reply+${replyToken}@reply.otzaria.org`);
+  // פנייה מדף הדיווח (לפני הסגירה או אחריה) משתמשת באותה כתובת
+  assert.equal(await contactWithReply(rep.body.reportId), mails[0].replyTo);
+
+  const r = await ingestInboundReply(inbound(mails[0].replyTo, { subject: 'Re: עדכון על הדיווח שלך: החיפוש לא עובד' }), inboundDeps());
+  assert.deepEqual(r, { status: 200, body: { ok: true, status: 'stored', reportId: rep.body.reportId } });
+  const comment = gh.comments.at(-1);
+  assert.equal(comment.issue, rep.body.issueNumber);
+  assert.ok(comment.body.includes('> זה קורה רק בפתיחה הראשונה.'));
+  assert.equal((await AppReport.findOne({ reportId: rep.body.reportId }).lean()).contactLog.at(-1).issueComment, 'posted');
+});
+
+test('מייל סגירה: דיווח שהבדיקה לא פתחה (held) לא מקבל כתובת מענה; דיווח פתוח של אותו מדווח כן', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const a = await post(crash({ trigger: 'crash_prompt', reporterEmail: 'one@example.com' }));
+  const b = await post(crash({ trigger: 'crash_prompt', reporterEmail: 'one@example.com', description: 'שוב' }));
+  assert.equal(b.body.issueNumber, a.body.issueNumber);
+  // תשובה לדיווח "לא נפתח" מפעילה בדיקה חוזרת ולא מתפרסמת (ingestInboundReply), ולכן הוא לא נבחר
+  await AppReport.updateOne({ reportId: a.body.reportId }, { $set: { triage: { state: 'held' } } });
+  gh.setState(a.body.issueNumber, 'closed', 'completed');
+  await runAppReportsSync({ ...syncDeps(), config: replyConfig });
+  assert.equal(mails.length, 1);
+  assert.equal(mails[0].replyTo, `reply+${(await AppReport.findOne({ reportId: b.body.reportId }).lean()).replyToken}@reply.otzaria.org`);
+  assert.equal((await AppReport.findOne({ reportId: a.body.reportId }).lean()).replyToken, undefined);
+
+  // רק דיווח "לא נפתח": המענה הכללי, כמו קודם
+  const c = await post(manual({ reporterEmail: 'held@example.com' }));
+  await AppReport.updateOne({ reportId: c.body.reportId }, { $set: { triage: { state: 'held' } } });
+  gh.setState(c.body.issueNumber, 'closed', 'completed');
+  await runAppReportsSync({ ...syncDeps(), config: replyConfig });
+  assert.deepEqual(mails.slice(1).map((m) => [m.to, m.replyTo]), [['held@example.com', null]]);
+  assert.equal((await AppReport.findOne({ reportId: c.body.reportId }).lean()).replyToken, undefined);
 });
 
 const replyPng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 5, 5]);
