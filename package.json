@@ -45,10 +45,10 @@
     "kosher-zmanim": "0.9.0",
     "limiter": "^3.0.0",
     "minisearch": "^7.2.0",
-    "mongoose": "^9.1.0",
+    "mongoose": "^9.12.2",
     "next": "^16.4.5",
     "next-auth": "^4.24.15",
-    "nodemailer": "^10.0.16",
+    "nodemailer": "^10.1.4",
     "nspell": "^2.1.5",
     "otzaria-plugin-validator": "github:Otzaria/otzaria-plugin-validator#v1",
     "pdf-lib": "^1.17.1",
@@ -65,7 +65,7 @@
     "slugify": "^1.6.6",
     "tesseract.js": "^7.0.0",
     "yauzl": "3.4.0",
-    "zod": "^4.3.6"
+    "zod": "^4.6.6"
   },
   "overrides": {
     "brace-expansion": "^2.1.7",
