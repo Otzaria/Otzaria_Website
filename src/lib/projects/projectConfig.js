@@ -139,7 +139,9 @@ export function buildConfig(raw = {}) {
   const issueFields = {}
   for (const fk of Object.keys(DEFAULT_ISSUE_FIELDS)) {
     const r = raw.issueFields?.[fk]
-    issueFields[fk] = { key: fk, name: r?.name ?? DEFAULT_ISSUE_FIELDS[fk], id: r?.id == null ? null : assertIdKind('issueField', r.id, `issueFields.${fk}.id`) }
+    const options = {}
+    for (const [oname, oid] of Object.entries(r?.options ?? {})) options[oname] = assertIdKind('option', oid, `issueFields.${fk}.options.${oname}`)
+    issueFields[fk] = { key: fk, name: r?.name ?? DEFAULT_ISSUE_FIELDS[fk], id: r?.id == null ? null : assertIdKind('issueField', r.id, `issueFields.${fk}.id`), options }
   }
   return deepFreeze({ version: 2, mode, org, projects, issueFields })
 }
