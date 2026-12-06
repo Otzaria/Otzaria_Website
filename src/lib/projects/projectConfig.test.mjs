@@ -271,3 +271,15 @@ test('PR project field names are unique inside the project, and can be renamed i
   assert.equal(projectForKind(cfg, 'pr').fields.waiting.name, 'WaitingOn')
   assert.equal(projectForKind(cfg, 'issue').fields.waiting.name, 'ממתין')
 })
+
+test('org issue fields (Priority, Effort) are org-level: one id, options validated, shared by both Projects', () => {
+  const cfg = buildConfig({
+    issueFields: { priority: { id: 'IFSS_kgDOAj0-Jg', options: { High: 'IFSSO_kgDOA-sU3Q' } } },
+    projects: { issues: { number: 2 }, pullRequests: { number: 3 } },
+  })
+  assert.equal(cfg.issueFields.priority.id, 'IFSS_kgDOAj0-Jg')
+  assert.equal(cfg.issueFields.priority.options.High, 'IFSSO_kgDOA-sU3Q')
+  assert.equal(cfg.issueFields.effort.name, 'Effort')
+  throwsCode(() => buildConfig({ issueFields: { priority: { id: 'PVTSSF_x' } }, projects: { issues: { number: 2 } } }), 'wrong_id_kind')
+  throwsCode(() => buildConfig({ issueFields: { priority: { options: { High: 'PVT_x' } } }, projects: { issues: { number: 2 } } }), 'wrong_id_kind')
+})
