@@ -146,6 +146,8 @@ export default function PluginEditModal({ plugin, endpoint, onClose, onSuccess }
     homepage: plugin.homepage || ''
   })
 
+  // המרה לתוסף שירות (חד-כיוונית): התיבה מוצגת רק כשהתכונה דלוקה בשרת (serviceEnabled מ-GET העריכה)
+  const [requiresService, setRequiresService] = useState(false)
   const [pluginFile, setPluginFile] = useState(null)
   const [imageFile, setImageFile] = useState(null)
   const [screenshotFiles, setScreenshotFiles] = useState([])
@@ -314,6 +316,7 @@ export default function PluginEditModal({ plugin, endpoint, onClose, onSuccess }
       data.append('requiresNetwork', formData.requiresNetwork ? 'true' : 'false')
       data.append('tags', JSON.stringify(normalizeTagList(formData.tags)))
       data.append('homepage', formData.homepage)
+      if (plugin.serviceEnabled && requiresService) data.append('requiresService', 'true')
 
       if (pluginFile) {
         data.append('pluginFile', pluginFile)
@@ -339,6 +342,11 @@ export default function PluginEditModal({ plugin, endpoint, onClose, onSuccess }
         throw new Error(result.error || 'שגיאה בעדכון התוסף')
       }
 
+      // הפך לתוסף שירות — ממשיכים לדף הגשת השירות (מקור, מתקינים, פרטי זיהוי והסרה), כמו אחרי העלאה חדשה
+      if (result.serviceSubmissionUrl?.startsWith('/')) {
+        window.location.assign(result.serviceSubmissionUrl)
+        return
+      }
       onSuccess?.(result)
     } catch (error) {
       // דיאלוג מודאלי חוסם — לא נעלם עד שלוחצים אישור, כדי שניתן יהיה לקרוא הודעות שגיאה ארוכות
@@ -430,6 +438,15 @@ export default function PluginEditModal({ plugin, endpoint, onClose, onSuccess }
                 </span>
               </div>
             </>
+          )}
+          {plugin.serviceEnabled && (
+            <CheckboxField
+              id="edit-requires-service"
+              checked={requiresService}
+              onChange={setRequiresService}
+              label="דורש שירות חיצוני"
+              description="התוסף פועל מול תוכנה שמותקנת במחשב בנפרד. אחרי השמירה תועברו לדף הגשת השירות — מקור, מתקינים ופרטי זיהוי והסרה. שימו לב: השינוי אינו הפיך, ומאותו רגע עדכוני התוסף יתבצעו רק דרך דף השירות. התוסף יוסתר מהחנות עד שיתפרסם מחדש יחד עם השירות, אחרי בחירת מנהל ובדיקות אבטחה."
+            />
           )}
           <FormField id="edit-description" label="תיאור מלא" required>
             <textarea
