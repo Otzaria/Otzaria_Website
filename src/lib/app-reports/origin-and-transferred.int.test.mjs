@@ -117,3 +117,91 @@ test('החלטת "לא לפתוח" עם כפילות: הקישור והמייל 
   // המדווח כבר קיבל מייל סגירה על issue 100 מדיווח אחר שלו: לא נשלח שוב
   assert.notEqual(doc.notifiedClosedAt, null);
 });
+
+const closedEvent = (repo, number) => ({
+  action: 'closed', issue: { number, state: 'closed', state_reason: 'completed' }, repository: { full_name: repo },
+});
+
+/** דיווח ראשון עם חתימה, ה-issue שלו מועבר לריפו שאינו של מוצר (מספר חדש 500), ומחזיר את הדיווח והמעבר */
+async function reportInTransferredIssue() {
+  hub.repo(OTHER_REPO).nextNumber = 500;
+  const a = await post(crash({ reporterEmail: 'first@example.com' }));
+  assert.equal(a.issueNumber, 100);
+  const moved = hub.transfer(OTZ_REPO, 100, OTHER_REPO);
+  assert.equal(await hook(transferredEvent(OTZ_REPO, 100, moved)), 202);
+  assert.equal((await find(a.reportId)).issueRepo, OTHER_REPO);
+  return a;
+}
+
+const reportMarkerOf = (reportId) => `<!-- app-report: ${reportId} -->`;
+const withFlag = { ...baseConfig, attachToTransferredIssues: true };
+
+test('ברירת המחדל (דגל כבוי): אחרי העברה לריפו אחר, דיווח חדש עם אותה חתימה פותח issue אחד באוצריא, וההמשכים מצטרפים אליו', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  await reportInTransferredIssue();
+  const b = await post(crash({ reporterEmail: 'second@example.com' }));
+  const c = await post(crash({ reporterEmail: 'third@example.com' }));
+  // לא issue לכל דיווח: רק הראשון אחרי ההעברה פותח, והבא אחריו מצטרף אליו
+  assert.equal(hub.repo(OTZ_REPO).issues.size, 1);
+  assert.equal(c.issueNumber, b.issueNumber);
+  assert.equal((await find(c.reportId)).mergedIntoExisting, true);
+  assert.equal((await find(b.reportId)).issueRepo, null);
+  assert.equal(hub.repo(OTHER_REPO).comments.length, 0);
+});
+
+test('דגל attachToTransferredIssues: דיווח חדש עם אותה חתימה מצטרף ל-issue הפתוח שהועבר, בלי issue חדש באוצריא', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const a = await reportInTransferredIssue();
+  const b = await post(crash({ reporterEmail: 'second@example.com' }), withFlag);
+  assert.equal(b.issueNumber, 500);
+  assert.equal(hub.repo(OTZ_REPO).issues.size, 0);
+  assert.equal(hub.repo(OTHER_REPO).comments.filter((c) => c.body.includes(reportMarkerOf(b.reportId))).length, 1);
+
+  const doc = await find(b.reportId);
+  assert.equal(doc.issueRepo, OTHER_REPO);
+  assert.equal(doc.issueNumber, 500);
+  assert.equal(doc.issueUrl, `https://github.com/${OTHER_REPO}/issues/500`);
+  assert.equal(doc.product, 'otzaria');
+  assert.equal(doc.mergedIntoExisting, true);
+  assert.equal(doc.issuePending, false);
+
+  // הסגירה בריפו האחר מגיעה לשני הדיווחים, וכל מדווח מקבל מייל אחד
+  hub.repo(OTHER_REPO).setState(500, 'closed', 'completed');
+  assert.equal(await hook(closedEvent(OTHER_REPO, 500)), 202);
+  await sync();
+  assert.deepEqual(mails.map((m) => m.to).sort(), ['first@example.com', 'second@example.com']);
+  assert.equal((await find(a.reportId)).issueState, 'closed');
+  assert.equal((await find(b.reportId)).issueState, 'closed');
+});
+
+test('דגל attachToTransferredIssues: issue שהועבר וכבר סגור אינו מקבל צירוף, ונפתח issue חדש', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  await reportInTransferredIssue();
+  hub.repo(OTHER_REPO).setState(500, 'closed', 'completed');
+  assert.equal(await hook(closedEvent(OTHER_REPO, 500)), 202);
+  const b = await post(crash({ reporterEmail: 'second@example.com' }), withFlag);
+  const doc = await find(b.reportId);
+  assert.equal(doc.issueRepo, null);
+  assert.equal(doc.mergedIntoExisting, false);
+  assert.equal(hub.repo(OTZ_REPO).issues.size, 1);
+  assert.equal(hub.repo(OTHER_REPO).comments.length, 0);
+});
+
+test('דגל attachToTransferredIssues: issue שהועבר ואינו נגיש (404) אינו תוקע את הדיווח, ונפתח issue חדש באוצריא', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  await reportInTransferredIssue();
+  hub.repo(OTHER_REPO).issues.delete(500);
+  const b = await post(crash({ reporterEmail: 'second@example.com' }), withFlag);
+  const doc = await find(b.reportId);
+  assert.equal(doc.issuePending, false);
+  assert.equal(doc.issueRepo, null);
+  assert.equal(hub.repo(OTZ_REPO).issues.size, 1);
+});
+
+test('הדגל APP_REPORTS_ATTACH_TO_TRANSFERRED כבוי כברירת מחדל ונדלק רק ב-1 או true', () => {
+  assert.equal(getAppReportsConfig({}).attachToTransferredIssues, false);
+  assert.equal(getAppReportsConfig({ APP_REPORTS_ATTACH_TO_TRANSFERRED: '0' }).attachToTransferredIssues, false);
+  assert.equal(getAppReportsConfig({ APP_REPORTS_ATTACH_TO_TRANSFERRED: 'yes' }).attachToTransferredIssues, false);
+  assert.equal(getAppReportsConfig({ APP_REPORTS_ATTACH_TO_TRANSFERRED: '1' }).attachToTransferredIssues, true);
+  assert.equal(getAppReportsConfig({ APP_REPORTS_ATTACH_TO_TRANSFERRED: ' TRUE ' }).attachToTransferredIssues, true);
+});
