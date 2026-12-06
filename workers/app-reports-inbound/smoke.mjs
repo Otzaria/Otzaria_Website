@@ -22,10 +22,10 @@ const raw = [
 function message(to = `reply+${TOKEN}@reply.otzaria.org`, source = raw) {
   const bytes = new TextEncoder().encode(source);
   const m = {
-    to, from: 'reporter@example.com', rawSize: bytes.length, forwarded: [],
+    to, from: 'reporter@example.com', rawSize: bytes.length, forwarded: [], reasons: [],
     headers: new Headers({ 'message-id': '<m1@example.com>' }),
     raw: new ReadableStream({ start(c) { c.enqueue(bytes); c.close(); } }),
-    forward: async (addr) => { m.forwarded.push(addr); },
+    forward: async (addr, headers) => { m.forwarded.push(addr); m.reasons.push(headers?.get('x-otzaria-forward-reason') ?? null); },
   };
   return m;
 }
@@ -72,17 +72,28 @@ siteStatus = 200;
 await worker.scheduled({}, e);
 assert.equal(e.PENDING.map.size, 0);
 
-// 3. טוקן לא מוכר (404) → העברה לתיבה רגילה
+// 3. טוקן לא מוכר (404) → העברה לתיבה רגילה, עם הסיבה בכותרת X- (נראית בתיבה ב"הצגת המקור")
 siteStatus = 404; e = env();
 let m = message();
 await worker.email(m, e);
 assert.deepEqual(m.forwarded, ['human@otzaria.org']);
+assert.deepEqual(m.reasons, ['rejected by site (HTTP 404)']);
 
 // 4. כתובת שאינה reply+ → העברה בלי לפנות לאתר
 const before = calls.length;
 m = message('info@reply.otzaria.org');
 await worker.email(m, env());
 assert.equal(calls.length, before);
+assert.deepEqual(m.forwarded, ['human@otzaria.org']);
+assert.deepEqual(m.reasons, ['not a reply address']);
+
+// 4א. העברה עם הכותרת נכשלה → מעבירים בלעדיה, כמו קודם (הכותרת היא רק לאבחון)
+m = message('info@reply.otzaria.org');
+m.forward = async (addr, headers) => {
+  if (headers) throw new Error('header rejected');
+  m.forwarded.push(addr);
+};
+await worker.email(m, env());
 assert.deepEqual(m.forwarded, ['human@otzaria.org']);
 
 // 5. תשובת Gmail: צילום שהודבק מעל הציטוט, צילום בתוך הציטוט, לוגו בחתימה, לוגו שלא מוצג,
@@ -226,6 +237,7 @@ const beforeOverTransport = calls.length;
 await worker.email(overTransport, env());
 assert.equal(calls.length, beforeOverTransport);
 assert.deepEqual(overTransport.forwarded, ['human@otzaria.org']);
+assert.deepEqual(overTransport.reasons, ['too large']);
 
 // MIME בינארי יכול להיכנס ל-Email Routing, אף שה-base64 שלו גדול מ-KV.
 const binaryImage = 'GIF89a' + 'A'.repeat(10 * 1024 * 1024 - 6);
@@ -246,12 +258,14 @@ assert.equal(calls.at(-1).body.images[0].data, Buffer.from(binaryImage).toString
 assert.ok(Buffer.byteLength(calls.at(-1).init.body) > 25 * 1024 * 1024);
 assert.equal(e.PENDING.map.size, 0);
 assert.deepEqual(binaryMessage.forwarded, ['human@otzaria.org']);
+assert.deepEqual(binaryMessage.reasons, ['retry payload exceeds KV limit']);
 
 const kvFailure = env();
 kvFailure.PENDING.put = async () => { throw new Error('KV unavailable'); };
 const failedStore = message();
 await worker.email(failedStore, kvFailure);
 assert.deepEqual(failedStore.forwarded, ['human@otzaria.org']);
+assert.deepEqual(failedStore.reasons, ['retry storage failed']);
 const failedForward = message();
 failedForward.forward = async () => { throw new Error('Forward unavailable'); };
 await assert.rejects(worker.email(failedForward, kvFailure), /Forward unavailable/);

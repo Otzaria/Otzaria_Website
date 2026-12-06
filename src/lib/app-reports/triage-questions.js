@@ -9,15 +9,15 @@ import { triageQuestionsMail, unlinkedFields } from './triage.js';
 const QUESTIONS_LEASE_MS = 10 * 60 * 1000;
 export const canAskTriageReporter = (doc, deps) => Boolean(doc.reporterEmail && !doc.unsubscribed && deps.config?.replyDomain && deps.sendContactMail);
 
-/** הטוקן נוצר פעם אחת, גם כששתי פניות רצות במקביל. */
-export async function ensureReplyToken(reportId) {
-  const created = await AppReport.findOneAndUpdate(
+/** הטוקן נוצר פעם אחת, גם כששתי פניות רצות במקביל. Model — כמו ב-handleIssueStateChange (ברירת מחדל AppReport). */
+export async function ensureReplyToken(reportId, Model = AppReport) {
+  const created = await Model.findOneAndUpdate(
     { reportId, replyToken: { $exists: false } },
     { $set: { replyToken: newReplyToken() } },
     { returnDocument: 'after' },
   ).select('replyToken').lean();
   if (created?.replyToken) return created.replyToken;
-  const doc = await AppReport.findOne({ reportId }).select('replyToken').lean();
+  const doc = await Model.findOne({ reportId }).select('replyToken').lean();
   return doc?.replyToken ?? null;
 }
 

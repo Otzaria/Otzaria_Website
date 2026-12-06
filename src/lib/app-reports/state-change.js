@@ -6,6 +6,8 @@ import AppReport from '../../models/AppReport.js';
 import { buildUnsubscribeUrl } from './unsubscribe.js';
 import { DEFAULT_PRODUCT, getProduct, productOf } from './products.js';
 import { locationFilter } from './transfer.js';
+import { buildReplyAddress } from './inbound.js';
+import { ensureReplyToken } from './triage-questions.js';
 import { normalizeEmailInput } from '../validation-utils.js';
 
 export const CLOSURE_KINDS = Object.freeze(['completed', 'not_planned', 'duplicate', 'other']);
@@ -106,12 +108,41 @@ export function planClosureNotifications(reports) {
   return [...byEmail.values()];
 }
 
+// דיווח שלא נפתח כרגיל (עוד בבדיקה, או "לא נפתח" ומקושר לכרטיס של אחרים): תשובה אליו לא מתפרסמת
+// ב-issue אלא מפעילה בדיקה חוזרת (ingestInboundReply), ולכן מייל הסגירה שלו נשאר עם המענה הכללי.
+const UNPUBLISHED_TRIAGE_STATES = Object.freeze(['pending', 'held']);
+
+/**
+ * הדיווח שאליו תגיע תשובה למייל הסגירה של קבוצה אחת: הראשון שנפתח כרגיל, או null. טהור — נבדק ב-core.test.mjs.
+ * @param {{triage?:{state?:string}}[]} reports
+ */
+export function closureReplyReport(reports) {
+  return (reports || []).find((r) => !UNPUBLISHED_TRIAGE_STATES.includes(r?.triage?.state)) || null;
+}
+
+/**
+ * כתובת המענה של מייל הסגירה: כתובת reply+ של הדיווח, כמו במייל שנשלח מדף הדיווח. מדווחים עונים למייל
+ * הסגירה (לתגובת הסגירה, או באיחור לשאלה ששאלנו לפניו), ובלי זה התשובה הגיעה לתיבה הכללית ולא ל-issue.
+ * בלי דומיין מענה, או כשיצירת הטוקן נכשלת: null — המענה הכללי, כמו קודם; המייל עצמו לא נעצר.
+ */
+async function closureReplyTo(reports, Model, config) {
+  const report = closureReplyReport(reports);
+  if (!report || !config?.replyDomain) return null;
+  try {
+    return buildReplyAddress(report.replyToken || await ensureReplyToken(report.reportId, Model), config.replyDomain);
+  } catch (err) {
+    console.error(`App report ${report.reportId}: reply address for the closure mail failed:`, err?.message);
+    return null;
+  }
+}
+
 /**
  * @param {{number:number, state:string, state_reason?:string|null, url?:string, closed_at?:string|null, closed_by?:string|null}} issue
  * @param {{sendClosedMail:Function, config:object, product?:string, repo?:string, now?:Date, Model?:object, github?:object}} deps
  *   product — המוצר שה-issue בריפו שלו; אותו מספר בריפו אחר שייך לדיווחים אחרים.
  *   repo — הריפו של ה-issue (ברירת מחדל: ריפו המוצר). ריפו שאינו של מוצר: הדיווחים שהועברו אליו (issueRepo).
  *   github — לקוח הריפו, לשליפת התגובה שאיתה נסגר ה-issue (נשלפת רק כשיש למי לשלוח).
+ *   config — unsubscribeSecret/siteUrl לקישור ההסרה, ו-replyDomain לכתובת המענה (reply+) של מייל הסגירה.
  * @returns {Promise<{transition:string, notified:number, failed:number}>}
  */
 export async function handleIssueStateChange(issue, deps) {
@@ -134,7 +165,7 @@ export async function handleIssueStateChange(issue, deps) {
 
   const reason = issue.state_reason ?? null;
   const reports = await Model.find({ ...filter, notifiedClosedAt: null, unsubscribed: { $ne: true }, reporterEmail: { $nin: [null, ''] } })
-    .select('_id reportId product title reporterEmail unsubscribed notifiedClosedAt issueUrl')
+    .select('_id reportId product title reporterEmail unsubscribed notifiedClosedAt issueUrl replyToken triage.state')
     .sort({ createdAt: 1 })
     .lean();
 
@@ -166,6 +197,7 @@ export async function handleIssueStateChange(issue, deps) {
         unsubscribeUrl: deps.config?.unsubscribeSecret
           ? buildUnsubscribeUrl(deps.config.siteUrl, first.reportId, deps.config.unsubscribeSecret)
           : null,
+        replyTo: await closureReplyTo(group.reports, Model, deps.config),
       });
     } catch (err) {
       result = { sent: false, error: err?.message };
