@@ -49,8 +49,22 @@ export function assertIdKind(expected, id, label = 'id') {
 }
 
 // ---------- ברירות מחדל ----------
-const FIELD_TYPES = Object.freeze({ status: 'singleSelect', area: 'singleSelect', waiting: 'singleSelect', source: 'singleSelect', sync: 'text' })
-const DEFAULT_FIELD_NAMES = Object.freeze({ status: 'Status', area: 'תחום', waiting: 'ממתין', source: 'מקור', sync: 'סנכרון' })
+/** שדות ה-Project: סוג, שם ברירת מחדל, ובאיזה לוח הם קיימים. שדות ה-PR (CI, סקירה...) נכתבים על ידי שירות הסנכרון ואינם קיימים בלוח האיסויים. */
+const BOTH = ['issues', 'pullRequests'], PRS = ['pullRequests']
+const FIELD_DEFS = Object.freeze({
+  status: { type: 'singleSelect', name: 'Status', in: BOTH },
+  area: { type: 'singleSelect', name: 'תחום', in: BOTH },
+  waiting: { type: 'singleSelect', name: 'ממתין', in: BOTH },
+  source: { type: 'singleSelect', name: 'מקור', in: BOTH },
+  sync: { type: 'text', name: 'סנכרון', in: BOTH },
+  ci: { type: 'singleSelect', name: 'CI', in: PRS },
+  review: { type: 'singleSelect', name: 'סקירה', in: PRS },
+  conflicts: { type: 'singleSelect', name: 'התנגשויות', in: PRS },
+  author: { type: 'text', name: 'מחבר', in: PRS },
+  waitingSince: { type: 'date', name: 'ממתין מאז', in: PRS },
+  linkedIssues: { type: 'text', name: 'איסויים מקושרים', in: PRS },
+  dependsOn: { type: 'text', name: 'תלוי ב-', in: PRS },
+})
 const DEFAULT_ISSUE_FIELDS = Object.freeze({ priority: 'Priority', effort: 'Effort' })
 const DEFAULT_TITLES = Object.freeze({ issues: 'Otzaria – Issues', pullRequests: 'Otzaria – Pull Requests' })
 const KINDS = Object.freeze(['issue', 'pr'])
@@ -70,13 +84,13 @@ function parseNumber(v, label) {
 }
 
 function normalizeField(projectKey, fieldKey, raw) {
-  if (!(fieldKey in FIELD_TYPES)) fail('unknown_field', `שדה לא מוכר בתצורה: ${fieldKey}`, { fieldKey })
-  const name = raw?.name ?? DEFAULT_FIELD_NAMES[fieldKey]
+  const def = FIELD_DEFS[fieldKey]
+  const name = raw?.name ?? def.name
   if (typeof name !== 'string' || !name.trim()) fail('invalid_field_name', `${projectKey}.${fieldKey}: שם שדה ריק`, { projectKey, fieldKey })
   const id = raw?.id == null ? null : assertIdKind('field', raw.id, `${projectKey}.${fieldKey}.id`)
   const options = {}
   for (const [oname, oid] of Object.entries(raw?.options ?? {})) options[oname] = assertIdKind('option', oid, `${projectKey}.${fieldKey}.options.${oname}`)
-  return { key: fieldKey, type: FIELD_TYPES[fieldKey], name, id, options }
+  return { key: fieldKey, type: def.type, name, id, options }
 }
 
 function normalizeProject(key, raw) {
@@ -86,8 +100,8 @@ function normalizeProject(key, raw) {
   const accepts = raw.accepts ?? null
   if (accepts) for (const k of accepts) if (!KINDS.includes(k)) fail('unknown_kind', `סוג פריט לא מוכר: ${k}`, { kind: k })
   const fields = {}
-  for (const fk of Object.keys(DEFAULT_FIELD_NAMES)) fields[fk] = normalizeField(key, fk, raw.fields?.[fk])
-  for (const fk of Object.keys(raw.fields ?? {})) if (!(fk in FIELD_TYPES)) fail('unknown_field', `שדה לא מוכר בתצורה: ${fk}`, { fieldKey: fk })
+  for (const [fk, def] of Object.entries(FIELD_DEFS)) if (def.in.includes(key)) fields[fk] = normalizeField(key, fk, raw.fields?.[fk])
+  for (const fk of Object.keys(raw.fields ?? {})) if (!fields[fk]) fail('unknown_field', `שדה לא מוכר ב-${key}: ${fk}`, { fieldKey: fk })
   const names = Object.values(fields).map((f) => f.name)
   const dup = names.find((n, i) => names.indexOf(n) !== i)
   if (dup !== undefined) fail('duplicate_field_name', `${key}: שם השדה "${dup}" מופיע פעמיים`, { name: dup })
@@ -178,13 +192,19 @@ export function findProjectItem(cfg, node, kind) {
     && (!p.id || !n.project.id || n.project.id === p.id)) ?? null
 }
 
+const FRAGMENT_BY_TYPE = Object.freeze({
+  singleSelect: '... on ProjectV2ItemFieldSingleSelectValue{name optionId}',
+  text: '... on ProjectV2ItemFieldTextValue{text}',
+  date: '... on ProjectV2ItemFieldDateValue{date}',
+})
+
 /** קטע GraphQL של fieldValueByName לשדות המבוקשים, לפי השמות שבתצורה של אותו Project. */
 export function fieldValueFragment(cfg, projectKey, fieldKeys) {
   const p = projectByKey(cfg, projectKey)
   return fieldKeys.map((k) => {
     const f = p.fields[k]
     if (!f) fail('unknown_field', `שדה לא מוכר: ${k}`, { fieldKey: k })
-    const on = f.type === 'text' ? '... on ProjectV2ItemFieldTextValue{text}' : '... on ProjectV2ItemFieldSingleSelectValue{name optionId}'
+    const on = FRAGMENT_BY_TYPE[f.type]
     return `${k}:fieldValueByName(name:${JSON.stringify(f.name)}){${on}}`
   }).join('\n  ')
 }
