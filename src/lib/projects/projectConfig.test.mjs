@@ -259,7 +259,7 @@ test('PR-only fields (CI, review, conflicts, author, waiting-since, linked issue
     assert.ok(!(k in projectForKind(split, 'issue').fields), `${k} not in issues project`)
   }
   throwsCode(() => fieldValueFragment(split, 'issues', ['ci']), 'unknown_field')
-  assert.match(fieldValueFragment(split, 'pullRequests', ['ci', 'author', 'waitingSince']), /waitingSince:fieldValueByName\(name:"ממתין מאז"\)\{\.\.\. on ProjectV2ItemFieldDateValue\{date\}\}/)
+  assert.match(fieldValueFragment(split, 'pullRequests', ['ci', 'author', 'waitingSince']), /waitingSince:fieldValueByName\(name:"המתנה"\)\{\.\.\. on ProjectV2ItemFieldDateValue\{date\}\}/)
   const single = loadProjectsConfig({})
   throwsCode(() => fieldValueFragment(single, 'pullRequests', ['ci']), 'unknown_field')
   throwsCode(() => buildConfig({ projects: { issues: { number: 2, fields: { ci: { name: 'CI' } } } } }), 'unknown_field')

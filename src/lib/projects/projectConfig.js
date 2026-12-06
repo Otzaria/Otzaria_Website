@@ -61,9 +61,9 @@ const FIELD_DEFS = Object.freeze({
   review: { type: 'singleSelect', name: 'סקירה', in: PRS },
   conflicts: { type: 'singleSelect', name: 'התנגשויות', in: PRS },
   author: { type: 'text', name: 'מחבר', in: PRS },
-  waitingSince: { type: 'date', name: 'ממתין מאז', in: PRS },
-  linkedIssues: { type: 'text', name: 'איסויים מקושרים', in: PRS },
-  dependsOn: { type: 'text', name: 'תלוי ב-', in: PRS },
+  waitingSince: { type: 'date', name: 'המתנה', in: PRS },
+  linkedIssues: { type: 'text', name: 'איסויים', in: PRS },
+  dependsOn: { type: 'text', name: 'תלויות', in: PRS },
 })
 const DEFAULT_ISSUE_FIELDS = Object.freeze({ priority: 'Priority', effort: 'Effort' })
 const DEFAULT_TITLES = Object.freeze({ issues: 'Otzaria – Issues', pullRequests: 'Otzaria – Pull Requests' })
