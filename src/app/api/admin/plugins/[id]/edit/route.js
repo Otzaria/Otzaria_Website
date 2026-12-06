@@ -597,7 +597,16 @@ export async function PUT(request, { params }, { asOwner = false } = {}) {
       plugin.pluginUid = pluginUidToPersist
     }
 
-    if (convertToService) plugin.hasService = true
+    if (convertToService) {
+      plugin.hasService = true
+      // תוסף מאושר מוסתר מהחנות עד שהשירות יעבור בדיקה: אין לו עדיין קובץ באחסון הבדיקות
+      // (ההורדה מחזירה 404), והפרסום (servicePlugins/publish.js) מחזיר isApproved=true בסיומה.
+      if (plugin.isApproved) {
+        plugin.isApproved = false
+        plugin.approvedBy = null
+        plugin.approvedAt = null
+      }
+    }
 
     await plugin.save()
     // עריכה ישירה (ללא pendingApproval) משנה את הנתונים החיים → רענון אינדקס החיפוש
