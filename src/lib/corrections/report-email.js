@@ -157,7 +157,7 @@ export const NON_OTZARIA_SOURCE_FOLDER_RE = /sefaria/i;
  * שולח את מייל ההתראה עבור דיווח שכבר נשמר. לעולם אינו זורק.
  * @returns {Promise<{emailSent:boolean, duplicate:boolean, error:(string|null)}>}
  */
-export async function notifyReportByEmail(payload, { transportFactory = createSmtpTransport, excludeOtzaria = false } = {}) {
+export async function notifyReportByEmail(payload, { transportFactory = createSmtpTransport, excludeOtzaria = false, validatedDigest } = {}) {
   const sourceOnly = excludeOtzaria && payload.report_kind !== 'link_target';
   // הצעת תיקון מטופלת באתר ולא בתיבת אוצריא — אבל המקור החיצוני (פנינים, בן יהודה וכו') עדיין מקבל מייל.
   if (sourceOnly && !sourceRecipients(payload.source_folder, payload.report_kind).length) return { emailSent: false, duplicate: false, error: null };
@@ -180,7 +180,7 @@ export async function notifyReportByEmail(payload, { transportFactory = createSm
       : [...new Set([emailInfo.primary, emailInfo.cc].map(normalizeRecipient).filter(Boolean))];
 
     // מניעת כפילות אטומית: תפיסת כל נמען לפני השליחה (ראו claimRecipient).
-    contentHash = computeContentHash(payload);
+    contentHash = computeContentHash(payload, validatedDigest);
     const cutoff = getDedupCutoff();
     const sentAt = new Date();
     for (const recipient of candidateRecipients) {

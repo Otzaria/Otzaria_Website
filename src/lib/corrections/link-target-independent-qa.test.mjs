@@ -121,6 +121,7 @@ test('link target: every material source, target and occurrence distinction chan
   const base = fresh();
   const changes = [
     ['proposed destination', (p) => { p.proposed_target += ' אחר'; }],
+    ['library release', (p) => { p.library_version = '28'; }],
     ['source HTML', (p) => { p.link_context.sourceText += ' '; }],
     ['source version', (p) => { p.link_context.sourceBook.versionTitle += ' ב'; }],
     ['source namespace', (p) => { p.link_context.sourceBook.source = 'u'; }],

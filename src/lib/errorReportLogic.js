@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { normalizeEmailInput, validateEmail } from './validation-utils.js';
 import { computeNewLine } from './corrections/payload.js';
-import { ocj1Digest } from './corrections/ocj1.js';
+import { computeContentDigest, ocj1Digest } from './corrections/ocj1.js';
 
 // לוגיקה טהורה עבור src/app/api/reportingerrors/route.js — ולידציה, נירמול,
 // חישוב טביעת אצבע/נמענים ובניית תוכן המייל. לא תלוי ב-request/response של
@@ -170,7 +170,12 @@ export function normalizeRecipient(email) {
 
 // טביעת אצבע (SHA-256) של כל תוכן הדיווח. שינוי בכל אחד מהשדות -> טביעה שונה.
 // מטא-דאטה משתנה (מזהה דיווח, שולח, חותמת זמן) אינו נכלל בכוונה.
-export function computeContentHash(payload) {
+export function computeContentHash(payload, validatedDigest) {
+  if (payload.report_kind === 'link_target') {
+    // Occurrence evidence (including the library release) is defined by the wire contract.
+    // The intake supplies its own verified digest before legacy display fields are capped.
+    return ocj1Digest(['otzaria-report-email', 3, validatedDigest ?? computeContentDigest(payload)]);
+  }
   const parts = [
     payload.book_title,
     payload.current_ref,
@@ -182,9 +187,6 @@ export function computeContentHash(payload) {
   ].map((value) => String(value ?? '').trim());
 
   const legacyHash = crypto.createHash('sha256').update(parts.join('\\u0000')).digest('hex');
-  if (payload.report_kind === 'link_target') {
-    return ocj1Digest(['otzaria-report-email', 3, legacyHash, payload.link_context, payload.proposed_target]);
-  }
   if (payload.correction == null) return legacyHash;
 
   // Display fields are capped; hash the full correction in a fixed field order.
@@ -418,6 +420,7 @@ function correctionContextLabel(context) {
 }
 
 function emailView(payload) {
+  if (payload.report_kind === 'link_target') return { linkTarget: linkTargetView(payload) };
   const isSefariaSource = getEmailRecipients(payload.source_folder, payload.report_kind).isSefariaOnly;
   // הצעת תיקון נשלחת במייל רק למקור החיצוני (לאוצריא היא נכנסת למערכת התיקונים),
   // וכל מקור צריך לאתר את המקום בחיפוש בטקסט שלו.
@@ -513,7 +516,7 @@ export function buildHtml(payload, ccRecipients = []) {
 }
 
 function renderHtml(payload, ccRecipients, view) {
-  if (payload.report_kind === 'link_target') return renderLinkTarget(payload).html;
+  if (view.linkTarget) return renderLinkTargetHtml(view.linkTarget);
   if (view.isSefariaSource) return renderSefariaHtml(payload, ccRecipients, view);
   const { snippets } = view;
   const escaped = Object.fromEntries(
@@ -565,7 +568,7 @@ export function buildText(payload, ccRecipients = []) {
 }
 
 function renderText(payload, ccRecipients, view) {
-  if (payload.report_kind === 'link_target') return renderLinkTarget(payload).text;
+  if (view.linkTarget) return renderLinkTargetText(view.linkTarget);
   if (view.isSefariaSource) return renderSefariaText(payload, ccRecipients, view);
   const { snippets } = view;
   const lines = [
@@ -608,7 +611,7 @@ function renderText(payload, ccRecipients, view) {
 }
 
 /** Full typed evidence is separate from the capped legacy display fields. */
-function renderLinkTarget(payload) {
+function linkTargetView(payload) {
   const c = payload.link_context;
   const sections = [
     ['מזהה דיווח', payload.report_id],
@@ -628,10 +631,15 @@ function renderLinkTarget(payload) {
   const instruction = 'הדיווח מיועד לבדיקת צוות אוצריא. יש לאמת את המופע ואת היעד ולשמור החלטה מאושרת במאגר תיקוני הקישורים של SeforimLibrary.';
   const evidence = JSON.stringify(c, null, 2);
   const title = 'דיווח על יעד קישור';
-  return {
-    text: [title, instruction, ...sections.map(([label, value]) => `${label}:\n${value}`), `נתוני הקישור המלאים:\n${evidence}`].join('\n\n'),
-    html: `<div dir="rtl" style="font-family: Arial, sans-serif; line-height: 1.6;"><h1>${title}</h1><p>${instruction}</p>${
-      sections.map(([label, value]) => `<p><strong>${label}:</strong><br>${escapeHtml(value).replace(/\r?\n/g, '<br>')}</p>`).join('')
-    }<h2>נתוני הקישור המלאים</h2><pre dir="ltr" style="white-space: pre-wrap; overflow-wrap: anywhere;">${escapeHtml(evidence)}</pre></div>`,
-  };
+  return { title, instruction, sections, evidence };
+}
+
+function renderLinkTargetText({ title, instruction, sections, evidence }) {
+  return [title, instruction, ...sections.map(([label, value]) => `${label}:\n${value}`), `נתוני הקישור המלאים:\n${evidence}`].join('\n\n');
+}
+
+function renderLinkTargetHtml({ title, instruction, sections, evidence }) {
+  return `<div dir="rtl" style="font-family: Arial, sans-serif; line-height: 1.6;"><h1>${title}</h1><p>${instruction}</p>${
+    sections.map(([label, value]) => `<p><strong>${label}:</strong><br>${escapeHtml(value).replace(/\r?\n/g, '<br>')}</p>`).join('')
+  }<h2>נתוני הקישור המלאים</h2><pre dir="ltr" style="white-space: pre-wrap; overflow-wrap: anywhere;">${escapeHtml(evidence)}</pre></div>`;
 }

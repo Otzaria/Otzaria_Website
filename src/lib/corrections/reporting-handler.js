@@ -82,7 +82,7 @@ export async function handleReportingErrorsPost(request, deps = {}) {
         ...payload, he_ref: validated.location?.heRef ?? null, correction: validated.correction,
         report_kind: validated.kind, link_context: validated.linkContext, proposed_target: validated.proposedTarget,
       },
-      emailOnly ? {} : { excludeOtzaria: true },
+      { excludeOtzaria: !emailOnly, validatedDigest: validated.contentDigest },
     );
 
   return json({
