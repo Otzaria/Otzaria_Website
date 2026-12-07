@@ -30,6 +30,7 @@ export default function ResolvedQueue({ rows, release }) {
 
   return (
     <section className="flex flex-col gap-4" aria-label="אימות פתרונות">
+      <h2 className="sr-only">issues עם PR מקושר</h2>
       <p className="text-body-sm text-on-surface-variant">
         הגרסה האחרונה שפורסמה: {release ? <ExternalLink href={release.url}><Ltr>{release.tag}</Ltr></ExternalLink> : 'לא נמצאה'}
       </p>

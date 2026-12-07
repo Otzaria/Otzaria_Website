@@ -22,7 +22,7 @@ const VIEWS = [{ value: 'repo', label: 'לפי מאגר' }, { value: 'maintainer
 function Group({ title, rows, names }) {
   return (
     <section className="flex flex-col gap-3">
-      <h3 className="flex flex-wrap items-center gap-2 text-title-md text-on-surface">{title} <Badge>{rows.length}</Badge></h3>
+      <h2 className="flex flex-wrap items-center gap-2 text-title-md text-on-surface">{title} <Badge>{rows.length}</Badge></h2>
       <ul className="flex flex-col gap-3">{rows.map((pr) => <PrCard key={`${pr.repo}#${pr.number}`} pr={pr} names={names} />)}</ul>
     </section>
   )

@@ -52,6 +52,7 @@ export default function TransferQueue({ rows, names = {} }) {
 
   return (
     <section className="flex flex-col gap-4" aria-label="תור העברות">
+      <h2 className="sr-only">issues שמומלץ להעביר</h2>
       <div className="flex flex-col gap-3 md:flex-row md:items-end">
         <SearchField label="חיפוש issue" value={q} onSearch={setQ} placeholder="כותרת, נימוק, מאגר יעד או מספר" className="md:flex-1" />
         <SelectMenu label="מאגר יעד" options={targets} value={target} onChange={(v) => setTarget(v || null)} allLabel="כל היעדים" />

@@ -11,7 +11,9 @@ import ExternalLink from './ExternalLink'
  */
 export default function OnboardingSteps({ steps }) {
   return (
-    <ol className="flex flex-col gap-4">
+    <>
+      <h2 className="sr-only">שלבי ההצטרפות</h2>
+      <ol className="flex flex-col gap-4">
       {steps.map((s, i) => (
         <Card as="li" key={s.id} id={`step-${s.id}`} tone="raised" padding="md" className="flex gap-4">
           <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-label-lg text-on-primary">
@@ -43,5 +45,6 @@ export default function OnboardingSteps({ steps }) {
         </Card>
       ))}
     </ol>
+    </>
   )
 }

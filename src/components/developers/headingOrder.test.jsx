@@ -1,0 +1,48 @@
+// סדר כותרות (axe heading-order, WCAG 1.3.1): בכל עמוד באזור המפתחים יש h1 מה-layout, ולכן הכותרת הראשונה בתוכן חייבת להיות h2
+// ואסור לדלג רמה (h2 ← h4). הבדיקות כאן רצות על הרכיבים עצמם: הכותרת הראשונה שהם מרנדרים היא h2 וללא דילוג.
+import { describe, expect, test, vi } from 'vitest'
+import { render } from '@testing-library/react'
+import LinkList from '@/components/data-display/LinkList'
+import onboarding from '@/data/developers/onboarding.json'
+import OnboardingSteps from './OnboardingSteps'
+import ResolvedQueue from './ResolvedQueue'
+import ReviewQueue from './ReviewQueue'
+import TransferQueue from './TransferQueue'
+
+vi.mock('next/link', () => ({ default: ({ href, prefetch, children, ...rest }) => <a href={href} {...rest}>{children}</a> }))
+
+const levels = (container) => [...container.querySelectorAll('h1,h2,h3,h4,h5,h6')].map((h) => Number(h.tagName[1]))
+function expectValidOrder(container) {
+  const found = levels(container)
+  expect(found.length).toBeGreaterThan(0)
+  expect(found[0]).toBe(2)
+  found.forEach((level, i) => { if (i) expect(level).toBeLessThanOrEqual(found[i - 1] + 1) })
+}
+
+const pr = (o) => ({
+  repo: 'otzaria', number: 1, title: 'pr', url: 'https://github.com/Otzaria/otzaria/pull/1', author: 'dev', draft: false, base: 'dev', nonDefaultBase: false, stackedOn: null,
+  automated: false, ci: 'passing', ciDidNotRun: false, failed: [], waitingOn: 'maintainer', reasons: ['לא התבקשה סקירה'], reviewDecision: null, mergeable: 'MERGEABLE',
+  reviewRequested: [], reviewers: [], closes: [], labels: [], updatedAt: '2026-11-20', ageDays: 5, idleDays: 2, ...o,
+})
+
+describe('סדר כותרות באזור המפתחים', () => {
+  test('מסלול ההצטרפות: כותרת h2 לפני כותרות השלבים', () => {
+    expectValidOrder(render(<OnboardingSteps steps={onboarding.steps} />).container)
+  })
+  test('תור הסקירה: כותרת הקבוצה h2, כרטיסי ה-PR h3', () => {
+    const { container } = render(<ReviewQueue rows={[pr({ number: 1, title: 'תיקון חיפוש' }), pr({ number: 2, title: 'שיפור', repo: 'Otzaria_Website' })]} />)
+    expectValidOrder(container)
+    expect(container.querySelectorAll('h3').length).toBeGreaterThan(0)
+  })
+  test('אימות פתרונות: כותרת h2 לפני כרטיסי ה-issue', () => {
+    const rows = [{ number: 5, title: 'שגיאה בהצגה', url: 'https://github.com/Otzaria/otzaria/issues/5', status: 'released', basis: 'closing-pr', suggestion: 'לסגור', outsiderCommentsAfterMerge: 0, updatedAt: '2026-11-01', prs: [] }]
+    expectValidOrder(render(<ResolvedQueue rows={rows} release={null} />).container)
+  })
+  test('תור העברות: כותרת h2 לפני כרטיסי ה-issue', () => {
+    const rows = [{ number: 7, title: 'דיווח', url: 'https://github.com/Otzaria/Otzaria_Website/issues/7', status: 'open', targetRepo: 'otzaria', confidence: 'high', alternatives: [], implications: [], blocked: false, rationale: '', linkedPrs: [], repo: 'Otzaria_Website' }]
+    expectValidOrder(render(<TransferQueue rows={rows} />).container)
+  })
+  test('כותרות הפוטר (LinkList) הן h2 ולא h3, כדי שלא ידלגו מ-h1', () => {
+    expectValidOrder(render(<LinkList title="קישורים מהירים" links={[{ href: '/x', label: 'x' }]} />).container)
+  })
+})
