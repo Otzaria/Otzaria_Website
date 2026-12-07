@@ -45,17 +45,19 @@ export default async function DevelopersTasksPage() {
   const names = repoHebrewNames(catalog.repos)
   const maintainers = maintainersByRepo(catalog.repos)
   const org = ctx.config.org
-  const newcomer = await loadNewcomerTasks({ data: newcomerData, maintainersByRepo: maintainers, github: ctx.configured ? ctx.github : null, access: ctx.configured ? ctx.access : null, org })
-
+  // שתי הקריאות (משימות למתחילים, רשימת המשימות הכללית) אינן תלויות זו בזו — רצות במקביל (§44), והכשל של האחת לא מפיל את השנייה
+  const newcomerPromise = loadNewcomerTasks({ data: newcomerData, maintainersByRepo: maintainers, github: ctx.configured ? ctx.github : null, access: ctx.configured ? ctx.access : null, org })
+  const openTasksPromise = ctx.configured
+    ? fetchOpenTasks({ github: ctx.github, access: ctx.access, org, repoAreas: repoAreas(catalog.repos) }).then((value) => ({ value }), (error) => ({ error }))
+    : Promise.resolve(null)
+  const [newcomer, settled] = await Promise.all([newcomerPromise, openTasksPromise])
   let result = null
   let loadError = null
-  if (ctx.configured) {
-    try {
-      result = await fetchOpenTasks({ github: ctx.github, access: ctx.access, org, repoAreas: repoAreas(catalog.repos) })
-    } catch (error) {
-      console.error('Developer hub: open tasks failed:', error?.message)
-      loadError = githubErrorInfo(error)
-    }
+  if (settled?.error) {
+    console.error('Developer hub: open tasks failed:', settled.error?.message)
+    loadError = githubErrorInfo(settled.error)
+  } else if (settled) {
+    result = settled.value
   }
   let general
   if (!ctx.configured) general = <GithubNotConfigured section={SECTION} />
