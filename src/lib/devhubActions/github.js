@@ -11,11 +11,13 @@ import { GITHUB_LOGIN_RE } from '../devhub/visibility.js'
 import { issueMetaFromNode } from '../devhub/issueMeta.js'
 import { AREA_FIELD, PROJECT_NUMBER, STATUS_FIELD } from '../devhub/projectFields.js'
 
+const EFFORT_FIELD = 'Effort'
+
 const API = 'https://api.github.com'
 const TIMEOUT_MS = 20_000
 
 const ISSUE_STATE_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){issue(number:$number){
- id number state updatedAt repository{name owner{login}}
+ id number state updatedAt repository{name owner{login}} milestone{number} issueType{name}
  labels(first:100){pageInfo{hasNextPage} nodes{name}} assignees(first:100){pageInfo{hasNextPage} nodes{login}}
  projectItems(first:100){pageInfo{hasNextPage} nodes{id project{id number owner{... on Organization{login}}}
   status:fieldValueByName(name:"${STATUS_FIELD}"){... on ProjectV2ItemFieldSingleSelectValue{name optionId}}
@@ -47,6 +49,9 @@ export function issueStateFromNode(issue) {
     status: meta.status,
     area: meta.area,
     priority: meta.priority,
+    effort: (issue.issueFieldValues?.nodes || []).find((v) => v?.field?.name === EFFORT_FIELD)?.name ?? null,
+    issueType: issue.issueType?.name ?? null,
+    milestoneNumber: issue.milestone?.number ?? null,
   }
 }
 

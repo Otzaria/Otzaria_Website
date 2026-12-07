@@ -6,7 +6,7 @@ import Card from '@/components/ui/Card'
 import Notice from '@/components/ui/Notice'
 import SelectMenu from '@/components/ui/SelectMenu'
 import { FIELD_HINT, FIELD_LABEL, fieldClasses } from '@/components/ui/fieldStyles'
-import { PRIORITIES, PROJECT_AREAS, PROJECT_STATUSES } from '@/lib/devhub/projectFields'
+import { EFFORT_VALUES, ISSUE_TYPES, PRIORITIES, PROJECT_AREAS, PROJECT_STATUSES } from '@/lib/devhub/projectFields'
 import { ACTION_FORMS, buildActionBody, expectedFromCurrent, resultSummary } from '@/lib/devhubActions/form'
 
 const opts = (values) => values.map((v) => (typeof v === 'string' ? { value: v, label: v } : v))
@@ -15,6 +15,8 @@ const SELECTS = {
   recommendedArea: { label: 'התחום המומלץ', options: opts(PROJECT_AREAS) },
   status: { label: 'Status חדש', options: opts(PROJECT_STATUSES) },
   priority: { label: 'עדיפות חדשה', options: PRIORITIES.map((p) => ({ value: p.value, label: p.label, hint: p.value })) },
+  effort: { label: 'Effort חדש', options: opts(EFFORT_VALUES) },
+  issueType: { label: 'סוג חדש', options: opts(ISSUE_TYPES) },
   decision: { label: 'החלטה', options: [{ value: 'accept', label: 'אישור ההמלצה' }, { value: 'reject', label: 'דחיית ההמלצה' }] },
 }
 const TEXTS = {
@@ -25,6 +27,8 @@ const TEXTS = {
   assignee: { label: 'שם המשתמש ב-GitHub', ltr: true },
   targetRepo: { label: 'מאגר יעד', ltr: true },
   reportId: { label: 'מזהה הדיווח', ltr: true },
+  milestone: { label: 'מספר Milestone (ריק = הסרה)', ltr: true, inputMode: 'numeric' },
+  reference: { label: 'הפניה (מאגר#מספר)', placeholder: 'otzaria#123', ltr: true },
 }
 const newKey = () => (globalThis.crypto?.randomUUID?.() || `k-${Date.now()}-${Math.random().toString(36).slice(2)}`)
 

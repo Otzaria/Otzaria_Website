@@ -50,3 +50,14 @@ export const PRIORITY_OPTION_IDS = Object.freeze({
   Medium: 'IFSSO_kgDOA-sU3g',
   Low: 'IFSSO_kgDOA-sU3w',
 })
+
+/**
+ * Effort (שדה issue של הארגון): מזהה השדה נקרא מה-API ב-27.11.2026 (implementation/project/project-config.json).
+ * מזהי האפשרויות טרם נקראו — ריק בכוונה: set-effort נכשל סגור (effort_meta) ולא מנחש מזהה. למלא מקריאת ה-API לפני הפעלת הפעולה.
+ */
+export const EFFORT_FIELD_ID = 'IFSS_kgDOAj0-KQ'
+export const EFFORT_VALUES = Object.freeze(['S', 'M', 'L', 'XL'])
+export const EFFORT_OPTION_IDS = Object.freeze({})
+
+/** סוגי issue של הארגון (GitHub Issue Types) */
+export const ISSUE_TYPES = Object.freeze(['Bug', 'Feature', 'Task'])

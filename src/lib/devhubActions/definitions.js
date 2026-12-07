@@ -14,13 +14,16 @@
  */
 import { GITHUB_LOGIN_RE } from '../devhub/visibility.js'
 import {
-  AREA_FIELD, PRIORITIES, PRIORITY_FIELD_ID, PRIORITY_OPTION_IDS, PROJECT_AREAS, PROJECT_STATUSES, STATUS_FIELD, STATUS_READY,
+  AREA_FIELD, EFFORT_FIELD_ID, EFFORT_OPTION_IDS, EFFORT_VALUES, ISSUE_TYPES, PRIORITIES, PRIORITY_FIELD_ID, PRIORITY_OPTION_IDS,
+  PROJECT_AREAS, PROJECT_STATUSES, STATUS_FIELD, STATUS_READY,
 } from '../devhub/projectFields.js'
 
 const REPO_RE = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/
 const LABEL_RE = /^[^\u0000-\u001f,]{1,50}$/
 const REPORT_ID_RE = /^[A-Za-z0-9-]{1,80}$/
 const MAX_LABELS = 10
+const IN_PROJECT = 'in-project'
+const REFERENCE_RE = /^([A-Za-z0-9._-]{1,100})#([1-9][0-9]{0,9})$/
 const validNumber = (n) => typeof n === 'number' && Number.isInteger(n) && n > 0 && n <= 2147483647
 const validLabels = (list) => Array.isArray(list) && list.length <= 100 && list.every((s) => typeof s === 'string' && LABEL_RE.test(s))
 
@@ -161,6 +164,110 @@ export const ACTIONS = Object.freeze({
     desired: (v, state) => sortedSet((state.assignees || []).filter((a) => a.toLowerCase() !== v.assignee.toLowerCase())),
     same: (a, b) => sameList(a.map((x) => x.toLowerCase()), b.map((x) => x.toLowerCase())),
     plan: (_state, v, ctx) => [{ kind: 'rest', method: 'DELETE', path: `${issuePath(ctx.org, v.repo, v.number)}/assignees`, body: { assignees: [v.assignee] }, description: `הסרת השיוך של ${v.assignee}` }],
+  },
+
+  'set-effort': {
+    id: 'set-effort', label: 'שינוי Effort', permission: 'triage', target: 'issue',
+    validate(input) {
+      const b = baseInput(input)
+      if (b.error) return b
+      const value = typeof input.value === 'string' ? input.value : ''
+      if (b.expected !== null && !EFFORT_VALUES.includes(b.expected)) return { error: 'ה-Effort הנוכחי אינו תקין' }
+      if (!EFFORT_VALUES.includes(value)) return { error: `Effort לא מוכר: ${value}` }
+      return { ...b, value }
+    },
+    current: (state) => state.effort ?? null,
+    desired: (v) => v.value,
+    same: (a, b) => a === b,
+    // מזהי האפשרויות של Effort טרם נקראו מה-API (רק מזהה השדה ידוע) — עד שיוזנו, התוכנית נכשלת סגור ולא מנחשת מזהה
+    plan(state, v) {
+      const optionId = EFFORT_OPTION_IDS[v.value]
+      if (!EFFORT_FIELD_ID || !optionId) throw Object.assign(new Error('effort option ids not configured'), { code: 'effort_meta' })
+      return [{
+        kind: 'graphql', description: `Effort ← ${v.value}`,
+        query: 'mutation($issueId:ID!,$fieldId:ID!,$optionId:ID!){setIssueFieldValue(input:{issueId:$issueId,issueFields:[{fieldId:$fieldId,singleSelectOptionId:$optionId}]}){issue{id}}}',
+        variables: { issueId: state.issueId, fieldId: EFFORT_FIELD_ID, optionId },
+      }]
+    },
+  },
+
+  'set-issue-type': {
+    id: 'set-issue-type', label: 'שינוי סוג', permission: 'triage', target: 'issue',
+    validate(input) {
+      const b = baseInput(input)
+      if (b.error) return b
+      const value = typeof input.value === 'string' ? input.value : ''
+      if (b.expected !== null && !ISSUE_TYPES.includes(b.expected)) return { error: 'הסוג הנוכחי אינו תקין' }
+      if (!ISSUE_TYPES.includes(value)) return { error: `סוג לא מוכר: ${value}` }
+      return { ...b, value }
+    },
+    current: (state) => state.issueType ?? null,
+    desired: (v) => v.value,
+    same: (a, b) => a === b,
+    plan: (_state, v, ctx) => [{ kind: 'rest', method: 'PATCH', path: issuePath(ctx.org, v.repo, v.number), body: { type: v.value }, description: `סוג ← ${v.value}` }],
+  },
+
+  'set-milestone': {
+    id: 'set-milestone', label: 'שינוי גרסת יעד (Milestone)', permission: 'triage', target: 'issue',
+    validate(input) {
+      const b = baseInput(input)
+      if (b.error) return b
+      const value = input.value ?? null
+      if (b.expected !== null && !validNumber(b.expected)) return { error: 'מספר ה-Milestone הנוכחי אינו תקין' }
+      if (value !== null && !validNumber(value)) return { error: 'מספר Milestone לא תקין' }
+      return { ...b, value }
+    },
+    current: (state) => state.milestoneNumber ?? null,
+    desired: (v) => v.value,
+    same: (a, b) => a === b,
+    plan: (_state, v, ctx) => [{
+      kind: 'rest', method: 'PATCH', path: issuePath(ctx.org, v.repo, v.number), body: { milestone: v.value },
+      description: v.value === null ? 'הסרת גרסת היעד' : `גרסת יעד ← ${v.value}`,
+    }],
+  },
+
+  'add-to-project': {
+    id: 'add-to-project', label: 'שיוך ללוח העבודה', permission: 'triage', target: 'issue',
+    validate(input) {
+      const b = baseInput(input)
+      if (b.error) return b
+      if (b.expected !== null && b.expected !== IN_PROJECT) return { error: 'הערך הנוכחי אינו תקין' }
+      return b
+    },
+    current: (state) => (state.projectItemId ? IN_PROJECT : null),
+    desired: () => IN_PROJECT,
+    same: (a, b) => a === b,
+    plan(state, _v, ctx) {
+      if (!ctx.project?.projectId) throw Object.assign(new Error('project meta missing'), { code: 'project_meta' })
+      return [{
+        kind: 'graphql', description: 'הוספת ה-issue ללוח העבודה',
+        query: 'mutation($projectId:ID!,$contentId:ID!){addProjectV2ItemById(input:{projectId:$projectId,contentId:$contentId}){item{id}}}',
+        variables: { projectId: ctx.project.projectId, contentId: state.issueId },
+      }]
+    },
+  },
+
+  // הפניה ל-PR או ל-issue אחר: תגובה ב-issue (GitHub יוצר קישור הדדי בציר הזמן). אין "מצב נוכחי" להשוואה — expected חייב להיות null,
+  // והגנה מכפילות היא מפתח ה-idempotency בלבד.
+  'link-reference': {
+    id: 'link-reference', label: 'קישור ל-PR או ל-issue אחר', permission: 'triage', target: 'issue',
+    validate(input) {
+      const b = baseInput(input)
+      if (b.error) return b
+      const reference = typeof input.reference === 'string' ? input.reference.trim() : ''
+      const m = REFERENCE_RE.exec(reference)
+      if (!m) return { error: 'הפניה צריכה להיות בצורה מאגר#מספר' }
+      if (b.expected !== null) return { error: 'expected לקישור צריך להיות null' }
+      if (m[1].toLowerCase() === b.repo.toLowerCase() && Number(m[2]) === b.number) return { error: 'אי אפשר לקשר issue לעצמו' }
+      return { ...b, reference }
+    },
+    current: () => null,
+    desired: (v) => v.reference,
+    same: (a, b) => a === b,
+    plan: (_state, v, ctx) => [{
+      kind: 'rest', method: 'POST', path: `${issuePath(ctx.org, v.repo, v.number)}/comments`, description: `הוספת קישור ל-${v.reference}`,
+      body: { body: `קישור: ${ctx.org}/${v.reference} — נוסף דרך אזור המפתחים באתר, בידי @${ctx.actorLogin}.` },
+    }],
   },
 
   'triage-decision': {

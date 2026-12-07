@@ -13,6 +13,11 @@ export const ACTION_FORMS = Object.freeze({
   assign: { label: 'שיוך למפתח', fields: ['repo', 'number', 'assignee'], expected: 'list' },
   unassign: { label: 'שחרור משימה (הסרת שיוך)', fields: ['repo', 'number', 'assignee'], expected: 'list' },
   'set-status': { label: 'שינוי Status בלוח העבודה', fields: ['repo', 'number', 'status'], expected: 'value' },
+  'set-effort': { label: 'שינוי Effort', fields: ['repo', 'number', 'effort'], expected: 'value' },
+  'set-issue-type': { label: 'שינוי סוג', fields: ['repo', 'number', 'issueType'], expected: 'value' },
+  'set-milestone': { label: 'שינוי גרסת יעד (Milestone)', fields: ['repo', 'number', 'milestone'], expected: 'number' },
+  'add-to-project': { label: 'שיוך ללוח העבודה', fields: ['repo', 'number'], expected: 'value' },
+  'link-reference': { label: 'קישור ל-PR או ל-issue אחר', fields: ['repo', 'number', 'reference'], expected: 'value' },
   'link-report': { label: 'קישור דיווח מהתוכנה ל-issue קיים', fields: ['reportId', 'number'], expected: 'number' },
   'approve-transfer': { label: 'אישור העברה למאגר אחר', fields: ['repo', 'number', 'targetRepo'], expected: 'repo' },
 })
