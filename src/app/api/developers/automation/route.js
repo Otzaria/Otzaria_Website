@@ -1,0 +1,60 @@
+// POST /api/developers/automation (קח לטיפולי / שחרור / בקשות claim): כבוי כברירת מחדל — 404 (DEVELOPER_HUB_AUTOMATION_ENABLED +
+// DEVELOPER_HUB_AUTOMATION_TAKE), ו-dry-run כברירת מחדל. כל השערים ב-src/lib/devhub/automation/handler.js; הכתיבה ל-GitHub עוברת
+// דרך חבילת הפעולות של #330 (handleDevhubAction) עם כל השערים שלה. התשובה תלוית-משתמש: private, no-store.
+import { getServerSession } from 'next-auth'
+import { authOptions } from '@/app/api/auth/[...nextauth]/route'
+import connectDB from '@/lib/db'
+import User from '@/models/User'
+import { checkSameOrigin, readJson } from '@/lib/corrections/http'
+import { getDevhubGithubConfig } from '@/lib/devhub/flags'
+import { getViewerGithubIdentity } from '@/lib/devhub/identity'
+import { isAutomationFeatureEnabled } from '@/lib/devhub/automation/flags'
+import { handleAutomationRequest } from '@/lib/devhub/automation/handler'
+import { createMongoStore } from '@/lib/devhub/automation/store'
+import { actionsWriteToken } from '@/lib/devhubActions/flags'
+import { createActionsGithub } from '@/lib/devhubActions/github'
+import { handleDevhubAction } from '@/lib/devhubActions/handler'
+import { createMongoIdempotencyStore } from '@/lib/devhubActions/idempotency'
+import { createReportStore } from '@/lib/devhubActions/reportStore'
+
+export const dynamic = 'force-dynamic'
+
+const NO_STORE = { 'cache-control': 'private, no-store' }
+const store = createMongoStore({ getCollection: async () => (await connectDB()).connection.collection('devhub_automation') })
+const idempotency = createMongoIdempotencyStore({ getCollection: async () => (await connectDB()).connection.collection('devhub_action_requests') })
+const reports = createReportStore({ connect: connectDB })
+
+export async function POST(request) {
+  const json = (body, status) => Response.json(body, { status, headers: NO_STORE })
+  if (!isAutomationFeatureEnabled('TAKE')) return json({ ok: false, error: 'not_found', message: 'לא נמצא' }, 404)
+  if (!checkSameOrigin(request).ok) return json({ ok: false, error: 'csrf_rejected', message: 'הבקשה לא נשלחה מתוך האתר.' }, 403)
+  let body
+  try {
+    body = await readJson(request, 8 * 1024)
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ ok: false, error: 'invalid_input', message: 'נדרש אובייקט JSON.' }, 400)
+  } catch (error) {
+    return json({ ok: false, error: 'invalid_input', message: 'גוף הבקשה אינו תקין.' }, error.status === 413 ? 413 : 400)
+  }
+  try {
+    const readToken = getDevhubGithubConfig().token
+    const github = readToken ? createActionsGithub({ readToken, writeToken: actionsWriteToken() }) : null
+    const sessionDeps = {
+      getSession: () => getServerSession(authOptions),
+      loadUser: async (sessionUser) => {
+        await connectDB()
+        return User.findById(sessionUser.id).select('role roles').lean()
+      },
+      getIdentity: (sessionUser) => getViewerGithubIdentity(sessionUser),
+    }
+    const result = await handleAutomationRequest({ request, body }, {
+      ...sessionDeps,
+      github,
+      store,
+      runAction: (actionBody) => handleDevhubAction({ request, body: actionBody }, { ...sessionDeps, github, reports, idempotency }),
+    })
+    return json(result.body, result.status)
+  } catch {
+    console.error('[devhub-automation] request failed before completion')
+    return json({ ok: false, error: 'server_error', message: 'הפעולה נכשלה. בדקו את המצב לפני ניסיון חדש.' }, 500)
+  }
+}
