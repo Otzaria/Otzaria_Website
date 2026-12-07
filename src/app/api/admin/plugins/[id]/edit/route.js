@@ -107,6 +107,13 @@ async function resolveExistingManifestId(plugin) {
   }
 }
 
+function serviceConversionError(plugin) {
+  if (!getServicePluginConfig().enabled) return 'אפשרות ההגשה של תוספי שירות כבויה כרגע.'
+  if (plugin.isSuspended) return 'יש להחזיר את התוסף מהשהיה לפני ההמרה לתוסף שירות.'
+  if (!plugin.authorId) return 'יש לשייך לתוסף מעלה לפני ההמרה. רק מעלה התוסף רשאי להגיש את השירות.'
+  return null
+}
+
 async function removeLiveImage(pluginId, plugin) {
   if (plugin.image?.ext) {
     await removePluginAsset(pluginId, `${IMAGE_BASENAME}${plugin.image.ext}`).catch(() => {})
@@ -126,13 +133,13 @@ async function saveLiveAssets(pluginId, plugin, editableSource, nextPluginData, 
   const dir = await ensurePluginDir(pluginId)
   const pendingDir = getPendingPluginDir(pluginId)
 
-  if (files.pluginFile) {
+  if (!files.convertToService && files.pluginFile) {
     await saveFileFromFormData(
       files.pluginFile,
       path.join(dir, `${PLUGIN_FILE_BASENAME}${PLUGIN_FILE_EXT}`),
       MAX_PLUGIN_BYTES
     )
-  } else if (editableSource.assetSources?.pluginFile === 'pending') {
+  } else if (!files.convertToService && editableSource.assetSources?.pluginFile === 'pending') {
     const target = path.join(dir, `${PLUGIN_FILE_BASENAME}${PLUGIN_FILE_EXT}`)
     await fs.rm(target, { force: true })
     await fs.rename(path.join(pendingDir, `${PLUGIN_FILE_BASENAME}${PLUGIN_FILE_EXT}`), target)
@@ -191,7 +198,7 @@ export async function GET(request, { params }, { asOwner = false } = {}) {
     return NextResponse.json({
       ...buildEditResponse(access.plugin, source),
       ...blocked,
-      serviceEnabled: getServicePluginConfig().enabled
+      serviceEnabled: !isServicePlugin(access.plugin) && !serviceConversionError(access.plugin)
     })
   } catch (error) {
     console.error('Error loading plugin for edit:', error)
@@ -221,8 +228,17 @@ export async function PUT(request, { params }, { asOwner = false } = {}) {
     const editableSource = getEditableSource(plugin)
     const formData = await request.formData()
     // המרה לתוסף שירות: חד-כיוונית, כמו בהעלאה ראשונה (hasService אינו מתבטל), ורק כשהתכונה דלוקה
-    const convertToService = getServicePluginConfig().enabled &&
-      (formData.get('requiresService') || '').toString().trim() === 'true'
+    const convertToService = formData.get('requiresService') === 'true'
+    // עריכה שקראה תוסף רגיל לא תדרוס המרה שבינתיים נשמרה.
+    plugin.$where = { hasService: { $ne: true } }
+    if (convertToService) {
+      const error = serviceConversionError(plugin)
+      if (error) return bad(error, 409)
+      Object.assign(plugin.$where, {
+        isHidden: { $ne: true }, isSuspended: { $ne: true }, authorId: plugin.authorId,
+        isApproved: plugin.isApproved, version: plugin.version,
+      })
+    }
 
     let name = (formData.get('name') || '').toString().trim()
     let shortDescription = (formData.get('shortDescription') || '').toString().trim()
@@ -449,6 +465,15 @@ export async function PUT(request, { params }, { asOwner = false } = {}) {
       }
     }
 
+    // לתוסף ותיק בלי pluginUid קושרים את ההגשה העתידית למזהה שבקובץ הקיים.
+    if (convertToService && !pluginFile?.size && !plugin.pluginUid) {
+      try {
+        pluginUidToPersist = await resolveExistingManifestId(plugin)
+      } catch (error) {
+        return bad(error.message, 503)
+      }
+    }
+
     // משתמש רגיל (לא מנהל) שעורך ללא העלאת קובץ — השדות הנגזרים מ-manifest.json מוסתרים
     // בטופס ואינם ניתנים לעריכה ידנית. אוכפים בשרת שיישארו זהים למקור הקיים, כדי שלא
     // ייווצר חוסר התאמה בין מסד הנתונים לבין הקובץ המאוחסן (עקיפה ישירה דרך PUT).
@@ -531,7 +556,7 @@ export async function PUT(request, { params }, { asOwner = false } = {}) {
       // עדכון חי של תוסף שכבר פומבי + עליית גרסה ממש → מארכבים את הגרסה היוצאת
       // להיסטוריה לפני שהקובץ החי נדרס. עריכה ללא שינוי מספר הגרסה דורסת ואינה נשמרת.
       // יש לארכב לפני saveLiveAssets (שמחליף את הקובץ) ולפני עדכון שדות התוסף.
-      if (plugin.isApproved && compareVersions(nextPluginData.version, livePlugin.version) > 0) {
+      if (!convertToService && plugin.isApproved && compareVersions(nextPluginData.version, livePlugin.version) > 0) {
         try {
           await archiveCurrentVersion(plugin)
         } catch (archiveErr) {
@@ -543,6 +568,8 @@ export async function PUT(request, { params }, { asOwner = false } = {}) {
       }
 
       await saveLiveAssets(plugin._id.toString(), plugin, editableSource, nextPluginData, {
+        // הקובץ יוגש לבדיקה בדף השירות. שומרים על ההורדה החיה עד שההמרה תישמר.
+        convertToService,
         pluginFile: pluginFile?.size ? pluginFile : null,
         imageFile: imageFile?.size ? imageFile : null,
         screenshotFiles,
@@ -578,9 +605,8 @@ export async function PUT(request, { params }, { asOwner = false } = {}) {
         plugin.lastSubmittedBy = session.user.id
         plugin.lastSubmittedAt = new Date()
       }
-      await deletePendingPluginDir(plugin._id.toString()).catch(() => {})
 
-      if (isOwnerResubmission && !plugin.isApproved) {
+      if (isOwnerResubmission && !plugin.isApproved && !convertToService) {
         plugin.submissionType = 'new'
         plugin.isApproved = false
         plugin.approvedBy = null
@@ -599,8 +625,13 @@ export async function PUT(request, { params }, { asOwner = false } = {}) {
 
     if (convertToService) {
       plugin.hasService = true
+      message = 'פרטי התוסף נשמרו. להמשך יש להגיש את השירות לבדיקה.'
       // תוסף מאושר מוסתר מהחנות עד שהשירות יעבור בדיקה: אין לו עדיין קובץ באחסון הבדיקות
       // (ההורדה מחזירה 404), והפרסום (servicePlugins/publish.js) מחזיר isApproved=true בסיומה.
+      const lastRegularVersion = (plugin.versions || []).reduce((latest, entry) =>
+        !latest || compareVersions(entry.version, latest) > 0 ? entry.version : latest,
+      plugin.isApproved ? livePlugin.version : null)
+      if (lastRegularVersion) plugin.serviceState = { lastRegularVersion }
       if (plugin.isApproved) {
         plugin.isApproved = false
         plugin.approvedBy = null
@@ -609,6 +640,7 @@ export async function PUT(request, { params }, { asOwner = false } = {}) {
     }
 
     await plugin.save()
+    await deletePendingPluginDir(plugin._id.toString()).catch(() => {})
     // עריכה ישירה (ללא pendingApproval) משנה את הנתונים החיים → רענון אינדקס החיפוש
     invalidatePluginSearchIndex()
     revalidateNow(CACHE_TAGS.PLUGINS_PUBLIC)
@@ -654,6 +686,9 @@ export async function PUT(request, { params }, { asOwner = false } = {}) {
       ...(convertToService ? { serviceSubmissionUrl: serviceManageUrl(plugin._id.toString()) } : {})
     })
   } catch (error) {
+    if (error?.name === 'DocumentNotFoundError' || error?.name === 'VersionError') {
+      return bad('מצב התוסף השתנה במהלך העריכה. יש לרענן את הטופס.', 409)
+    }
     if (error && error.code === 11000 && error.keyPattern && error.keyPattern.pluginUid) {
       return bad('כבר קיים תוסף אחר עם מזהה (id) זה ב-manifest.json. המזהה חייב להיות ייחודי.')
     }

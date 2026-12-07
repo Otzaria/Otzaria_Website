@@ -63,6 +63,12 @@ export async function PATCH(request, { params }) {
       return notFound('Plugin not found')
     }
 
+    // Approval and suspension must still be valid if another request converts
+    // this plugin between findById and save (including the save inside approve).
+    plugin.$where = SUSPEND_ACTIONS.includes(action)
+      ? { isApproved: true }
+      : { hasService: { $ne: true } }
+
     // השהיה/החזרה — מסלול קצר ונפרד מזרימת האישור
     if (SUSPEND_ACTIONS.includes(action)) {
       const suspendError = suspensionError(plugin, action, { isAdmin: true })
@@ -247,6 +253,9 @@ export async function PATCH(request, { params }) {
       plugin
     })
   } catch (error) {
+    if (error?.name === 'DocumentNotFoundError' || error?.name === 'VersionError') {
+      return NextResponse.json({ error: 'מצב התוסף השתנה. יש לרענן את הדף.' }, { status: 409 })
+    }
     console.error('Error updating plugin status:', error)
     return serverError('Failed to update plugin')
   }

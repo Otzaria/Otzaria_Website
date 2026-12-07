@@ -40,6 +40,7 @@ export function draftContext(plugin) {
     currentServiceVersion: s.currentServiceReview ? s.serviceVersion : null,
     currentServiceRange: s.serviceRange?.min ? { min: s.serviceRange.min, max: s.serviceRange.max ?? null } : null,
     hasApprovedService: !!s.currentServiceReview,
+    lastRegularVersion: s.lastRegularVersion ?? null,
     publishedPluginVersions: s.publishedPluginVersions || [],
     publishedServiceVersions: s.publishedServiceVersions || [],
   }
