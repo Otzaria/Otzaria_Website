@@ -10,6 +10,7 @@ import { authOptions } from '@/app/api/auth/[...nextauth]/route'
 import Header from '@/components/layout/Header'
 import PageHeader from '@/components/ui/PageHeader'
 import DevhubTabs from '@/components/developers/DevhubTabs'
+import { isAutomationFeatureEnabled } from '@/lib/devhub/automation/flags'
 import { isDevhubEnabled } from '@/lib/devhub/flags'
 import { devhubTabs } from '@/lib/devhub/sections'
 import { isActionsEnabled } from '@/lib/devhubActions/flags'
@@ -33,7 +34,7 @@ export default async function DevelopersLayout({ children }) {
             title="אזור המפתחים"
             subtitle="איך מצטרפים לפיתוח אוצריא, אילו מאגרים יש, ומה פירוש המונחים — הכול במקום אחד, עם קישורים ישירים ל-GitHub."
           />
-          <DevhubTabs tabs={devhubTabs(session?.user, { actionsEnabled: isActionsEnabled() })} className="mb-6" />
+          <DevhubTabs tabs={devhubTabs(session?.user, { actionsEnabled: isActionsEnabled(), takeEnabled: isAutomationFeatureEnabled('TAKE'), rulesEnabled: isAutomationFeatureEnabled('RULES') })} className="mb-6" />
           {children}
         </div>
       </main>

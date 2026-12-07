@@ -5,6 +5,7 @@ import Badge from '@/components/ui/Badge'
 import { cx } from '@/components/ui/cx'
 import { FOCUS_RING } from '@/components/ui/focusRing'
 import Ltr from '@/components/ui/Ltr'
+import { Fragment, useState } from 'react'
 import { SORT_KEYS } from '@/lib/devhub/hub/sorting'
 import ItemCell, { ReadyBadge } from './ItemCells'
 
@@ -13,9 +14,12 @@ import ItemCell, { ReadyBadge } from './ItemCells'
  * לחיצה על הכותרת פותחת את חלונית הפרטים (onOpen); קישור נפרד פותח את הפריט ב-GitHub.
  * @param {{ kind: 'issues'|'prs', rows: object[], columns: {id:string,label:string,sortKey?:string}[], sort: {key:string,dir:string}[],
  *   onSort: (key: string) => void, density: 'dense'|'expanded', onOpen: (item: object, trigger: HTMLElement) => void,
- *   activeKey?: string|null }} props
+ *   activeKey?: string|null, rowActions?: { render: (item: object, state: { expanded: boolean, toggle: () => void, panelId: string }) => import('react').ReactNode,
+ *   renderPanel: (item: object) => import('react').ReactNode } }} props
+ * rowActions — עמודת "ניהול" בסוף כל שורה: כפתור שפותח מתחת לשורה את לוח הניהול הישיר (בלי מסך נפרד), עם aria-expanded.
  */
-export default function ItemsTable({ kind, rows, columns, sort, onSort, density, onOpen, activeKey = null }) {
+export default function ItemsTable({ kind, rows, columns, sort, onSort, density, onOpen, activeKey = null, rowActions = null }) {
+  const [expandedKey, setExpandedKey] = useState(null)
   const primary = sort[0]
   const dense = density === 'dense'
   return (
@@ -38,18 +42,33 @@ export default function ItemsTable({ kind, rows, columns, sort, onSort, density,
                 </th>
               )
             })}
+            {rowActions && <th scope="col" className="whitespace-nowrap px-3 py-2 text-start font-medium">ניהול</th>}
           </tr>
         </thead>
         <tbody>
           {rows.map((item) => (
-            <tr key={item.key} aria-selected={activeKey === item.key || undefined}
+            <Fragment key={item.key}>
+            <tr aria-selected={activeKey === item.key || undefined}
               className={cx('border-t border-outline-variant align-top hover:bg-surface-selected', activeKey === item.key && 'bg-surface-selected', item.state === 'closed' && 'text-on-surface-variant')}>
               {columns.map((c) => (
                 <td key={c.id} className={cx('px-3', dense ? 'py-1.5' : 'py-3', c.id === 'title' ? 'max-w-[34rem]' : 'whitespace-nowrap')}>
                   {c.id === 'title' ? <TitleCell item={item} dense={dense} onOpen={onOpen} /> : <ItemCell id={c.id} item={item} />}
                 </td>
               ))}
+              {rowActions && (
+                <td className={cx('px-3', dense ? 'py-1.5' : 'py-3')}>
+                  {rowActions.render(item, { expanded: expandedKey === item.key, toggle: () => setExpandedKey((k) => (k === item.key ? null : item.key)), panelId: `manage-${item.key.replace(/[^A-Za-z0-9_-]/g, '_')}` })}
+                </td>
+              )}
             </tr>
+            {rowActions && expandedKey === item.key && (
+              <tr className="bg-surface-container-lowest">
+                <td colSpan={columns.length + 1} className="px-4 py-3" id={`manage-${item.key.replace(/[^A-Za-z0-9_-]/g, '_')}`}>
+                  {rowActions.renderPanel(item)}
+                </td>
+              </tr>
+            )}
+            </Fragment>
           ))}
         </tbody>
       </table>

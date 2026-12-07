@@ -109,3 +109,13 @@ test('תמונת מצב בלי חשבון מקושר: "ממתינים לי" לא
   assert.equal(m.count, null)
   assert.match(m.note, /חשבון GitHub מקושר/)
 })
+
+test('תמונת מצב כשסוג אחד לא נטען: המדדים התלויים בו "לא זמין" (null) ולא 0, והתמונה מסומנת חלקית', () => {
+  const noPrs = buildOverview({ issues: [makeIssue()], prs: [], viewerLogin: 'dev-me', missing: ['prs'] })
+  const by = (o) => Object.fromEntries(o.metrics.map((m) => [m.id, m.count]))
+  assert.deepEqual([by(noPrs).review, by(noPrs)['failing-ci'], by(noPrs).conflicts, by(noPrs)['awaiting-me']], [null, null, null, null])
+  assert.equal(typeof by(noPrs).untriaged, 'number')
+  assert.equal(noPrs.partial, true)
+  const noIssues = buildOverview({ issues: [], prs: [], viewerLogin: null, missing: ['issues'] })
+  assert.deepEqual([by(noIssues).untriaged, by(noIssues).free, by(noIssues).review], [null, null, 0])
+})

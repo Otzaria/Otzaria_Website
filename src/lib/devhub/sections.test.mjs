@@ -29,12 +29,12 @@ test('canSeeAudience: אורח לא רואה כלום; member — כל מחוב�
 })
 
 test('devhubTabs: משתמש רגיל רואה רק לשוניות member; אורח — אף אחת', () => {
-  const memberIds = DEVHUB_SECTIONS.filter((s) => s.audience === 'member').map((s) => s.id)
+  const memberIds = DEVHUB_SECTIONS.filter((s) => s.audience === 'member' && !s.requires).map((s) => s.id)
   assert.deepEqual(devhubTabs({ role: 'user' }).map((s) => s.id), memberIds)
   assert.deepEqual(devhubTabs(null), [])
   // לשונית הפעולות — רק כשחבילת הפעולות פועלת, ורק למפתח / מנהל כללי
-  assert.deepEqual(devhubTabs({ role: 'developer' }).map((s) => s.id), DEVHUB_SECTIONS.filter((s) => s.id !== 'actions').map((s) => s.id))
-  assert.deepEqual(devhubTabs({ role: 'developer' }, { actionsEnabled: true }).map((s) => s.id), DEVHUB_SECTIONS.map((s) => s.id))
+  assert.deepEqual(devhubTabs({ role: 'developer' }).map((s) => s.id), DEVHUB_SECTIONS.filter((s) => !s.requires).map((s) => s.id))
+  assert.deepEqual(devhubTabs({ role: 'developer' }, { actionsEnabled: true, takeEnabled: true, rulesEnabled: true }).map((s) => s.id), DEVHUB_SECTIONS.map((s) => s.id))
   assert.ok(!devhubTabs({ role: 'user' }, { actionsEnabled: true }).some((s) => s.id === 'actions'))
 })
 
@@ -68,4 +68,19 @@ test('devhubTabs: "כל האיסויים" ו"כל ה-PR" גלויות לכל מ�
     assert.ok(!devhubTabs(null).some((s) => s.id === id), id)
     assert.equal(activeSectionId(`/library/developers/${id}`), id)
   }
+})
+
+test('devhubTabs: מרכז העבודה, המשימות שלי וה-PRs שלי תמיד גלויים למחובר; משימות פנויות וכללי הקצאה רק מאחורי המתג שלהם', () => {
+  const ids = (user, opts) => devhubTabs(user, opts).map((s) => s.id)
+  for (const id of ['hub', 'mine', 'mine-prs']) assert.ok(ids({ role: 'user' }).includes(id), id)
+  assert.ok(!ids({ role: 'user' }).includes('free-tasks'))
+  assert.ok(ids({ role: 'user' }, { takeEnabled: true }).includes('free-tasks'))
+  assert.ok(!ids({ role: 'user' }, { takeEnabled: true }).includes('rules'))
+  // כללי הקצאה: מפתח / מנהל כללי בלבד, ורק כשהמתג דלוק
+  assert.ok(!ids({ role: 'developer' }, { takeEnabled: true }).includes('rules'))
+  assert.ok(ids({ role: 'developer' }, { rulesEnabled: true }).includes('rules'))
+  assert.ok(!ids({ role: 'user' }, { rulesEnabled: true }).includes('rules'))
+  assert.equal(activeSectionId('/library/developers/mine/prs'), 'mine-prs')
+  assert.equal(activeSectionId('/library/developers/mine'), 'mine')
+  assert.equal(activeSectionId('/library/developers/free-tasks'), 'free-tasks')
 })

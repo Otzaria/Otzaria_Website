@@ -13,15 +13,19 @@ export function detailsUrl(item) {
  * לפריט אחר או סוגרים. status: idle | loading | ready | notfound | error.
  * "notfound" מכסה גם פריט שאין הרשאה אליו (השרת לא מבחין).
  * @param {{ kind: string, repo: string, number: number, key: string } | null} item
+ * @param {number} [reloadToken]  מספר שעולה כשצריך לטעון מחדש (שינוי מוצלח)
  */
-export function useItemDetails(item) {
+export function useItemDetails(item, reloadToken = 0) {
   const cache = useRef(new Map())
+  const lastToken = useRef(reloadToken)
   const [state, setState] = useState({ status: 'idle', details: null, error: null })
   const [attempt, setAttempt] = useState(0)
   const key = item?.key ?? null
 
   useEffect(() => {
     if (!item) return undefined
+    // אחרי שינוי דרך הניהול הישיר — תגובות והיסטוריה השתנו, ולכן טוענים מחדש (reloadToken עולה בכל שינוי מוצלח)
+    if (lastToken.current !== reloadToken) { lastToken.current = reloadToken; cache.current.clear() }
     const cached = cache.current.get(key)
     if (cached) { setState({ status: 'ready', details: cached, error: null }); return undefined }
     const controller = new AbortController()
@@ -41,7 +45,7 @@ export function useItemDetails(item) {
     return () => controller.abort()
     // item משתנה רק לפי key (אובייקט חדש לכל רינדור)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, attempt])
+  }, [key, attempt, reloadToken])
 
   const retry = useCallback(() => { cache.current.delete(key); setAttempt((n) => n + 1) }, [key])
   return { ...state, retry }

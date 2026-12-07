@@ -22,10 +22,11 @@ const openIssue = (i) => i.kind === 'issue' && i.state === 'open'
  */
 
 /**
- * @param {{ issues: object[], prs: object[], viewerLogin?: string|null, queues?: object, partial?: boolean }} input
+ * missing — סוג שלא נטען כלל ('issues' / 'prs'): המדדים שתלויים בו הם count=null ("לא זמין"), ולא 0 מטעה.
+ * @param {{ issues: object[], prs: object[], viewerLogin?: string|null, queues?: object, partial?: boolean, missing?: ('issues'|'prs')[] }} input
  * @returns {{ metrics: OverviewMetric[], partial: boolean }}
  */
-export function buildOverview({ issues, prs, viewerLogin = null, queues = {}, partial = false }) {
+export function buildOverview({ issues, prs, viewerLogin = null, queues = {}, partial = false, missing = [] }) {
   const openIssues = issues.filter(openIssue)
   const openPrs = prs.filter(openPr)
   const free = buildFreeTasksModel(openIssues, { viewerLogin, queues })
@@ -56,5 +57,7 @@ export function buildOverview({ issues, prs, viewerLogin = null, queues = {}, pa
       note: viewerLogin ? undefined : 'דורש חשבון GitHub מקושר',
     },
   ]
-  return { metrics, partial }
+  const DEPENDS = { untriaged: ['issues'], free: ['issues'], review: ['prs'], 'failing-ci': ['prs'], conflicts: ['prs'], 'awaiting-me': ['issues', 'prs'] }
+  const gaps = metrics.map((m) => (DEPENDS[m.id].some((k) => missing.includes(k)) ? { ...m, count: null, note: 'חלק מהנתונים לא נטען' } : m))
+  return { metrics: gaps, partial: partial || missing.length > 0 }
 }

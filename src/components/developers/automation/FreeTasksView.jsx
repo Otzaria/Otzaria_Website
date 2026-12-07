@@ -13,7 +13,7 @@ function Owner({ owner }) {
   if (!owner) return null
   return (
     <p className="text-label-sm text-on-surface-variant">
-      אחראי ניתוב{owner.queueHe ? ` (${owner.queueHe})` : ''}: <Ltr>{owner.owners.join(', ')}</Ltr>{owner.inferred ? ' — לפי פעילות, לא רשמי' : ''}
+      אחראי ניתוב{owner.queueHe ? ` (${owner.queueHe}` : ''}{owner.queue ? <>, <Ltr>route:{owner.queue}</Ltr></> : ''}{owner.queueHe ? ')' : ''}: {owner.owners.length ? <Ltr>{owner.owners.join(', ')}</Ltr> : 'טרם הוגדרו בעלים לתור'}{owner.inferred ? ' — לפי פעילות, לא רשמי' : ''}
     </p>
   )
 }
@@ -30,6 +30,7 @@ function Row({ row, onChanged }) {
           {row.pendingClaims.length > 0 && <Badge tone="info" size="sm">{row.pendingClaims.length === 1 ? 'בקשה אחת ממתינה לאישור' : `${row.pendingClaims.length} בקשות ממתינות לאישור`}</Badge>}
         </div>
         <Owner owner={row.routingOwner} />
+        <p className="text-label-sm text-on-surface-variant">מפתח מבצע: {row.developers?.length ? <Ltr>{row.developers.join(', ')}</Ltr> : 'אין (פנויה)'}</p>
       </div>
       <TakeTaskButton repo={row.repo} number={row.number} action={row.action} onChanged={onChanged} />
     </li>
