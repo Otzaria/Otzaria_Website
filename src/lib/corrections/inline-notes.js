@@ -1,15 +1,15 @@
 /**
- * גופי הערות שוליים שמשולבים בשורת המקור: `<sup class="footnote-marker">M</sup><i class="footnote">BODY</i>`.
- * בבניית המסד (SeforimLibrary, InlineNotes.kt + LineNoteIndex.kt) הגופים עוברים לטבלת line_note, ולכן שורת הדיווח
- * נושאת את הסמן בלבד. כאן מזהים את אותם גופים באותו כלל, כדי להתאים את שורת הדיווח לשורה שבגיטהאב.
- * טהור (בלי DOM/רשת).
+ * פירוק גופי הערות לפי InlineNotes.kt ו־LineNoteIndex.kt. רק הגופים שהמסד מוציא
+ * מהשורה משתתפים בהתאמה. השורה המקורית נשמרת תמיד לכתיבה.
  */
 
 const NOTE_OPEN = /<i\b[^>]*\bclass\s*=\s*"footnote"[^>]*>/gi;
 const ITALIC_TAG = /<i\b[^>]*>|<\/i>/gi;
 const ANY_SUP = /<sup\b[^>]*>[\s\S]*?<\/sup>/gi;
+const MARKER = /<sup\b[^>]*\bclass\s*=\s*"footnote-marker"[^>]*>[\s\S]*?<\/sup>/gi;
+const HAS_MARKER_CLASS = /^<sup\b[^>]*\bclass\s*=\s*"footnote-marker"/i;
+const ANCHOR_GAP = /^(?:\s|&nbsp;|&#160;|&#xa0;)*$/i;
 
-/** האם יש בשורה גוף הערה משולב (בדיקה זולה לפני parse). */
 export function hasNoteBodies(line) {
   if (typeof line !== 'string' || !line.includes('footnote')) return false;
   NOTE_OPEN.lastIndex = 0;
@@ -26,36 +26,48 @@ function matchingClose(line, openAt) {
   return -1;
 }
 
-/**
- * טווחי `<i class="footnote">…</i>` ברמה העליונה, לפי סדר הקריאה; `<i>` מקונן בגוף שייך לגוף.
- * הערה שנמצאת בתוך `<sup>` היא חלק מהסמן ואינה נספרת (כמו ב-InlineNotes.kt). null — גוף שלא נסגר.
- * @returns {Array<{start:number, end:number}>|null}
- */
-export function noteBodyRanges(line) {
-  if (!hasNoteBodies(line)) return [];
-  const sups = [...line.matchAll(ANY_SUP)].map((m) => [m.index, m.index + m[0].length]);
-  const out = [];
+/** null — המסד משאיר את השורה כלשונה בגלל גוף שלא נסגר או סמן יתום. */
+export function splitNoteBodies(line) {
+  const bodies = [];
+  const markers = [];
+  if (!hasNoteBodies(line)) return { text: line, bodies, markers };
+  const sups = line.matchAll(ANY_SUP);
+  let sup = sups.next().value;
+  let previousSup = null;
+  let previousEnd = -1;
+  let cursor = 0;
+  let text = '';
+  let anchoredWithClass = 0;
+  let addedMarkerClass = false;
   NOTE_OPEN.lastIndex = 0;
   for (let open = NOTE_OPEN.exec(line); open; open = NOTE_OPEN.exec(line)) {
-    const end = matchingClose(line, open.index);
+    const start = open.index;
+    const end = matchingClose(line, start);
     if (end < 0) return null;
-    if (!sups.some(([s, e]) => open.index >= s && open.index < e)) out.push({ start: open.index, end });
     NOTE_OPEN.lastIndex = end;
-  }
-  return out;
-}
-
-/** השורה בלי גופי ההערות, וגופי ההערות עצמם לפי הסדר. null — שורה שאי אפשר לפרק בבטחה. */
-export function splitNoteBodies(line) {
-  const ranges = noteBodyRanges(line);
-  if (ranges === null) return null;
-  let text = '';
-  let cursor = 0;
-  const bodies = [];
-  for (const { start, end } of ranges) {
-    text += line.slice(cursor, start);
+    while (sup && sup.index + sup[0].length <= start) {
+      previousSup = sup;
+      previousEnd = sup.index + sup[0].length;
+      sup = sups.next().value;
+    }
+    if (sup && sup.index <= start) continue; // גוף בתוך sup שייך לסמן.
+    const attached = previousEnd >= cursor && ANCHOR_GAP.test(line.slice(previousEnd, start));
+    const marker = attached ? previousSup[0] : null;
+    if (marker) {
+      if (HAS_MARKER_CLASS.test(marker)) anchoredWithClass++;
+      else addedMarkerClass = true;
+    }
+    markers.push(marker);
     bodies.push(line.slice(start, end));
+    text += line.slice(cursor, start);
     cursor = end;
   }
-  return { text: text + line.slice(cursor), bodies };
+  text += line.slice(cursor);
+  // המסד מוסיף class לסמנים צמודים ללא class. הם מוסיפים אחד לשני צידי ההשוואה.
+  if (bodies.length) {
+    const hasClass = addedMarkerClass || text.includes('footnote-marker'); // כמו countMarkers אחרי strip במסד.
+    const markerCount = hasClass ? [...text.matchAll(MARKER)].length : 0;
+    if (markerCount !== anchoredWithClass) return null;
+  }
+  return { text, bodies, markers };
 }

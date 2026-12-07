@@ -174,9 +174,13 @@ function findCandidates(lines, original, selection, limit = 5) {
  * התאמת שורת הדיווח בתוכן הקובץ.
  * @returns {{status:string, lineIndex:(number|null), currentLine:(string|null), match:string, candidates:Array}}
  */
-export function matchLine(content, { originalLine, lineIndex, newLine, originalSelection }) {
-  const { bom, lines } = splitSourceLines(content);
-  const texts = lines.map((l) => l.text);
+export function matchLine(content, args) {
+  const parsed = splitSourceLines(content);
+  const texts = parsed.lines.map((l) => l.text);
+  return matchExactLines(parsed, texts, args);
+}
+
+function matchExactLines({ bom, lines }, texts, { originalLine, lineIndex, newLine, originalSelection }, evidenceTexts = texts) {
   // שורה 0 ב-DB עשויה לכלול את ה-BOM; ההשוואה נעשית בלעדיו.
   const orig = bom && originalLine.startsWith('\ufeff') ? originalLine.slice(1) : originalLine;
   const target = typeof newLine === 'string' && bom && newLine.startsWith('\ufeff') ? newLine.slice(1) : newLine;
@@ -187,13 +191,13 @@ export function matchLine(content, { originalLine, lineIndex, newLine, originalS
     if (typeof target === 'string' && cur === target) {
       // כמה פעמים כל שורה מופיעה בקובץ: שגיאה שזזה (שורות נוספו לפניה) או שורה שחוזרת (כותרת סעיף)
       // נראות כאן בדיוק כמו תיקון שהוחל — הסגירה האוטומטית בודקת זאת (already-applied.js).
-      const occurrences = { original: texts.filter((t) => t === orig).length, proposed: texts.filter((t) => t === target).length };
+      const occurrences = { original: countLines(evidenceTexts, orig), proposed: countLines(evidenceTexts, target) };
       // הפסקה המדווחת עצמה (locate-edit.js — הכלל של "נקלט"): זוהתה בקובץ, ובכל עותקיה במקום העריכה ההצעה ולא
       // המקור. נבדק כאן כי רק כאן יש את הקובץ כולו; already-applied.js דורש fixed באזור שכולל את המקום המדווח.
-      const loc = locateEdit({ original: orig, proposed: target, current: indexLines(texts) });
+      const loc = locateEdit({ original: orig, proposed: target, current: indexLines(evidenceTexts) });
       // האיתור מנורמל (בלי תגיות) ומזהה את הפסקה בלבד. rawHeld — יש בקובץ עותק שבו המילה תוקנה ושינוי התגיות שאושר
       // לא (absorption.js, אותו כלל כמו במפרסם וב"נקלט"): שורה זהה להצעה במקום המדווח אינה מכסה עליו.
-      const located = { status: loc.status, reason: loc.reason, lines: loc.lines, rawHeld: rawPartHeld({ originalLine: orig, newLine: target }, texts) };
+      const located = { status: loc.status, reason: loc.reason, lines: loc.lines, rawHeld: rawPartHeld({ originalLine: orig, newLine: target }, evidenceTexts) };
       return { status: 'already_applied', lineIndex, currentLine: cur, match: 'none', candidates: [], originalLine: orig, newLine: target, occurrences, located };
     }
   }
@@ -221,6 +225,21 @@ export function matchLine(content, { originalLine, lineIndex, newLine, originalS
 const BOM_CHAR = '﻿';
 const countLines = (texts, line) => texts.reduce((n, t) => (t === line ? n + 1 : n), 0);
 
+function projectNotes(texts, originalLine, newLine) {
+  if (typeof newLine !== 'string') return null;
+  for (const reportLine of [originalLine, newLine]) {
+    if (hasNoteBodies(reportLine) && splitNoteBodies(reportLine)?.bodies.length !== 0) return null;
+  }
+  const notes = new Map();
+  for (const [i, line] of texts.entries()) {
+    if (!line.includes('footnote')) continue;
+    const part = splitNoteBodies(line);
+    if (part?.bodies.length) notes.set(i, part);
+  }
+  if (!notes.size) return null;
+  return { notes, texts: texts.map((t, i) => notes.get(i)?.text ?? t) };
+}
+
 /**
  * התאמה שמתעלמת מתגיות ומתכונות תגיות (class="footnote-marker" ועוד), כשההתאמה המדויקת נכשלה. ספק = null (ידני), וכל
  * תוצאה מותנית בייחוד: שורה אחת בלבד בקובץ שהמקור המנורמל שלה זהה, ושורת הדיווח ארוכה מספיק (לא כותרת).
@@ -233,45 +252,45 @@ const countLines = (texts, line) => texts.reduce((n, t) => (t === line ? n + 1 :
 export function matchLineLoose(content, { originalLine, newLine }) {
   if (typeof originalLine !== 'string' || typeof newLine !== 'string') return null;
   const { bom, lines } = splitSourceLines(content);
-  const texts = lines.map((l) => l.text);
   const orig = bom && originalLine.startsWith(BOM_CHAR) ? originalLine.slice(1) : originalLine;
   const target = bom && newLine.startsWith(BOM_CHAR) ? newLine.slice(1) : newLine;
-  if (!isDistinctiveLine(orig) || target === orig || /[\r\n]/.test(target)) return null;
-  const direct = matchLooseIn(texts, orig, target);
-  if (hasNoteBodies(orig) || hasNoteBodies(target) || !texts.some(hasNoteBodies)) return direct;
-  const parts = texts.map((t) => (hasNoteBodies(t) ? splitNoteBodies(t) : null) ?? { text: t, bodies: [] });
-  if (!direct) return matchWithoutNoteBodies(texts, parts, orig, target);
-  // שורה אחרת שזהה רק אחרי הסרת הגופים — עמום, לא בוחרים בשקט
-  const key = canon(direct.status === 'already_applied' ? target : orig);
-  return parts.filter((p) => canon(p.text) === key).length > 1 ? null : direct;
+  const texts = lines.map((l) => l.text);
+  return matchLooseLines(texts, orig, target, projectNotes(texts, orig, target));
 }
 
 const looseBase = (orig, target) => ({ originalLine: orig, newLine: target, candidates: [], match: 'unique_normalized', matchBasis: 'tags' });
 
-/**
- * שורת המסד בלי גופי ההערות (עברו ל-line_note) מול שורת גיטהאב שבה הם משולבים: האיתור נעשה על הקובץ בלי הגופים,
- * והשינוי מוחל על השורה המלאה. הגופים חייבים לצאת מהמיזוג בדיוק כמו שנכנסו — אחרת ידני.
- */
-function matchWithoutNoteBodies(texts, parts, orig, target) {
-  const stripped = parts.map((p) => p.text);
-  const exact = [];
-  for (let i = 0; i < stripped.length && exact.length < 2; i++) if (stripped[i] === orig) exact.push(i);
-  if (exact.length > 1) return null;
-  // כאן גם שורה זהה להצעה נבדקת: הכלל המדויק (matchLine) רץ על השורות עם הגופים ולא ימצא אותה
-  const m = exact.length === 1 ? { ...looseBase(orig, target), status: 'relocated', lineIndex: exact[0] } : matchLooseIn(stripped, orig, target, true);
-  if (!m || !parts[m.lineIndex].bodies.length) return null;
-  const cur = texts[m.lineIndex];
-  if (m.status === 'already_applied') return { ...m, currentLine: cur };
+function matchLooseLines(texts, orig, target, projection) {
+  if (typeof target !== 'string' || !isDistinctiveLine(orig) || target === orig || /[\r\n]/.test(target)) return null;
+  if (!projection) return matchLooseIn(texts, orig, target);
+  const stripped = projection.texts;
+  const exact = stripped.indexOf(orig);
+  let match;
+  if (exact >= 0 && projection.notes.has(exact)) {
+    // גם תאום בעיצוב אחר הוא אותו טקסט מבחינת המדווח.
+    const key = canon(orig);
+    if (stripped.some((text, i) => i !== exact && canon(text) === key)) return null;
+    match = { ...looseBase(orig, target), status: 'relocated', lineIndex: exact, rebasedNewLine: target };
+  } else {
+    match = matchLooseIn(stripped, orig, target, projection.notes);
+  }
+  if (!match) return null;
+  const part = projection.notes.get(match.lineIndex);
+  if (!part) return match;
+
+  const cur = texts[match.lineIndex];
+  if (match.status === 'already_applied') {
+    return isDistinctiveLine(part.text) ? { ...match, currentLine: cur } : null;
+  }
   const merged = rebaseLineChange(orig, target, cur);
-  if (!merged.clean || merged.conflicts !== 0 || merged.applied < 1 || /[\r\n]/.test(merged.line)) return null;
+  if (!merged.clean || merged.conflicts !== 0 || merged.applied < 1) return null;
   const after = splitNoteBodies(merged.line);
-  const { bodies } = parts[m.lineIndex];
-  if (!after || after.bodies.length !== bodies.length || after.bodies.some((b, i) => b !== bodies[i])) return null;
-  if (canon(after.text) !== canon(target)) return null;
-  return { ...m, currentLine: cur, rebasedNewLine: merged.line };
+  if (!after || after.text !== match.rebasedNewLine || after.bodies.length !== part.bodies.length) return null;
+  if (after.bodies.some((body, i) => body !== part.bodies[i] || after.markers[i] !== part.markers[i])) return null;
+  return { ...match, currentLine: cur, rebasedNewLine: merged.line };
 }
 
-function matchLooseIn(texts, orig, target, allowSameAsTarget = false) {
+function matchLooseIn(texts, orig, target, notes = null) {
   const index = indexLines(texts);
   const loc = locateEdit({ original: orig, proposed: target, current: index });
   const base = looseBase(orig, target);
@@ -282,7 +301,7 @@ function matchLooseIn(texts, orig, target, allowSameAsTarget = false) {
     const cur = texts[from];
     // שורה זהה להצעה (גם אם זזה) היא עניינו של הכלל המדויק (matchLine/isExactlyApplied) — כאן רק שורה בתגיות אחרות.
     // העריכה נבדקת בנרמול בלי תגיות (כמו האיתור); שינוי התגיות של ההצעה עצמה נבדק בנפרד (rawPartHeld).
-    if ((cur === target && !allowSameAsTarget) || editState(canon(cur), lineEdit(canon(orig), canon(target))) !== 'applied' || rawPartHeld({ originalLine: orig, newLine: target }, texts)) return null;
+    if ((cur === target && !notes?.has(from)) || editState(canon(cur), lineEdit(canon(orig), canon(target))) !== 'applied' || rawPartHeld({ originalLine: orig, newLine: target }, texts)) return null;
     return {
       ...base, status: 'already_applied', lineIndex: from, currentLine: cur, match: 'none', editApplied: true,
       occurrences: { original: countLines(texts, orig), proposed: countLines(texts, target) },
@@ -380,21 +399,30 @@ export async function resolveSource({ report, revision, gitSource, source, overr
   if (file.lossy) return { ...withHead, path: file.path, blobSha: file.blobSha, status: 'manual_only', reason: 'non_utf8_source' };
   const lineIndex = override ? override.lineIndex : report.location?.lineIndex ?? null;
   const newLine = computeNewLine(revision) ?? revision.newLine ?? null;
-  let m = matchLine(file.content, {
-    originalLine: override?.expectedLine ?? revision.originalLine,
-    lineIndex,
-    newLine,
-    originalSelection: revision.originalSelection,
-  });
+  const parsed = splitSourceLines(file.content);
+  const texts = parsed.lines.map((l) => l.text);
+  const orig = override?.expectedLine ?? revision.originalLine;
+  const projection = !override && file.content.includes('footnote') ? projectNotes(texts, orig, newLine) : null;
+  let m = matchExactLines(parsed, texts, { originalLine: orig, lineIndex, newLine, originalSelection: revision.originalSelection }, projection?.texts);
+  if (projection && USABLE_STATUSES.has(m.status)) {
+    // ההתאמה המדויקת יכולה לבחור עותק רגיל בשורה אחרת, כשהמקור האמיתי כולל גוף שהמסד השמיט.
+    const key = canon(m.originalLine);
+    for (const [i, part] of projection.notes) {
+      if (i !== m.lineIndex && canon(part.text) === key) {
+        m = { status: 'ambiguous', lineIndex: null, currentLine: null, match: 'ambiguous', candidates: [] };
+        break;
+      }
+    }
+  }
   // קובץ שאותר לפי שם (לא לפי נתיב שנשלח): גם התאמה מדויקת חייבת להיות המופע היחיד של השורה בקובץ
-  if (pathMatch === 'name_fallback' && USABLE_STATUSES.has(m.status) && countLines(splitSourceLines(file.content).lines.map((l) => l.text), m.originalLine ?? revision.originalLine) > 1) {
+  if (pathMatch === 'name_fallback' && USABLE_STATUSES.has(m.status) && countLines(texts, m.originalLine ?? revision.originalLine) > 1) {
     m = { ...m, status: 'ambiguous', lineIndex: null, currentLine: null, match: 'ambiguous', candidates: [] };
   }
   // התאמה מדויקת נכשלה: התאמה שמתעלמת מתגיות (רק בייחוד מלא; ללא override — מתנדב שבחר שורה אחראי עליה)
-  let loose = null;
   if (!override && (m.status === 'source_changed' || m.status === 'selection_not_found')) {
-    loose = matchLineLoose(file.content, { originalLine: revision.originalLine, newLine });
-    if (loose) m = loose;
+    const sourceText = parsed.bom && orig.startsWith(BOM_CHAR) ? orig.slice(1) : orig;
+    const targetText = parsed.bom && typeof newLine === 'string' && newLine.startsWith(BOM_CHAR) ? newLine.slice(1) : newLine;
+    m = matchLooseLines(texts, sourceText, targetText, projection) ?? m;
   }
   return {
     ...withHead,
@@ -414,6 +442,6 @@ export async function resolveSource({ report, revision, gitSource, source, overr
     rebasedNewLine: m.rebasedNewLine ?? null,
     editApplied: m.editApplied ?? false,
     resolvedBy: override ? 'volunteer' : 'auto',
-    context: USABLE_STATUSES.has(m.status) ? extractLineContext(splitSourceLines(file.content), m.lineIndex, contextLines) : null,
+    context: USABLE_STATUSES.has(m.status) ? extractLineContext(parsed, m.lineIndex, contextLines) : null,
   };
 }
