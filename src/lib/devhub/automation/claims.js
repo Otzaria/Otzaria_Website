@@ -50,6 +50,7 @@ export const CLAIM_MESSAGES = Object.freeze({
   would_release: 'תוכנית בלבד: השיוך היה מוסר.',
   forbidden: 'אין לכם הרשאה לפעולה הזו במאגר.',
   permission_changed: 'ההרשאה שלכם השתנתה בזמן הפעולה.',
+  action_disabled: 'הפעולה הזו כבויה באתר (מתג הפעולה כבוי), ולא נשלח דבר ל-GitHub.',
   error: 'הפעולה נכשלה. בדקו את המצב ב-GitHub לפני ניסיון חדש.',
 })
 
@@ -113,6 +114,7 @@ export async function takeTask(deps, { actor, repo, number, dryRun = false, clie
   const res = await deps.runAction({ action: 'assign', repo, number, assignee: actor.login, expected: [...state.assignees], dryRun, idempotencyKey: requestKey(actor.userId, clientKey, 'take') })
   const b = res.body || {}
   if (res.status === 200 && b.result === 'dry-run') return out(true, 'would_take', { plan: b.plan })
+  if (res.status === 403 && b.error === 'action_disabled') return out(false, 'action_disabled')
   if (res.status === 409 && b.error === 'conflict') {
     const re = await rereadAfter(deps, repo, number)
     if (re && devs(deps, re).some((a) => lower(a) === me)) return out(true, 'already_mine', { assignees: re.assignees })
@@ -245,6 +247,7 @@ export async function decideClaim(deps, { actor, repo, number, claimant, decisio
   const res = await deps.runAction({ action: kind === 'take' ? 'assign' : 'unassign', repo, number, assignee: claimant, expected: [...state.assignees], dryRun, idempotencyKey: requestKey(actor.userId, clientKey, `${kind}-${lower(claimant)}`) })
   const b = res.body || {}
   if (res.status === 200 && b.result === 'dry-run') return out(true, kind === 'take' ? 'would_take' : 'would_release', { plan: b.plan })
+  if (res.status === 403 && b.error === 'action_disabled') return out(false, 'action_disabled')
   if (res.status === 409) return out(false, 'conflict', { assignees: b.current ?? null })
   if (res.status === 403) return out(false, 'permission_changed', { error: b.error })
   if (res.status !== 200 || !b.ok) return out(false, 'error', { status: res.status, error: b.error, uncertain: Boolean(b.uncertain) })
@@ -272,6 +275,7 @@ export async function releaseTask(deps, { actor, repo, number, assignee = null, 
   const res = await deps.runAction({ action: 'unassign', repo, number, assignee: target, expected: [...state.assignees], dryRun, idempotencyKey: requestKey(actor.userId, clientKey, `release-${lower(target)}`) })
   const b = res.body || {}
   if (res.status === 200 && b.result === 'dry-run') return out(true, 'would_release', { plan: b.plan })
+  if (res.status === 403 && b.error === 'action_disabled') return out(false, 'action_disabled')
   if (res.status === 409) {
     const re = await rereadAfter(deps, repo, number)
     if (re && !re.assignees.some((a) => lower(a) === lower(target))) return out(true, 'already_released', { assignees: re.assignees })
