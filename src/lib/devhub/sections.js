@@ -12,7 +12,7 @@ import { hasAppReportsAccess } from '../roles.js'
 
 export const DEVHUB_BASE = '/library/developers'
 
-/** @type {ReadonlyArray<{id:string, href:string, label:string, shortLabel?:string, icon:string, audience:'member'|'developer', requires?:'actions'|'take'|'rules'}>} */
+/** @type {ReadonlyArray<{id:string, href:string, label:string, shortLabel?:string, icon:string, audience:'member'|'developer', requires?:'actions'|'take'|'rules'|'transfer'}>} */
 export const DEVHUB_SECTIONS = Object.freeze([
   { id: 'overview', href: DEVHUB_BASE, label: 'מסלול הצטרפות', shortLabel: 'הצטרפות', icon: 'school', audience: 'member' },
   { id: 'hub', href: `${DEVHUB_BASE}/hub`, label: 'מרכז העבודה', shortLabel: 'מרכז', icon: 'dashboard', audience: 'member' },
@@ -32,6 +32,7 @@ export const DEVHUB_SECTIONS = Object.freeze([
   { id: 'logs', href: `${DEVHUB_BASE}/queues/logs`, label: 'לוגים ואבחון', shortLabel: 'לוגים', icon: 'terminal', audience: 'developer' },
   { id: 'actions', href: `${DEVHUB_BASE}/actions`, label: 'פעולות', shortLabel: 'פעולות', icon: 'edit', audience: 'developer', requires: 'actions' },
   { id: 'rules', href: `${DEVHUB_BASE}/rules`, label: 'כללי הקצאה', shortLabel: 'כללים', icon: 'rule', audience: 'developer', requires: 'rules' },
+  { id: 'transfer-tools', href: `${DEVHUB_BASE}/transfer`, label: 'העברה ושכפול', shortLabel: 'העברה', icon: 'swap_horiz', audience: 'developer', requires: 'transfer' },
 ])
 
 /** האם הצופה רשאי לראות לשונית מסוג audience */
@@ -43,11 +44,11 @@ export function canSeeAudience(user, audience) {
 /**
  * הלשוניות שהצופה רואה, לפי הסדר. requires — לשונית שמאחורי מתג שרת, ומוצגת רק כשהוא דלוק:
  *   actions — חבילת הפעולות (DEVELOPER_HUB_ACTIONS_ENABLED);  take — DEVELOPER_HUB_AUTOMATION_TAKE (משימות פנויות);
- *   rules — DEVELOPER_HUB_AUTOMATION_RULES (כללי הקצאה). בלי המתג — הלשונית לא מוצגת והדף עצמו מחזיר 404.
- * @param {{ actionsEnabled?: boolean, takeEnabled?: boolean, rulesEnabled?: boolean }} [opts]
+ *   rules — DEVELOPER_HUB_AUTOMATION_RULES (כללי הקצאה);  transfer — DEVELOPER_HUB_TRANSFER_ENABLED (העברה ושכפול). בלי המתג — הלשונית לא מוצגת והדף עצמו מחזיר 404.
+ * @param {{ actionsEnabled?: boolean, takeEnabled?: boolean, rulesEnabled?: boolean, transferEnabled?: boolean }} [opts]
  */
-export function devhubTabs(user, { actionsEnabled = false, takeEnabled = false, rulesEnabled = false } = {}) {
-  const on = { actions: actionsEnabled, take: takeEnabled, rules: rulesEnabled }
+export function devhubTabs(user, { actionsEnabled = false, takeEnabled = false, rulesEnabled = false, transferEnabled = false } = {}) {
+  const on = { actions: actionsEnabled, take: takeEnabled, rules: rulesEnabled, transfer: transferEnabled }
   return DEVHUB_SECTIONS.filter((s) => canSeeAudience(user, s.audience) && (!s.requires || on[s.requires]))
 }
 

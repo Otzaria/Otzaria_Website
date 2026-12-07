@@ -1,0 +1,98 @@
+// מסך ההעברה (לקוח): תצוגה מקדימה דרך /api/developers/transfer בלבד, "אשרו" רק כשחבילת הפעולות פעילה, אימות אחרי, ושגיאות בעברית.
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { buildTransferPreview } from '@/lib/devhub/transfer/preflight'
+import { verifyTransferOutcome } from '@/lib/devhub/transfer/verify'
+import TransferScreen from './TransferScreen'
+
+const src = { repo: 'otzaria', number: 12, nodeId: 'I_12', title: 'ספר חסר', url: 'https://github.com/Otzaria/otzaria/issues/12', state: 'open', visibility: 'public', body: 'גוף', labels: ['bug'], assignees: ['dev-a'], milestone: null, issueType: null, projectItems: [], linkedPrs: [], reportLink: null, commentsCount: 1 }
+const tgt = { repo: 'otzaria-library', found: true, archived: false, visibility: 'public', issuesEnabled: true, labels: ['bug'], assignableLogins: ['dev-a'], issueTypes: [], milestones: [] }
+const preview = buildTransferPreview({ source: src, target: tgt, viewer: { sourcePermission: 'write', targetPermission: 'write' }, env: {} })
+
+const reply = (body, status = 200) => ({ status, json: async () => body })
+const fill = async (user) => {
+  await user.type(screen.getByLabelText('מאגר המקור'), 'otzaria')
+  await user.type(screen.getByLabelText('מספר ה-issue'), '12')
+  await user.type(screen.getByLabelText('מאגר היעד'), 'otzaria-library')
+}
+
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
+
+describe('TransferScreen', () => {
+  test('בלי קלט תקין אי אפשר לבקש תצוגה מקדימה, ובטעינה אין שום בקשה', () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    render(<TransferScreen />)
+    expect(screen.getByRole('button', { name: 'תצוגה מקדימה' })).toBeDisabled()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  test('תצוגה מקדימה: POST ל-/api/developers/transfer עם transfer-preview בלבד, והפאנל מוצג; בלי חבילת פעולות אין כפתור אישור', async () => {
+    const user = userEvent.setup()
+    const fetchMock = vi.fn(async () => reply({ ok: true, result: 'preview', preview, snapshotKey: 'sabc12345' }))
+    vi.stubGlobal('fetch', fetchMock)
+    render(<TransferScreen />)
+    await fill(user)
+    await user.click(screen.getByRole('button', { name: 'תצוגה מקדימה' }))
+    expect(await screen.findByRole('region', { name: 'תצוגה מקדימה להעברה' })).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe('/api/developers/transfer')
+    expect(JSON.parse(init.body)).toEqual({ op: 'transfer-preview', repo: 'otzaria', number: 12, targetRepo: 'otzaria-library' })
+    expect(screen.queryByRole('button', { name: 'אשרו העברה' })).toBeNull()
+    expect(screen.getByText(/ביצוע ההעברה עצמה מוצג רק כשחבילת הפעולות פעילה/)).toBeInTheDocument()
+    expect(screen.getByLabelText('מפתח האימות (מהתצוגה המקדימה)')).toHaveValue('sabc12345')
+  })
+
+  test('חבילת הפעולות פעילה: "אשרו העברה" שולח approve-transfer עם מפתח idempotency ומציג "תוכנית בלבד" בתשובת dry-run', async () => {
+    const user = userEvent.setup()
+    const fetchMock = vi.fn(async (url) => (String(url).endsWith('/transfer') ? reply({ ok: true, result: 'preview', preview, snapshotKey: 'sabc12345' }) : reply({ ok: true, result: 'dry-run' })))
+    vi.stubGlobal('fetch', fetchMock)
+    render(<TransferScreen actionsEnabled />)
+    await fill(user)
+    await user.click(screen.getByRole('button', { name: 'תצוגה מקדימה' }))
+    await user.click(await screen.findByRole('button', { name: 'אשרו העברה' }))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    const [url, init] = fetchMock.mock.calls[1]
+    expect(url).toBe('/api/developers/actions')
+    const body = JSON.parse(init.body)
+    expect(body).toMatchObject({ action: 'approve-transfer', repo: 'otzaria', number: 12, targetRepo: 'otzaria-library', expected: 'otzaria' })
+    expect(body.idempotencyKey).toMatch(/^[A-Za-z0-9_-]{8,100}$/)
+    expect(await screen.findByText(/תוכנית בלבד: לא נשלח דבר ל-GitHub/)).toBeInTheDocument()
+  })
+
+  test('שגיאת שרת (חסום / אין הרשאה) מוצגת בעברית כהתראה, בלי פאנל', async () => {
+    const user = userEvent.setup()
+    vi.stubGlobal('fetch', vi.fn(async () => reply({ ok: false, error: 'github_not_linked', message: 'כדי לבצע פעולה צריך חשבון GitHub מקושר לחשבון באתר.' }, 403)))
+    render(<TransferScreen />)
+    await fill(user)
+    await user.click(screen.getByRole('button', { name: 'תצוגה מקדימה' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('חשבון GitHub מקושר')
+    expect(screen.queryByRole('region', { name: 'תצוגה מקדימה להעברה' })).toBeNull()
+  })
+
+  test('אין חיבור לשרת — הודעת רשת בעברית', async () => {
+    const user = userEvent.setup()
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline') }))
+    render(<TransferScreen />)
+    await fill(user)
+    await user.click(screen.getByRole('button', { name: 'תצוגה מקדימה' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('אין חיבור לשרת')
+  })
+
+  test('אימות אחרי: transfer-verify עם מפתח התצוגה המקדימה, ו"לא ידוע" אינו עבר', async () => {
+    const user = userEvent.setup()
+    const verification = verifyTransferOutcome({ expected: preview.snapshot.expected, before: { repo: 'otzaria', number: 12, nodeId: 'I_12', commentsCount: 1, report: null }, after: { issue: null, oldUrlRedirectsTo: null } })
+    const fetchMock = vi.fn(async () => reply({ ok: true, result: 'verification', verification, location: null }))
+    vi.stubGlobal('fetch', fetchMock)
+    render(<TransferScreen />)
+    await user.type(screen.getByLabelText('מאגר המקור'), 'otzaria')
+    await user.type(screen.getByLabelText('מספר ה-issue'), '12')
+    await user.type(screen.getByLabelText('מפתח האימות (מהתצוגה המקדימה)'), 'sabc12345')
+    await user.click(screen.getByRole('button', { name: 'אימות' }))
+    expect(await screen.findByRole('region', { name: 'אימות אחרי העברה' })).toBeInTheDocument()
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ op: 'transfer-verify', repo: 'otzaria', number: 12, snapshotKey: 'sabc12345' })
+    expect(screen.queryByText('כל הבדיקות עברו')).toBeNull()
+  })
+})

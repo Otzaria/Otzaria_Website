@@ -34,7 +34,7 @@ test('devhubTabs: משתמש רגיל רואה רק לשוניות member; או�
   assert.deepEqual(devhubTabs(null), [])
   // לשונית הפעולות — רק כשחבילת הפעולות פועלת, ורק למפתח / מנהל כללי
   assert.deepEqual(devhubTabs({ role: 'developer' }).map((s) => s.id), DEVHUB_SECTIONS.filter((s) => !s.requires).map((s) => s.id))
-  assert.deepEqual(devhubTabs({ role: 'developer' }, { actionsEnabled: true, takeEnabled: true, rulesEnabled: true }).map((s) => s.id), DEVHUB_SECTIONS.map((s) => s.id))
+  assert.deepEqual(devhubTabs({ role: 'developer' }, { actionsEnabled: true, takeEnabled: true, rulesEnabled: true, transferEnabled: true }).map((s) => s.id), DEVHUB_SECTIONS.map((s) => s.id))
   assert.ok(!devhubTabs({ role: 'user' }, { actionsEnabled: true }).some((s) => s.id === 'actions'))
 })
 
@@ -80,6 +80,12 @@ test('devhubTabs: מרכז העבודה, המשימות שלי וה-PRs שלי �
   assert.ok(!ids({ role: 'developer' }, { takeEnabled: true }).includes('rules'))
   assert.ok(ids({ role: 'developer' }, { rulesEnabled: true }).includes('rules'))
   assert.ok(!ids({ role: 'user' }, { rulesEnabled: true }).includes('rules'))
+  // העברה ושכפול: מפתח / מנהל כללי בלבד, ורק כשמתג ההעברה דלוק; לא מתבלבלת עם תור ההעברות
+  assert.ok(!ids({ role: 'developer' }, { actionsEnabled: true }).includes('transfer-tools'))
+  assert.ok(ids({ role: 'developer' }, { transferEnabled: true }).includes('transfer-tools'))
+  assert.ok(!ids({ role: 'user' }, { transferEnabled: true }).includes('transfer-tools'))
+  assert.equal(activeSectionId('/library/developers/transfer'), 'transfer-tools')
+  assert.equal(activeSectionId('/library/developers/queues/transfer'), 'transfer')
   assert.equal(activeSectionId('/library/developers/mine/prs'), 'mine-prs')
   assert.equal(activeSectionId('/library/developers/mine'), 'mine')
   assert.equal(activeSectionId('/library/developers/free-tasks'), 'free-tasks')

@@ -23,11 +23,10 @@
 import { hasAppReportsAccess } from '../roles.js'
 import { checkSameOrigin } from '../corrections/http.js'
 import { describeGithubError, githubErrorInfo } from '../devhub/githubErrors.js'
-import { isTransferFixDeployed } from '../devhub/transferQueue.js'
+import { evaluateTransferGate } from '../devhub/transfer/gate.js'
 import { ACTIONS, permissionAtLeast } from './definitions.js'
 import { actionsWriteToken, isActionEnabled, isActionsEnabled, isDryRunForced } from './flags.js'
 
-const FROM_APP_LABELS = ['from-app', 'auto-report']
 const KEY_RE = /^[A-Za-z0-9_-]{8,100}$/
 const PROJECT_ACTIONS = new Set(['set-area', 'set-status', 'triage-decision', 'add-to-project'])
 
@@ -45,7 +44,7 @@ const MESSAGES = {
   report_not_found: 'הדיווח לא נמצא.',
   moved: 'ה-issue כבר הועבר למאגר אחר.',
   conflict: 'הערך שונה בידי מישהו אחר מאז שהדף נטען. רעננו את הדף ובדקו שוב לפני שמשנים.',
-  transfer_blocked: 'דיווח מהתוכנה חסום להעברה עד שתיקון ההעברה באתר (Otzaria_Website#322) ימוזג, ייפרס ויאומת.',
+  transfer_blocked: 'דיווח מהתוכנה חסום להעברה עד שתיקון ההעברה באתר (Otzaria_Website#322) ייפרס ויאומת בפיילוט, ויהיה דגל מפורש של הבעלים.',
   report_not_pending: 'הדיווח כבר נפתח או קושר ל-issue, ולכן אי אפשר לקשר אותו מכאן.',
   repo_mismatch: 'אפשר לקשר את הדיווח רק ל-issue במאגר של המוצר שלו.',
   project_meta: 'לא נמצאו השדות של לוח העבודה ב-GitHub.',
@@ -246,8 +245,11 @@ export async function handleDevhubAction({ request, body }, deps) {
           const res = { status: 200, body: { ok: true, result: 'noop', message: 'הערך כבר כזה — לא נשלח דבר.', current } }
           return finish(res)
         }
-        if (def.id === 'approve-transfer' && state.labels?.some((l) => FROM_APP_LABELS.includes(l)) && !isTransferFixDeployed(env)) {
-          return finish(fail(409, 'transfer_blocked'))
+        if (def.id === 'approve-transfer') {
+          // השער הקשיח (52 §4): דיווח אמיתי (תווית או קישור דיווח) מועבר רק כשהתיקון נפרס, אומת בפיילוט ויש דגל מפורש של הבעלים
+          const linked = Boolean(await deps.reports?.byLocation?.(state.repo, state.number))
+          const gate = evaluateTransferGate({ issue: { labels: state.labels, hasReportLink: linked }, sourceRepo: state.repo, targetRepo: v.targetRepo, env })
+          if (!gate.allowed) return finish(fail(409, 'transfer_blocked', { blockers: gate.blockers }))
         }
 
         // ===== התוכנית =====
