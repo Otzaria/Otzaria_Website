@@ -135,6 +135,19 @@ test('typed retry is idempotent; changed target or occurrence conflicts without 
   assert.equal(stored.linkContext.selectedAnchorIndex, null);
 });
 
+test('a recurring link problem in a later library release notifies reviewers again', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const make = (id, release) => payload(id, (r) => {
+    r.library_version = release;
+    r.location.library_build_id = release;
+  });
+  assert.equal((await post(make('original', '27'))).body.email_sent, true);
+  assert.equal((await post(make('later-release', '28'))).body.email_sent, true);
+  assert.equal((await post(make('same-release', '28'))).body.duplicate, true);
+  assert.equal(sent.length, 2);
+  assert.ok(sent[1].text.includes('גרסת ספרייה:\n28'));
+});
+
 test('concurrent retries create one typed record and send one notification', async (t) => {
   if (db.skip) return t.skip(db.skip);
   const results = await Promise.all([post(payload('race')), post(payload('race')), post(payload('race'))]);
@@ -164,6 +177,7 @@ test('missing or altered stored evidence cannot be acknowledged by replay, even 
     ['missing', { $unset: { linkContext: 1 } }],
     ['altered', { $set: { 'linkContext.selectedAnchorIndex': 1 } }],
     ['proposal', { $set: { proposedTarget: 'שונה' } }],
+    ['invalid-bson-value', { $set: { 'linkContext.sourceText': new Date('2026-01-01') } }],
   ]) {
     assert.equal((await post(payload(id))).status, 200);
     await ErrorReport.updateOne({ reportId: id }, update);

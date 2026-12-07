@@ -7,7 +7,7 @@ import { computeNewLine } from './payload.js';
 import { reachesOtzariaInbox } from './report-email.js';
 import { newId, logEvent } from './store.js';
 import { libraryVersionSortFields } from './listSort.js';
-import { canonicalJson } from './ocj1.js';
+import { canonicalJson, Ocj1Error } from './ocj1.js';
 
 /** מחשב את ניתוב הקליטה (טהור). */
 export function planIntakeRouting({ kind, correction, reachesOtzaria, verifyConfig }) {
@@ -107,12 +107,24 @@ export async function ingestReport({ legacy, validated, config, now = new Date()
   return { outcome: 'created', report, plan };
 }
 
-async function compareExisting(existing, validated, legacy) {
-  if ((validated.kind === 'link_target' || existing.reportKind === 'link_target')
-    && (validated.kind !== 'link_target' || validated.schemaVersion !== 2 || existing.reportKind !== 'link_target' || existing.schemaVersion !== 2
+function matchesLinkReport(existing, validated) {
+  if (validated.kind !== 'link_target' || existing.reportKind !== 'link_target'
+    || validated.schemaVersion !== 2 || existing.schemaVersion !== 2
     || existing.contentDigest !== validated.contentDigest || !existing.linkContext
-    || existing.proposedTarget !== validated.proposedTarget || canonicalJson(existing.linkContext) !== canonicalJson(validated.linkContext))) {
-    return { outcome: 'conflict', report: existing };
+    || existing.proposedTarget !== validated.proposedTarget) return false;
+
+  try {
+    return canonicalJson(existing.linkContext) === canonicalJson(validated.linkContext);
+  } catch (err) {
+    // A damaged Mixed field may contain BSON values outside the OCJ-1 contract.
+    if (err instanceof Ocj1Error) return false;
+    throw err;
+  }
+}
+
+async function compareExisting(existing, validated, legacy) {
+  if (validated.kind === 'link_target' || existing.reportKind === 'link_target') {
+    return { outcome: matchesLinkReport(existing, validated) ? 'replay' : 'conflict', report: existing };
   }
   // דיווח ישן בלי digest: לא ניתן להשוות, ולכן ההתנהגות הישנה (upsert שקט) נשמרת.
   if (!existing.contentDigest || existing.contentDigest === validated.contentDigest) return { outcome: 'replay', report: existing };
