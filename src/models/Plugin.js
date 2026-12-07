@@ -159,6 +159,7 @@ const PluginSchema = new mongoose.Schema(
         serviceVersion: { type: String, default: null },
         serviceRange: { min: { type: String, default: null }, max: { type: String, default: null } },
         uninstall: { type: String, default: null },
+        lastRegularVersion: { type: String, default: null },
         publishedPluginVersions: [String],
         publishedServiceVersions: [String],
         lastServiceCycleStartedAt: { type: Date, default: null },

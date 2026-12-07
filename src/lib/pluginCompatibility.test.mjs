@@ -157,7 +157,7 @@ test('ולידציה של גרסת אוצריא נשלחת', () => {
 })
 
 test('תוסף שירות: בחירה אוטומטית לא תבחר גרסה היסטורית', () => {
-  const service = { ...SAMPLE, hasService: true }
+  const service = { ...SAMPLE, hasService: true, versions: SAMPLE.versions.map((v) => ({ ...v, reviewId: 'review' })) }
   assert.equal(resolveCompatibleVersion(service, '0.9.97').version, '2.0.0')
   // לתוסף רגיל 0.9.95 בוחר את 1.5.0; לתוסף שירות — אין גרסה תואמת
   assert.equal(resolveCompatibleVersion(SAMPLE, '0.9.95').version, '1.5.0')
@@ -167,6 +167,8 @@ test('תוסף שירות: בחירה אוטומטית לא תבחר גרסה ה
   assert.equal(lowestSupportedAppVersion(service), '0.9.96')
   // רשימת הגרסאות הציבורית נשארת מלאה (הורדה מפורשת עם אזהרת תאימות)
   assert.equal(buildVersionEntries(service).length, 4)
+  const converted = { ...service, versions: [service.versions[0], ...SAMPLE.versions.slice(1)] }
+  assert.deepEqual(buildVersionEntries(converted).map((v) => v.version), ['2.0.0', '1.5.0'])
 })
 
 test('תוסף שירות: resolveForAppVersion על הייצוג הציבורי בוחר רק את הנוכחית', () => {

@@ -62,6 +62,7 @@ export async function PATCH(request, { params }) {
       return badRequest(error)
     }
 
+    plugin.$where = { isApproved: true }
     applySuspension(plugin, action, { userId: session.user.id, isAdmin: false })
     await plugin.save()
     invalidatePluginSearchIndex()
@@ -75,6 +76,9 @@ export async function PATCH(request, { params }) {
       ...suspensionFields(plugin)
     })
   } catch (err) {
+    if (err?.name === 'DocumentNotFoundError' || err?.name === 'VersionError') {
+      return NextResponse.json({ error: 'מצב התוסף השתנה. יש לרענן את הדף.' }, { status: 409 })
+    }
     console.error('Error updating plugin suspension:', err)
     return serverError('Failed to update plugin suspension')
   }

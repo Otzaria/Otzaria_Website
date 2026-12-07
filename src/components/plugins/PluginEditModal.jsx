@@ -343,7 +343,7 @@ export default function PluginEditModal({ plugin, endpoint, onClose, onSuccess }
       }
 
       // הפך לתוסף שירות — ממשיכים לדף הגשת השירות (מקור, מתקינים, פרטי זיהוי והסרה), כמו אחרי העלאה חדשה
-      if (result.serviceSubmissionUrl?.startsWith('/')) {
+      if (result.serviceSubmissionUrl === `/plugins/${plugin._id}/service`) {
         window.location.assign(result.serviceSubmissionUrl)
         return
       }
@@ -445,7 +445,7 @@ export default function PluginEditModal({ plugin, endpoint, onClose, onSuccess }
               checked={requiresService}
               onChange={setRequiresService}
               label="דורש שירות חיצוני"
-              description="התוסף פועל מול תוכנה שמותקנת במחשב בנפרד. אחרי השמירה תועברו לדף הגשת השירות — מקור, מתקינים ופרטי זיהוי והסרה. שימו לב: השינוי אינו הפיך, ומאותו רגע עדכוני התוסף יתבצעו רק דרך דף השירות. התוסף יוסתר מהחנות עד שיתפרסם מחדש יחד עם השירות, אחרי בחירת מנהל ובדיקות אבטחה."
+              description="השמירה ממירה את התוסף לתוסף שירות ומסתירה אותו מהחנות עד לפרסום אחרי בדיקה. רק מעלה התוסף יכול להגיש את הקבצים בדף השירות. לתוסף שכבר פורסם יש להעלות גרסה גבוהה יותר. ההמרה קבועה, ואחריה זמינות להורדה רק גרסאות שעברו בדיקת שירות."
             />
           )}
           <FormField id="edit-description" label="תיאור מלא" required>

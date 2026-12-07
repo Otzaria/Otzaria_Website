@@ -38,7 +38,7 @@ export async function buildPluginDetailPayload(plugin, id, version) {
   // גרסה ארכיונית ספציפית (שאינה הגרסה החיה).
   if (version && version !== plugin.version) {
     const entry = (plugin.versions || []).find((v) => v.version === version)
-    if (!entry) return null
+    if (!entry || (plugin.hasService && !entry.reviewId)) return null
     return formatVersionForPublic(livePublic, plugin, entry)
   }
 
