@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import Badge from '@/components/ui/Badge'
 import Card from '@/components/ui/Card'
 import Chip from '@/components/ui/Chip'
@@ -11,6 +11,7 @@ import SelectMenu from '@/components/ui/SelectMenu'
 import { BASIS_LABELS, EVIDENCE_STATUS } from '@/lib/devhub/resolvedQueue'
 import { matchesItem, sortItems, sortOptions } from '@/lib/devhub/listFilters'
 import ExternalLink from './ExternalLink'
+import { useUrlState } from './useUrlState'
 
 const SORTS = sortOptions(['updated', 'oldest'])
 const REL = { yes: 'בגרסה', no: 'לא בגרסה', unknown: 'לא ידוע' }
@@ -21,9 +22,9 @@ const REL = { yes: 'בגרסה', no: 'לא בגרסה', unknown: 'לא ידוע'
  * @param {{ rows: object[], release: {tag:string, url:string}|null }} props
  */
 export default function ResolvedQueue({ rows, release }) {
-  const [q, setQ] = useState('')
-  const [status, setStatus] = useState(null)
-  const [sort, setSort] = useState('updated')
+  const [q, setQ] = useUrlState('q', '')
+  const [status, setStatus] = useUrlState('status', null)
+  const [sort, setSort] = useUrlState('sort', 'updated', { allowed: SORTS.map((o) => o.value) })
   const counts = useMemo(() => rows.reduce((a, r) => ({ ...a, [r.status]: (a[r.status] || 0) + 1 }), {}), [rows])
   const shown = useMemo(() => sortItems(rows.filter((r) => (!status || r.status === status) && matchesItem(r, q)), sort), [rows, status, q, sort])
 

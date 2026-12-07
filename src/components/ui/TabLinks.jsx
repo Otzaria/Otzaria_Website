@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import AppIcon from './AppIcon'
 import { cx } from './cx'
@@ -22,9 +22,40 @@ import { tabClasses } from './tabStyles'
  * shortLabel — שם קצר לרוחב צר (כמו ב-ui/Tabs); השם הנגיש — תמיד המלא.
  * countOnPhone=false — המספר לא מוצג בטלפון (מידע, לא משימה), אבל נשאר בשם הנגיש.
  * disabled — הלשוניות נעולות (למשל בזמן פעולה מרובה): נראות אותו דבר אבל עמומות, ולחיצה עליהן לא עוברת.
+ * wrap — במסך רחב (md ומעלה) השורה עוברת לשורות נוספות במקום לגלול (ניווט עם עשרות לשוניות, כמו אזור המפתחים ב-1366px);
+ * בטלפון היא נשארת נגללת.
+ * כשהשורה גולשת מהמסך, הקצה שבו יש עוד לשוניות נדהה (mask) ומסומן ב-data-overflow-left / data-overflow-right — כדי שלא ייראה כאילו הניווט נחתך.
  */
-export default function TabLinks({ label, items, activeId, className, disabled = false }) {
+const FADE = '2.5rem'
+const fadeMask = (left, right) => {
+  const stops = [left ? `transparent 0, #000 ${FADE}` : '#000 0', right ? `#000 calc(100% - ${FADE}), transparent 100%` : '#000 100%']
+  return `linear-gradient(to right, ${stops.join(', ')})`
+}
+
+export default function TabLinks({ label, items, activeId, className, disabled = false, wrap = false }) {
   const navRef = useRef(null)
+  const [overflow, setOverflow] = useState({ left: false, right: false })
+
+  const measure = useCallback(() => {
+    const nav = navRef.current
+    if (!nav) return
+    const max = nav.scrollWidth - nav.clientWidth
+    if (max <= 1) {
+      setOverflow((o) => (o.left || o.right ? { left: false, right: false } : o))
+      return
+    }
+    const rtl = nav.closest('[dir]')?.getAttribute('dir') === 'rtl'
+    // ב-RTL scrollLeft שלילי: 0 = קצה ימין (התחלה), -max = קצה שמאל
+    const left = rtl ? nav.scrollLeft > -(max - 1) : nav.scrollLeft > 1
+    const right = rtl ? nav.scrollLeft < -1 : nav.scrollLeft < max - 1
+    setOverflow((o) => (o.left === left && o.right === right ? o : { left, right }))
+  }, [])
+
+  useEffect(() => {
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [measure, items.length])
 
   useEffect(() => {
     const nav = navRef.current
@@ -34,11 +65,20 @@ export default function TabLinks({ label, items, activeId, className, disabled =
     const tab = active.getBoundingClientRect()
     if (tab.left < box.left) nav.scrollLeft -= box.left - tab.left
     else if (tab.right > box.right) nav.scrollLeft += tab.right - box.right
-  }, [activeId])
+    measure()
+  }, [activeId, measure])
 
   return (
-    <nav ref={navRef} aria-label={label} className={cx('scrollbar-thin overflow-x-auto border-b border-outline-variant', className)}>
-      <ul className="flex min-w-max gap-1">
+    <nav
+      ref={navRef}
+      aria-label={label}
+      onScroll={measure}
+      data-overflow-left={overflow.left ? '' : undefined}
+      data-overflow-right={overflow.right ? '' : undefined}
+      style={overflow.left || overflow.right ? { maskImage: fadeMask(overflow.left, overflow.right), WebkitMaskImage: fadeMask(overflow.left, overflow.right) } : undefined}
+      className={cx('scrollbar-thin overflow-x-auto border-b border-outline-variant', wrap && 'md:overflow-visible', className)}
+    >
+      <ul className={cx('flex min-w-max gap-1', wrap && 'md:min-w-0 md:flex-wrap')}>
         {items.map((item) => {
           const active = item.id === activeId
           return (

@@ -13,7 +13,7 @@ export default function ExternalLink({ href, children, className }) {
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className={cx('inline-flex items-center gap-1 rounded text-primary underline-offset-2 hover:underline', FOCUS_RING, className)}
+      className={cx('inline-flex min-h-6 items-center gap-1 rounded text-primary underline-offset-2 hover:underline', FOCUS_RING, className)}
     >
       {children}
       <AppIcon name="open_in_new" className="text-[1em]" />

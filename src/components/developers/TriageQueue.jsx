@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import Link from 'next/link'
 import Badge from '@/components/ui/Badge'
 import Card from '@/components/ui/Card'
@@ -14,6 +14,7 @@ import { cx } from '@/components/ui/cx'
 import { FOCUS_RING } from '@/components/ui/focusRing'
 import { matches } from '@/lib/devhub/heNormalize'
 import { REPORT_TYPES, TRIAGE_BUCKETS } from '@/lib/devhub/triageLabels'
+import { useUrlState } from './useUrlState'
 
 const SORTS = [{ value: 'new', label: 'החדשים קודם' }, { value: 'old', label: 'הוותיקים קודם' }]
 
@@ -23,10 +24,10 @@ const SORTS = [{ value: 'new', label: 'החדשים קודם' }, { value: 'old',
  * @param {{ rows: object[], total: number }} props
  */
 export default function TriageQueue({ rows, total }) {
-  const [q, setQ] = useState('')
-  const [bucket, setBucket] = useState(null)
-  const [type, setType] = useState(null)
-  const [sort, setSort] = useState('new')
+  const [q, setQ] = useUrlState('q', '')
+  const [bucket, setBucket] = useUrlState('bucket', null)
+  const [type, setType] = useUrlState('type', null)
+  const [sort, setSort] = useUrlState('sort', 'new', { allowed: SORTS.map((o) => o.value) })
   const types = useMemo(() => Object.entries(REPORT_TYPES).map(([value, label]) => ({ value, label, count: rows.filter((r) => r.type === value).length })).filter((o) => o.count), [rows])
   const counts = useMemo(() => rows.reduce((a, r) => ({ ...a, [r.bucket]: (a[r.bucket] || 0) + 1 }), {}), [rows])
   const shown = useMemo(() => {

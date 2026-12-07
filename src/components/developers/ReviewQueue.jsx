@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import Badge from '@/components/ui/Badge'
 import Chip from '@/components/ui/Chip'
 import EmptyState from '@/components/ui/EmptyState'
@@ -14,6 +14,7 @@ import { PROJECT_AREAS } from '@/lib/devhub/projectFields'
 import { INFERRED_LABEL } from '@/lib/devhub/catalog'
 import PrCard from './PrCard'
 import RepoName from './RepoName'
+import { useUrlState } from './useUrlState'
 
 const SORTS = sortOptions(['idle', 'age', 'updated'])
 const VIEWS = [{ value: 'repo', label: 'לפי מאגר' }, { value: 'maintainer', label: 'לפי מתחזק' }]
@@ -34,14 +35,14 @@ function Group({ title, rows, names }) {
  * @param {{ rows: object[], names?: Record<string,string>, maintainersByRepo?: Record<string,string[]> }} props
  */
 export default function ReviewQueue({ rows, names = {}, maintainersByRepo = {} }) {
-  const [view, setView] = useState('repo')
-  const [q, setQ] = useState('')
-  const [repo, setRepo] = useState(null)
-  const [area, setArea] = useState(null)
-  const [waiting, setWaiting] = useState(null)
-  const [automated, setAutomated] = useState(false)
-  const [ciDidNotRun, setCiDidNotRun] = useState(false)
-  const [sort, setSort] = useState('idle')
+  const [view, setView] = useUrlState('view', 'repo', { allowed: VIEWS.map((o) => o.value) })
+  const [q, setQ] = useUrlState('q', '')
+  const [repo, setRepo] = useUrlState('repo', null)
+  const [area, setArea] = useUrlState('area', null)
+  const [waiting, setWaiting] = useUrlState('waiting', null)
+  const [automated, setAutomated] = useUrlState('automated', false)
+  const [ciDidNotRun, setCiDidNotRun] = useUrlState('ci', false)
+  const [sort, setSort] = useUrlState('sort', 'idle', { allowed: SORTS.map((o) => o.value) })
 
   const counts = useMemo(() => countWaiting(rows), [rows])
   const repos = useMemo(() => repoOptions(rows, names), [rows, names])

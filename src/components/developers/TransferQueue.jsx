@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import Badge from '@/components/ui/Badge'
 import Card from '@/components/ui/Card'
 import Chip from '@/components/ui/Chip'
@@ -11,6 +11,7 @@ import SelectMenu from '@/components/ui/SelectMenu'
 import { matches } from '@/lib/devhub/heNormalize'
 import ExternalLink from './ExternalLink'
 import RepoName from './RepoName'
+import { useUrlState } from './useUrlState'
 
 const STATUS = {
   open: { label: 'פתוח — ממתין להחלטה', tone: 'info' },
@@ -34,11 +35,11 @@ const SORT_CMP = {
  * @param {{ rows: object[], names?: Record<string,string> }} props
  */
 export default function TransferQueue({ rows, names = {} }) {
-  const [q, setQ] = useState('')
-  const [target, setTarget] = useState(null)
-  const [onlyBlocked, setOnlyBlocked] = useState(false)
-  const [showDone, setShowDone] = useState(false)
-  const [sort, setSort] = useState('confidence')
+  const [q, setQ] = useUrlState('q', '')
+  const [target, setTarget] = useUrlState('target', null)
+  const [onlyBlocked, setOnlyBlocked] = useUrlState('blocked', false)
+  const [showDone, setShowDone] = useUrlState('done', false)
+  const [sort, setSort] = useUrlState('sort', 'confidence', { allowed: SORTS.map((o) => o.value) })
 
   const active = useMemo(() => rows.filter((r) => showDone || !['closed', 'transferred'].includes(r.status)), [rows, showDone])
   const targets = useMemo(() => {
