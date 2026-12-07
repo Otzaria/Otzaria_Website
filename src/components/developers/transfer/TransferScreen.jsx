@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import Button from '@/components/ui/Button'
 import { FIELD_HINT, FIELD_LABEL, fieldClasses } from '@/components/ui/fieldStyles'
 import Notice from '@/components/ui/Notice'
@@ -50,10 +50,14 @@ export default function TransferScreen({ cloneEnabled = false, dryRun = true, ac
   const [snapshotKeyInput, setSnapshotKeyInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState(null)
+  const messageRef = useRef(null)
   const [preview, setPreview] = useState(null)
   const [verification, setVerification] = useState(null)
   const [clone, setClone] = useState(null)
   const [cloneResult, setCloneResult] = useState(null)
+
+  // התצוגה המקדימה ארוכה והכפתור בתחתיתה, וההודעה מעל הטופס: בלי גלילה המשתמש רואה כאילו לא קרה כלום
+  useEffect(() => { if (message) messageRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }) }, [message])
 
   const n = Number(number)
   const valid = REPO_RE.test(repo) && Number.isInteger(n) && n > 0 && REPO_RE.test(targetRepo)
@@ -109,7 +113,7 @@ export default function TransferScreen({ cloneEnabled = false, dryRun = true, ac
         <div className="sm:col-span-3"><Button type="submit" variant="filled" disabled={!valid || busy} loading={busy}>תצוגה מקדימה</Button></div>
       </form>
 
-      {message && <Notice tone={message.tone} role={message.tone === 'info' ? 'status' : 'alert'}>{message.text}</Notice>}
+      {message && <div ref={messageRef}><Notice tone={message.tone} role={message.tone === 'info' ? 'status' : 'alert'}>{message.text}</Notice></div>}
 
       {tool === 'transfer' && preview && (
         <TransferPreviewPanel preview={preview.preview} snapshotKey={preview.snapshotKey} busy={busy} onConfirm={actionsEnabled ? doConfirm : undefined} />
