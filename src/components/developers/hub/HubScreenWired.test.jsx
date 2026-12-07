@@ -137,3 +137,44 @@ describe('HubScreen: ניהול ישיר מתוך הרשימה', () => {
     expect(within(dialog).getByRole('group', { name: 'ניהול הפריט' })).toBeInTheDocument()
   })
 })
+
+// שילוב בין הטעינה המדורגת (feat/hub-perf) לבין הניהול הישיר ולשוניות "שלי" (feat/hub-wired): שתי ההתנהגויות פועלות יחד באותו מסך.
+describe('HubScreen: טעינה מדורגת יחד עם ניהול ישיר ולשוניות "שלי"', () => {
+  const one = (extra) => makeIssue({ repo: 'otzaria', repoHe: 'אוצריא', ...extra })
+  const stage1 = [one({ number: 1, title: 'שלב ראשון שלי', assignees: ['dev-a'] })]
+  const late = one({ number: 2, title: 'הגיע ברקע שלי', assignees: ['dev-a'] })
+  const progressive = { continuation: [{ repo: 'otzaria', cursor: 'c1', pages: 1 }], totals: { otzaria: 2 }, ciRepos: [], ciDegraded: false, capped: false, limits: { maxPages: 15, maxItems: 8000 } }
+  const staged = { ...base, items: stage1, total: 1, partial: true, reasons: [{ code: 'loading-more', affectsCompleteness: true, he: 'עדיין נטענים' }], repos: [{ repo: 'otzaria', ok: true, count: 1, truncated: false }] }
+  const moreBody = { ok: true, json: async () => ({ ok: true, data: { items: [late], repos: [{ repo: 'otzaria', ok: true, count: 2, truncated: false }], continuation: null, totals: { otzaria: 2 }, ciRepos: [], ci: null } }) }
+
+  test('פריט שמגיע ברקע מופיע בלשונית "שלי", עם כפתור ניהול, והספירה מתעדכנת', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => moreBody))
+    render(<HubScreen {...staged} progressive={progressive} mineTab="open" manage={{ actionsEnabled: true }} />)
+    expect(titles()).toEqual(['שלב ראשון שלי'])
+    await waitFor(() => expect(titles().sort()).toEqual(['הגיע ברקע שלי', 'שלב ראשון שלי'].sort()))
+    expect(screen.getByRole('button', { name: 'ניהול: הגיע ברקע שלי' })).toBeInTheDocument()
+  })
+
+  test('שינוי מקומי אחרי פעולה לא נעלם כשההמשך מגיע ברקע', async () => {
+    const user = userEvent.setup()
+    let release
+    const gate = new Promise((resolve) => { release = resolve })
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
+      if (String(url).includes('/hub/more')) { await gate; return moreBody }
+      return { status: 200, json: async () => ({ ok: true, result: 'done', done: ['נוסף'] }) }
+    }))
+    render(<HubScreen {...staged} progressive={progressive} manage={{ actionsEnabled: true }} />)
+    await user.click(screen.getByRole('button', { name: 'ניהול: שלב ראשון שלי' }))
+    const panel = screen.getByRole('group', { name: 'ניהול הפריט' })
+    await user.click(within(panel).getByRole('button', { name: /פעולת ניהול/ }))
+    await user.click(screen.getByRole('option', { name: 'שינוי עדיפות' }))
+    await user.click(within(panel).getByRole('button', { name: /ערך חדש/ }))
+    await user.click(screen.getByRole('option', { name: 'דחוף' }))
+    await user.click(within(panel).getByRole('button', { name: 'שמירה' }))
+    const row = () => screen.getByRole('button', { name: 'פרטים: שלב ראשון שלי' }).closest('tr')
+    await waitFor(() => expect(within(row()).getByText('דחוף')).toBeInTheDocument(), { timeout: 5000 })
+    release()
+    await waitFor(() => expect(titles()).toContain('הגיע ברקע שלי'), { timeout: 5000 })
+    expect(within(row()).getByText('דחוף')).toBeInTheDocument()
+  }, 30000) // תלוי עומס: בהרצה מקבילית של כל הסוויטה ברירת המחדל (5 שניות) נחצית
+})
