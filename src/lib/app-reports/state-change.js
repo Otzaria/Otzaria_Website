@@ -126,8 +126,9 @@ export function closureReplyReport(reports) {
  * בלי דומיין מענה, או כשיצירת הטוקן נכשלת: null — המענה הכללי, כמו קודם; המייל עצמו לא נעצר.
  */
 async function closureReplyTo(reports, Model, config) {
+  if (!config?.replyDomain) return null;
   const report = closureReplyReport(reports);
-  if (!report || !config?.replyDomain) return null;
+  if (!report) return null;
   try {
     return buildReplyAddress(report.replyToken || await ensureReplyToken(report.reportId, Model), config.replyDomain);
   } catch (err) {
