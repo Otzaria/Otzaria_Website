@@ -21,6 +21,7 @@ import ItemsTable from './ItemsTable'
 import PartialNotice from './PartialNotice'
 import RepoScopePicker from './RepoScopePicker'
 import { useHubPrefs } from './useHubPrefs'
+import { useProgressiveHub } from './useProgressiveHub'
 
 const PAGE_SIZE = 100
 const NOUNS = { issues: { plural: 'איסויים', empty: 'אין איסויים שמתאימים לבחירה.' }, prs: { plural: 'PR', empty: 'אין PR שמתאימים לבחירה.' } }
@@ -31,11 +32,14 @@ const NOUNS = { issues: { plural: 'איסויים', empty: 'אין איסויי�
  * כל השאר מתעדכן במקום ובכתובת (history.replaceState), בלי להכניס לכתובת שם של מאגר פרטי.
  * @param {{ kind: 'issues'|'prs', descriptors: object[], items: object[], partial: boolean, reasons: object[], repos: object[],
  *   total: number, fetchedAt: string, serverState: { state: string, includeArchived: boolean }, initialState: object,
- *   viewerLogin: string|null, userId: string|null, manage?: { actionsEnabled?: boolean, takeEnabled?: boolean }, mineTab?: string|null }} props
+ *   viewerLogin: string|null, userId: string|null, manage?: { actionsEnabled?: boolean, takeEnabled?: boolean }, mineTab?: string|null,
+ *   progressive?: { continuation: object[]|null, totals: Record<string, number>, ciRepos: string[], ciDegraded: boolean, capped: boolean,
+ *     limits: { maxPages: number, maxItems: number } }|null }} props
  * manage — ניהול ישיר מתוך הרשימה והחלונית (issues בלבד; כבוי כברירת מחדל, לפי מתגי השרת). mineTab — מזהה לשונית ראשונית: מפעיל את
  * לשוניות "שלי" (mineTabs.js) מעל אותו מסך, עם אותם מסננים, עמודות, מיון, חלונית ופעולות — בלי לוגיקה כפולה.
+ * progressive — טעינה מדורגת (useProgressiveHub): הפריטים שהגיעו הם השלב הראשון, וההמשכים נטענים ברקע; בלעדיו — כמו קודם.
  */
-export default function HubScreen({ kind, descriptors, items, partial, reasons, repos, total, fetchedAt, serverState, initialState, viewerLogin, userId, manage = {}, mineTab = null }) {
+export default function HubScreen({ kind, descriptors, items: serverItems, partial: serverPartial, reasons: serverReasons, repos: serverRepos, total: serverTotal, fetchedAt, serverState, initialState, viewerLogin, userId, manage = {}, mineTab = null, progressive = null }) {
   const router = useRouter()
   const pathname = usePathname()
   const [pending, startTransition] = useTransition()
@@ -47,10 +51,16 @@ export default function HubScreen({ kind, descriptors, items, partial, reasons, 
   const [tab, setTab] = useState(mineTab)
   const [reload, setReload] = useState(0)
   // עדכון מקומי אחרי שינוי מוצלח, עד שהנתונים נטענים מחדש מהשרת (אז הפריטים החדשים מחליפים אותו)
-  const [applied, setApplied] = useState({ base: items, map: {} })
+  const [applied, setApplied] = useState({ base: serverItems, map: {} })
   const nouns = NOUNS[kind]
   const manageOn = kind === 'issues' && Boolean(manage.actionsEnabled || manage.takeEnabled)
-  const liveItems = useMemo(() => (applied.base === items ? items.map((i) => applied.map[i.key] ?? i) : items), [items, applied])
+  const staleServer = state.filters.state !== serverState.state || state.scope.includeArchived !== serverState.includeArchived
+  const base = useMemo(() => ({ items: serverItems, repos: serverRepos, continuation: progressive?.continuation ?? null, totals: progressive?.totals ?? {}, ciRepos: progressive?.ciRepos ?? [], ciDegraded: progressive?.ciDegraded ?? false, capped: progressive?.capped ?? false }), [serverItems, serverRepos, progressive])
+  const live = useProgressiveHub({ kind, serverState, base, version: fetchedAt, limits: progressive?.limits ?? { maxPages: 15, maxItems: 8000 }, enabled: Boolean(progressive) && !staleServer })
+  const { items, partial, reasons, repos, total } = progressive ? live : { items: serverItems, partial: serverPartial, reasons: serverReasons, repos: serverRepos, total: serverTotal }
+  const loading = Boolean(progressive) && live.loading
+  // העדכון המקומי נקשר לעומס השרת (serverItems), לא לרשימה המדורגת: פריטים שמגיעים ברקע לא מאפסים אותו, ורענון מהשרת כן
+  const liveItems = useMemo(() => (applied.base === serverItems ? items.map((i) => applied.map[i.key] ?? i) : items), [items, serverItems, applied])
   const milestonesByRepo = useMemo(() => milestoneOptionsByRepo(items), [items])
 
   // צפיפות מההעדפות האישיות, אלא אם הכתובת קבעה אחרת
@@ -76,7 +86,7 @@ export default function HubScreen({ kind, descriptors, items, partial, reasons, 
   // סנכרון הכתובת; מצב/ארכיון שונים ממה שנטען — טעינה מחדש מהשרת
   const publicRepos = useMemo(() => new Set(descriptors.filter((d) => !d.private).map((d) => d.repo.toLowerCase())), [descriptors])
   const query = useMemo(() => encodeHubState(state, { isPublicRepo: (n) => publicRepos.has(String(n).toLowerCase()), resolvedRepos: model.scopeRepos }), [state, publicRepos, model.scopeRepos])
-  const stale = state.filters.state !== serverState.state || state.scope.includeArchived !== serverState.includeArchived
+  const stale = staleServer
   const first = useRef(true)
   const routerRef = useRef(router)
   useEffect(() => { routerRef.current = router })
@@ -123,9 +133,9 @@ export default function HubScreen({ kind, descriptors, items, partial, reasons, 
   const refresh = () => routerRef.current.refresh()
   const onApplied = (item, actionId, input) => {
     setApplied((a) => {
-      const base = a.base === items ? a : { base: items, map: {} }
+      const base = a.base === serverItems ? a : { base: serverItems, map: {} }
       const next = applyInlineChange(base.map[item.key] ?? item, actionId, input, { viewerLogin, milestones: milestonesByRepo.get(String(item.repo).toLowerCase()) ?? [] })
-      return { base: items, map: { ...base.map, [item.key]: next } }
+      return { base: serverItems, map: { ...base.map, [item.key]: next } }
     })
     setReload((n) => n + 1)
   }
@@ -153,7 +163,7 @@ export default function HubScreen({ kind, descriptors, items, partial, reasons, 
       )}
       {tabs && <p className="text-body-sm text-on-surface-variant">{mineTabById(kind, tab)?.hint}</p>}
       <Panel {...panelProps}>
-      <PartialNotice partial={partial} reasons={reasons} total={total} repoCount={repos.filter((r) => r.ok).length} fetchedAt={fetchedAt} kind={kind} />
+      <PartialNotice partial={partial} loading={loading} reasons={reasons} total={total} repoCount={repos.filter((r) => r.ok).length} fetchedAt={fetchedAt} kind={kind} />
       <RepoScopePicker descriptors={descriptors} scope={state.scope} onScopeChange={(scope) => { setActiveViewId(null); patch({ scope }) }}
         groups={prefs.groups} onGroupsChange={(groups) => update((p) => ({ ...p, groups }))}
         favorites={prefs.favorites} onFavoritesChange={(favorites) => update((p) => ({ ...p, favorites }))} viewerLogin={viewerLogin} repoCounts={repoCounts} />
@@ -163,7 +173,7 @@ export default function HubScreen({ kind, descriptors, items, partial, reasons, 
         views={views} activeViewId={activeViewId} onApplyView={applyView} onSaveView={saveView} onDeleteView={deleteView} />
 
       <p className="text-body-sm text-on-surface-variant" role="status">
-        {pending || stale ? 'טוען מחדש מ-GitHub…' : `מוצגים ${shown.length} מתוך ${model.counts.shown} ${nouns.plural} (מתוך ${model.counts.total} בבחירת המאגרים)`}
+        {pending || stale ? 'טוען מחדש מ-GitHub…' : `מוצגים ${shown.length} מתוך ${model.counts.shown} ${nouns.plural} (מתוך ${model.counts.total} בבחירת המאגרים)${loading ? ' · עוד פריטים נטענים ברקע' : ''}`}
       </p>
 
       {pending || stale ? <Loader label="טוען מחדש מ-GitHub" /> : model.scopeRepos.length === 0 ? (

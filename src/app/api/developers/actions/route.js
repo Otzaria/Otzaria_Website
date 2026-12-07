@@ -7,10 +7,12 @@ import connectDB from '@/lib/db'
 import User from '@/models/User'
 import { checkSameOrigin, readJson } from '@/lib/corrections/http'
 import { getDevhubGithubConfig } from '@/lib/devhub/flags'
+import { invalidateDevhubCache } from '@/lib/devhub/github'
 import { getViewerGithubId } from '@/lib/devhub/identity'
 import { actionsWriteToken, isActionsEnabled } from '@/lib/devhubActions/flags'
 import { createActionsGithub } from '@/lib/devhubActions/github'
 import { handleDevhubAction } from '@/lib/devhubActions/handler'
+import { shouldInvalidateAfterAction } from '@/lib/devhubActions/invalidation'
 import { createReportStore } from '@/lib/devhubActions/reportStore'
 import { createMongoIdempotencyStore } from '@/lib/devhubActions/idempotency'
 import { createMongoActionRateLimiter } from '@/lib/devhubActions/rateLimit'
@@ -50,6 +52,8 @@ export async function POST(request) {
       rateLimit,
       audit,
     })
+    // כתיבה אמיתית שהצליחה: מבטלים את מטמון הקריאה המשותף, כדי שהרשימות לא יציגו את המצב הישן עד פקיעת ה-TTL
+    if (shouldInvalidateAfterAction(result)) invalidateDevhubCache()
     return Response.json(result.body, { status: result.status, headers: { ...NO_STORE, ...(result.headers || {}) } })
   } catch {
     console.error('[devhub-action] request failed before completion')

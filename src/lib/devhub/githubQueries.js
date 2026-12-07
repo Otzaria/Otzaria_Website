@@ -9,6 +9,7 @@ import { enrichIssues } from './issueMeta.js'
 export const CONTRIBUTION_LABELS = Object.freeze(['good first issue', 'help wanted'])
 const MAX_SEARCH_PAGES = 3
 const MAX_PR_PAGES = 2
+const SEARCH_RESULT_CAP = 1000 // GitHub Search לא מחזיר יותר מ-1,000 תוצאות לשאילתה
 
 /** issue מתוצאת חיפוש REST לשורת תצוגה */
 export function toIssueRow(item) {
@@ -27,19 +28,25 @@ export function toIssueRow(item) {
   }
 }
 
-/** חיפוש issues (REST /search/issues), עם עמודי המשך עד תקרה; PR מסוננים החוצה */
+/**
+ * חיפוש issues (REST /search/issues), עד maxPages עמודים; PR מסוננים החוצה. עמוד 1 קובע את total_count, ושאר העמודים נטענים במקביל.
+ * truncated כשיש יותר תוצאות ממה שנטען (תקרת העמודים, או תקרת 1,000 התוצאות של GitHub) וגם כש-GitHub עצמו מדווח
+ * incomplete_results (חיפוש שנקטע בזמן) — כך שרשימה חלקית אף פעם לא מוצגת כשלמה.
+ */
 export async function searchIssues(github, q, { maxPages = MAX_SEARCH_PAGES } = {}) {
+  const fetchPage = (page) => github.rest(`/search/issues?${new URLSearchParams({ q, per_page: '100', page: String(page), sort: 'updated', order: 'desc' })}`)
+  const first = await fetchPage(1)
+  const total = first?.total_count ?? 0
+  const pagesNeeded = Math.min(maxPages, Math.ceil(Math.min(total, SEARCH_RESULT_CAP) / 100))
+  const rest = pagesNeeded > 1 ? await Promise.all(Array.from({ length: pagesNeeded - 1 }, (_, i) => fetchPage(i + 2))) : []
   const rows = []
-  let total = 0
-  for (let page = 1; page <= maxPages; page += 1) {
-    const qs = new URLSearchParams({ q, per_page: '100', page: String(page), sort: 'updated', order: 'desc' })
-    const data = await github.rest(`/search/issues?${qs}`)
-    total = data?.total_count ?? 0
+  let incomplete = false
+  for (const data of [first, ...rest]) {
     const items = Array.isArray(data?.items) ? data.items : []
     rows.push(...items.filter((it) => !it.pull_request).map(toIssueRow))
-    if (items.length < 100) break
+    if (data?.incomplete_results) incomplete = true
   }
-  return { rows, total, truncated: total > rows.length }
+  return { rows, total, truncated: incomplete || total > rows.length }
 }
 
 /**
@@ -107,8 +114,8 @@ export async function fetchRepoPrs(github, org, name, { now = Date.now(), access
  * מאגר שנכשל לא מפיל את כל התור: הוא מדווח ב-failedRepos.
  */
 export async function fetchReviewQueue({ github, access, org, repos, now = Date.now() }) {
-  const visible = []
-  for (const r of repos) if (await access.canSee(r)) visible.push(r)
+  const seen = await Promise.all(repos.map((r) => access.canSee(r)))
+  const visible = repos.filter((_, i) => seen[i])
   const results = await Promise.allSettled(visible.map((r) => fetchRepoPrs(github, org, r, { now, access })))
   const rows = []
   const failedRepos = []

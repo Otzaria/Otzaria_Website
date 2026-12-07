@@ -10,7 +10,7 @@
  *  - כל מאגר מדורג בתוך הסדרה שלו (הגרסה הקרובה ביותר שלו = דירוג 0), ופריטים מאגרים שונים מושווים לפי הדירוג,
  *    לא לפי המספרים. כשהוגדרה גרסת יעד ארגונית (orgVersion) — היא סדרה משותפת אחת.
  */
-import { compareHe } from '../heNormalize.js'
+import { compareNormalized, norm } from '../heNormalize.js'
 
 /** כותרת אבן דרך ארוכה מזה אינה גרסה */
 const MAX_INPUT = 120
@@ -134,13 +134,19 @@ export function createTargetVersionComparator(universe, { dir = 'asc' } = {}) {
     const sorted = [...versions].sort((x, y) => compareVersions(x[1], y[1]))
     rankMaps.set(series, new Map(sorted.map(([key], i) => [key, i])))
   }
+  const keyCache = new Map() // מפתח המיון של פריט (פענוח גרסה) מחושב פעם אחת, לא בכל השוואה
   const keyOf = (it) => {
+    let k = keyCache.get(it)
+    if (!k) { k = computeKey(it); keyCache.set(it, k) }
+    return k
+  }
+  const computeKey = (it) => {
     const s = seriesOf(it)
     if (s) {
       const key = `${s.ver.major}.${s.ver.minor}.${s.ver.patch}-${(s.ver.pre || []).join('.')}`
       return { tier: 0, series: s.series, rank: rankMaps.get(s.series)?.get(key) ?? 0 }
     }
-    return it.milestone ? { tier: 1, due: it.milestone.dueOn || null, title: it.milestone.title || '' } : { tier: 2 }
+    return it.milestone ? { tier: 1, due: it.milestone.dueOn || null, title: norm(it.milestone.title || '') } : { tier: 2 }
   }
   return (a, b) => {
     const ka = keyOf(a)
@@ -156,7 +162,7 @@ export function createTargetVersionComparator(universe, { dir = 'asc' } = {}) {
         if (!kb.due) return -1
         return sign * (ka.due < kb.due ? -1 : 1)
       }
-      return sign * compareHe(ka.title, kb.title)
+      return sign * compareNormalized(ka.title, kb.title)
     }
     return 0
   }

@@ -39,11 +39,11 @@ export function createTtlCache({ ttlMs = DEVHUB_CACHE_TTL_MS, max = CACHE_MAX, n
   const map = new Map()
   return {
     /** הערך השמור (גם promise), או fn() — נשמר עד ttlMs; promise שנדחה נמחק מיד */
-    wrap(key, fn) {
+    wrap(key, fn, { ttlMs: ttl = ttlMs } = {}) {
       const hit = map.get(key)
       if (hit && hit.expires > now()) return hit.value
       const value = fn()
-      map.set(key, { value, expires: now() + ttlMs })
+      map.set(key, { value, expires: now() + ttl })
       if (map.size > max) map.delete(map.keys().next().value)
       if (value && typeof value.then === 'function') value.catch(() => { if (map.get(key)?.value === value) map.delete(key) })
       return value
@@ -174,12 +174,12 @@ export function createDevhubGithub({
   }
 
   /** כמו rest, אבל 404/403 אינם שגיאה — מחזיר {status, data} (לבדיקת הרשאה). 403 של מגבלת קצב — כן שגיאה */
-  function restStatus(path) {
+  function restStatus(path, { ttlMs } = {}) {
     return cache.wrap(`STATUS ${path}`, async () => {
       const r = await send(`${API}${path}`)
       if (!r.ok && r.status !== 404 && r.status !== 403) throw fail(`GET ${path.split('?')[0]}`, r)
       return { status: r.status, data: r.ok ? r.data : null }
-    })
+    }, ttlMs == null ? undefined : { ttlMs })
   }
 
   /** GraphQL — שאילתות קריאה בלבד (mutation נדחה כאן, לפני הרשת) */
@@ -205,7 +205,12 @@ export function createDevhubGithub({
     return { ...rate }
   }
 
-  return { rest, restStatus, graphql, rateLimit }
+  /** ביטול כל המטמון — אחרי כתיבה ל-GitHub, כדי שהקריאה הבאה תראה את המצב החדש (ולא תחכה לפקיעת ה-TTL) */
+  function invalidate() {
+    cache.clear()
+  }
+
+  return { rest, restStatus, graphql, rateLimit, invalidate }
 }
 
 // ===== מופע משותף לשרת =====
@@ -217,6 +222,14 @@ export function getDevhubGithub(config) {
   if (!config?.token) return null
   if (!shared || shared.token !== config.token) shared = { token: config.token, client: createDevhubGithub({ token: config.token }) }
   return shared.client
+}
+
+/**
+ * ביטול המטמון המשותף של התהליך אחרי כתיבה מוצלחת ל-GitHub (פעולות אזור המפתחים). בלי לקוח משותף — אין מה לבטל.
+ * המטמון הוא בזיכרון התהליך בלבד: בפריסה מרובת תהליכים תהליכים אחרים ימשיכו להציג עד פקיעת ה-TTL (דקה).
+ */
+export function invalidateDevhubCache() {
+  shared?.client.invalidate()
 }
 
 /** שם המאגר מתוך repository_url של REST (https://api.github.com/repos/Otzaria/<name>) */

@@ -5,7 +5,7 @@
  * Effort, גרסה, סוג, תחום). "ללא מטפל" + מטפלים נבחרים = או ביניהם. "@me" במטפלים הוא הצופה עצמו (כך שכתובת
  * משותפת לא נושאת את שם המשתמש של מי ששיתף). noPr חל על issues בלבד. לוגינים מושווים בלי תלות באותיות.
  */
-import { matches } from '../heNormalize.js'
+import { createMatcher } from '../heNormalize.js'
 import { PRIORITIES, PROJECT_AREAS, PROJECT_STATUSES } from '../projectFields.js'
 import { EFFORT_ORDER, WAITING_ON_LABELS } from './labels.js'
 import { compareVersions, parseVersion } from './versions.js'
@@ -91,12 +91,14 @@ function inRange(iso, from, to) {
   return true
 }
 
-function matchesQuery(item, q) {
+/** מתאם לשאילתה אחת — מהודר פעם אחת לכל סינון (לא לכל פריט): מספר ("#12"), או חיפוש טקסט חופשי בשדות הפריט */
+function queryMatcher(q) {
   const query = q.trim()
-  if (!query) return true
+  if (!query) return () => true
   const num = /^#?(\d+)$/.exec(query)
-  if (num) return String(item.number) === num[1]
-  return matches([item.title, item.repo, item.repoHe, item.author, item.key, ...(item.labels || [])].filter(Boolean).join(' '), query)
+  if (num) return (item) => String(item.number) === num[1]
+  const text = createMatcher(query)
+  return (item) => text([item.title, item.repo, item.repoHe, item.author, item.key, ...(item.labels || [])].filter(Boolean).join(' '))
 }
 
 const stateOk = (item, state) => {
@@ -118,9 +120,10 @@ export function applyFilters(items, f, { viewerLogin = null } = {}) {
   const wantAssignees = new Set(f.assignees.map((a) => (a === ME ? (viewerLogin ? lower(viewerLogin) : null) : lower(a))).filter(Boolean))
   const wantOwners = new Set(f.owners.map(lower))
   const wantLabels = f.labels.map(lower)
+  const matchesQuery = queryMatcher(f.q)
   return items.filter((item) => {
     if (!stateOk(item, f.state)) return false
-    if (!matchesQuery(item, f.q)) return false
+    if (!matchesQuery(item)) return false
     if (f.assignees.length || f.noAssignee) {
       const mine = (item.assignees || []).some((a) => wantAssignees.has(lower(a)))
       if (!(mine || (f.noAssignee && !(item.assignees || []).length))) return false
