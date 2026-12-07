@@ -11,6 +11,7 @@ export const ACTION_FORMS = Object.freeze({
   'set-labels': { label: 'שינוי תוויות', fields: ['repo', 'number', 'add', 'remove'], expected: 'list' },
   'set-priority': { label: 'שינוי עדיפות', fields: ['repo', 'number', 'priority'], expected: 'value' },
   assign: { label: 'שיוך למפתח', fields: ['repo', 'number', 'assignee'], expected: 'list' },
+  unassign: { label: 'שחרור משימה (הסרת שיוך)', fields: ['repo', 'number', 'assignee'], expected: 'list' },
   'set-status': { label: 'שינוי Status בלוח העבודה', fields: ['repo', 'number', 'status'], expected: 'value' },
   'link-report': { label: 'קישור דיווח מהתוכנה ל-issue קיים', fields: ['reportId', 'number'], expected: 'number' },
   'approve-transfer': { label: 'אישור העברה למאגר אחר', fields: ['repo', 'number', 'targetRepo'], expected: 'repo' },
@@ -31,7 +32,7 @@ export function buildActionBody(f, { dryRun, idempotencyKey }) {
   if (action === 'set-status') body.value = f.status
   if (action === 'set-priority') body.value = f.priority
   if (action === 'set-labels') { body.add = list(f.add); body.remove = list(f.remove) }
-  if (action === 'assign') body.assignee = String(f.assignee || '').trim()
+  if (action === 'assign' || action === 'unassign') body.assignee = String(f.assignee || '').trim()
   if (action === 'triage-decision') { body.decision = f.decision; body.recommendedArea = f.recommendedArea }
   if (action === 'approve-transfer') body.targetRepo = String(f.targetRepo || '').trim()
   if (action === 'link-report') body.reportId = String(f.reportId || '').trim()

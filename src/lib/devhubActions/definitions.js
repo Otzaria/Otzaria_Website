@@ -147,6 +147,22 @@ export const ACTIONS = Object.freeze({
     plan: (_state, v, ctx) => [{ kind: 'rest', method: 'POST', path: `${issuePath(ctx.org, v.repo, v.number)}/assignees`, body: { assignees: [v.assignee] }, verifyAssignee: v.assignee, description: `שיוך ל-${v.assignee}` }],
   },
 
+  unassign: {
+    id: 'unassign', label: 'שחרור משימה (הסרת שיוך)', permission: 'triage', target: 'issue',
+    validate(input) {
+      const b = baseInput(input)
+      if (b.error) return b
+      const assignee = typeof input.assignee === 'string' ? input.assignee : ''
+      if (!GITHUB_LOGIN_RE.test(assignee)) return { error: 'שם משתמש GitHub לא תקין' }
+      if (!Array.isArray(b.expected) || b.expected.length > 100 || !b.expected.every((s) => typeof s === 'string' && GITHUB_LOGIN_RE.test(s))) return { error: 'expected צריך להיות רשימת המשויכים שהוצגה' }
+      return { ...b, assignee }
+    },
+    current: (state) => sortedSet(state.assignees),
+    desired: (v, state) => sortedSet((state.assignees || []).filter((a) => a.toLowerCase() !== v.assignee.toLowerCase())),
+    same: (a, b) => sameList(a.map((x) => x.toLowerCase()), b.map((x) => x.toLowerCase())),
+    plan: (_state, v, ctx) => [{ kind: 'rest', method: 'DELETE', path: `${issuePath(ctx.org, v.repo, v.number)}/assignees`, body: { assignees: [v.assignee] }, description: `הסרת השיוך של ${v.assignee}` }],
+  },
+
   'triage-decision': {
     id: 'triage-decision', label: 'אישור או דחייה של המלצת סיווג', permission: 'triage', target: 'issue',
     validate(input) {
