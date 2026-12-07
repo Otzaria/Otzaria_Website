@@ -1,0 +1,58 @@
+'use client'
+
+import Badge from '@/components/ui/Badge'
+import EmptyState from '@/components/ui/EmptyState'
+import Ltr from '@/components/ui/Ltr'
+import ExternalLink from '@/components/developers/ExternalLink'
+import { priorityLabel } from '@/lib/devhub/projectFields'
+import TakeTaskButton from './TakeTaskButton'
+
+const EXCLUDED_LABELS = { assigned: 'כבר משויכים', 'has-open-pr': 'עם PR פתוח', closed: 'סגורים', 'repo-not-active': 'במאגרים לא פעילים', 'not-issue': 'לא issues' }
+
+function Owner({ owner }) {
+  if (!owner) return null
+  return (
+    <p className="text-label-sm text-on-surface-variant">
+      אחראי ניתוב{owner.queueHe ? ` (${owner.queueHe})` : ''}: <Ltr>{owner.owners.join(', ')}</Ltr>{owner.inferred ? ' — לפי פעילות, לא רשמי' : ''}
+    </p>
+  )
+}
+
+function Row({ row, onChanged }) {
+  return (
+    <li className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between">
+      <div className="min-w-0 flex flex-col gap-1">
+        <ExternalLink href={row.url}>{row.title}</ExternalLink>
+        <p className="text-label-sm text-on-surface-variant">{row.repoHe || row.repo} · <Ltr>{row.key}</Ltr> · {row.reasons.join(', ')}</p>
+        <div className="flex flex-wrap gap-1.5">
+          {row.priority && <Badge tone="warning" size="sm">עדיפות: {priorityLabel(row.priority)}</Badge>}
+          {row.area && <Badge size="sm">{row.area}</Badge>}
+          {row.pendingClaims.length > 0 && <Badge tone="info" size="sm">{row.pendingClaims.length === 1 ? 'בקשה אחת ממתינה לאישור' : `${row.pendingClaims.length} בקשות ממתינות לאישור`}</Badge>}
+        </div>
+        <Owner owner={row.routingOwner} />
+      </div>
+      <TakeTaskButton repo={row.repo} number={row.number} action={row.action} onChanged={onChanged} />
+    </li>
+  )
+}
+
+/**
+ * משימות פנויות (§32), בשש קבוצות. אחראי הניתוב מוצג בנפרד מהמפתח ואינו מוציא את המשימה מהרשימה.
+ * @param {{ model: ReturnType<typeof import('@/lib/devhub/automation/freeTasks').buildFreeTasksModel>, onChanged?: () => void }} props
+ */
+export default function FreeTasksView({ model, onChanged }) {
+  const excluded = Object.entries(model.excluded).map(([k, n]) => `${n} ${EXCLUDED_LABELS[k] || k}`)
+  return (
+    <div className="flex flex-col gap-6">
+      {model.total === 0 && <EmptyState tone="plain" icon="task_alt" title="אין כרגע משימות פנויות" description="כל המשימות הפתוחות כבר בטיפול, או שאינן ברות-ביצוע." />}
+      {model.groups.map((g) => (
+        <section key={g.id} aria-labelledby={`free-${g.id}`} className="flex flex-col gap-1">
+          <h3 id={`free-${g.id}`} className="text-title-sm text-on-surface">{g.he} <span className="text-on-surface-variant">({g.count})</span></h3>
+          <p className="text-label-sm text-on-surface-variant">{g.hint}</p>
+          {g.count > 0 && <ul className="divide-y divide-outline-variant">{g.rows.map((r) => <Row key={r.key} row={r} onChanged={onChanged} />)}</ul>}
+        </section>
+      ))}
+      {excluded.length > 0 && <p className="text-label-sm text-on-surface-variant">לא מוצגים: {excluded.join(' · ')}.</p>}
+    </div>
+  )
+}

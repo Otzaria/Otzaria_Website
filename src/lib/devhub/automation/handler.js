@@ -9,11 +9,12 @@
  */
 import { hasAppReportsAccess } from '../../roles.js'
 import { checkSameOrigin } from '../../corrections/http.js'
+import { GITHUB_LOGIN_RE } from '../visibility.js'
 import { isAutomationDryRun, isAutomationFeatureEnabled } from './flags.js'
 import { cancelClaim, decideClaim, listPendingClaims, releaseTask, takeTask } from './claims.js'
 
 const REPO_RE = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/
-const LOGIN_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/
+const LOGIN_RE = GITHUB_LOGIN_RE
 const KEY_RE = /^[A-Za-z0-9_-]{8,100}$/
 export const AUTOMATION_OPS = Object.freeze(['take', 'release', 'cancel-claim', 'decide-claim', 'pending-claims'])
 
