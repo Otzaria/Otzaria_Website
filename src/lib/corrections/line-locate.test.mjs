@@ -280,3 +280,57 @@ test('הערות משולבות: התאמה לפי תגיות בשורה אחר�
   assert.notEqual(r.status, 'relocated');
   assert.equal(r.rebasedNewLine, null);
 });
+
+test('שורה רגילה זהה ושורה עם גוף משולב שהתאימה בדיווח: אין יעד אוטומטי', async () => {
+  const { git } = setup({ [PATH]: file(PAD[0], GIT_NOTE, PAD[2], DB_NOTE) });
+  for (const lineIndex of [2, 4]) {
+    const r = await resolve(git, report({ location: { lineIndex } }), rev({ originalLine: DB_NOTE, proposedText: DB_NOTE.replace('לאחי', 'לאה') }));
+    assert.equal(r.status, 'ambiguous');
+    assert.equal(r.rebasedNewLine, null);
+  }
+});
+
+test('שני מקורות עם הערות נבדלים רק בעיצוב אחרי הוצאת הגופים: אין העדפה להתאמה המילולית', async () => {
+  const formatted = GIT_NOTE.replace('פטירת', '<b>פטירת</b>');
+  const { git } = setup({ [PATH]: file(PAD[0], GIT_NOTE, PAD[2], formatted) });
+  const r = await resolve(git, report(), rev({ originalLine: DB_NOTE, proposedText: DB_NOTE.replace('לאחי', 'לאה') }));
+  assert.equal(r.status, 'source_changed');
+});
+
+test('עותק מתוקן בשורה המדווחת אינו סוגר טעות שזזה והערותיה מסתירות את ההקשר', async () => {
+  const note = '<i class="footnote">' + 'טקסט ארוך של הערת שוליים '.repeat(25) + '</i>';
+  const original = 'בראשית ברא את כל הדברים בשנה הראשונה ובעולם הזה כולו';
+  const target = original.replace('הדברים', 'הספרים');
+  const hidden = original.split(' ').map((word) => word + note).join(' ');
+  for (const fixed of [target, target.replace('בראשית', '<b>בראשית</b>')]) {
+    const { git } = setup({ [PATH]: file(PAD[0], fixed, PAD[2], hidden) });
+    const v = rev({ originalLine: original, proposedText: target });
+    const r = await resolve(git, report(), v);
+    assert.equal(isExactlyApplied(r, v), false);
+  }
+});
+
+test('שינוי זהות הסמן של גוף נסתר דורש בדיקת מתנדב', async () => {
+  const { git } = setup({ [PATH]: file(PAD[0], GIT_NOTE, PAD[2]) });
+  const v = rev({ originalLine: DB_NOTE, proposedText: DB_NOTE.replace('87', '89') });
+  const r = await resolve(git, report(), v);
+  assert.equal(r.rebasedNewLine, null);
+  assert.equal(r.status, 'source_changed');
+});
+
+test('סמן ללא גוף משלו משאיר את כל גופי השורה במקור לפי LineNoteIndex', () => {
+  const orphan = ' ועוד <sup class="footnote-marker">90</sup>';
+  assert.equal(matchLineLoose(file(PAD[0], GIT_NOTE + orphan), {
+    originalLine: DB_NOTE + orphan, newLine: DB_NOTE.replace('לאחי', 'לאה') + orphan,
+  }), null);
+});
+
+test('הערה בתוך הסמן נותרת בדיווח לצד גוף חיצוני שהועבר למסד', async () => {
+  const marker = '<i class="footnote">87</i>';
+  const original = DB_NOTE.replace('87', marker);
+  const full = GIT_NOTE.replace('87', marker);
+  const { git } = setup({ [PATH]: file(PAD[0], full, PAD[2]) });
+  const r = await resolve(git, report(), rev({ originalLine: original, proposedText: original.replace('לאחי', 'לאה') }));
+  assert.equal(r.status, 'relocated');
+  assert.equal(r.rebasedNewLine, full.replace('לאחי', 'לאה'));
+});
