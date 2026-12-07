@@ -1,0 +1,65 @@
+/**
+ * מתגי כלי ההעברה, השכפול והפיצול של אזור המפתחים — הכול כבוי כברירת מחדל, ו-dry-run דולק כברירת מחדל. טהור (מקבל env).
+ *
+ * DEVELOPER_HUB_TRANSFER_ENABLED            — מתג ראשי (בנוסף ל-DEVELOPER_HUB_ENABLED).
+ * DEVELOPER_HUB_TRANSFER_CLONE / _SPLIT     — מתג לכל כלי (שכפול, פיצול). כבוי = 403 על התצוגה המקדימה וגם על הביצוע.
+ * DEVELOPER_HUB_TRANSFER_DRY_RUN            — "תוכנית בלבד": פועל אלא אם הוגדר במפורש 0/false.
+ * DEVELOPER_HUB_TRANSFER_KILL               — מתג חירום: 1/true עוצר כל כתיבה (העברה, שכפול, פיצול), גם בפיילוט.
+ * DEVELOPER_HUB_TRANSFER_TEST_REPOS         — רשימה (מופרדת בפסיקים) של מאגרי בדיקה שייעדו במפורש; כתיבה אמיתית מותרת רק בהם.
+ * DEVELOPER_HUB_TRANSFER_PRODUCTION_WRITES  — מתיר כתיבה אמיתית גם מחוץ למאגרי הבדיקה. כבוי עד סיום הפיילוט ואישור הבעלים.
+ *
+ * העברת דיווח אמיתי מהתוכנה (gate.js): DEVELOPER_HUB_TRANSFER_FIX_DEPLOYED (התיקון נפרס) +
+ * DEVELOPER_HUB_TRANSFER_FIX_VERIFIED (אומת בפיילוט) + DEVELOPER_HUB_TRANSFER_REAL_REPORTS (החלטה מפורשת של הבעלים).
+ */
+import { isDevhubEnabled } from '../flags.js'
+
+const on = (v) => v === '1' || String(v).toLowerCase() === 'true'
+const off = (v) => v === '0' || String(v).toLowerCase() === 'false'
+const REPO_NAME_RE = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/
+
+export const TRANSFER_FEATURES = Object.freeze(['CLONE', 'SPLIT'])
+
+export function isTransferEnabled(env = process.env) {
+  return isDevhubEnabled(env) && on(env.DEVELOPER_HUB_TRANSFER_ENABLED)
+}
+
+/** @param {'CLONE'|'SPLIT'} feature */
+export function isTransferFeatureEnabled(feature, env = process.env) {
+  return isTransferEnabled(env) && TRANSFER_FEATURES.includes(feature) && on(env[`DEVELOPER_HUB_TRANSFER_${feature}`])
+}
+
+export function isTransferDryRun(env = process.env) {
+  return !off(env.DEVELOPER_HUB_TRANSFER_DRY_RUN)
+}
+
+export function isTransferKilled(env = process.env) {
+  return on(env.DEVELOPER_HUB_TRANSFER_KILL)
+}
+
+/** מאגרי הבדיקה שיועדו (שמות באותיות קטנות, רק שמות תקינים) */
+export function transferTestRepos(env = process.env) {
+  return [...new Set(String(env.DEVELOPER_HUB_TRANSFER_TEST_REPOS || '').split(',').map((s) => s.trim()).filter((s) => REPO_NAME_RE.test(s)).map((s) => s.toLowerCase()))]
+}
+
+export const isProductionWritesEnabled = (env = process.env) => on(env.DEVELOPER_HUB_TRANSFER_PRODUCTION_WRITES)
+export const isTransferFixVerified = (env = process.env) => on(env.DEVELOPER_HUB_TRANSFER_FIX_VERIFIED)
+export const isRealReportTransferFlag = (env = process.env) => on(env.DEVELOPER_HUB_TRANSFER_REAL_REPORTS)
+
+/** האם כל המאגרים הם מאגרי בדיקה מיועדים (ורשימה לא ריקה) */
+export function allInTestRepos(repos, env = process.env) {
+  const test = transferTestRepos(env)
+  const list = (repos || []).map((r) => String(r || '').toLowerCase())
+  return list.length > 0 && list.every((r) => test.includes(r))
+}
+
+/**
+ * האם מותר לכתוב באמת (לא תוכנית בלבד) במאגרים האלה: לא כשמתג החירום דלוק; ורק במאגרי בדיקה מיועדים,
+ * או אם הופעלו כתיבות ייצור במפורש.
+ * @returns {{ allowed: boolean, he: string|null }}
+ */
+export function realWriteScope(repos, env = process.env) {
+  if (isTransferKilled(env)) return { allowed: false, he: 'כל הכתיבות כבויות כרגע (מתג חירום).' }
+  if (!repos?.length) return { allowed: false, he: 'לא צוין מאגר לכתיבה.' }
+  if (allInTestRepos(repos, env) || isProductionWritesEnabled(env)) return { allowed: true, he: null }
+  return { allowed: false, he: 'כתיבה אמיתית מותרת כרגע רק במאגר בדיקה שיועד במפורש. המאגר הזה אינו ברשימה, ולכן מוצגת תוכנית בלבד.' }
+}

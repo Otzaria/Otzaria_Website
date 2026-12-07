@@ -1,0 +1,214 @@
+// שערי ה-API של העברה / שכפול / פיצול: מתגים כבויים, CSRF, תפקיד, חשבון מקושר, הרשאות GitHub, dry-run כברירת מחדל,
+// כתיבה רק במאגרי בדיקה, ניסיון חוזר בטוח, ויומן. GitHub ומסד מדומים — אין רשת ואין כתיבה אמיתית.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createMemoryStore } from '../automation/store.js'
+import { handleTransferOperation } from './handler.js'
+
+const BASE_ENV = { DEVELOPER_HUB_ENABLED: '1', DEVELOPER_HUB_TRANSFER_ENABLED: '1', DEVELOPER_HUB_TRANSFER_CLONE: '1', DEVELOPER_HUB_TRANSFER_SPLIT: '1', NEXTAUTH_URL: 'https://otzaria.org' }
+const WRITE_ENV = { ...BASE_ENV, DEVELOPER_HUB_TRANSFER_DRY_RUN: '0', GITHUB_DEVHUB_ACTIONS_TOKEN: 'w', DEVELOPER_HUB_TRANSFER_TEST_REPOS: 'xfer-a,xfer-b,xfer-c' }
+const req = (headers = { origin: 'https://otzaria.org', 'sec-fetch-site': 'same-origin' }) => new Request('https://otzaria.org/api/developers/transfer', { method: 'POST', headers })
+
+const issue = (repo, o = {}) => ({
+  repo, number: 5, nodeId: 'I_5', databaseId: 5, title: 'ספר חסר', body: 'גוף', url: `https://github.com/Otzaria/${repo}/issues/5`, state: 'open', stateReason: null, visibility: 'public',
+  archived: false, labels: ['bug'], assignees: ['dev-a'], milestone: null, issueType: null, commentsCount: 2, projectItems: [], linkedPrs: [], ...o,
+})
+const repoFacts = (repo, o = {}) => ({ repo, found: true, archived: false, issuesEnabled: true, visibility: 'public', labels: ['bug'], milestones: [], issueTypes: [], assignableLogins: ['dev-a'], ...o })
+
+function fakeGithub({ perms = {}, issues = {}, subs = [] } = {}) {
+  const writes = []
+  const created = []
+  return {
+    writes, created,
+    async loadIssueFacts(repo) { return issues[repo] === null ? null : issues[repo] ?? issue(repo) },
+    async loadRepoFacts(repo) { return repoFacts(repo) },
+    async permission(repo) { return perms[repo] ?? 'write' },
+    async listSubIssues() { return subs },
+    async resolveIssueLocation() { return { repo: 'xfer-b', number: 9, nodeId: 'I_5' } },
+    async createIssue(repo, p) { writes.push(['create', repo]); const n = 30 + created.length; const c = { id: 500 + n, nodeId: `I_${n}`, number: n, url: `https://github.com/Otzaria/${repo}/issues/${n}`, body: p.body }; created.push(c); return c },
+    async commentOnIssue(repo, number) { writes.push(['comment', repo, number]); return { id: 1 } },
+    async addSubIssue() { writes.push(['attach']); return { ok: true } },
+    async addBlockedBy() { writes.push(['block']); return { ok: true } },
+    async findIssueByMarker(repo, m) { return created.find((c) => c.body.includes(m)) ?? null },
+    async findCommentByMarker() { return null },
+  }
+}
+const mkDeps = (o = {}) => {
+  const logs = []
+  return {
+    env: o.env ?? BASE_ENV,
+    getSession: async () => ('session' in o ? o.session : { user: { id: 'u1' } }),
+    loadUser: async () => ('user' in o ? o.user : { _id: 'u1', role: 'developer' }),
+    getIdentity: async () => ('identity' in o ? o.identity : { login: 'dev-a' }),
+    github: 'github' in o ? o.github : fakeGithub(),
+    store: o.store ?? createMemoryStore(),
+    reports: o.reports,
+    logger: { info: (...a) => logs.push(a), warn: (...a) => logs.push(a) }, logs,
+  }
+}
+const call = (body, deps = mkDeps(), r = req()) => handleTransferOperation({ request: r, body }, deps)
+const CLONE = { op: 'clone', repo: 'xfer-a', number: 5, targetRepo: 'xfer-b', edits: {} }
+
+test('שערים לפי הסדר: מתג ראשי 404, CSRF 403, בלי session 401, תפקיד 403, כלי כבוי 403, קלט 400, בלי חשבון מקושר 403', async () => {
+  assert.equal((await call(CLONE, mkDeps({ env: {} }))).status, 404)
+  assert.equal((await call(CLONE, mkDeps(), req({ origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' }))).status, 403)
+  assert.equal((await call(CLONE, mkDeps({ session: null }))).status, 401)
+  assert.equal((await call(CLONE, mkDeps({ user: { role: 'user' } }))).status, 403)
+  const off = await call(CLONE, mkDeps({ env: { ...BASE_ENV, DEVELOPER_HUB_TRANSFER_CLONE: '0' } }))
+  assert.equal(off.status, 403)
+  assert.equal(off.body.error, 'feature_disabled')
+  assert.equal((await call({ op: 'clone', repo: '../x', number: 5, targetRepo: 'a' })).status, 400)
+  assert.equal((await call({ op: 'nope', repo: 'a', number: 1 })).status, 400)
+  assert.equal((await call(CLONE, mkDeps({ identity: null }))).status, 403)
+})
+
+test('הרשאת GitHub חסרה במקור או ביעד: 403, בלי כתיבה', async () => {
+  const gh = fakeGithub({ perms: { 'xfer-b': 'read' } })
+  const r = await call(CLONE, mkDeps({ github: gh, env: WRITE_ENV }))
+  assert.equal(r.status, 403)
+  assert.equal(r.body.error, 'github_permission')
+  assert.equal(gh.writes.length, 0)
+})
+
+test('ברירת מחדל dry-run: שכפול מחזיר תוכנית ולא כותב כלום (גם עם מתגים דלוקים); וגם בלי טוקן כתיבה', async () => {
+  const gh = fakeGithub()
+  const r = await call(CLONE, mkDeps({ github: gh }))
+  assert.equal(r.status, 200)
+  assert.equal(r.body.result, 'dry-run')
+  assert.equal(r.body.plan.ok, true)
+  assert.equal(gh.writes.length, 0)
+  const noToken = await call(CLONE, mkDeps({ github: gh, env: { ...BASE_ENV, DEVELOPER_HUB_TRANSFER_DRY_RUN: '0', DEVELOPER_HUB_TRANSFER_TEST_REPOS: 'xfer-a,xfer-b' } }))
+  assert.equal(noToken.body.result, 'dry-run')
+  const forced = await call({ ...CLONE, dryRun: true }, mkDeps({ github: gh, env: WRITE_ENV }))
+  assert.equal(forced.body.result, 'dry-run')
+  assert.equal(gh.writes.length, 0)
+})
+
+test('כתיבה אמיתית מחוץ למאגרי בדיקה: 403 write_scope ואין כתיבה — גם כש-dry-run כבוי וכל המתגים דולקים', async () => {
+  const gh = fakeGithub()
+  const env = { ...WRITE_ENV, DEVELOPER_HUB_TRANSFER_TEST_REPOS: 'xfer-a' }
+  const r = await call(CLONE, mkDeps({ github: gh, env }))
+  assert.equal(r.status, 403)
+  assert.equal(r.body.error, 'write_scope')
+  assert.match(r.body.message, /מאגר בדיקה/)
+  assert.equal(gh.writes.length, 0)
+  const killed = await call(CLONE, mkDeps({ github: gh, env: { ...WRITE_ENV, DEVELOPER_HUB_TRANSFER_KILL: '1' } }))
+  assert.equal(killed.status, 403)
+  assert.equal(gh.writes.length, 0)
+})
+
+test('שכפול במאגרי בדיקה: נכתב פעם אחת; בקשה חוזרת — replayed בלי כתיבה נוספת; digest שהשתנה — 409', async () => {
+  const gh = fakeGithub()
+  const deps = mkDeps({ github: gh, env: WRITE_ENV })
+  const preview = await call({ ...CLONE, op: 'clone-preview' }, deps)
+  assert.equal(preview.body.result, 'preview')
+  const ok = await call({ ...CLONE, digest: preview.body.digest }, deps)
+  assert.equal(ok.status, 200)
+  assert.equal(ok.body.result, 'done')
+  assert.equal(gh.created.length, 1)
+  assert.deepEqual(gh.writes.map((w) => w[0]), ['create', 'comment'])
+  const again = await call({ ...CLONE, digest: preview.body.digest }, deps)
+  assert.equal(again.body.result, 'replayed')
+  assert.equal(gh.created.length, 1)
+  const stale = await call({ ...CLONE, digest: 'x'.repeat(64) }, deps)
+  assert.equal(stale.status, 409)
+  assert.equal(stale.body.error, 'conflict')
+  const prev2 = await call({ ...CLONE, op: 'clone-preview' }, deps)
+  assert.ok(prev2.body.plan.blockers.some((b) => b.code === 'already_cloned'))
+})
+
+test('תוכנית חסומה (Issues כבויים ביעד): תצוגה מקדימה מציגה חוסם; ביצוע — 409 blocked', async () => {
+  const gh = fakeGithub()
+  gh.loadRepoFacts = async (repo) => repoFacts(repo, { issuesEnabled: false })
+  const p = await call({ ...CLONE, op: 'clone-preview' }, mkDeps({ github: gh, env: WRITE_ENV }))
+  assert.equal(p.body.plan.ok, false)
+  const r = await call(CLONE, mkDeps({ github: gh, env: WRITE_ENV }))
+  assert.equal(r.status, 409)
+  assert.equal(r.body.error, 'blocked')
+})
+
+const SPLIT = {
+  op: 'split', repo: 'xfer-a', number: 5, requestKey: 'req-split-1',
+  children: [
+    { key: 'a', repo: 'xfer-b', title: 'משימה א', scope: 'תכולה א', assignees: ['dev-a'] },
+    { key: 'b', repo: 'xfer-c', title: 'משימה ב', scope: 'תכולה ב', assignees: ['dev-a'], dependsOn: ['a'] },
+  ],
+}
+
+test('פיצול: תצוגה מקדימה ו-dry-run בלי כתיבה; ביצוע במאגרי בדיקה יוצר ומצרף; ריצה חוזרת replayed', async () => {
+  const gh = fakeGithub()
+  const deps = mkDeps({ github: gh, env: WRITE_ENV })
+  const preview = await call({ ...SPLIT, op: 'split-preview' }, deps)
+  assert.equal(preview.body.result, 'preview')
+  assert.equal(preview.body.plan.children.length, 2)
+  assert.equal(gh.writes.length, 0)
+  const dry = await call(SPLIT, mkDeps({ github: gh }))
+  assert.equal(dry.body.result, 'dry-run')
+  assert.equal(gh.writes.length, 0)
+  const real = await call({ ...SPLIT, digest: preview.body.digest }, deps)
+  assert.equal(real.body.result, 'done')
+  assert.equal(gh.created.length, 2)
+  assert.equal(gh.writes.filter((w) => w[0] === 'attach').length, 2)
+  const again = await call(SPLIT, deps)
+  assert.equal(again.body.result, 'replayed')
+  assert.equal(gh.created.length, 2)
+})
+
+test('פיצול עם כישלון חלקי: 207, המצב נשמר, והמשך באותה בקשה משלים בלי יצירה כפולה', async () => {
+  const gh = fakeGithub()
+  let failOnce = true
+  const orig = gh.addSubIssue
+  gh.addSubIssue = async (...a) => { if (failOnce) { failOnce = false; throw Object.assign(new Error('bad gateway'), { status: 502 }) } return orig(...a) }
+  const store = createMemoryStore()
+  const deps = mkDeps({ github: gh, env: WRITE_ENV, store })
+  const first = await call(SPLIT, deps)
+  assert.equal(first.status, 207)
+  assert.equal(first.body.result, 'partial')
+  assert.equal(first.body.resumable, true)
+  assert.equal(gh.created.length, 2)
+  const second = await call(SPLIT, mkDeps({ github: gh, env: WRITE_ENV, store }))
+  assert.equal(second.body.result, 'done')
+  assert.equal(gh.created.length, 2, 'בלי יצירה כפולה')
+})
+
+test('בדיקת סגירת אב: מחזירה פסק דין והתקדמות מ-sub-issues של GitHub', async () => {
+  const gh = fakeGithub({ subs: [{ repo: 'xfer-b', number: 1, state: 'closed', stateReason: 'completed' }, { repo: 'xfer-c', number: 2, state: 'open', stateReason: null }] })
+  const r = await call({ op: 'parent-close-check', repo: 'xfer-a', number: 5 }, mkDeps({ github: gh }))
+  assert.equal(r.body.verdict.allowed, false)
+  assert.equal(r.body.progress.percent, 50)
+})
+
+test('תצוגה מקדימה להעברה: דיווח אמיתי חסום עם סיבות; snapshot נשמר; אימות אחרי ההעברה לפי ה-snapshot', async () => {
+  const reports = {
+    byLocation: async () => ({ reportId: 'rep-1', history: [] }),
+    verificationData: async () => ({
+      before: { reportId: 'rep-1', historyLength: 0, filesCount: 1, contactLogCount: 1, contentHash: 'h', status: 'open' },
+      report: { reportId: 'rep-1', repo: 'xfer-b', number: 9, nodeId: 'I_5', history: [{ repo: 'xfer-a', number: 5 }], filesCount: 1, contactLogCount: 1, contentHash: 'h', status: 'open' },
+      notifications: [], bystander: { reportId: 'o', status: 'open', contactLogCount: 0, expectedContactLogCount: 0 },
+    }),
+  }
+  const gh = fakeGithub({ issues: { 'xfer-a': issue('xfer-a', { labels: ['from-app', 'bug'] }), 'xfer-b': issue('xfer-b', { number: 9, labels: ['bug'], assignees: ['dev-a'] }) } })
+  const prod = await call({ op: 'transfer-preview', repo: 'xfer-a', number: 5, targetRepo: 'otzaria' }, mkDeps({ github: gh, reports }))
+  assert.equal(prod.body.preview.canProceed, false)
+  assert.ok(prod.body.preview.blockers.some((b) => b.code === 'fix_not_verified'))
+  const store = createMemoryStore()
+  const pilotEnv = { ...BASE_ENV, DEVELOPER_HUB_TRANSFER_TEST_REPOS: 'xfer-a,xfer-b' }
+  const pilot = await call({ op: 'transfer-preview', repo: 'xfer-a', number: 5, targetRepo: 'xfer-b' }, mkDeps({ github: gh, reports, env: pilotEnv, store }))
+  assert.equal(pilot.body.preview.canProceed, true)
+  assert.equal(pilot.body.preview.gate.mode, 'pilot')
+  const verify = await call({ op: 'transfer-verify', repo: 'xfer-a', number: 5, snapshotKey: pilot.body.snapshotKey }, mkDeps({ github: gh, reports, env: pilotEnv, store }))
+  assert.equal(verify.body.result, 'verification')
+  assert.equal(verify.body.verification.failures, 0, JSON.stringify(verify.body.verification.checks.filter((c) => c.status !== 'pass')))
+  const missing = await call({ op: 'transfer-verify', repo: 'xfer-a', number: 5, snapshotKey: 'sdoesnotexist1234' }, mkDeps({ github: gh, reports, env: pilotEnv, store }))
+  assert.equal(missing.status, 404)
+})
+
+test('יומן: כל תוצאה נרשמת (גם דחיות), בלי תוכן issue', async () => {
+  const deps = mkDeps({ github: fakeGithub() })
+  await call(CLONE, deps)
+  await call(CLONE, mkDeps({ session: { user: { id: 'u1' } }, user: { role: 'user' }, store: deps.store }))
+  const rows = await deps.store.list('audit')
+  assert.equal(rows.length, 2)
+  assert.ok(rows.every((r) => !JSON.stringify(r.value).includes('ספר חסר')))
+  assert.deepEqual(rows.map((r) => r.value.outcome).sort(), ['dry-run', 'forbidden_role'])
+})
