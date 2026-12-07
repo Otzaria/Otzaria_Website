@@ -7,6 +7,7 @@ const FOOTER_LINKS = [
   { href: '/license', label: 'רישיון' },
   { href: '/library', label: 'הספרייה המקוונת' },
   { href: '/updates', label: 'עדכונים במייל' },
+  { href: '/security', label: 'אבטחה ואימות' },
   { href: '/privacy', label: 'מדיניות פרטיות' }
 ]
 
