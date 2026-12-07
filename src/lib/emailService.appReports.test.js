@@ -60,6 +60,7 @@ describe('מיילי דיווחי התוכנה לפי מוצר', () => {
     expect(await sendAppReportClosedNotification(closed({ replyTo, closingComment: 'חסר מידע. כמה זיכרון יש במחשב?' }))).toEqual({ sent: true })
     const mail = sent[0]
     expect(mail.replyTo).toBe(replyTo)
+    expect(mail.html).toContain('התשובה שלך ותמונות שתצרף עשויות להתפרסם בדיון על הדיווח ב־GitHub.')
     expect(mail.html).toContain('↑ אפשר להשיב מעל שורה זו')
     // שורת החיתוך לפני התוכן: כל מה שמתחתיה בתשובה הוא ציטוט
     expect(mail.html.indexOf('אפשר להשיב מעל שורה זו')).toBeLessThan(mail.html.indexOf('תגובת הצוות בסגירת הדיווח:'))

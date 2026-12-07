@@ -623,7 +623,8 @@ export async function sendAppReportClosedNotification({ to, product, reportTitle
                 </div>` : ''}
                 <div style="background-color: #f0f0f0; padding: 16px; border-radius: 8px; margin: 20px 0;">
                     <p style="margin: 0;"><strong>הדיווח:</strong> ${escapeHtml(reportTitle || '')}</p>
-                </div>
+                </div>${replyTo ? `
+                <p style="font-size: 16px; line-height: 1.8;">התשובה שלך ותמונות שתצרף עשויות להתפרסם בדיון על הדיווח ב־GitHub.</p>` : ''}
                 <p style="font-size: 16px; line-height: 1.8;">${escapeHtml(brand.thanksLine)}</p>`,
             ctaUrl: issueUrl,
             ctaLabel: 'לצפייה בדיון',

@@ -625,7 +625,10 @@ test('הסרה ממייל: כתובת שמורה עם סימוני כיוון ו
   assert.equal(await flags(clean.body.reportId), true);
 });
 
-const replyConfig = { ...config, replyDomain: 'reply.otzaria.org', inboundSecret: 'inbound-secret' };
+const replyConfig = getAppReportsConfig({
+  DICTA_LIBRARY_GITHUB_TOKEN: 'test-token', NEXTAUTH_SECRET: 'unsub-secret',
+  APP_REPORTS_REPLY_DOMAIN: ' Reply.Otzaria.Org ', APP_REPORTS_INBOUND_SECRET: 'inbound-secret',
+});
 const user = () => ({ id: String(new mongoose.Types.ObjectId()), name: 'מפתח' });
 
 /** פנייה למדווח עם כתובת reply+; מחזיר את הכתובת שנשלחה במייל */
@@ -772,6 +775,22 @@ test('מייל סגירה: דיווח שהבדיקה לא פתחה (held) לא �
   await runAppReportsSync({ ...syncDeps(), config: replyConfig });
   assert.deepEqual(mails.slice(1).map((m) => [m.to, m.replyTo]), [['held@example.com', null]]);
   assert.equal((await AppReport.findOne({ reportId: c.body.reportId }).lean()).replyToken, undefined);
+});
+
+test('מייל סגירה שומר על המענה הכללי כשחסר סוד לקליטה או כשהדומיין אינו תקין', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  for (const env of [
+    { APP_REPORTS_REPLY_DOMAIN: 'reply.otzaria.org' },
+    { APP_REPORTS_REPLY_DOMAIN: 'https://reply.otzaria.org', APP_REPORTS_INBOUND_SECRET: 'inbound-secret' },
+  ]) {
+    const rep = await post(manual({ title: 'דיווח ' + mails.length }));
+    gh.setState(rep.body.issueNumber, 'closed', 'completed');
+    const cfg = getAppReportsConfig({ DICTA_LIBRARY_GITHUB_TOKEN: 'test-token', ...env });
+    await runAppReportsSync({ ...syncDeps(), config: cfg });
+    assert.equal(mails.at(-1).issueNumber, rep.body.issueNumber);
+    assert.equal(mails.at(-1).replyTo, null);
+    assert.equal((await AppReport.findOne({ reportId: rep.body.reportId }).lean()).replyToken, undefined);
+  }
 });
 
 const replyPng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 5, 5]);
