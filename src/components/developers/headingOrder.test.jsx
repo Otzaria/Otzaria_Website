@@ -4,6 +4,8 @@ import { describe, expect, test, vi } from 'vitest'
 import { render } from '@testing-library/react'
 import LinkList from '@/components/data-display/LinkList'
 import onboarding from '@/data/developers/onboarding.json'
+import FreeTasksView from './automation/FreeTasksView'
+import LogReports from './LogReports'
 import OnboardingSteps from './OnboardingSteps'
 import ResolvedQueue from './ResolvedQueue'
 import ReviewQueue from './ReviewQueue'
@@ -42,7 +44,27 @@ describe('סדר כותרות באזור המפתחים', () => {
     const rows = [{ number: 7, title: 'דיווח', url: 'https://github.com/Otzaria/Otzaria_Website/issues/7', status: 'open', targetRepo: 'otzaria', confidence: 'high', alternatives: [], implications: [], blocked: false, rationale: '', linkedPrs: [], repo: 'Otzaria_Website' }]
     expectValidOrder(render(<TransferQueue rows={rows} />).container)
   })
+  test('משימות פנויות: כותרת כל קבוצה h2', () => {
+    const model = { total: 1, excluded: {}, groups: [{ id: 'ready', he: 'מוכנות לפיתוח', count: 0, hint: 'רמז', rows: [] }, { id: 'review', he: 'דורשות בירור', count: 0, hint: 'רמז', rows: [] }] }
+    expectValidOrder(render(<FreeTasksView model={model} />).container)
+  })
   test('כותרות הפוטר (LinkList) הן h2 ולא h3, כדי שלא ידלגו מ-h1', () => {
     expectValidOrder(render(<LinkList title="קישורים מהירים" links={[{ href: '/x', label: 'x' }]} />).container)
+  })
+})
+
+describe('מטרות מגע של קישורי טקסט באזור המפתחים (WCAG 2.5.8, לפחות 24px)', () => {
+  const hasMinHeight = (el) => el.className.split(/\s+/).includes('min-h-[24px]')
+  test('מסלול ההצטרפות: קישור פנימי', () => {
+    const { container } = render(<OnboardingSteps steps={onboarding.steps} />)
+    const internal = [...container.querySelectorAll('a')].filter((a) => !a.hasAttribute('target'))
+    expect(internal.length).toBeGreaterThan(0)
+    internal.forEach((a) => expect(hasMinHeight(a)).toBe(true))
+  })
+  test('דיווחים עם קבצי אבחון: קישור הכותרת', () => {
+    const rows = [{ reportId: 'r1', type: 'crash', title: 'קריסה', appVersion: '1.0', platform: 'windows', files: [{ kind: 'errorLog' }], createdAt: '2026-12-01T10:00:00Z', adminUrl: '/admin/x' }]
+    const { container } = render(<LogReports rows={rows} total={1} />)
+    const link = container.querySelector('h3 a')
+    expect(hasMinHeight(link)).toBe(true)
   })
 })

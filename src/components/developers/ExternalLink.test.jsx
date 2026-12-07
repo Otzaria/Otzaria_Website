@@ -12,8 +12,8 @@ describe('ExternalLink', () => {
     expect(link).toHaveTextContent('(נפתח בחלון חדש)')
   })
 
-  test('גובה מינימלי של 24px (min-h-6) כדי לעמוד ב-WCAG 2.5.8', () => {
+  test('גובה מינימלי של 24px בדיוק (min-h-[24px], לא יחידת rem שיוצאת 23px כשגודל הגופן קטן מ-16px) — WCAG 2.5.8', () => {
     render(<ExternalLink href="https://github.com/x">ב-GitHub</ExternalLink>)
-    expect(screen.getByRole('link').className).toMatch(/(^|\s)min-h-6(\s|$)/)
+    expect(screen.getByRole('link').className.split(/\s+/)).toContain('min-h-[24px]')
   })
 })

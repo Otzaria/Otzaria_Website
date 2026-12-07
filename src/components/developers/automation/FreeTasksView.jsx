@@ -48,7 +48,7 @@ export default function FreeTasksView({ model, onChanged }) {
       {model.total === 0 && <EmptyState tone="plain" icon="task_alt" title="אין כרגע משימות פנויות" description="כל המשימות הפתוחות כבר בטיפול, או שאינן ברות-ביצוע." />}
       {model.groups.map((g) => (
         <section key={g.id} aria-labelledby={`free-${g.id}`} className="flex flex-col gap-1">
-          <h3 id={`free-${g.id}`} className="text-title-sm text-on-surface">{g.he} <span className="text-on-surface-variant">({g.count})</span></h3>
+          <h2 id={`free-${g.id}`} className="text-title-sm text-on-surface">{g.he} <span className="text-on-surface-variant">({g.count})</span></h2>
           <p className="text-label-sm text-on-surface-variant">{g.hint}</p>
           {g.count > 0 && <ul className="divide-y divide-outline-variant">{g.rows.map((r) => <Row key={r.key} row={r} onChanged={onChanged} />)}</ul>}
         </section>

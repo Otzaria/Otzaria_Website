@@ -58,7 +58,7 @@ export default function TriageQueue({ rows, total }) {
             <Card as="li" key={r.reportId} tone="raised" padding="sm" className="flex flex-col gap-2">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <h3 className="min-w-0 text-title-sm text-on-surface">
-                  <Link href={r.adminUrl} prefetch={false} className={cx('rounded text-primary underline-offset-2 hover:underline', FOCUS_RING)}>{r.title}</Link>
+                  <Link href={r.adminUrl} prefetch={false} className={cx('inline-flex min-h-[24px] items-center rounded text-primary underline-offset-2 hover:underline', FOCUS_RING)}>{r.title}</Link>
                 </h3>
                 <Badge tone={TRIAGE_BUCKETS[r.bucket]?.tone}>{TRIAGE_BUCKETS[r.bucket]?.label}</Badge>
               </div>

@@ -101,6 +101,16 @@ describe('HubScreen: ניהול ישיר מתוך הרשימה', () => {
     expect(screen.queryByRole('group', { name: 'ניהול הפריט' })).toBeNull()
   })
 
+  test('לוח הניהול נשאר בתחום הנראה של הטבלה הרחבה (sticky בתחילת השורה) — הכפתור בקצה אחד, והלוח לא נפתח מחוץ למסך בקצה השני', async () => {
+    const user = userEvent.setup()
+    render(<HubScreen {...base} manage={{ actionsEnabled: true }} />)
+    await user.click(screen.getByRole('button', { name: 'ניהול: שלי ובודדת' }))
+    const wrapper = screen.getByRole('group', { name: 'ניהול הפריט' }).closest('td').firstElementChild
+    expect(wrapper.className.split(/\s+/)).toContain('sticky')
+    expect(wrapper.className.split(/\s+/)).toContain('start-0')
+    expect(wrapper.className).toContain('calc(100vw')
+  })
+
   test('פעולה מוצלחת: הפריט מתעדכן מיד בשורה, והנתונים נטענים מחדש (router.refresh)', async () => {
     const user = userEvent.setup()
     vi.stubGlobal('fetch', vi.fn(async () => ({ status: 200, json: async () => ({ ok: true, result: 'done', done: ['נוסף'] }) })))

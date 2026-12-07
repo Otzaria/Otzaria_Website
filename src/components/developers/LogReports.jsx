@@ -61,7 +61,7 @@ export default function LogReports({ rows, total }) {
           {shown.map((r) => (
             <Card as="li" key={r.reportId} tone="raised" padding="sm" className="flex flex-col gap-2">
               <h3 className="min-w-0 text-title-sm text-on-surface">
-                <Link href={r.adminUrl} prefetch={false} className={cx('rounded text-primary underline-offset-2 hover:underline', FOCUS_RING)}>{r.title}</Link>
+                <Link href={r.adminUrl} prefetch={false} className={cx('inline-flex min-h-[24px] items-center rounded text-primary underline-offset-2 hover:underline', FOCUS_RING)}>{r.title}</Link>
               </h3>
               <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm text-on-surface-variant">
                 <span>{REPORT_TYPES[r.type] || r.type}</span>

@@ -147,7 +147,8 @@ export default function HubScreen({ kind, descriptors, items: serverItems, parti
     render: (item, { expanded, toggle, panelId }) => (
       <Button variant={expanded ? 'filled' : 'tonal'} size="sm" onClick={toggle} aria-expanded={expanded} aria-controls={expanded ? panelId : undefined} aria-label={`ניהול: ${item.title}`}>ניהול</Button>
     ),
-    renderPanel: (item) => <div className="max-w-xl">{panelFor(item)}</div>,
+    // הטבלה רחבה וגוללת לרוחב; הכפתור בעמודה האחרונה והלוח בשורה שמתחתיו נפתח בתחילת השורה — sticky שומר אותו בתחום הנראה בכל גלילה
+    renderPanel: (item) => <div className="sticky start-0 w-[min(36rem,calc(100vw-4rem))]">{panelFor(item)}</div>,
   } : null
   const shown = model.rows.slice(0, limit)
   const Panel = tabs ? 'div' : Fragment

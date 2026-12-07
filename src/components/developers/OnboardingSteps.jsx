@@ -35,7 +35,7 @@ export default function OnboardingSteps({ steps }) {
                 {s.links.map((l) => l.href.startsWith('https://') ? (
                   <ExternalLink key={l.href} href={l.href}>{l.label}</ExternalLink>
                 ) : (
-                  <Link key={l.href} href={l.href} prefetch={false} className={cx('rounded text-primary underline-offset-2 hover:underline', FOCUS_RING)}>
+                  <Link key={l.href} href={l.href} prefetch={false} className={cx('inline-flex min-h-[24px] items-center rounded text-primary underline-offset-2 hover:underline', FOCUS_RING)}>
                     {l.label}
                   </Link>
                 ))}
