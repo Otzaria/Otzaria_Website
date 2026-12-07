@@ -96,3 +96,23 @@ describe('TransferScreen', () => {
     expect(screen.queryByText('כל הבדיקות עברו')).toBeNull()
   })
 })
+
+describe('TransferScreen: משוב על פעולה שנכשלה נשאר בטווח הראייה', () => {
+  test('אחרי "אשרו העברה" שנכשלה (התצוגה המקדימה ארוכה והכפתור בתחתיתה) ההודעה מוצגת ונגללת לתצוגה', async () => {
+    const user = userEvent.setup()
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    const fetchMock = vi.fn(async (url) => (String(url).endsWith('/transfer')
+      ? reply({ ok: true, result: 'preview', preview, snapshotKey: 'sabc12345' })
+      : reply({ ok: false, error: 'github_error', message: 'GitHub לא ענה. נסו שוב.' }, 502)))
+    vi.stubGlobal('fetch', fetchMock)
+    render(<TransferScreen actionsEnabled />)
+    await fill(user)
+    await user.click(screen.getByRole('button', { name: 'תצוגה מקדימה' }))
+    scroll.mockClear()
+    await user.click(await screen.findByRole('button', { name: 'אשרו העברה' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('GitHub לא ענה')
+    await waitFor(() => expect(scroll).toHaveBeenCalled())
+    delete Element.prototype.scrollIntoView
+  })
+})
