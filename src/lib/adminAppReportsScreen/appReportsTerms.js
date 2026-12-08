@@ -17,6 +17,7 @@ export const ISSUE_STATE_LABELS = { open: 'פתוח', closed: 'סגור', pendin
 export const TRIAGE_VERDICT_LABELS = {
   fixed: 'כבר תוקן', fix_pending: 'יש PR פתוח', duplicate: 'כפול', external: 'סיבה חיצונית', no_info: 'אין מספיק מידע',
   ask_reporter: 'נדרש מידע מהמדווח', needs_human: 'דורש טיפול', needs_instrumentation: 'צריך להוסיף מידע לדוחות',
+  decided: 'הוחלט בעבר',
 }
 export const TRIAGE_STATE_LABELS = {
   pending: 'ממתין לבדיקה', opened: 'נפתח אחרי בדיקה', held: 'לא נפתח', timeout: 'נפתח בלי בדיקה (השירות לא ענה)', forced: 'נפתח ידנית',

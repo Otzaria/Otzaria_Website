@@ -884,3 +884,84 @@ test('תגובת פענוח: תווי כיוון ותמונות מנוטרלים
   assert.match(body, /\[PR\]\(https:\/\/github\.com\/o\/r\/pull\/5\) ו-#123/);
   assert.equal(body.split('<!-- app-report-triage-report:').length, 2);
 });
+
+test('דיווח ידני: נבדק רק עם APP_REPORTS_TRIAGE_MANUAL; open מוסיף את תגיות התחום', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const manual = { type: 'suggestion', trigger: 'manual', description: 'להוסיף מסנן בחיפוש', signature: null };
+  const direct = await post(report(manual));
+  assert.ok(direct.body.issueNumber);
+  assert.equal(dispatches.length, 0);
+
+  const withManual = { ...config, triageManual: true };
+  const { body } = await post(report(manual), { config: withManual });
+  assert.equal(body.issueNumber, null);
+  assert.equal(body.issuePending, true);
+  assert.equal(dispatches.length, 1);
+  const r = await applyTriageDecision(body.reportId, decision({
+    action: 'open', verdict: 'needs_human', confidence: 'medium', labels: ['search', 'area:settings'],
+  }), deps({ config: withManual }));
+  assert.equal(r.status, 200);
+  const issue = gh.issues.get(r.body.issueNumber);
+  assert.deepEqual(issue.labels.filter((l) => ['search', 'area:settings'].includes(l)), ['search', 'area:settings']);
+  assert.deepEqual(issue.assignees, ['palmoni5']);
+});
+
+test('decided: לא נפתח, מקושר להחלטה, ההסבר נשלח למדווח בלי מייל סגירה נוסף; תשובה מפעילה בדיקה חוזרת', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const prior = await post(report({ type: 'suggestion', trigger: 'manual', description: 'ישן', signature: null }), { config: { ...config, triageSecret: null } });
+  gh.setState(prior.body.issueNumber, 'closed', 'not_planned');
+  const { body } = await post(report());
+  const r = await applyTriageDecision(body.reportId, decision({
+    verdict: 'decided', linkIssue: prior.body.issueNumber, reporterMessage: 'הצוות כבר החליט לא לשנות זאת, כי השינוי מכוון.',
+  }), deps());
+  assert.equal(r.body.state, 'held');
+  assert.equal(r.body.questionsSent, true);
+  assert.equal(contactMails.length, 1);
+  assert.match(contactMails[0].message, /השינוי מכוון/);
+  assert.equal(contactMails[0].subject, 'עדכון על הדיווח ששלחת');
+  let doc = await AppReport.findOne({ reportId: body.reportId }).lean();
+  assert.equal(doc.issueNumber, prior.body.issueNumber);
+  assert.ok(doc.notifiedClosedAt);
+  assert.equal(doc.contactLog.at(-1).message, contactMails[0].message);
+
+  await sync(new Date());
+  assert.equal(mails.length, 0);
+  assert.equal(gh.comments.length, 0);
+
+  const reply = await ingestInboundReply({
+    to: contactMails[0].replyTo, from: 'reporter@example.com', subject: 'Re', messageId: '<d@x>', text: 'אבל אצלי זה מפריע בגלל X.', headers: {}, attachments: 0,
+  }, { ...deps(), saveFile, deleteFile });
+  assert.equal(reply.body.status, 'stored');
+  doc = await AppReport.findOne({ reportId: body.reportId }).lean();
+  assert.equal(doc.triage.state, 'pending');
+  assert.equal(doc.triage.runs, 2);
+});
+
+test('החלטה מאוחרת: decided נסגר כ-not planned; open מוסיף תגיות', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const a = await post(report());
+  const b = await post(report({ description: 'אחר', signature: { exceptionType: 'AppHang', frames: ['app.so+0x80'] } }));
+  await AppReport.updateMany({ reportId: { $in: [a.body.reportId, b.body.reportId] } }, { $set: { 'triage.deadline': new Date(Date.now() - 1000) } });
+  await sync(new Date());
+  const aIssue = (await getTriageStatus(a.body.reportId)).issueNumber;
+  const bIssue = (await getTriageStatus(b.body.reportId)).issueNumber;
+  await applyTriageDecision(a.body.reportId, decision({ verdict: 'decided', linkIssue: 5 }), deps());
+  assert.deepEqual([gh.issues.get(aIssue).state, gh.issues.get(aIssue).state_reason], ['closed', 'not_planned']);
+  await applyTriageDecision(b.body.reportId, decision({ action: 'open', verdict: 'needs_human', labels: ['area:ui'] }), deps());
+  assert.equal(gh.issues.get(bIssue).state, 'open');
+  assert.ok(gh.issues.get(bIssue).labels.includes('area:ui'));
+});
+
+test('ולידציה: תגיות והסבר למדווח', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const { body } = await post(report());
+  const bad = [
+    [{ labels: ['bug'] }, 'labels'], [{ labels: ['area:a', 'area:b', 'area:c', 'area:d'] }, 'labels'],
+    [{ action: 'open', verdict: 'needs_human', reporterMessage: 'x' }, 'reporterMessage'],
+    [{ reporterMessage: 'x'.repeat(3001) }, 'reporterMessage'],
+  ];
+  for (const [over, field] of bad) {
+    const r = await applyTriageDecision(body.reportId, decision(over), deps());
+    assert.deepEqual([r.status, r.body.field], [422, field], JSON.stringify(over));
+  }
+});

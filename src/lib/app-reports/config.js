@@ -39,6 +39,8 @@ export function getAppReportsConfig(env = process.env) {
     // off — בלי הערה, והשירות מושך את התור בעצמו (למשל cron על שרת האתר).
     triageDispatchToken: dispatchToken(env),
     triageDispatchRepo: (env.APP_REPORTS_TRIAGE_DISPATCH_REPO || '').trim() || 'Otzaria/app-report-triage',
+    // דיווחים ידניים (תקלה, הצעה) עוברים גם הם בדיקה לפני פתיחה
+    triageManual: /^(1|true|on)$/i.test((env.APP_REPORTS_TRIAGE_MANUAL || '').trim()),
     triageWaitMs: positiveMinutes(env.APP_REPORTS_TRIAGE_WAIT_MINUTES, 60) * 60 * 1000,
     // מי משויך ל-issue שהבדיקה פתחה (דורש הרשאת triage לבוט במאגר)
     triageAssignee: (env.APP_REPORTS_TRIAGE_ASSIGNEE || '').trim() || 'palmoni5',

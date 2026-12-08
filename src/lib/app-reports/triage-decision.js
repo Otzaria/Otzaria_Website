@@ -144,9 +144,12 @@ export async function applyTriageDecision(reportId, raw, deps) {
     ...doc.triage, state: d.action === 'open' ? 'opened' : 'held', decidedAt: now, verdict: d.verdict, confidence: d.confidence,
     summary: d.summary, questions: d.questions.length ? d.questions : undefined, awaitingReply: d.awaitingReply,
     linkedIssue: d.linkIssue, commentOnLink: d.commentOnLink, questionsSentAt: null, note: d.note,
-    questionsPending: Boolean(d.questions.length), questionsLeaseUntil: null,
-    // נפתח: פענוח ושיוך ב-issue, אחרי הפרסום. לא נפתח עם מידע חדש: הפענוח בכפילות
-    followUp: d.action === 'open' ? OPEN_FOLLOW_UP : d.commentOnLink ? LINK_FOLLOW_UP : null,
+    // הסבר למדווח נשלח במסלול של השאלות, רק כשהדיווח לא נפתח
+    reporterMessage: d.action === 'hold' && d.reporterMessage ? d.reporterMessage : undefined,
+    questionsPending: Boolean(d.questions.length || (d.action === 'hold' && d.reporterMessage)), questionsLeaseUntil: null,
+    // נפתח: פענוח, שיוך ותגיות ב-issue, אחרי הפרסום. לא נפתח עם מידע חדש: הפענוח בכפילות
+    followUp: d.action === 'open' ? { ...OPEN_FOLLOW_UP, labels: d.labels.length ? d.labels : undefined }
+      : d.commentOnLink ? LINK_FOLLOW_UP : null,
   };
   // ה-cron אולי כבר התחיל לפרסם (deadline עבר): לא נוגעים בדיווח שבנעילה
   const claim = { reportId, 'triage.state': 'pending', 'triage.runs': doc.triage.runs, 'triage.requestedAt': doc.triage.requestedAt, issuePending: true, $or: [{ issueLeaseUntil: null }, { issueLeaseUntil: { $lt: new Date() } }] };
@@ -214,7 +217,7 @@ async function commentQuestions(doc, mail, deps) {
 }
 
 // סגירה לפי ההחלטה, כשהדיווח כבר נפתח בלי החלטה. fix_pending — נשאר פתוח עד שה-PR ימוזג.
-const LATE_CLOSE = { fixed: 'completed', external: 'not_planned', no_info: 'not_planned', duplicate: 'duplicate' };
+const LATE_CLOSE = { fixed: 'completed', external: 'not_planned', no_info: 'not_planned', decided: 'not_planned', duplicate: 'duplicate' };
 
 /**
  * החלטה על דיווח שכבר נפתח (השירות לא ענה בזמן, או נפתח ידנית): פענוח ב-issue, ושיוך או סגירה.
@@ -231,6 +234,7 @@ async function applyLateDecision(doc, d, deps) {
     duplicateOf: close === 'duplicate' ? d.linkIssue : null,
     // מספר הכפילות מתייחס לריפו שבו ה-issue נמצא עכשיו; אם ה-issue יועבר לפני הביצוע, הריפו הזה נשמר
     duplicateOfRepo: close === 'duplicate' ? repoOf(doc) : null,
+    labels: !shared && d.action === 'open' && d.labels.length ? d.labels : undefined,
   };
   const claimed = await AppReport.updateOne(
     { reportId: doc.reportId, 'triage.state': doc.triage.state, 'triage.runs': doc.triage.runs, 'triage.lateDecidedAt': null },

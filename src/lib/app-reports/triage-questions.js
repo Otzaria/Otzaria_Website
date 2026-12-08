@@ -4,7 +4,7 @@ import { normalizeEmailInput } from '../validation-utils.js';
 import { buildReplyAddress, newReplyToken } from './inbound.js';
 import { productOf } from './products.js';
 import { repoOf } from './transfer.js';
-import { triageQuestionsMail, unlinkedFields } from './triage.js';
+import { triageMessageMail, triageQuestionsMail, unlinkedFields } from './triage.js';
 
 const QUESTIONS_LEASE_MS = 10 * 60 * 1000;
 export const canAskTriageReporter = (doc, deps) => Boolean(doc.reporterEmail && !doc.unsubscribed && deps.config?.replyDomain && deps.sendContactMail);
@@ -29,10 +29,13 @@ export async function deliverTriageQuestions(reportId, deps) {
   }, { $set: { 'triage.questionsLeaseUntil': new Date(leaseNow.getTime() + QUESTIONS_LEASE_MS) } }, { returnDocument: 'after' }).lean();
   if (!doc) return { sent: false };
   const guard = { reportId, 'triage.runs': doc.triage.runs, 'triage.decidedAt': doc.triage.decidedAt };
-  const { subject, message } = triageQuestionsMail(doc.triage.questions || []);
+  const questions = doc.triage.questions || [];
+  // בלי שאלות: ההסבר למדווח על דיווח שלא נפתח
+  const note = !questions.length && doc.triage.state === 'held' ? doc.triage.reporterMessage : null;
+  const { subject, message } = questions.length ? triageQuestionsMail(questions) : triageMessageMail(note || '');
   let sent = Boolean(doc.triage.questionsSentAt);
   try {
-    if (!sent && canAskTriageReporter(doc, deps) && doc.triage.questions?.length) {
+    if (!sent && canAskTriageReporter(doc, deps) && (questions.length || note)) {
       const replyTo = buildReplyAddress(doc.replyToken || await ensureReplyToken(reportId), deps.config.replyDomain);
       if (!replyTo) throw new Error('כתובת המענה אינה זמינה');
       const result = await deps.sendContactMail({
@@ -42,7 +45,8 @@ export async function deliverTriageQuestions(reportId, deps) {
       const now = deps.now || new Date();
       await AppReport.updateOne(guard, {
         $push: { contactLog: { direction: 'out', byUserId: null, byName: 'בדיקה אוטומטית', subject, message, sentAt: now } },
-        $set: { 'triage.questionsSentAt': now },
+        // ההסבר כבר אמר שהבעיה תוקנה או הוחלטה: בלי מייל סגירה נוסף על ה-issue המקושר
+        $set: { 'triage.questionsSentAt': now, ...(note && ['fixed', 'decided'].includes(doc.triage.verdict) ? { notifiedClosedAt: now } : {}) },
       });
       sent = true;
     }
