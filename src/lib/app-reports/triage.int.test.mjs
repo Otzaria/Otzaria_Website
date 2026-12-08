@@ -893,7 +893,8 @@ test('דיווח ידני: נבדק רק עם APP_REPORTS_TRIAGE_MANUAL; open מ
   assert.equal(dispatches.length, 0);
 
   const withManual = { ...config, triageManual: true };
-  const { body } = await post(report(manual), { config: withManual });
+  // תיאור אחר: דיווח זהה בחלון השליחה החוזרת מוחזר כשליחה חוזרת של הראשון
+  const { body } = await post(report({ ...manual, description: 'להוסיף מסנן לפי דור' }), { config: withManual });
   assert.equal(body.issueNumber, null);
   assert.equal(body.issuePending, true);
   assert.equal(dispatches.length, 1);
@@ -908,17 +909,21 @@ test('דיווח ידני: נבדק רק עם APP_REPORTS_TRIAGE_MANUAL; open מ
 
 test('decided: לא נפתח, מקושר להחלטה, ההסבר נשלח למדווח בלי מייל סגירה נוסף; תשובה מפעילה בדיקה חוזרת', async (t) => {
   if (db.skip) return t.skip(db.skip);
-  const prior = await post(report({ type: 'suggestion', trigger: 'manual', description: 'ישן', signature: null }), { config: { ...config, triageSecret: null } });
+  // בלי מייל: מייל הסגירה של הדיווח הקודם לא שייך לבדיקה
+  const prior = await post(report({ type: 'suggestion', trigger: 'manual', description: 'ישן', signature: null, reporterEmail: undefined }),
+    { config: { ...config, triageSecret: null } });
   gh.setState(prior.body.issueNumber, 'closed', 'not_planned');
   const { body } = await post(report());
   const r = await applyTriageDecision(body.reportId, decision({
     verdict: 'decided', linkIssue: prior.body.issueNumber, reporterMessage: 'הצוות כבר החליט לא לשנות זאת, כי השינוי מכוון.',
+    questions: ['באיזה מסך זה מפריע לך?'],
   }), deps());
   assert.equal(r.body.state, 'held');
   assert.equal(r.body.questionsSent, true);
   assert.equal(contactMails.length, 1);
   assert.match(contactMails[0].message, /השינוי מכוון/);
-  assert.equal(contactMails[0].subject, 'עדכון על הדיווח ששלחת');
+  // הסבר ושאלות באותו מייל
+  assert.match(contactMails[0].message, /באיזה מסך זה מפריע לך\?/);
   let doc = await AppReport.findOne({ reportId: body.reportId }).lean();
   assert.equal(doc.issueNumber, prior.body.issueNumber);
   assert.ok(doc.notifiedClosedAt);
@@ -964,4 +969,14 @@ test('ולידציה: תגיות והסבר למדווח', async (t) => {
     const r = await applyTriageDecision(body.reportId, decision(over), deps());
     assert.deepEqual([r.status, r.body.field], [422, field], JSON.stringify(over));
   }
+});
+
+test('הסבר בלי שאלות: מייל עדכון עם כתובת מענה', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const { body } = await post(report());
+  const r = await applyTriageDecision(body.reportId, decision({ verdict: 'external', reporterMessage: 'הבעיה נובעת מהמחשב.' }), deps());
+  assert.equal(r.body.questionsSent, true);
+  assert.deepEqual([contactMails.length, contactMails[0].subject], [1, 'עדכון על הדיווח ששלחת']);
+  assert.match(contactMails[0].message, /הבעיה נובעת מהמחשב\./);
+  assert.match(contactMails[0].replyTo, /^reply\+/);
 });

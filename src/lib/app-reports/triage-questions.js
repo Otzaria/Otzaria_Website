@@ -30,9 +30,9 @@ export async function deliverTriageQuestions(reportId, deps) {
   if (!doc) return { sent: false };
   const guard = { reportId, 'triage.runs': doc.triage.runs, 'triage.decidedAt': doc.triage.decidedAt };
   const questions = doc.triage.questions || [];
-  // בלי שאלות: ההסבר למדווח על דיווח שלא נפתח
-  const note = !questions.length && doc.triage.state === 'held' ? doc.triage.reporterMessage : null;
-  const { subject, message } = questions.length ? triageQuestionsMail(questions) : triageMessageMail(note || '');
+  // ההסבר למדווח על דיווח שלא נפתח: לבד, או לפני השאלות
+  const note = doc.triage.state === 'held' ? doc.triage.reporterMessage || null : null;
+  const { subject, message } = questions.length ? triageQuestionsMail(questions, note) : triageMessageMail(note || '');
   let sent = Boolean(doc.triage.questionsSentAt);
   try {
     if (!sent && canAskTriageReporter(doc, deps) && (questions.length || note)) {
@@ -45,8 +45,7 @@ export async function deliverTriageQuestions(reportId, deps) {
       const now = deps.now || new Date();
       await AppReport.updateOne(guard, {
         $push: { contactLog: { direction: 'out', byUserId: null, byName: 'בדיקה אוטומטית', subject, message, sentAt: now } },
-        // ההסבר כבר אמר שהבעיה תוקנה או הוחלטה: בלי מייל סגירה נוסף על ה-issue המקושר
-        $set: { 'triage.questionsSentAt': now, ...(note && ['fixed', 'decided'].includes(doc.triage.verdict) ? { notifiedClosedAt: now } : {}) },
+        $set: { 'triage.questionsSentAt': now },
       });
       sent = true;
     }

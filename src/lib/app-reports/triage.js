@@ -131,7 +131,9 @@ export async function runTriageFollowUp(reportId, github, deps) {
       await client.createComment(loc.number, triageComment(reportId, doc.triage));
     }
     if (f.assign) await client.addAssignees(loc.number, [deps.config.triageAssignee]);
-    if (f.labels?.length) await client.addLabels(loc.number, f.labels);
+    // תגית שנדחתה (הרשאה, שם) לא תצליח בניסיון חוזר: נרשמת כהערה ולא עוצרת את ההמשך
+    let labelError = null;
+    if (f.labels?.length) await client.addLabels(loc.number, f.labels).catch((err) => { labelError = `תגיות: ${String(err?.message || err).slice(0, 200)}`; });
     // בודקים שוב בזמן הביצוע: דיווח נוסף יכול להצטרף בין ההחלטה לניסיון החוזר ב-cron.
     let notClosed = null;
     if (f.close && !await isSharedTriageIssue(doc)) {
@@ -153,7 +155,7 @@ export async function runTriageFollowUp(reportId, github, deps) {
         }
       } else if (f.close === 'completed' || f.close === 'not_planned') await client.closeIssue(loc.number, f.close);
     }
-    await AppReport.updateOne({ reportId }, { $set: { 'triage.followUp.status': 'done', 'triage.followUp.error': notClosed } });
+    await AppReport.updateOne({ reportId }, { $set: { 'triage.followUp.status': 'done', 'triage.followUp.error': notClosed || labelError } });
     return 'done';
   } catch (err) {
     console.error(`App report ${reportId}: triage follow-up failed:`, err?.message);
@@ -205,12 +207,13 @@ export function validateTriageDecision(raw) {
   };
 }
 
-/** מייל השאלות למדווח, בלשון פשוטה. */
-export function triageQuestionsMail(questions) {
+/** מייל השאלות למדווח, בלשון פשוטה; note: הסבר על דיווח שלא נפתח, לפני השאלות. */
+export function triageQuestionsMail(questions, note = '') {
   return {
     subject: 'שאלה קצרה על הדיווח ששלחת',
     message: [
       'שלום,',
+      ...(note ? [note] : []),
       'תודה על הדיווח. כדי שנוכל לטפל בבעיה, נשמח לתשובה על השאלות הבאות:',
       ...questions.map((q, i) => `${i + 1}. ${q}`),
       'אפשר פשוט להשיב למייל הזה.',

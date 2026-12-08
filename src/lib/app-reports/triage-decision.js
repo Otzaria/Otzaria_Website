@@ -175,8 +175,11 @@ export async function applyTriageDecision(reportId, raw, deps) {
   const notified = d.linkIssue && doc.reporterEmail && await AppReport.exists({
     ...issueFilter(productOf(doc), d.linkIssue), reporterEmail: storedEmailPattern(doc.reporterEmail), notifiedClosedAt: { $ne: null },
   });
+  // ההסבר למדווח אומר כבר שהבעיה תוקנה או הוחלטה: בלי מייל סגירה נוסף על ה-issue המקושר.
+  // נשמר עם ההחלטה, לפני שה-cron יכול לבדוק את הכפילות; המייל עצמו מושלם ב-cron אם נכשל
+  const explained = Boolean(d.reporterMessage && ['fixed', 'decided'].includes(d.verdict) && canAskTriageReporter(doc, deps));
   const claimed = await AppReport.updateOne(claim, {
-    $set: { ...unlinkedFields(doc), ...link, ...(notified ? { notifiedClosedAt: now } : {}), issuePending: false, issueError: null, triage: decided },
+    $set: { ...unlinkedFields(doc), ...link, ...(notified || explained ? { notifiedClosedAt: now } : {}), issuePending: false, issueError: null, triage: decided },
   });
   if (!claimed.modifiedCount) return { status: 409, body: { error: 'not_pending', ...statusOf(await AppReport.findOne({ reportId }).lean()) } };
   if (d.commentOnLink) await followUp(await AppReport.findOne({ reportId }).lean(), deps);
