@@ -6,6 +6,8 @@
  *   - מאגר פרטי — רק כשלצופה יש חשבון GitHub מקושר (identity.js) ולחשבון הזה יש הרשאה במאגר,
  *     לפי GET /repos/{org}/{repo}/collaborators/{login}/permission.
  *   - בלי חשבון מקושר — מאגרים ציבוריים בלבד.
+ *   - חלון עדכניות: תשובות GitHub (כולל בדיקת ההרשאה של הצופה) נשמרות במטמון השרת עד 60 שניות
+ *     (DEVHUB_CACHE_TTL_MS ב-github.js), ולכן שלילת הרשאה במאגר פרטי תחול על האזור עד דקה אחרי השינוי ב-GitHub.
  *   - מאגר שאינו ברשימת מאגרי הארגון (או שהרשימה לא נטענה) — לא מוצג.
  */
 const READ_PERMISSIONS = new Set(['admin', 'maintain', 'write', 'triage', 'read'])

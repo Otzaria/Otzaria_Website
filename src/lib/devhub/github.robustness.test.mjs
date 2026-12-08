@@ -103,7 +103,8 @@ test('describeGithubError: הודעה בעברית לכל סוג; זמן האי�
   assert.match(rl.description, /12:05/)
   assert.match(describeGithubError(githubErrorInfo(new DevhubGithubError('x', 503, { kind: 'unavailable' }))).title, /אינו זמין/)
   assert.match(describeGithubError(githubErrorInfo(new DevhubGithubError('x', 0, { kind: 'unavailable', timeout: true }))).description, /לא ענה בזמן/)
-  assert.match(describeGithubError(githubErrorInfo(new DevhubGithubError('x', 401, { kind: 'auth' }))).description, /GITHUB_DEVHUB_TOKEN/)
+  assert.match(describeGithubError(githubErrorInfo(new DevhubGithubError('x', 401, { kind: 'auth' }))).description, /פנו|לפנות למנהל האתר/)
+  assert.doesNotMatch(describeGithubError(githubErrorInfo(new DevhubGithubError('x', 401, { kind: 'auth' }))).description, /GITHUB_DEVHUB_TOKEN/)
   assert.match(describeGithubError(githubErrorInfo(new Error('boom'))).title, /נכשלה/)
   // רק שדות בטוחים עוברים ללקוח — לא ההודעה הגולמית
   assert.deepEqual(Object.keys(githubErrorInfo(new DevhubGithubError('secret path', 500, { kind: 'unavailable' }))).sort(), ['kind', 'resetAt', 'timeout'])
