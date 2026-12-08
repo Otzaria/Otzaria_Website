@@ -105,3 +105,8 @@ test('נתונים: המילון ומסלול ההצטרפות שלמים; קי�
   assert.ok(text.includes('run-ci'), 'הסבר על run-ci')
   assert.ok(/Fork/.test(text), 'מסלול מבוסס Fork')
 })
+
+test('repoAreas: רק מאגרים עם תחום', async () => {
+  const { repoAreas } = await import('./catalog.js')
+  assert.deepEqual(repoAreas([{ repo: 'a', area: 'PDF' }, { repo: 'b', area: '' }]), { a: 'PDF' })
+})
