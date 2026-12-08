@@ -6,6 +6,7 @@ import { storedEmailPattern } from '../validation-utils.js';
 import { issueHtmlUrl } from './github.js';
 import { buildOutboundComment } from './inbound.js';
 import { getProduct, issueFilter, originProductOf, productOf } from './products.js';
+import { summarizeMinidump } from './minidump-summary.js';
 import { loadReportFile, loadReportImage, publishReport } from './service.js';
 import { MAX_TRIAGE_RUNS, isSharedTriageIssue, heldRepliesAfterLastQuestion, requestRetriage, runTriageFollowUp, unlinkedFields, validateTriageDecision } from './triage.js';
 import { githubForRepo, writeToIssue } from './issue-location.js';
@@ -92,9 +93,15 @@ export async function getTriageMaterial(reportId) {
   };
 }
 
-/** קובץ לבדיקה: errors | diagnostics | image-<n> (מ-0). בלי ה-dump (זיכרון התהליך). */
+/** קובץ לבדיקה: errors | diagnostics | image-<n> (מ-0) | minidump-summary. ה-dump עצמו (זיכרון התהליך) לא מוגש. */
 export async function loadTriageFile(reportId, kind, readFile) {
   if (kind === 'errors' || kind === 'diagnostics') return loadReportFile(reportId, kind, readFile);
+  if (kind === 'minidump-summary') {
+    // ה-dump עצמו (זיכרון התהליך) לא יוצא מהאתר; השירות מקבל רק את התקציר.
+    const dump = await loadReportFile(reportId, 'minidump', readFile);
+    const summary = dump && summarizeMinidump(dump.buffer);
+    return summary && { buffer: Buffer.from(JSON.stringify(summary)), filename: 'minidump-summary.json', contentType: 'application/json; charset=utf-8' };
+  }
   const m = /^image-(\d{1,2})$/.exec(String(kind));
   return m ? loadReportImage(reportId, Number(m[1]), readFile) : null;
 }

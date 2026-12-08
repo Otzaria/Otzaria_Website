@@ -652,6 +652,9 @@ test('חומר הבדיקה: שדות, התכתבות וקבצים דרך הנת
   const withDump = await (await handleTriageMaterialGet(auth('http://localhost/x'), body.reportId, hdeps)).json();
   assert.equal(withDump.files.minidump, true);
   assert.equal((await handleTriageFileGet(auth('http://localhost/x'), body.reportId, 'minidump', hdeps)).status, 404);
+  // התקציר מוגש רק כשה-dump קריא; 'MDMP' לבדו אינו dump
+  assert.equal((await handleTriageFileGet(auth('http://localhost/x'), body.reportId, 'minidump-summary', hdeps)).status, 404);
+  assert.equal((await handleTriageFileGet(new Request('http://localhost/x'), body.reportId, 'minidump-summary', hdeps)).status, 401);
 });
 
 test('החלטה מאוחרת על יוצר הכרטיס אינה סוגרת כרטיס שדיווח נוסף צורף אליו', async (t) => {
