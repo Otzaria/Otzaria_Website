@@ -111,7 +111,7 @@ export default function OtzariaSoftwareHeader({ showAuth = false, wordmarkHandof
   // ב-animations.css, מקושר לגלילה בלי JS), כדי שהתוכן ייראה עובר מתחת לה ולא נחתך בה.
   return (
     <header className="site-header sticky top-0 z-(--z-sticky) w-full bg-top-bar">
-      <div className="container mx-auto grid h-16 max-w-[76rem] 2xl:max-w-[84rem] grid-cols-[1fr_auto_1fr] items-center gap-4 px-4 md:px-8">
+      <div className="container mx-auto grid h-16 max-w-[76rem] 2xl:max-w-[84rem] grid-cols-[1fr_auto_1fr] items-center gap-2 lg:gap-4 px-4 md:px-8">
         <div className="col-start-1 flex justify-self-start">
           <HeaderLogo handoff={wordmarkHandoff} />
         </div>

@@ -6,10 +6,11 @@ import { DEFAULT_EDITOR_PREFS, mergeEditorPrefs } from '@/hooks/editorPrefs'
 
 const sample = () => screen.getByLabelText('דוגמה: אותיות דומות')
 
-function Harness({ onClose = () => {}, spy = () => {} }) {
+function Harness({ onClose = () => {}, spy = () => {}, viewOnly = false }) {
   const [prefs, setPrefs] = useState(DEFAULT_EDITOR_PREFS)
   return (
     <DisplaySettingsSheet
+      viewOnly={viewOnly}
       value={prefs}
       onChange={(patch) => { spy(patch); setPrefs((p) => mergeEditorPrefs(p, patch)) }}
       onClose={onClose}
@@ -18,6 +19,15 @@ function Harness({ onClose = () => {}, spy = () => {} }) {
 }
 
 describe('DisplaySettingsSheet', () => {
+  it('viewOnly (עמוד הדוגמה): בלי מעקב מילה ומנוחה, וכותרת הטקסט בלי "שאתה מקליד"', () => {
+    render(<Harness viewOnly />)
+    expect(screen.queryByText('מעקב מילה')).toBeNull()
+    expect(screen.queryByText('מנוחה')).toBeNull()
+    expect(screen.queryByText('הטקסט שאתה מקליד')).toBeNull()
+    expect(screen.getByText('הטקסט')).toBeInTheDocument()
+    expect(screen.getByText('ערכת צבעים')).toBeInTheDocument()
+  })
+
   it('גיליון לא מודאלי עם שם; הפוקוס נכנס אליו', () => {
     render(<Harness />)
     const sheet = screen.getByRole('dialog', { name: 'תצוגה ונוחות עיניים' })

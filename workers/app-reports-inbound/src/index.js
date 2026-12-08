@@ -17,6 +17,7 @@ const PENDING_TTL_SECONDS = 14 * 24 * 60 * 60;
 const RETRY_BATCH = 50;
 const PERMANENT = new Set([404, 413, 422]);
 const REPLY_RE = /^reply\+[0-9a-f]{40}@/i;
+const UPDATE_RE = /^(?:updates-(?:software|library|plugins)|[cu]\+[0-9a-f]{24}\.[0-9a-f]{32})@/i;
 const HEADERS = ['auto-submitted', 'precedence', 'x-autoreply', 'x-autorespond', 'x-auto-response-suppress'];
 // אותן תקרות כמו בצילומי המסך של הדיווח (src/lib/app-reports/validation.js באתר)
 const MAX_IMAGES = 5;
@@ -24,9 +25,21 @@ const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_IMAGES_TOTAL_BYTES = 20 * 1024 * 1024;
 const IMAGE_MAGIC = [[0x89, 0x50, 0x4e, 0x47], [0xff, 0xd8, 0xff], [0x47, 0x49, 0x46, 0x38]];
 
+// הסיבה נכתבת בכותרת של המייל המועבר (forward שומר רק כותרות X-), ונראית בתיבה ב"הצגת המקור".
+// כך אפשר להבחין בתיבה בין מייל שה-Worker העביר לשם (ולמה) לבין מייל שהמדווח שלח אליה ישירות.
+const FORWARD_REASON_HEADER = 'X-Otzaria-Forward-Reason';
+
 async function forwardToHuman(message, env, reason) {
   if (!env.FALLBACK_TO) {
     throw new Error(`No FALLBACK_TO; email was not stored (${reason})`);
+  }
+  console.error(`Forwarding to FALLBACK_TO (${reason})`);
+  try {
+    await message.forward(env.FALLBACK_TO, new Headers({ [FORWARD_REASON_HEADER]: reason }));
+    return;
+  } catch (err) {
+    // הכותרת היא רק לאבחון: אם ההעברה איתה נכשלה, מעבירים בלעדיה כמו קודם
+    console.error(`Forward with reason header failed (${reason}):`, err?.message);
   }
   try {
     await message.forward(env.FALLBACK_TO);
@@ -96,6 +109,19 @@ function splitAttachments(list, html) {
 }
 
 async function buildPayload(message) {
+  if (UPDATE_RE.test(message.to)) {
+    // פקודות הרשמה מכילות את הנושא/הטוקן בכתובת בלבד; אין צורך לקרוא גוף או קבצים.
+    const headers = {};
+    for (const name of HEADERS) {
+      const value = message.headers.get(name);
+      if (value) headers[name] = value;
+    }
+    return {
+      to: message.to, from: message.from, headers,
+      messageId: message.headers.get('message-id') || `updates:${crypto.randomUUID()}`,
+      receivedAt: new Date().toISOString(),
+    };
+  }
   const raw = await new Response(message.raw).arrayBuffer();
   const email = await PostalMime.parse(raw, { attachmentEncoding: 'base64' });
   const html = (email.html || '').slice(0, MAX_TEXT_CHARS);
@@ -120,11 +146,16 @@ async function buildPayload(message) {
   };
 }
 
-/** @returns {Promise<'ok'|'permanent'|'retry'>} */
+/** @returns {Promise<{result:'ok'|'permanent'|'retry', status:number|null}>} status — תשובת האתר (null: לא הגיע אליו) */
 async function deliver(payload, env) {
   let res;
   try {
-    res = await fetch(`${env.SITE_URL.replace(/\/+$/, '')}/api/app-reports/inbound-email`, {
+    const endpoint = UPDATE_RE.test(payload.to) ? '/api/update-notifications/inbound-email' : '/api/app-reports/inbound-email';
+    const siteUrl = env.SITE_URL;
+    // סריקה אחת מהסוף; regex לא מעוגן היה חוזר על רצפי '/' פנימיים בזמן ריבועי.
+    let end = siteUrl.length;
+    while (end > 0 && siteUrl[end - 1] === '/') end -= 1;
+    res = await fetch(`${siteUrl.slice(0, end)}${endpoint}`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -136,12 +167,12 @@ async function deliver(payload, env) {
     });
   } catch (err) {
     console.error('Site unreachable:', err?.message);
-    return 'retry';
+    return { result: 'retry', status: null };
   }
-  if (res.ok) return 'ok';
-  if (PERMANENT.has(res.status)) return 'permanent';
+  if (res.ok) return { result: 'ok', status: res.status };
+  if (PERMANENT.has(res.status)) return { result: 'permanent', status: res.status };
   console.error(`Site answered ${res.status}; will retry`);
-  return 'retry';
+  return { result: 'retry', status: res.status };
 }
 
 const pendingKey = (payload) => `pending:${payload.receivedAt}:${crypto.randomUUID()}`;
@@ -160,8 +191,9 @@ const worker = {
       message.setReject('Email delivery is disabled in this health-only Preview');
       return;
     }
-    if (!REPLY_RE.test(message.to) || message.rawSize > MAX_RAW_BYTES) {
-      await forwardToHuman(message, env, 'not a reply address or too large');
+    const known = REPLY_RE.test(message.to) || UPDATE_RE.test(message.to);
+    if (!known || message.rawSize > MAX_RAW_BYTES) {
+      await forwardToHuman(message, env, known ? 'too large' : 'not a reply address');
       return;
     }
     let payload;
@@ -172,7 +204,7 @@ const worker = {
       await forwardToHuman(message, env, 'parse failed');
       return;
     }
-    const result = await deliver(payload, env);
+    const { result, status } = await deliver(payload, env);
     if (result === 'retry') {
       const serialized = JSON.stringify(payload);
       // MIME בינארי תקין יכול להפוך ל-JSON/base64 גדול מתקרת הערך של KV.
@@ -188,7 +220,7 @@ const worker = {
         await forwardToHuman(message, env, 'retry storage failed');
       }
     } else if (result === 'permanent') {
-      await forwardToHuman(message, env, 'rejected by site');
+      await forwardToHuman(message, env, `rejected by site (HTTP ${status})`);
     }
   },
 
@@ -199,11 +231,12 @@ const worker = {
     for (const { name } of keys) {
       const payload = await env.PENDING.get(name, 'json');
       if (!payload) continue;
-      const result = await deliver(payload, env);
+      const { result, status } = await deliver(payload, env);
       if (result === 'ok') {
         await env.PENDING.delete(name);
       } else if (result === 'permanent') {
         // המייל המקורי כבר אינו זמין להעברה; נשאר ב-KV עד התפוגה לבדיקה ידנית
+        console.error(`Retry of ${name} rejected by site (HTTP ${status}); kept as failed:`);
         await env.PENDING.put(name.replace(/^pending:/, 'failed:'), JSON.stringify(payload), { expirationTtl: PENDING_TTL_SECONDS });
         await env.PENDING.delete(name);
       } else {

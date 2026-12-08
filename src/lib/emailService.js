@@ -15,6 +15,9 @@ import { REPLY_ABOVE_MARKER } from '@/lib/app-reports/inbound';
 import { hebrewDays, PAGE_RELEASE_AFTER_DAYS, PAGE_REMIND_AFTER_DAYS } from '@/lib/pageClaimPolicy';
 import { appReportMailBranding } from '@/lib/app-reports/mail-text';
 
+// הודעות העדכונים נבנות כאן; השליחה נעשית בתור המנות המשותף.
+export { buildUpdateNotificationMail } from '@/lib/update-notifications/mail';
+
 // Transporter מרכזי — הגדרות TLS/timeouts מאוחדות ב-src/lib/smtp-transport.js
 function createTransporter() {
     return createSmtpTransport();
@@ -600,13 +603,17 @@ function buildAppReportMailHtml({ heading, bodyHtml, ctaUrl, ctaLabel, unsubscri
 
 // עדכון למדווח שה-issue של הדיווח שלו על התוכנה נסגר
 // closingComment — התגובה שאיתה נסגר ה-issue (אם יש), מוצגת למדווח כלשונה
-export async function sendAppReportClosedNotification({ to, product, reportTitle, issueUrl, reasonText, closingComment, unsubscribeUrl }) {
+// replyTo — כתובת reply+ של הדיווח (src/lib/app-reports/state-change.js): מדווחים עונים למייל הזה
+// (על תגובת הסגירה, או על שאלה שנשלחה לפניו), והתשובה צריכה להגיע ל-issue כמו תשובה לפנייה.
+// בלעדיה — המענה הכללי, והמייל זהה לקודם.
+export async function sendAppReportClosedNotification({ to, product, reportTitle, issueUrl, reasonText, closingComment, unsubscribeUrl, replyTo }) {
     try {
         if (!to) return { sent: false, reason: 'missing_recipient_email' };
         const brand = appReportMailBranding(product);
         const html = buildAppReportMailHtml({
             brandName: brand.brandName,
             heading: 'עדכון על הדיווח ששלחת',
+            replyMarker: Boolean(replyTo),
             bodyHtml: `
                 <p style="font-size: 16px; line-height: 1.8;">שלום,</p>
                 <p style="font-size: 16px; line-height: 1.8;">${escapeHtml(reasonText)}</p>${closingComment ? `
@@ -616,7 +623,8 @@ export async function sendAppReportClosedNotification({ to, product, reportTitle
                 </div>` : ''}
                 <div style="background-color: #f0f0f0; padding: 16px; border-radius: 8px; margin: 20px 0;">
                     <p style="margin: 0;"><strong>הדיווח:</strong> ${escapeHtml(reportTitle || '')}</p>
-                </div>
+                </div>${replyTo ? `
+                <p style="font-size: 16px; line-height: 1.8;">התשובה שלך ותמונות שתצרף עשויות להתפרסם בדיון על הדיווח ב־GitHub.</p>` : ''}
                 <p style="font-size: 16px; line-height: 1.8;">${escapeHtml(brand.thanksLine)}</p>`,
             ctaUrl: issueUrl,
             ctaLabel: 'לצפייה בדיון',
@@ -625,7 +633,7 @@ export async function sendAppReportClosedNotification({ to, product, reportTitle
         await createTransporter().sendMail({
             from: { name: brand.fromName, address: process.env.SMTP_FROM },
             to,
-            replyTo: getDefaultReplyTo(),
+            replyTo: replyTo || getDefaultReplyTo(),
             subject: `עדכון על הדיווח שלך: ${reportTitle || 'דיווח על התוכנה'}`,
             html,
             ...(unsubscribeUrl ? { list: { unsubscribe: unsubscribeUrl } } : {}),

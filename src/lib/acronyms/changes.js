@@ -6,6 +6,31 @@
  */
 import { cloneState } from './dump.js'
 import { aliasKey, aliasProblem, normalizeAlias, normalizeBookTitle } from './normalize.js'
+import { RULE_KIND_INFO, describeRule, normalizeRuleText, ruleProblem, sameRule } from './aliasRules.js'
+
+/** שינוי בכלל כללי (AliasRules), מזוהה לפי (kind, pattern, replacement) ולא לפי id. */
+export const isRuleOp = (op) => op?.type === 'rule-add' || op?.type === 'rule-remove'
+
+const findRuleIds = (rules, key) => {
+  const ids = []
+  for (const [id, r] of rules) if (sameRule(r, key)) ids.push(id)
+  return ids
+}
+
+function validateRuleOp(raw, state, where) {
+  if (raw.type === 'rule-remove') {
+    const key = { kind: raw.kind, pattern: raw.pattern, replacement: raw.replacement ?? '' }
+    // כלל שכבר נמחק ב-master (סל ישן) אינו שגיאה: applyChangeSet מסמן אותו "כבר נמחק" ולא פוסל את כל הסל.
+    if (findRuleIds(state.rules || new Map(), key).length === 0) {
+      const problem = ruleProblem({ ...key, pattern: normalizeRuleText(key.pattern), replacement: normalizeRuleText(key.replacement) })
+      if (typeof raw.pattern !== 'string' || problem) return { error: `${where}: הכלל "${describeRule(key)}" לא נמצא` }
+    }
+    return { op: { type: 'rule-remove', ...key } }
+  }
+  const op = { type: 'rule-add', kind: String(raw.kind ?? ''), pattern: normalizeRuleText(raw.pattern), replacement: normalizeRuleText(raw.replacement) }
+  const problem = ruleProblem(op)
+  return problem ? { error: `${where}: ${problem}` } : { op }
+}
 
 export const MAX_OPS_PER_CHANGE_SET = 2000
 const MAX_TITLE_LENGTH = 300
@@ -88,6 +113,12 @@ export function validateChangeSet(rawOps, state) {
   const ops = []
   for (const [i, raw] of rawOps.entries()) {
     const where = `שינוי ${i + 1}`
+    if (isRuleOp(raw)) {
+      const checked = validateRuleOp(raw, state, where)
+      if (checked.error) return checked
+      ops.push(checked.op)
+      continue
+    }
     const book = normalizeBookTitle(raw?.book)
     if (!book || book.length > MAX_TITLE_LENGTH) return { error: `${where}: שם ספר חסר או ארוך מדי` }
     const bookId = index.bookIdByTitle.get(book)
@@ -127,6 +158,7 @@ export function applyChangeSet(baseState, ops, excluded = []) {
   const touchedAcronyms = new Set()
   const skip = new Set(excluded)
   const results = []
+  let nextRuleId = maxKey(state.rules) + 1
   const hasKey = (bookId, text, exceptLinkId) =>
     index.linksOf(bookId).some((l) => l.id !== exceptLinkId && aliasKey(l.text) === aliasKey(text))
 
@@ -136,6 +168,19 @@ export function applyChangeSet(baseState, ops, excluded = []) {
       continue
     }
     const push = (r) => results.push({ op, index: i, ...r })
+    if (isRuleOp(op)) {
+      const ids = findRuleIds(state.rules, op)
+      if (op.type === 'rule-add' && ids.length === 0) {
+        state.rules.set(nextRuleId++, { kind: op.kind, pattern: op.pattern, replacement: op.replacement })
+        push({ status: 'applied' })
+      } else if (op.type === 'rule-remove' && ids.length > 0) {
+        for (const id of ids) state.rules.delete(id)
+        push({ status: 'applied' })
+      } else {
+        push({ status: 'noop', reason: op.type === 'rule-add' ? 'כבר קיים' : 'כבר נמחק' })
+      }
+      continue
+    }
     let bookId = index.bookIdByTitle.get(op.book)
     if (op.type === 'add') {
       if (bookId === undefined) bookId = index.addBook(op.book)
@@ -213,9 +258,14 @@ export function planAddAliases(books, find, replace) {
 // כינוי כקוד; טקסט שיש בו ` נשאר כמות שהוא כדי לא לשבור את הסימון
 const code = (text) => (String(text).includes('`') ? String(text) : `\`${text}\``)
 
-const ACTION = { add: '➕ הוספה', remove: '➖ מחיקה', rename: '✏️ עריכה' }
+const ACTION = { add: '➕ הוספה', remove: '➖ מחיקה', rename: '✏️ עריכה', 'rule-add': '➕ כלל חדש', 'rule-remove': '➖ מחיקת כלל' }
 
 function describe({ op, reason }) {
+  if (isRuleOp(op)) {
+    const rule = op.kind === 'novellae_prefix' ? code(op.pattern) : `${code(op.pattern)} ← ${op.replacement ? code(op.replacement) : '_(השמטה)_'}`
+    const text = `${ACTION[op.type]} (${RULE_KIND_INFO[op.kind]?.label || op.kind}): ${rule}`
+    return `${op.type === 'rule-remove' ? `~~${text}~~` : text}${reason ? ` _(${reason})_` : ''}`
+  }
   const what = op.type === 'add' ? code(op.alias) : op.type === 'remove' ? `~~${code(op.alias)}~~` : `${code(op.from)} ← ${code(op.to)}`
   return `${ACTION[op.type]}: ${what}${reason ? ` _(${reason})_` : ''}`
 }
@@ -223,11 +273,17 @@ function describe({ op, reason }) {
 // הסימן בסוף השורה מזהה את הפעולה כשמישהו מסמן או מסיר סימון ב-GitHub (parseExcluded)
 const item = (r) => `- [${r.status === 'excluded' ? ' ' : 'x'}] ${describe(r)} <!-- op:${r.index} -->`
 
+const RULES = Symbol('rules') // קבוצת שינויי הכללים בגוף ה-PR, לפני הספרים
+
 function bookLines(byBook, keep, line) {
   const lines = []
   for (const [book, list] of byBook) {
     const mine = list.filter(keep)
     if (mine.length === 0) continue
+    if (book === RULES) {
+      lines.push('', '**כללים כלליים** _(טבלת AliasRules)_', ...mine.map(line))
+      continue
+    }
     lines.push('', `**${book}**${mine.some((r) => r.op.newBook) ? ' _(ספר חדש)_' : ''}`, ...mine.map(line))
   }
   return lines
@@ -238,17 +294,20 @@ function bookLines(byBook, keep, line) {
  * השפעה מקופלות בסוף. maxLength מקצר בשורות שלמות, כדי שאף פעולה לא תוצג חלקית.
  */
 export function summarizeChangeSet(results, { maxLength = Infinity } = {}) {
-  const byBook = new Map()
+  const byBook = new Map(results.some((r) => isRuleOp(r.op)) ? [[RULES, []]] : [])
   for (const r of results) {
-    const list = byBook.get(r.op.book) || []
+    const key = isRuleOp(r.op) ? RULES : r.op.book
+    const list = byBook.get(key) || []
     list.push(r)
-    byBook.set(r.op.book, list)
+    byBook.set(key, list)
   }
-  const counts = { add: 0, remove: 0, rename: 0, noop: 0, excluded: 0 }
-  for (const r of results) counts[r.status === 'applied' ? r.op.type : r.status]++
+  const counts = { add: 0, remove: 0, rename: 0, rules: 0, noop: 0, excluded: 0 }
+  for (const r of results) counts[r.status !== 'applied' ? r.status : isRuleOp(r.op) ? 'rules' : r.op.type]++
   const applied = counts.add + counts.remove + counts.rename
-  const books = new Set(results.filter((r) => r.status === 'applied').map((r) => r.op.book)).size
-  const head = `**${applied} שינויים ב-${books} ספרים**: ${counts.add} הוספות, ${counts.remove} מחיקות, ${counts.rename} עריכות` +
+  const books = new Set(results.filter((r) => r.status === 'applied' && !isRuleOp(r.op)).map((r) => r.op.book)).size
+  const rulesPart = counts.rules ? `**${counts.rules} שינויים בכללים הכלליים**` : ''
+  const booksPart = applied || !counts.rules ? `**${applied} שינויים ב-${books} ספרים**: ${counts.add} הוספות, ${counts.remove} מחיקות, ${counts.rename} עריכות` : ''
+  const head = [rulesPart, booksPart].filter(Boolean).join('; ') +
     (counts.excluded ? `; ${counts.excluded} שהסימון שלהם הוסר` : '') +
     (counts.noop ? `; ועוד ${counts.noop} ללא השפעה.` : '.')
   const NOTE = '\n\n… הרשימה קוצרה. הפירוט המלא נמצא ב-diff ובתגובת ההבדלים.'

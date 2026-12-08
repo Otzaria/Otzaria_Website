@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PRODUCTS, PRODUCT_KEYS, DEFAULT_PRODUCT, isProductKey, productOf, getProduct, productFilter, productByRepo,
+  originProductOf, originProductFilter,
 } from './products.js';
 import { validateAppReport } from './validation.js';
 import { computeContentHash } from './hashes.js';
@@ -164,4 +165,18 @@ test('מיתוג המיילים: אוצריא כמו קודם; עדכוני או
   assert.deepEqual(appReportMailBranding('offline-update'), {
     brandName: 'עדכוני אוצריא', fromName: 'עדכוני אוצריא', teamName: 'צוות עדכוני אוצריא', thanksLine: 'תודה שעזרת לשפר את עדכוני אוצריא!',
   });
+});
+
+test('המוצר המקורי של דיווח שה-issue שלו הועבר נלקח מההיסטוריה, ובלי היסטוריה הוא המוצר עצמו', () => {
+  assert.equal(originProductOf({ product: 'offline-update', locationHistory: [{ product: 'otzaria' }, { product: 'offline-update' }] }), 'otzaria');
+  assert.equal(originProductOf({ product: 'offline-update' }), 'offline-update');
+  assert.equal(originProductOf({}), DEFAULT_PRODUCT);
+  assert.equal(originProductOf({ product: 'otzaria', locationHistory: [{ product: 'constructor' }] }), 'otzaria');
+});
+
+test('originProductFilter: דיווחים של המוצר שלא הועברו, או שנשלחו ממנו והועברו', () => {
+  assert.deepEqual(originProductFilter('offline-update'), { $or: [
+    { product: 'offline-update', 'locationHistory.0': { $exists: false } }, { 'locationHistory.0.product': 'offline-update' },
+  ] });
+  assert.deepEqual(originProductFilter('nope'), originProductFilter(DEFAULT_PRODUCT));
 });

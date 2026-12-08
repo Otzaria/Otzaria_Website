@@ -1,7 +1,7 @@
 /**
  * תוויות מצב בולטות לממשק המתנדבים (טהור, משותף לרשימה ולדף הדיווח).
  */
-import { isFinalState } from './states.js';
+import { isFinalState, TRIAL_RULE_LABEL } from './states.js';
 
 const RETRY_EXHAUSTED = new Set(['retries_exhausted', 'deadline_exhausted', 'lease_expired_repeatedly']);
 const NOT_CONFIGURED = new Set([
@@ -20,6 +20,7 @@ export function deriveLabels(r) {
   const appr = r.approval || {};
 
   if (appr.authority === 'service' && appr.scope === 'technical_only') add('technical_only', 'אושר טכנית בלבד', 'info');
+  if (typeof v.trialRule === 'string' && v.trialRule) add('trial_rule', TRIAL_RULE_LABEL, 'info');
   if (handoff === 'needs_content_review') add('needs_content', 'נדרש אישור תוכן', 'warn');
   if (NOT_CONFIGURED.has(handoff) || v.status === 'skipped_service_disabled') add('service_off', 'שירות בדיקה חיצונית עצמאית אינו מוגדר', 'info');
   if (v.status === 'queued' && v.attempts > 0) add('retry_wait', 'ממתין לניסיון חוזר', 'warn');

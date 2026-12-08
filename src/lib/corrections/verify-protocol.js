@@ -70,6 +70,9 @@ export function buildVerifyRequest({ report, revision, requestId, requestedScope
 
 export const MAX_EVIDENCE = 24;
 const EVIDENCE_SUPPORTS = new Set(['fix', 'original', 'neither']);
+export const EVIDENCE_ROLES = Object.freeze(['same_work_witness', 'quotation', 'weak_lexical']);
+export const COPY_OF_PREFIX = 'copy_of:';
+export const MAX_COPY_GROUP = 40;
 const clipText = (v, n) => (typeof v === 'string' ? v.slice(0, n) : typeof v === 'number' && Number.isFinite(v) ? String(v).slice(0, n) : null);
 
 /**
@@ -86,11 +89,37 @@ export function sanitizeEvidence(list) {
       page: clipText(e.page, 40), snippet: clipText(e.snippet, 400), supports: EVIDENCE_SUPPORTS.has(e.supports) ? e.supports : null,
       score: typeof e.score === 'number' && Number.isFinite(e.score) ? e.score : null, assetId: clipText(e.assetId, 128),
     };
+    // התפקיד נוסף רק כשהוא מוכר: ראיה בלי role נשמרת בדיוק כמו קודם
+    const role = sanitizeEvidenceRole(e.role);
+    if (role) item.role = role;
     if (!item.kind && !item.snippet) continue;
     out.push(item);
     if (out.length >= MAX_EVIDENCE) break;
   }
   return out;
+}
+
+/**
+ * תפקיד הראיה (evidence[].role) להצגה בלבד: אחד הערכים המוכרים, או `copy_of:<קבוצה>` עם קבוצה לא ריקה עד 40 תווים
+ * (בלי תווי בקרה). כל דבר אחר → null. אינו משפיע על ההחלטה או הניתוב.
+ */
+export function sanitizeEvidenceRole(v) {
+  if (typeof v !== 'string') return null;
+  if (EVIDENCE_ROLES.includes(v)) return v;
+  if (!v.startsWith(COPY_OF_PREFIX)) return null;
+  const group = cleanLine(v.slice(COPY_OF_PREFIX.length), MAX_COPY_GROUP);
+  return group ? `${COPY_OF_PREFIX}${group}` : null;
+}
+
+const TRIAL_RULE_RE = /^[a-z][a-z0-9_]{0,63}$/;
+/**
+ * הכלל שבניסיון שהכריע את האישור (`trial_rule`): מזהה פשוט באותיות לטיניות קטנות, ספרות וקו תחתון, עד 64 תווים.
+ * רק בהחלטת approved; אחרת, או ערך פגום → null. כשקיים — הפרסום של אותו דיווח רק ב-PR (worker.js), בלי קשר למצב הכללי.
+ */
+export function sanitizeTrialRule(v, decision) {
+  if (decision !== 'approved' || typeof v !== 'string') return null;
+  const t = v.trim();
+  return TRIAL_RULE_RE.test(t) ? t : null;
 }
 
 export const MAX_EXPLANATION_TEXT = 600;
@@ -202,6 +231,7 @@ export function validateVerifyResponse(body, { request, currentGeneration, siteA
       candidates,
       evidence: sanitizeEvidence(body.evidence),
       volunteerExplanation: sanitizeVolunteerExplanation(body.volunteer_explanation),
+      trialRule: sanitizeTrialRule(body.trial_rule, body.decision),
       workflowGeneration: body.workflow_generation,
     },
   };

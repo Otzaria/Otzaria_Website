@@ -793,6 +793,8 @@ async function applyServiceDecision({ job, report, rev, source, value, authority
     'verification.evidence': value.evidence ?? [],
     // הסבר אוטומטי (volunteer_explanation): תצוגה בלבד; null מנקה הסבר של בדיקה קודמת
     'verification.volunteerExplanation': value.volunteerExplanation ?? null,
+    // כלל בניסיון (trial_rule) שהכריע את האישור — לתצוגה; null מנקה כלל של בדיקה קודמת
+    'verification.trialRule': value.trialRule ?? null,
   };
   let update;
   let changeId = null;
@@ -805,6 +807,8 @@ async function applyServiceDecision({ job, report, rev, source, value, authority
       path: c.path, baseCommitSha: c.baseCommitSha, baseBlobSha: c.baseBlobSha, lineIndex: c.lineIndex, originalLine: c.originalLine,
       newLine: c.newLine, changeDigest: computeChangeDigest({ path: c.path, base_blob_sha: c.baseBlobSha, line_index: c.lineIndex, original_line: c.originalLine, new_line: c.newLine }),
       createdBy: 'service', serviceChangeId: c.changeId,
+      // אישור של כלל בניסיון: החבילה מתפרסמת רק ב-PR, גם כשמצב הפרסום הכללי direct (processPublishJob)
+      publishMode: value.trialRule ? 'pr' : null, trialRule: value.trialRule ?? null,
     });
     update = {
       $set: {
@@ -861,6 +865,7 @@ async function applyServiceDecision({ job, report, rev, source, value, authority
   }
   await logEvent(report._id, 'service_decision', { kind: 'service' }, report.workflowGeneration + 1, {
     decision: value.decision, scope: value.approvalScope, reasonCode: value.reasonCode, route: route.route, handoff: route.handoffReason ?? null, authorityExceeded, changeId,
+    trialRule: value.trialRule ?? null,
   });
   await finishJob(job, 'done', route.route);
   // "כבר תוקן" שאומת מקומית אחרי החלטת השירות — אותה הודעה למדווח כמו בסגירה האוטומטית של האתר; רק אחרי שהכתיבה
@@ -894,6 +899,16 @@ async function markPublishOutcome({ report, job, attempt, outcome, config, now }
   if (job) await finishJob(job, 'done', outcome.status);
 }
 
+/**
+ * מצב הפרסום של חבילה: חבילה שסומנה 'pr' (אישור של כלל בניסיון) — תמיד PR, גם כשהמצב הכללי direct; בלי סימון —
+ * המצב הכללי. ערך אחר בחבילה → null (נכשל סגור: אין כתיבה ישירה). המצב הכללי disabled נבדק לפני כן.
+ */
+export function publishModeFor(change, config) {
+  const forced = change?.publishMode ?? null;
+  if (forced === null) return config.publish.mode;
+  return forced === 'pr' ? 'pr' : null;
+}
+
 export async function processPublishJob(job, { config, deps, now }) {
   const report = await ErrorReport.findById(job.report).lean();
   // כל ניסיון שהתחיל ולא תועד (גם לחבילה קודמת) נבדק מול GitHub לפני כתיבה נוספת.
@@ -925,7 +940,14 @@ export async function processPublishJob(job, { config, deps, now }) {
   );
   if (held.matchedCount !== 1) return 'lease_lost';
   const client = publishClient(config, deps);
-  const target = { branch: config.publish.branch, mode: config.publish.mode, maxRefRetries: config.publish.maxRefRetries };
+  const mode = publishModeFor(change, config);
+  if (!mode) {
+    // ערך לא מוכר בחבילה: לעולם לא נופלים לכתיבה ישירה — הדיווח עובר לידני
+    await ErrorReport.updateOne({ _id: report._id }, { $set: { 'publish.status': 'failed', 'publish.lastError': 'invalid_change_publish_mode', 'publish.updatedAt': now, ...manualQueueSet('publish_failed', now) } });
+    await finishJob(job, 'failed', 'invalid_change_publish_mode');
+    return 'failed';
+  }
+  const target = { branch: config.publish.branch, mode, maxRefRetries: config.publish.maxRefRetries };
   const authority = report.approval?.authority;
 
   if (pendingAttempt) {
