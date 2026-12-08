@@ -99,11 +99,13 @@ const ErrorReportSchema = new mongoose.Schema({
     completedAt: Date,
     // ראיות השירות (evidence[], חוזה B): להצגה למתנדבים בלבד
     evidence: {
-      type: [{ kind: String, source: String, edition: String, ref: String, page: String, snippet: String, supports: String, score: Number, assetId: String, _id: false }],
+      type: [{ kind: String, source: String, edition: String, ref: String, page: String, snippet: String, supports: String, score: Number, assetId: String, role: String, _id: false }],
       default: undefined,
     },
     // הסבר אוטומטי של מודל שפה (volunteer_explanation): להצגה למתנדבים בלבד, אינו משפיע על ההחלטה
     volunteerExplanation: { type: { text: String, model: String, note: String, _id: false }, default: undefined },
+    // כלל בניסיון שהכריע אישור (trial_rule): הפרסום של האישור הזה רק ב-PR, בלי קשר למצב הפרסום הכללי
+    trialRule: { type: String, default: undefined },
     // המשימה הפעילה (worker.js): מזהה המשימה, ה-fence של התפיסה הנוכחית ותוקף ה-lease שלה (לעולם לא מאוחר מזה
     // שבמשימה). כל כתיבת החלטה מותנית בו — fence זהה ו-lease בתוקף ברגע הכתיבה; ביטול, השהיה, מתנדב או מעבר לידני
     // מנקים אותו באותו עדכון אטומי.

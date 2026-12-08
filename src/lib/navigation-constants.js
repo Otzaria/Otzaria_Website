@@ -48,6 +48,7 @@ export const FOOTER_QUICK_LINKS = [
   { href: '/', label: 'אוצריא - תוכנה', icon: 'link' },
   { href: '/library', label: 'הספרייה', icon: 'link' },
   { href: '/library/users', label: 'משתמשים', icon: 'link' },
+  { href: '/updates', label: 'עדכונים במייל', icon: 'mail' },
   { href: '/library/dashboard', label: 'האזור האישי', icon: 'link' }
 ]
 

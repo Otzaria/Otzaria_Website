@@ -65,6 +65,10 @@ jobs:
             src/app/api/page-content \
             'src/app/library/books/[path]/[pageNumber]/page.offline.test.jsx' \
             'src/app/library/books/[path]/[pageNumber]/page.refresh.test.jsx' \
+            'src/app/library/books/[path]/example/page.test.jsx' \
+            src/components/editor/TextEditor.editing.test.jsx \
+            src/components/editor/v2/RichTextArea.test.jsx \
+            src/components/editor/v2/DisplaySettingsSheet.test.jsx \
             src/components/editor/v2/editorStatusText.test.js \
             --reporter=default --reporter=json --outputFile.json=build/book-offline-qa/tests.json \
             2>&1 | tee build/book-offline-qa/tests.log

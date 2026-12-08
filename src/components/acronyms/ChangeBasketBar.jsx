@@ -1,8 +1,11 @@
 'use client'
 
 import { useState } from 'react'
+import { RULE_KIND_INFO, describeRule } from '@/lib/acronyms/aliasRules'
+import { isRuleOp } from '@/lib/acronyms/changes'
 
 function describe(op) {
+  if (isRuleOp(op)) return `${op.type === 'rule-add' ? 'כלל חדש' : 'מחיקת כלל'} (${RULE_KIND_INFO[op.kind]?.label || op.kind}): ${describeRule(op)}`
   if (op.type === 'add') return `הוספה: ${op.alias}`
   if (op.type === 'remove') return `מחיקה: ${op.alias}`
   return `עריכה: ${op.from} ← ${op.to}`
@@ -15,7 +18,8 @@ function describe(op) {
 export default function ChangeBasketBar({ basket, limit, submitting, onRemove, onClear, onSubmit }) {
   const [open, setOpen] = useState(false)
   if (basket.length === 0) return null
-  const books = new Set(basket.map((o) => o.book)).size
+  const books = new Set(basket.filter((o) => !isRuleOp(o)).map((o) => o.book)).size
+  const ruleCount = basket.filter(isRuleOp).length
   const tooBig = basket.length > limit
 
   return (
@@ -26,7 +30,7 @@ export default function ChangeBasketBar({ basket, limit, submitting, onRemove, o
             {basket.map((op, i) => (
               <div key={i} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
                 <span>
-                  <span className="font-medium">{op.book}</span>
+                  <span className="font-medium">{isRuleOp(op) ? 'כללים כלליים' : op.book}</span>
                   {op.newBook && <span className="text-on-surface/60"> (ספר חדש)</span>}: {describe(op)}
                 </span>
                 <button type="button" onClick={() => onRemove(i)} aria-label="הסרה מהסל" className="p-1 rounded hover:bg-surface-variant">
@@ -38,7 +42,7 @@ export default function ChangeBasketBar({ basket, limit, submitting, onRemove, o
         )}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button type="button" onClick={() => setOpen((v) => !v)} className="text-on-surface font-medium">
-            {basket.length} שינויים ב-{books} ספרים {open ? '▲' : '▼'}
+            {basket.length - ruleCount} שינויים ב-{books} ספרים{ruleCount ? ` ו-${ruleCount} בכללים` : ''} {open ? '▲' : '▼'}
           </button>
           {tooBig && <span className="text-sm text-danger-700">אפשר לשלוח עד {limit} שינויים בבת אחת; הסירו {basket.length - limit} מהסל.</span>}
           <div className="flex items-center gap-2">

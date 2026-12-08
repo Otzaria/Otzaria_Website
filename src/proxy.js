@@ -174,8 +174,8 @@ export default async function proxy(req, event) {
     return isApi ? blockResponseJson(retry) : blockResponse(retry);
   }
 
-  // The disabled hub must return the same 404 for guests and signed-in viewers.
-  // Check before withAuth, which otherwise redirects guests before invoking its handler.
+  // Check before withAuth: it otherwise redirects guests before invoking its handler.
+  // Rewriting to an absent route returns a real 404 before the library's Suspense boundary starts streaming.
   if (isDevhubPath(path) && !isDevhubEnabled()) return NextResponse.rewrite(new URL('/developers-hub-disabled', req.url));
 
   // העברה ללוגיקת ההרשאות הקיימת.

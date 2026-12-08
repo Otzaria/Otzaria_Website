@@ -3,6 +3,7 @@
  */
 import { PRODUCTS, DEFAULT_PRODUCT } from './products.js';
 import { getGithubToken } from '../github/botToken.js';
+import { updateReplyDomain } from '../update-notifications/topics.js';
 
 export const DEFAULT_REPO = PRODUCTS[DEFAULT_PRODUCT].repo;
 export const PUBLIC_SITE_URL = 'https://otzaria.org';
@@ -19,6 +20,7 @@ function positiveMinutes(raw, fallback) {
 }
 
 export function getAppReportsConfig(env = process.env) {
+  const inboundSecret = (env.APP_REPORTS_INBOUND_SECRET || '').trim() || null;
   return {
     // הטוקן של כל כתיבות האתר (github/botToken.js); לבוט יש issues על הריפו של כל מוצר.
     githubToken: getGithubToken(env),
@@ -29,8 +31,8 @@ export function getAppReportsConfig(env = process.env) {
     siteUrl: (env.NEXTAUTH_URL || PUBLIC_SITE_URL).replace(/\/+$/, ''),
     // תשובות במייל: הדומיין שה-Email Worker של Cloudflare מקבל עבורו (למשל reply.otzaria.org),
     // והסוד שה-Worker שולח ל-/api/app-reports/inbound-email. בלי שניהם — המענה חוזר ל-SMTP_REPLY_TO.
-    replyDomain: (env.APP_REPORTS_REPLY_DOMAIN || '').trim().toLowerCase() || null,
-    inboundSecret: (env.APP_REPORTS_INBOUND_SECRET || '').trim() || null,
+    replyDomain: inboundSecret ? updateReplyDomain(env) : null,
+    inboundSecret,
     // בדיקה אוטומטית של תקיעות וקריסות לפני הפתיחה (docs/app-reports/TRIAGE.md). בלי הסוד — נפתחות מיד כמו קודם.
     triageSecret: (env.APP_REPORTS_TRIAGE_SECRET || '').trim() || null,
     // repository_dispatch שמעיר את השירות מיד: כברירת מחדל הטוקן של האתר (יש לו הרשאה על מאגר השירות).

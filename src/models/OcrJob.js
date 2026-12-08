@@ -28,6 +28,8 @@ const PageMapEntrySchema = new mongoose.Schema({
   pageNumber: { type: Number },
   expectedUpdatedAt: { type: Date },
   imageSha256: { type: String },
+  // Internal display geometry. Worker envelopes continue to use the existing contract.
+  displayImageSize: { type: [Number], default: undefined },
 }, { _id: false });
 
 // גוף ה-ack שנשמר ומוחזר כמו שהוא לעובד (ack.schema.json בחוזה השירות)
@@ -112,6 +114,7 @@ const OcrJobSchema = new mongoose.Schema({
   taskType: { type: String, default: 'ocr' },
   trainingSelection: { type: new mongoose.Schema({ pageNumbers: [Number], approved: Boolean }, { _id: false }) },
   trainingOptions: { type: new mongoose.Schema({ script: { type: String, enum: ['square', 'rashi'] }, epochs: Number, bookId: String }, { _id: false }) },
+  trainingSourcePdfPages: { type: Number },          // כמה מתמונות האימון רונדרו מה-PDF המקורי (השאר: תמונות האתר)
   requestId: { type: String },                      // מזהה בקשת היצירה מהלקוח (אידמפוטנטיות)
   requestFingerprint: { type: String },             // sha256 של פרמטרי הבקשה — אותו requestId לבקשה אחרת → 409
   workerId: { type: String },

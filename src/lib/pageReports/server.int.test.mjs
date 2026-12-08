@@ -12,6 +12,7 @@ import PageReport from '../../models/PageReport.js'
 import { startMongo } from '../corrections/testing/mongo.js'
 import { buildErrorMarker } from './rules.js'
 import { REPORTS_PER_HOUR } from './shapes.js'
+import { latestReportBooksQuery } from './bookOptions.js'
 import {
   createPageReport, listMyPageReports, listAdminPageReports, decidePageReport, getPageReportForEditor,
   BOOK_ERROR_FORBIDDEN, REPORT_CHANGED_MESSAGE,
@@ -165,6 +166,66 @@ test('רשימת ניהול: דפדוף', async (t) => {
   assert.equal(p2.reports.length, 1)
   assert.equal(p2.hasMore, false)
   assert.equal(p1.reports[0].message, 'm2')
+})
+
+test('בורר הספרים: כל הלשוניות והמצבים גם מחוץ לעמוד, עם שם הספר העדכני', async (t) => {
+  if (db.skip) return t.skip(db.skip)
+  await newError()
+  const second = await Book.create({ name: 'ספר נוסף', slug: 'another-book' })
+  await PageReport.create({ kind: 'message', status: 'handled', book: second._id, bookPath: second.slug,
+    bookName: 'שם ישן', page: page._id, pageNumber: 3, user: claimer._id, message: 'x' })
+  await Book.updateOne({ _id: book._id }, { $set: { name: 'שם מעודכן' } })
+  const listed = await listAdminPageReports(new URLSearchParams('book=sefer-test&limit=1'))
+  assert.equal(listed.reports.length, 1)
+  assert.deepEqual(listed.books.sort((a, b) => a.bookPath.localeCompare(b.bookPath)), [
+    { bookPath: 'another-book', bookName: 'ספר נוסף' },
+    { bookPath: 'sefer-test', bookName: 'שם מעודכן' },
+  ])
+  const unknown = await listAdminPageReports(new URLSearchParams('book=missing-book'))
+  assert.equal(unknown.total, 0)
+  assert.deepEqual(unknown.books.sort((a, b) => a.bookPath.localeCompare(b.bookPath)), listed.books)
+})
+
+test('בורר הספרים: דיווחי ספר שנמחק עדיין ניתנים לסינון לפי הנתיב ההיסטורי', async (t) => {
+  if (db.skip) return t.skip(db.skip)
+  await newError()
+  await Book.deleteOne({ _id: book._id })
+  await Page.deleteMany({ book: book._id })
+  const listed = await listAdminPageReports(new URLSearchParams('book=sefer-test'))
+  assert.equal(listed.total, 1)
+  assert.deepEqual(listed.books, [{ bookPath: 'sefer-test', bookName: 'ספר בדיקה' }])
+})
+
+test('בורר הספרים: אחרי מחיקה נבחר השם ההיסטורי האחרון מבין שני סוגי הדיווח', async (t) => {
+  if (db.skip) return t.skip(db.skip)
+  const first = await newError()
+  await PageReport.collection.updateOne({ _id: (await PageReport.findById(first))._id }, { $set: { createdAt: new Date(1000) } })
+  await PageReport.create({ kind: 'message', status: 'handled', book: book._id, bookPath: book.slug,
+    bookName: 'השם ההיסטורי האחרון', page: page._id, pageNumber: 3, user: claimer._id, message: 'x' })
+  await Book.deleteOne({ _id: book._id })
+  const listed = await listAdminPageReports(new URLSearchParams('book=sefer-test'))
+  assert.deepEqual(listed.books, [{ bookPath: 'sefer-test', bookName: 'השם ההיסטורי האחרון' }])
+})
+
+test('בורר הספרים: האינדקס מדלג על היסטוריית הדיווחים במקום לסרוק ולמיין אותה', async (t) => {
+  if (db.skip) return t.skip(db.skip)
+  const books = await Book.create(Array.from({ length: 10 }, (_, i) => ({ name: `ספר ${i}`, slug: `options-${i}` })))
+  await PageReport.collection.insertMany(Array.from({ length: 1000 }, (_, i) => {
+    const b = books[Math.floor(i / 2) % books.length]
+    return { kind: i % 2 ? 'message' : 'book_error', status: 'pending', book: b._id, bookPath: b.slug,
+      bookName: b.name, page: page._id, pageNumber: 3, user: claimer._id, createdAt: new Date(i) }
+  }))
+  for (const kind of ['message', 'book_error']) {
+    const plan = await latestReportBooksQuery(kind).explain('executionStats')
+    const cursor = plan.stages?.find((stage) => stage.$cursor)?.$cursor || plan
+    assert.equal(cursor.executionStats.nReturned, 10)
+    assert.ok(cursor.executionStats.totalDocsExamined <= 10, JSON.stringify(cursor.executionStats))
+    assert.ok(cursor.executionStats.totalKeysExamined <= 20, JSON.stringify(cursor.executionStats))
+    assert.match(JSON.stringify(cursor.queryPlanner.winningPlan), /DISTINCT_SCAN/)
+  }
+  const listed = await listAdminPageReports(new URLSearchParams('limit=1'))
+  assert.equal(listed.books.length, 10)
+  assert.equal(listed.reports.length, 1)
 })
 
 test('הכרעה בלי החלה: הסימון נשאר בטקסט', async (t) => {

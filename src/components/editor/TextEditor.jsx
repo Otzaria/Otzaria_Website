@@ -31,7 +31,9 @@ const TextEditor = forwardRef(({
   paraFunnel = false,
   // רשות: לחיצה ימנית בשדה טקסט (textarea או התצוגה המעוצבת) — (event, field). בלי ה-prop (העורך
   // הלא-מקוון) — התפריט הרגיל של הדפדפן, בלי שום שינוי
-  onFieldContextMenu
+  onFieldContextMenu,
+  // קריאה בלבד (עמוד הדוגמה): השדות לא ניתנים לעריכה ואין מפריד בין הטורים
+  readOnly = false
 }, ref) => {
   // ה-textarea עצמם (callback ref → state) — שכבת ה-mirror מסנכרנת אליהם את הגלילה
   const [contentTa, setContentTa] = useState(null)
@@ -128,15 +130,20 @@ const TextEditor = forwardRef(({
               className={`flex-1 px-6 py-5 ${surface} border-2 border-surface-variant rounded-lg resize-none focus:outline-none focus:border-primary transition-colors leading-relaxed`}
               dir="rtl"
               spellCheck={false}
+              readOnly={readOnly}
               wrap={wrap}
               {...mirrorTaProps(setRightTa)}
             />, { taEl: rightTa, text: rightColumn, column: 'right', wrapperClass: 'relative flex-1 flex flex-col min-h-0' })}
           </div>
 
-          <div
-            className="w-2 hover:bg-primary/30 cursor-col-resize flex-shrink-0 transition-colors mx-1 rounded-full"
-            onMouseDown={onColumnResizeStart}
-          />
+          {readOnly ? (
+            <div aria-hidden="true" className="w-2 flex-shrink-0 mx-1" />
+          ) : (
+            <div
+              className="w-2 hover:bg-primary/30 cursor-col-resize flex-shrink-0 transition-colors mx-1 rounded-full"
+              onMouseDown={onColumnResizeStart}
+            />
+          )}
 
           <div className="flex flex-col h-full flex-1">
             <div className="flex items-center gap-2 mb-2 px-2">
@@ -157,6 +164,7 @@ const TextEditor = forwardRef(({
               className={`flex-1 px-6 py-5 ${surface} border-2 border-surface-variant rounded-lg resize-none focus:outline-none focus:border-primary transition-colors leading-relaxed`}
               dir="rtl"
               spellCheck={false}
+              readOnly={readOnly}
               wrap={wrap}
               {...mirrorTaProps(setLeftTa)}
             />, { taEl: leftTa, text: leftColumn, column: 'left', wrapperClass: 'relative flex-1 flex flex-col min-h-0' })}
@@ -176,6 +184,7 @@ const TextEditor = forwardRef(({
           className={`w-full h-full px-6 py-5 ${surface} border-2 border-surface-variant rounded-lg resize-none focus:outline-none focus:border-primary transition-colors leading-relaxed`}
           dir="rtl"
               spellCheck={false}
+              readOnly={readOnly}
           wrap={wrap}
           {...mirrorTaProps(setContentTa)}
         />, { taEl: contentTa, text: content, column: 'content', wrapperClass: 'relative w-full h-full' })

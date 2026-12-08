@@ -96,6 +96,20 @@ export const EVIDENCE_KIND_LABELS = {
   lexical: 'מילון ולשון',
   llm: 'מודל שפה',
 }
+// תפקיד הראיה (evidence[].role); copy_of:<קבוצה> — לפי הקידומת
+export const EVIDENCE_ROLE_LABELS = {
+  same_work_witness: 'עד מאותו חיבור',
+  quotation: 'ציטוט בחיבור אחר',
+  copy_of: 'עותק של אותו נוסח (נספר כמקור אחד)',
+  weak_lexical: 'ראיה מילונית חלשה',
+}
+/** תווית לתפקיד ראיה; תפקיד חסר או לא מוכר → null (בלי תווית). */
+export function evidenceRoleLabel(role) {
+  if (typeof role !== 'string' || !role) return null
+  if (role.startsWith('copy_of:')) return EVIDENCE_ROLE_LABELS.copy_of
+  return Object.prototype.hasOwnProperty.call(EVIDENCE_ROLE_LABELS, role) && role !== 'copy_of' ? EVIDENCE_ROLE_LABELS[role] : null
+}
+export const TRIAL_RULE_LABEL = 'כלל בניסיון — PR'
 export const EVIDENCE_SUPPORTS_LABELS = {
   fix: 'תומך בתיקון',
   original: 'תומך בנוסח הקיים',

@@ -28,6 +28,7 @@ const OcrPageResultSchema = new mongoose.Schema({
   outcome: { type: String },               // outcome של התוצאה כולה
   pipelineVersion: { type: String },       // storedPipelineVersion (מקוצר ומנוקה)
   imageSha256: { type: String },           // מה-pageMap — התמונה שנשלחה לעיבוד
+  displayImageSize: { type: [Number], default: undefined },
   textSha256: { type: String },            // sha256 של pages[].text; null כשיש error
   hasText: { type: Boolean },              // התקבל טקסט לא ריק (בלי error)
   receivedAt: { type: Date },              // מועד הקליטה (now של הקליטה)
