@@ -20,6 +20,10 @@ export const DEVHUB_SECTIONS = Object.freeze([
   { id: 'reviews', href: `${DEVHUB_BASE}/reviews`, label: 'תור הסקירה', shortLabel: 'סקירה', icon: 'rate_review', audience: 'member' },
   { id: 'maintainer', href: `${DEVHUB_BASE}/maintainer`, label: 'תצוגת מתחזק', shortLabel: 'מתחזק', icon: 'manage_accounts', audience: 'member' },
   { id: 'glossary', href: `${DEVHUB_BASE}/glossary`, label: 'מילון מונחים', shortLabel: 'מילון', icon: 'label', audience: 'member' },
+  { id: 'triage', href: `${DEVHUB_BASE}/queues/triage`, label: 'דיווחים לטיפול', shortLabel: 'דיווחים', icon: 'bug_report', audience: 'developer' },
+  { id: 'transfer', href: `${DEVHUB_BASE}/queues/transfer`, label: 'תור העברות', shortLabel: 'העברות', icon: 'swap_horiz', audience: 'developer' },
+  { id: 'resolved', href: `${DEVHUB_BASE}/queues/resolved`, label: 'אימות פתרונות', shortLabel: 'אימות', icon: 'fact_check', audience: 'developer' },
+  { id: 'logs', href: `${DEVHUB_BASE}/queues/logs`, label: 'לוגים ואבחון', shortLabel: 'לוגים', icon: 'terminal', audience: 'developer' },
 ])
 
 /** האם הצופה רשאי לראות לשונית מסוג audience */
@@ -42,3 +46,6 @@ export function activeSectionId(pathname, sections = DEVHUB_SECTIONS) {
   }
   return best?.id ?? null
 }
+
+/** ההסבר במסך "אין הרשאה" של התורים הפנימיים */
+export const DEVELOPER_ONLY_TEXT = 'המסך פתוח למפתחים ולמנהל כללי. אם אתה אמור לראות אותו, פנה למנהל האתר.'
