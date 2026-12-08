@@ -1,5 +1,6 @@
 import LegalPage, { LegalHeading } from '@/components/legal/LegalPage'
 import { pageMetadata } from '@/lib/seo'
+import { KEYS, SIGNED_RELEASE } from '@/lib/securityKeys'
 
 export const metadata = pageMetadata({
   title: 'אבטחה ואימות הורדות',
@@ -9,42 +10,6 @@ export const metadata = pageMetadata({
 
 const KEYS_URL = 'https://github.com/Otzaria/otzaria/tree/dev/tool/signing/keys'
 const KEYRING_URL = 'https://github.com/Otzaria/otzaria/blob/dev/tool/signing/keys/keyring.json'
-
-// הטביעות מועתקות מ-tool/signing/keys/keyring.json בריפו otzaria/otzaria; כל שינוי בהן נעשה שם קודם.
-const KEYS = [
-  {
-    purpose: 'מפתח הפצה (OpenPGP) - המפתח הראשי',
-    fingerprint: '9C7D57DB621206A60481CEEEF94CEF2388BF47A1',
-    subkey: 'F0A72246DB3BB6AB52C0D79EE73AA44FC840EA32',
-    detail: 'תת-מפתח החתימה בתוקף עד 7.12.2027',
-    file: 'otzaria-release-signing-key.asc',
-  },
-  {
-    purpose: 'מפתח חבילות Linux RPM (OpenPGP) - המפתח הראשי',
-    fingerprint: '1EAA504101D7C5C0CD4C9502F7162D502065F888',
-    subkey: 'F4E770B7E3DC56D942708A4CAE9EB608FE4A5E86',
-    detail: 'תת-מפתח החתימה בתוקף עד 7.12.2027',
-    file: 'otzaria-linux-rpm-signing-key.asc',
-  },
-  {
-    purpose: 'Windows - תעודת חתימה עצמאית (SHA-256 של התעודה)',
-    fingerprint: 'F7F66F87C62F815442F014C1A6A7D9E591E3B2D21831277F20A4C5C85FD72BDD',
-    detail: 'בתוקף עד 6.12.2029',
-    file: 'otzaria-windows-signing.cer',
-  },
-  {
-    purpose: 'macOS - תעודת חתימה עצמאית (SHA-256 של התעודה)',
-    fingerprint: 'AEEE1E6E0B20546A319E0B90EEBE1E1154DC6C15A4DB5557FF6CA6965DA6D65D',
-    detail: 'בתוקף עד 6.12.2029. אינה Developer ID, והאפליקציה אינה עוברת notarization',
-    file: 'otzaria-macos-signing.crt.pem',
-  },
-  {
-    purpose: 'Android - מפתח ההפצה הקיים (SHA-256 של התעודה)',
-    fingerprint: '3F8F3260622BCC744645700AD9A0E802BD0AB222E865D51310B82347D23774F3',
-    detail: 'בתוקף עד 20.5.2053. מפתח זה לא הוחלף, כדי שעדכונים להתקנות קיימות ימשיכו לעבוד',
-    file: 'otzaria-android-release.cer',
-  },
-]
 
 function Code({ children }) {
   return (
@@ -70,16 +35,28 @@ export default function SecurityPage() {
           אוצריא נבנית ב-GitHub Actions מקוד פתוח. תשתית החתימה והאימות כלולה בקוד של התוכנה, ומפתחות החתימה
           של הפרויקט נוצרו ופורסמו (הטביעות בטבלה למטה).
         </p>
-        <div className="mt-4 rounded-2xl border border-primary/20 bg-primary/5 p-5">
-          <p className="font-bold">
-            נכון ל-7 בדצמבר 2026 עדיין לא פורסמה גרסה חתומה של אוצריא.
-          </p>
-          <p className="mt-2">
-            הגרסה האחרונה שפורסמה, 0.9.98.3+809, יצאה לפני כן ואין בה <Ltr>SHA256SUMS</Ltr> חתום או Attestations,
-            ולכן ההוראות שלמטה לגבי רשימת הגיבובים החתומה ולגבי Attestations יחולו מהגרסה החתומה הראשונה ואילך.
-            חתימת Android של הגרסאות הקיימות היא המפתח שבטבלה, ואותה אפשר לבדוק כבר עכשיו.
-          </p>
-        </div>
+        {SIGNED_RELEASE.publishedTag ? (
+          <div className="mt-4 rounded-2xl border border-primary/20 bg-primary/5 p-5">
+            <p className="font-bold">
+              הגרסה החתומה הראשונה של אוצריא היא <Ltr>{SIGNED_RELEASE.publishedTag}</Ltr>.
+            </p>
+            <p className="mt-2">
+              גרסאות שקדמו לה, עד {SIGNED_RELEASE.latestUnsignedVersion} ובכלל זה, אינן כוללות <Ltr>SHA256SUMS</Ltr> חתום או Attestations,
+              ולכן ההוראות שלמטה לגבי רשימת הגיבובים החתומה ולגבי Attestations אינן חלות עליהן.
+            </p>
+          </div>
+        ) : (
+          <div className="mt-4 rounded-2xl border border-primary/20 bg-primary/5 p-5">
+            <p className="font-bold">
+              נכון ל-{SIGNED_RELEASE.checkedOn} עדיין לא פורסמה גרסה חתומה של אוצריא.
+            </p>
+            <p className="mt-2">
+              הגרסה האחרונה שפורסמה, {SIGNED_RELEASE.latestUnsignedVersion}, יצאה לפני כן ואין בה <Ltr>SHA256SUMS</Ltr> חתום או Attestations,
+              ולכן ההוראות שלמטה לגבי רשימת הגיבובים החתומה ולגבי Attestations יחולו מהגרסה החתומה הראשונה ואילך.
+              חתימת Android של הגרסאות הקיימות היא המפתח שבטבלה, ואותה אפשר לבדוק כבר עכשיו.
+            </p>
+          </div>
+        )}
         <p className="mt-4">כל גרסה חתומה תכלול שלוש שכבות, שאפשר לבדוק כל אחת מהן בנפרד:</p>
         <ol className="list-decimal mr-6 mt-2 space-y-2">
           <li>
@@ -200,14 +177,15 @@ gpg --verify SHA256SUMS.asc SHA256SUMS`}</Code>
         <p className="mb-2">
           מחפשים ב-<Ltr>SHA256SUMS</Ltr> את השם המדויק של הקובץ, ומשווים לגיבוב שמחושב אצלכם. קובץ שאין לו שורה ברשימה אינו מאומת.
         </p>
-        <Code>{`# Linux
+        <Code>{`# Linux (מחשב את הגיבוב; ואפשר גם לבדוק מול הרשימה ישירות)
 sha256sum FILE
+sha256sum --ignore-missing -c SHA256SUMS
 # macOS
 shasum -a 256 FILE
 # Windows PowerShell
 (Get-FileHash .\\FILE -Algorithm SHA256).Hash`}</Code>
         <p className="mt-2">
-          גיבוב רגיל מוכיח שהקובץ זהה לרשימה. רק רשימה <strong>חתומה</strong> (שלב 1) מוכיחה מי פרסם אותה.
+          ההשוואה אינה תלויה באותיות גדולות או קטנות (PowerShell מדפיס אותיות גדולות, ו-<Ltr>SHA256SUMS</Ltr> אותיות קטנות). גיבוב רגיל מוכיח שהקובץ זהה לרשימה. רק רשימה <strong>חתומה</strong> (שלב 1) מוכיחה מי פרסם אותה.
         </p>
 
         <h3 className="mb-2 mt-6 text-lg font-bold">3. המניפסטים החתומים</h3>
@@ -267,7 +245,7 @@ apksigner verify --print-certs otzaria-android.apk`}</Code>
             ל-Attestations, כשיש רשת, מורידים את ההוכחה של הקובץ ואת שורש האמון:
             <Code>{`gh attestation download FILE --repo Otzaria/otzaria
 gh attestation trusted-root > trusted_root.jsonl`}</Code>
-            ואז, בלי רשת, מאמתים מול הקבצים המקומיים (שם קובץ ההוכחה שירד מודפס בפלט ההורדה):
+            ואז, בלי רשת, מאמתים מול הקבצים המקומיים (שם קובץ ההוכחה שירד, מהצורה <Ltr>sha256-…jsonl</Ltr>, מודפס בפלט ההורדה):
             <Code>{`gh attestation verify FILE --repo Otzaria/otzaria \\
   --bundle BUNDLE_FILE.jsonl --custom-trusted-root trusted_root.jsonl`}</Code>
           </li>
@@ -339,7 +317,12 @@ gh attestation trusted-root > trusted_root.jsonl`}</Code>
           <p>
             Otzaria is built by GitHub Actions from open source. A signed release will carry (1) operating-system signatures,
             (2) a checksum list and release manifests signed with the project&apos;s OpenPGP release key, and (3) GitHub Artifact
-            Attestations. <strong>As of 7 December 2026 no signed release has been published yet.</strong>
+            Attestations.{' '}
+            {SIGNED_RELEASE.publishedTag ? (
+              <strong>The first signed release is {SIGNED_RELEASE.publishedTag}; earlier releases are not signed.</strong>
+            ) : (
+              <strong>As of {SIGNED_RELEASE.checkedOnEn} no signed release has been published yet.</strong>
+            )}
           </p>
           <p>
             The Windows and macOS signatures use <strong>self-signed</strong> certificates. A self-signed certificate is{' '}

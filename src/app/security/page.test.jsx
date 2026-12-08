@@ -1,10 +1,11 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 
 vi.mock('@/components/layout/OtzariaSoftwareHeader', () => ({ default: () => null }))
 vi.mock('@/components/layout/OtzariaSoftwareFooter', () => ({ default: () => null }))
 
 import SecurityPage, { metadata } from './page'
+import { SIGNED_RELEASE } from '@/lib/securityKeys'
 
 // הטביעות מועתקות מ-tool/signing/keys/keyring.json ב-Otzaria/otzaria; הטסט נועל אותן כדי ששינוי בדף לא יעבור בשקט.
 const FINGERPRINTS = [
@@ -18,6 +19,8 @@ const FINGERPRINTS = [
 ]
 
 describe('דף האבטחה (/security)', () => {
+  afterEach(() => { SIGNED_RELEASE.publishedTag = null })
+
   it('כתובת קנונית וכותרת h1 אחת', () => {
     expect(metadata.alternates.canonical).toBe('/security')
     render(<SecurityPage />)
@@ -38,6 +41,16 @@ describe('דף האבטחה (/security)', () => {
     expect(text).toMatch(/Gatekeeper/)
     expect(text).toMatch(/עדיין לא פורסמה גרסה חתומה/)
     expect(text).toMatch(/otzaria\.1@gmail\.com/)
+  })
+
+  it('אחרי פרסום גרסה חתומה: "עדיין לא פורסמה" נעלם והתג מופיע (מתג יחיד ב-securityKeys.js)', () => {
+    SIGNED_RELEASE.publishedTag = 'v9.9.9'
+    render(<SecurityPage />)
+    const text = document.body.textContent
+    expect(text).not.toMatch(/עדיין לא פורסמה גרסה חתומה/)
+    expect(text).not.toMatch(/no signed release has been published yet/)
+    expect(text).toContain('v9.9.9')
+    expect(text).toContain('The first signed release is v9.9.9')
   })
 
   it('אין חומר סודי בדף', () => {
