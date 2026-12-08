@@ -445,7 +445,7 @@ export default function PluginEditModal({ plugin, endpoint, onClose, onSuccess }
               checked={requiresService}
               onChange={setRequiresService}
               label="דורש שירות חיצוני"
-              description="השמירה ממירה את התוסף לתוסף שירות ומסתירה אותו מהחנות עד לפרסום אחרי בדיקה. רק מעלה התוסף יכול להגיש את הקבצים בדף השירות. לתוסף שכבר פורסם יש להעלות גרסה גבוהה יותר. ההמרה קבועה, ואחריה זמינות להורדה רק גרסאות שעברו בדיקת שירות."
+              description="השמירה ממירה את התוסף לתוסף שירות ומסתירה אותו מהחנות עד לפרסום אחרי בדיקה. רק מעלה התוסף יכול להגיש את הקבצים בדף השירות. את קובץ התוסף מגישים בדף השירות (לא בחלון זה), ולתוסף שכבר פורסם נדרשת שם גרסה גבוהה יותר. ההמרה קבועה, ואחריה זמינות להורדה רק גרסאות שעברו בדיקת שירות."
             />
           )}
           <FormField id="edit-description" label="תיאור מלא" required>
@@ -480,6 +480,7 @@ export default function PluginEditModal({ plugin, endpoint, onClose, onSuccess }
               <>
                 {plugin.pluginFileName && <p>קובץ נוכחי: <bdi dir="ltr">{plugin.pluginFileName}</bdi></p>}
                 {isAdmin && <p>למנהל, החלפת הקובץ אינה משנה אוטומטית את השדות הידניים. ניתן לשמור על אותה גרסה אך לא לשנמך, והמזהה (id) ב-manifest.json חייב להישאר זהה.</p>}
+                {requiresService && <p>בהמרה לתוסף שירות אין להעלות קובץ כאן; הוא מוגש בדף השירות.</p>}
                 {!isAdmin && <p>אם מעלים קובץ חדש, הגרסה תזוהה אוטומטית מ-manifest.json ועליה להיות גבוהה מהגרסה הנוכחית ({originalVersion}). המזהה (id) חייב להישאר זהה.</p>}
               </>
             }
