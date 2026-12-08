@@ -234,6 +234,11 @@ export async function PUT(request, { params }, { asOwner = false } = {}) {
     if (convertToService) {
       const error = serviceConversionError(plugin)
       if (error) return bad(error, 409)
+      // קובץ התוסף של תוסף שירות מוגש ונבדק רק בדף ההגשה (כמו שהמפרט קובע: בוחרים אותו שם שוב). קובץ שיועלה כאן לא היה
+      // נשמר, ומטא-דאטה שלו (גרסה, גודל, גיבוב) הייתה נכתבת למסד בלי קובץ מתאים, ולכן דוחים במפורש ולא מתעלמים בשקט.
+      if (formData.get('pluginFile')?.size) {
+        return bad('בהמרה לתוסף שירות לא מעלים קובץ תוסף בחלון זה. את הקובץ מגישים בדף השירות, אחרי השמירה.', 400)
+      }
       Object.assign(plugin.$where, {
         isHidden: { $ne: true }, isSuspended: { $ne: true }, authorId: plugin.authorId,
         isApproved: plugin.isApproved, version: plugin.version,

@@ -114,18 +114,34 @@ describe("edit routes for a service plugin", () => {
     expect((await ownerPUT(request(), context)).status).toBe(409);
   });
 
-  it("validates a replacement binary without overwriting the regular download during conversion", async () => {
+  it("rejects a plugin file uploaded together with the conversion, without touching anything", async () => {
     Object.assign(plugin, { hasService: false, pluginUid: "org.plugin" });
     vi.stubEnv("SERVICE_PLUGINS_ENABLED", "true");
-    m.validate.mockResolvedValue({ errors: [], warnings: [] });
-    m.manifest.mockResolvedValue({ id: "org.plugin", version: "1.1.0", minAppVersion: "0.9.99", stability: "stable" });
     const response = await ownerPUT(editRequest(new File(["x"], "new.otzplugin")), context);
-    const body = await response.json();
-    expect(response.status, JSON.stringify(body)).toBe(200);
-    expect(m.validate).toHaveBeenCalledOnce();
-    expect(plugin).toMatchObject({ version: "1.1.0", hasService: true, serviceState: { lastRegularVersion: "1.0.0" } });
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toMatch(/דף השירות/);
+    expect(m.validate).not.toHaveBeenCalled();
     expect(m.saveFile).not.toHaveBeenCalled();
     expect(m.archive).not.toHaveBeenCalled();
+    expect(plugin).toMatchObject({ hasService: false, version: "1.0.0", isApproved: true });
+    expect(plugin.save).not.toHaveBeenCalled();
+  });
+
+  it("a hidden plugin is 404 for both GET and PUT, so the conversion box is never offered for it", async () => {
+    Object.assign(plugin, { hasService: false, isHidden: true });
+    vi.stubEnv("SERVICE_PLUGINS_ENABLED", "true");
+    m.session.mockResolvedValue({ user: { id: "admin", role: "admin" } });
+    expect((await adminGET(request(), context)).status).toBe(404);
+    expect((await adminPUT(editRequest(), context)).status).toBe(404);
+  });
+
+  it("a save that loses the race (conversion happened meanwhile) answers 409 and the $where guards the conversion", async () => {
+    Object.assign(plugin, { hasService: false, pluginUid: "org.plugin" });
+    vi.stubEnv("SERVICE_PLUGINS_ENABLED", "true");
+    (plugin.save as ReturnType<typeof vi.fn>).mockRejectedValue(Object.assign(new Error("gone"), { name: "DocumentNotFoundError" }));
+    const response = await ownerPUT(editRequest(), context);
+    expect(response.status).toBe(409);
+    expect(plugin.$where).toMatchObject({ hasService: { $ne: true }, isHidden: { $ne: true }, isSuspended: { $ne: true } });
   });
 
   it.each([
