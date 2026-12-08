@@ -909,9 +909,10 @@ test('דיווח ידני: נבדק רק עם APP_REPORTS_TRIAGE_MANUAL; open מ
 
 test('decided: לא נפתח, מקושר להחלטה, ההסבר נשלח למדווח בלי מייל סגירה נוסף; תשובה מפעילה בדיקה חוזרת', async (t) => {
   if (db.skip) return t.skip(db.skip);
-  // בלי מייל: מייל הסגירה של הדיווח הקודם לא שייך לבדיקה
-  const prior = await post(report({ type: 'suggestion', trigger: 'manual', description: 'ישן', signature: null, reporterEmail: undefined }),
+  // מדווח אחר: מייל הסגירה שלו על ההחלטה הקודמת לא שייך לבדיקה
+  const prior = await post(report({ type: 'suggestion', trigger: 'manual', description: 'בקשה ישנה', signature: null, reporterEmail: 'prior@example.com' }),
     { config: { ...config, triageSecret: null } });
+  assert.ok(prior.body.issueNumber, JSON.stringify(prior));
   gh.setState(prior.body.issueNumber, 'closed', 'not_planned');
   const { body } = await post(report());
   const r = await applyTriageDecision(body.reportId, decision({
@@ -930,7 +931,7 @@ test('decided: לא נפתח, מקושר להחלטה, ההסבר נשלח למ�
   assert.equal(doc.contactLog.at(-1).message, contactMails[0].message);
 
   await sync(new Date());
-  assert.equal(mails.length, 0);
+  assert.equal(mails.filter((m) => m.to === 'reporter@example.com').length, 0);
   assert.equal(gh.comments.length, 0);
 
   const reply = await ingestInboundReply({
