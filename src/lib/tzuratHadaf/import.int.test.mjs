@@ -412,3 +412,31 @@ test('preservation requires the exact stored build id, including legacy missing/
     });
   }
 });
+
+test('מסלול ה-pipeline של ייבוא ללא צילום שקול לעדכון Mongoose רגיל: undefined ו-updatedAt', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const ctx = () => ({ manifest: { slug: 'berakhot', masechet: 'ברכות', buildId: 'b2' }, images: new Set(), staging: tmpRoot,
+    summary: { images: 0, pages: { created: 0, updated: 0, reopened: 0 } } });
+  const old = { masechet: 'ישן', daf: 'ישן', order: 7, pdf: { file: 'old.pdf', page: 1 }, scan: { path: 's', w: 1, h: 1 },
+    ours: { path: 'o', w: 1, h: 1 }, nonVilna: true, model: { x: 1 }, buildId: 'b1' };
+  await TzuratPage.create({ slug: 'berakhot', dafKey: '002a', ...old });
+  await TzuratPage.create({ slug: 'berakhot', dafKey: '002b', ...old });
+  const before = await TzuratPage.findOne({ dafKey: '002a' }).lean();
+  await new Promise((r) => setTimeout(r, 15));
+  // pdf: undefined — כמו בכתיבה הרגילה, אמור להישמר הערך הקודם
+  const rec = pageRec('002a', { ours: null, pdf: undefined });
+  rec.scan.ext = 'png';
+  await importPage(ctx(), rec);
+  // השוואה: אותה כתיבה בדיוק דרך עדכון Mongoose רגיל על העמוד השני
+  const fields = { masechet: 'ברכות', daf: rec.daf, order: rec.order, pdf: undefined,
+    scan: { path: 'berakhot/002a.scan.png', w: rec.scan.w, h: rec.scan.h }, ours: null, nonVilna: rec.nonVilna, model: rec.model };
+  await TzuratPage.updateOne({ dafKey: '002b' }, { $set: { ...fields, buildId: 'b2' } });
+  const viaPipeline = await TzuratPage.findOne({ dafKey: '002a' }).lean();
+  const viaRegular = await TzuratPage.findOne({ dafKey: '002b' }).lean();
+  assert.deepEqual(viaPipeline.pdf, viaRegular.pdf, 'טיפול ב-undefined זהה');
+  assert.deepEqual(viaPipeline.pdf, old.pdf);
+  assert.equal(viaPipeline.ours, null);
+  assert.ok(viaRegular.updatedAt > before.updatedAt, 'עדכון רגיל מקדם updatedAt');
+  assert.ok(viaPipeline.updatedAt > before.updatedAt, 'עדכון pipeline מקדם updatedAt');
+  assert.deepEqual(viaPipeline.createdAt, before.createdAt);
+});
