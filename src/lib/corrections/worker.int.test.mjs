@@ -222,6 +222,64 @@ test('[T13] approved מלא → פרסום (PR) רק כשהמדיניות מתי
   assert.equal((await load(r2._id)).manual.handoffReason, 'auto_publish_not_permitted');
 });
 
+test('[TR1] אישור של כלל בניסיון במצב direct → PR בלבד (בלי updateRef ל-main); בלי כלל → direct כמו קודם', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const direct = cfg(FULL_AUTO_ENV, { publishMode: 'direct', autoPublish: true });
+  const gh = new FakeGitHub({ repo: REPO, files: { [PATH]: FILE } });
+  const trial = createMockVerifyFetch((call) => ({ status: 200, body: { ...buildMockDecision(call.body, { scope: 'technical_and_content' }), trial_rule: 'approve_quote_lexical', evidence: [{ kind: 'parallel_text', snippet: 'x', supports: 'fix', role: 'quotation' }, { kind: 'parallel_text', snippet: 'y', supports: 'fix', role: 'copy_of:grp' }] } }));
+  const r = await ingest('tr1-trial', direct);
+  await run(direct, { verifyFetch: trial, githubFetch: gh.fetch }, T0);
+  let s = await load(r._id);
+  assert.equal(s.verification.trialRule, 'approve_quote_lexical');
+  assert.deepEqual(s.verification.evidence.map((e) => e.role), ['quotation', 'copy_of:grp']);
+  assert.equal(s.publish.status, 'ready');
+  const pkg = await ChangePackage.findOne({ changeId: s.publish.changeId }).lean();
+  assert.equal(pkg.publishMode, 'pr');
+  assert.equal(pkg.trialRule, 'approve_quote_lexical');
+  await run(direct, { verifyFetch: trial, githubFetch: gh.fetch }, at(5));
+  s = await load(r._id);
+  assert.equal(s.publish.status, 'pr_opened', 'כלל בניסיון → PR גם במצב direct');
+  assert.equal(s.state, 'open');
+  assert.equal(gh.pulls.length, 1);
+  assert.match(gh.pulls[0].body, /כלל בניסיון: `approve_quote_lexical`/);
+  assert.equal(gh.readFile('main', PATH), FILE, 'main לא השתנה');
+  assert.equal((await PublishAttempt.findOne({ report: r._id }).lean()).mode, 'pr');
+  assert.ok(deriveLabels(s).some((l) => l.id === 'trial_rule'));
+
+  await db.reset();
+  const gh2 = new FakeGitHub({ repo: REPO, files: { [PATH]: FILE } });
+  const plain = createMockVerifyFetch((call) => ({ status: 200, body: buildMockDecision(call.body, { scope: 'technical_and_content' }) }));
+  const r2 = await ingest('tr1-plain', direct);
+  await run(direct, { verifyFetch: plain, githubFetch: gh2.fetch }, T0);
+  await run(direct, { verifyFetch: plain, githubFetch: gh2.fetch }, at(5));
+  const s2 = await load(r2._id);
+  assert.equal(s2.verification.trialRule ?? null, null);
+  assert.equal(s2.publish.status, 'committed', 'בלי כלל בניסיון → direct ללא שינוי');
+  assert.equal(s2.state, 'closed_published');
+  assert.equal(gh2.pulls.length, 0);
+  assert.equal(gh2.readFile('main', PATH), FILE.replace(LINE, NEW));
+  assert.equal((await ChangePackage.findOne({ changeId: s2.publish.changeId }).lean()).publishMode, null);
+});
+
+test('[TR2] כלל בניסיון: כשל ביצירת ה-PR אינו נופל לכתיבה ישירה', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  t.mock.method(Date, 'now', () => at(5).getTime());
+  const direct = cfg(FULL_AUTO_ENV, { publishMode: 'direct', autoPublish: true });
+  const gh = new FakeGitHub({ repo: REPO, files: { [PATH]: FILE } });
+  const trial = createMockVerifyFetch((call) => ({ status: 200, body: { ...buildMockDecision(call.body, { scope: 'technical_and_content' }), trial_rule: 'approve_textlayer_scan_lexical' } }));
+  const r = await ingest('tr2', direct);
+  await run(direct, { verifyFetch: trial, githubFetch: gh.fetch }, T0);
+  gh.hooks.beforeRequest = ({ method, path }) => (method === 'POST' && path.endsWith('/pulls')
+    ? new Response('{"message":"nope"}', { status: 403, headers: { 'content-type': 'application/json' } }) : null);
+  await run(direct, { verifyFetch: trial, githubFetch: gh.fetch }, at(5));
+  const s = await load(r._id);
+  assert.notEqual(s.publish.status, 'committed');
+  assert.notEqual(s.state, 'closed_published');
+  assert.equal(gh.readFile('main', PATH), FILE, 'main לא השתנה');
+  assert.ok(gh.calls.some((x) => x.method === 'POST' && x.path.endsWith('/pulls')), 'הגיע לניסיון פתיחת PR');
+  assert.equal(gh.calls.some((x) => x.method === 'PATCH' && /git\/refs\/heads\/main/.test(x.path)), false, 'אין updateRef ל-main');
+});
+
 test('חוזה B: בקשת ה-worker נושאת diff עם הקשר מאותו blob; החבילה וה-digest אינם תלויים בו', async (t) => {
   if (db.skip) return t.skip(db.skip);
   const gh = new FakeGitHub({ repo: REPO, files: { [PATH]: FILE } });

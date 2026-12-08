@@ -23,7 +23,7 @@ const AcronymChangeSetSchema = new mongoose.Schema(
     prUrl: { type: String, default: null },
     baseSha: { type: String, default: null },
     headSha: { type: String, default: null },
-    counts: { add: Number, remove: Number, rename: Number, noop: Number },
+    counts: { add: Number, remove: Number, rename: Number, rules: Number, noop: Number },
     books: { type: Number, default: 0 },
     lastError: { type: String, default: null },
     legacyPendingIds: { type: [mongoose.Schema.Types.ObjectId], default: undefined },

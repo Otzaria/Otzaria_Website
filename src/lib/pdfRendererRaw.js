@@ -106,6 +106,16 @@ function timeoutSignal(userSignal, timeoutMs) {
   };
 }
 
+function loadPdf(data) {
+  return pdfjs.getDocument({
+    data, isEvalSupported: false,
+    standardFontDataUrl: path.join(pdfjsDir, 'standard_fonts') + path.sep,
+    wasmUrl: path.join(pdfjsDir, 'wasm') + path.sep,
+    cMapUrl: path.join(pdfjsDir, 'cmaps') + path.sep,
+    cMapPacked: true,
+  });
+}
+
 export async function convertPdfToImagesRaw(pdfSource, outputFolder, {
   width, height, scale, quality, filenamePrefix,
   signal: userSignal, timeoutMs = DEFAULT_TIMEOUT_MS,
@@ -140,13 +150,7 @@ export async function convertPdfToImagesRaw(pdfSource, outputFolder, {
     throwIfAborted();
     const data = await getPdfBytes(pdfSource, signal);
     throwIfAborted();
-    loadingTask = pdfjs.getDocument({
-      data, isEvalSupported: false,
-      standardFontDataUrl: path.join(pdfjsDir, 'standard_fonts') + path.sep,
-      wasmUrl: path.join(pdfjsDir, 'wasm') + path.sep,
-      cMapUrl: path.join(pdfjsDir, 'cmaps') + path.sep,
-      cMapPacked: true,
-    });
+    loadingTask = loadPdf(data);
     const doc = await loadingTask.promise;
     const result = [];
 
@@ -215,6 +219,97 @@ export async function convertPdfToImagesRaw(pdfSource, outputFolder, {
     if (!completed) {
       await Promise.all(written.map((file) => rm(file, { force: true }).catch(() => {})));
     }
+    release?.();
+    deadline.close();
+  }
+}
+
+// Renders selected pages of an original PDF at a fixed DPI as lossless grayscale PNG, for OCR model
+// training (the stored page.N.jpg images are downscaled for the editor). The pixel budget lowers the
+// DPI for very large pages instead of failing. Shares the conversion gate, timeout and abort handling.
+// Returns Map(pageNumber -> { data, width, height, dpi }).
+export async function renderPdfPagesPng(pdfSource, pageNumbers, {
+  dpi = 300, maxPixels = 25_000_000, signal: userSignal, timeoutMs = DEFAULT_TIMEOUT_MS,
+} = {}) {
+  if (!Number.isFinite(dpi) || dpi <= 0 || dpi > 1200) throw new RangeError('invalid PDF render dpi');
+  if (!Number.isSafeInteger(maxPixels) || maxPixels < 1 || maxPixels > MAX_PAGE_PIXELS) {
+    throw new RangeError('invalid PDF render pixel budget');
+  }
+  const wanted = [...new Set(pageNumbers)];
+  if (!wanted.length || wanted.some((n) => !Number.isSafeInteger(n) || n < 1)) {
+    throw new RangeError('invalid PDF page numbers');
+  }
+
+  const deadline = timeoutSignal(userSignal, timeoutMs);
+  const signal = deadline.signal;
+  let release;
+  let loadingTask;
+  let renderTask;
+  const throwIfAborted = () => {
+    if (signal.aborted) throw abortReason(signal);
+  };
+  const onAbort = () => {
+    try { renderTask?.cancel(); } catch { /* render may already be complete */ }
+    if (loadingTask) void loadingTask.destroy().catch(() => {});
+  };
+  signal.addEventListener('abort', onAbort, { once: true });
+
+  try {
+    release = await pdfConversionGate.acquire(signal);
+    throwIfAborted();
+    const data = await getPdfBytes(pdfSource, signal);
+    throwIfAborted();
+    loadingTask = loadPdf(data);
+    const doc = await loadingTask.promise;
+    if (wanted.some((n) => n > doc.numPages)) {
+      const error = new RangeError('PDF page number out of range');
+      error.code = 'PDF_PAGE_OUT_OF_RANGE';
+      throw error;
+    }
+    const result = new Map();
+    for (const pageNumber of wanted) {
+      throwIfAborted();
+      const page = await doc.getPage(pageNumber);
+      const base = page.getViewport({ scale: 1 });
+      let scale = dpi / 72;
+      if (base.width * base.height * scale * scale > maxPixels) {
+        scale = Math.sqrt(maxPixels / (base.width * base.height));
+      }
+      const viewport = page.getViewport({ scale });
+      const width = Math.trunc(viewport.width);
+      const height = Math.trunc(viewport.height);
+      if (width < 1 || height < 1 || width * height > maxPixels) {
+        const error = new RangeError('PDF page cannot be rasterized within the pixel budget');
+        error.code = 'PDF_PAGE_TOO_LARGE';
+        throw error;
+      }
+      const canvas = createCanvas(width, height);
+      try {
+        const context = canvas.getContext('2d');
+        renderTask = page.render({ canvasContext: context, viewport, background: 'rgb(255,255,255)' });
+        await renderTask.promise;
+        renderTask = null;
+        throwIfAborted();
+        const pixels = context.getImageData(0, 0, width, height);
+        const png = await sharp(Buffer.from(pixels.data.buffer, pixels.data.byteOffset, pixels.data.byteLength), {
+          raw: { width, height, channels: 4 },
+        }).removeAlpha().toColourspace('b-w').png().toBuffer();
+        result.set(pageNumber, { data: png, width, height, dpi: Math.round(scale * 72) });
+      } finally {
+        renderTask = null;
+        page.cleanup();
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+    }
+    throwIfAborted();
+    return result;
+  } catch (error) {
+    if (signal.aborted) throw abortReason(signal);
+    throw error;
+  } finally {
+    signal.removeEventListener('abort', onAbort);
+    if (loadingTask) await loadingTask.destroy().catch(() => {});
     release?.();
     deadline.close();
   }

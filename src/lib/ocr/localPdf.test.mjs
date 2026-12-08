@@ -177,3 +177,33 @@ test('buildJobInput: מגבלות, רשימה ריקה, מועד עדכון חס
   await rejectsWith(buildJobInput({ jobId, pages: [page(2, 'page.2.jpg', { updatedAt: undefined })] }), 'missing_timestamp', [2]);
   await assert.rejects(buildJobInput({ jobId: '../x', pages }), /invalid_job_id/);
 });
+
+test('OCR input copies verified original PDF pages while retaining the editor image identity and display geometry', async () => {
+  const { storeBookSourcePdf, bookSourcePdfPath } = await import('../bookSourcePdf.js');
+  const sourceRoot = path.join(tmp, 'source-pdfs');
+  const env = { ...process.env, BOOK_SOURCE_DIR: sourceRoot };
+  const bookId = 'a'.repeat(24);
+  const original = await PDFDocument.create();
+  original.addPage([600, 800]).drawText('Original page 1, preserved as vector text');
+  original.addPage([500, 700]).drawText('Original page 2');
+  const source = Buffer.from(await original.save());
+  const sourcePdf = await storeBookSourcePdf(bookId, source, 2, env);
+  const sourceBook = { _id: bookId, folderPath: '/uploads/books/b', sourcePdf };
+  const selected = [page(2, 'page.2.jpg'), page(3, 'page.3.png'), page(1, 'page.1.jpg')];
+  const result = await buildJobInput({ jobId: 'b'.repeat(24), pages: selected, book: sourceBook, env });
+  const pdf = await PDFDocument.load(await fs.readFile(relToAbs(result.inputPath)));
+  assert.deepEqual(pdf.getPages().map(p => p.getSize()), [
+    { width: 500, height: 700 }, { width: 19.2, height: 14.4 }, { width: 600, height: 800 },
+  ]);
+  assert.deepEqual(result.pageMap[0].displayImageSize, [100, 140]);
+  assert.equal(result.pageMap[0].imageSha256, sha(imgs.j2));
+  assert.equal(result.pageMap[1].displayImageSize, undefined);
+  assert.deepEqual(result.pageMap[2].displayImageSize, [120, 160]);
+  assert.equal(pageMapEntryToContract(result.pageMap[0]).displayImageSize, undefined, 'internal geometry never changes worker envelope');
+  // A changed source must fall back to the original editor image without stale geometry.
+  await fs.writeFile(bookSourcePdfPath(bookId, env), Buffer.from('changed source'));
+  const fallback = await buildJobInput({ jobId: 'c'.repeat(24), pages: [selected[0]], book: sourceBook, env });
+  assert.equal(fallback.pageMap[0].displayImageSize, undefined);
+  const fallbackPdf = await PDFDocument.load(await fs.readFile(relToAbs(fallback.inputPath)));
+  assert.deepEqual(fallbackPdf.getPage(0).getSize(), { width: 24, height: 33.6 });
+});

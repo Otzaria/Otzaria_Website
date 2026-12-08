@@ -73,6 +73,10 @@ const PageReportSchema = new mongoose.Schema(
 PageReportSchema.index({ kind: 1, status: 1, createdAt: -1, _id: -1 });
 // סינון הניהול לפי ספר (וספירות הלשוניות באותו סינון)
 PageReportSchema.index({ book: 1, kind: 1, status: 1 });
+// One recent snapshot per book/kind for the global book selector (DISTINCT_SCAN).
+PageReportSchema.index({ kind: 1, book: 1, createdAt: -1, _id: -1 }, { name: 'page_report_book_options' });
+// Historical selector entries remain usable after their Book document is deleted.
+PageReportSchema.index({ bookPath: 1, kind: 1, status: 1, createdAt: -1, _id: -1 });
 PageReportSchema.index({ page: 1, createdAt: -1 });
 PageReportSchema.index({ user: 1, createdAt: -1 });
 

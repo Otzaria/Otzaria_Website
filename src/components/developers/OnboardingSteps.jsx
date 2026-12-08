@@ -2,6 +2,7 @@ import Link from 'next/link'
 import Card from '@/components/ui/Card'
 import { cx } from '@/components/ui/cx'
 import { FOCUS_RING } from '@/components/ui/focusRing'
+import ExternalLink from './ExternalLink'
 
 /**
  * מסלול ההצטרפות למפתחים חדשים: שלבים ממוספרים, פקודות (משמאל לימין) וקישורים פנימיים.
@@ -29,7 +30,9 @@ export default function OnboardingSteps({ steps }) {
             )}
             {s.links?.length > 0 && (
               <p className="flex flex-wrap gap-x-4 gap-y-1 text-body-sm">
-                {s.links.map((l) => (
+                {s.links.map((l) => l.href.startsWith('https://') ? (
+                  <ExternalLink key={l.href} href={l.href}>{l.label}</ExternalLink>
+                ) : (
                   <Link key={l.href} href={l.href} prefetch={false} className={cx('rounded text-primary underline-offset-2 hover:underline', FOCUS_RING)}>
                     {l.label}
                   </Link>

@@ -1,0 +1,1020 @@
+{
+ "_meta": {
+  "source": "סקר הארגון, data/transfer-queue.json (שלב 4)",
+  "snapshotDate": "2026-11-29",
+  "sourceRepo": "otzaria",
+  "status": "המלצות להעברת issue למאגר אחר — הצעה בלבד, לא החלטה. אין כאן שום פעולה: ההעברה נעשית ידנית ב-GitHub."
+ },
+ "proposals": [
+  {
+   "number": 3327,
+   "title": "[דיווח מהתוכנה] עדכונים במייל",
+   "targetRepo": "Otzaria_Website",
+   "alternatives": [
+    "otzaria"
+   ],
+   "confidence": "medium",
+   "rationale": "דיוור במייל על עדכונים הוא תשתית אתר (רשימת תפוצה), לא קוד האפליקציה.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "from-app",
+     "suggestion",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "",
+    "linkedPrs": []
+   }
+  },
+  {
+   "number": 3449,
+   "title": "[דיווח מהתוכנה] טעות בביוגרפיות",
+   "targetRepo": "toldot-gedolei-yisrael",
+   "alternatives": [
+    "otzaria"
+   ],
+   "confidence": "high",
+   "rationale": "שגיאה בנתוני הביוגרפיות, שמגיעים ממאגר toldot-gedolei-yisrael; קיים שם issue פתוח #4 שייתכן שכבר עוקב אחריה.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "bug",
+     "from-app",
+     "platform:windows"
+    ],
+    "assignees": [
+     "abaye123",
+     "dudua99"
+    ],
+    "milestone": "0.9.99",
+    "linkedPrs": [
+     "otzaria#4132(MERGED)",
+     "toldot-gedolei-yisrael#1(OPEN)"
+    ]
+   }
+  },
+  {
+   "number": 3775,
+   "title": "[דיווח מהתוכנה] לא מקושרים המפרשים לריחוף",
+   "targetRepo": "otzaria-library",
+   "alternatives": [
+    "SeforimLibrary",
+    "otzaria"
+   ],
+   "confidence": "low",
+   "rationale": "הערות השוליים בספר 6096 חסרות סמן בנתונים (sup בלי footnote-marker), לכן זו בעיית נתונים.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "bug",
+     "from-app",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "0.9.99",
+    "linkedPrs": []
+   }
+  },
+  {
+   "number": 4023,
+   "title": "[דיווח מהתוכנה] בחירת קטע לא מראה את כל המפרשים על הקטע בצד",
+   "targetRepo": "otzaria-library",
+   "alternatives": [
+    "SeforimLibrary"
+   ],
+   "confidence": "medium",
+   "rationale": "הקישור של הרמב\"ן מעוגן לשורה הלא נכונה במסד; תיקון בנתוני הקישורים ולא בקוד.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "bug",
+     "from-app",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "0.9.99",
+    "linkedPrs": [
+     "otzaria#4860(MERGED)"
+    ]
+   }
+  },
+  {
+   "number": 4172,
+   "title": "[דיווח מהתוכנה] רישום יותר נכון על 'דרשות ודרושים'",
+   "targetRepo": "otzaria-library",
+   "alternatives": [],
+   "confidence": "medium",
+   "rationale": "תיאור המדף \"דרשות ודרושים\" שגוי; תיקון במטא-דאטה של הספרייה.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "from-app",
+     "suggestion",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "0.9.99",
+    "linkedPrs": []
+   }
+  },
+  {
+   "number": 4363,
+   "title": "עיצוב פתיחות ומבואות בגוף הספרים",
+   "targetRepo": "otzaria-library",
+   "alternatives": [
+    "otzaria"
+   ],
+   "confidence": "medium",
+   "rationale": "לפי הבדיקה, סימון פתיחות ומבואות הוא עניין של נתוני הספרייה; עדיין נדרשת הכרעה על הצורה.",
+   "fromApp": false,
+   "snapshot": {
+    "labels": [],
+    "assignees": [],
+    "milestone": "0.9.99",
+    "linkedPrs": []
+   }
+  },
+  {
+   "number": 4383,
+   "title": "[דיווח מהתוכנה] ספר כפול",
+   "targetRepo": "otzaria-library",
+   "alternatives": [],
+   "confidence": "high",
+   "rationale": "ספר כפול (שיטה מקובצת על ברכות זהה לריטב\"א) הוא עניין של נתוני ספרייה.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "bug",
+     "from-app",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "0.9.99",
+    "linkedPrs": []
+   }
+  },
+  {
+   "number": 4488,
+   "title": "[דיווח מהתוכנה] כותרות שגויות בשפתי כהן",
+   "targetRepo": "SeforimLibrary",
+   "alternatives": [
+    "otzaria-library"
+   ],
+   "confidence": "high",
+   "rationale": "כותרות \"סעיף\" בש\"ך באות מצינור בניית הספרייה (heSectionNames של ספריא).",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "bug",
+     "from-app",
+     "platform:windows"
+    ],
+    "assignees": [
+     "dudua99"
+    ],
+    "milestone": "0.9.99",
+    "linkedPrs": [
+     "SeforimLibrary#154(CLOSED)"
+    ]
+   }
+  },
+  {
+   "number": 4529,
+   "title": "[דיווח מהתוכנה] חסר ברמב\"ן חולין nדף ק עד סוף המסכת",
+   "targetRepo": "otzaria-library",
+   "alternatives": [
+    "SeforimLibrary"
+   ],
+   "confidence": "medium",
+   "rationale": "דפים חסרים ברמב\"ן חולין מדף ק' הם חוסר בתוכן הספר.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "bug",
+     "from-app",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "0.9.99",
+    "linkedPrs": []
+   }
+  },
+  {
+   "number": 4601,
+   "title": "[דיווח מהתוכנה] שו\"ת הרשב\"א חלק א",
+   "targetRepo": "otzaria-library",
+   "alternatives": [],
+   "confidence": "high",
+   "rationale": "סימנים חסרים בשו\"ת הרשב\"א חלק א הם חוסר בתוכן הספר.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "from-app",
+     "suggestion",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "0.9.99",
+    "linkedPrs": []
+   }
+  },
+  {
+   "number": 4843,
+   "title": "[דיווח מהתוכנה] טעות בביוגרפיה",
+   "targetRepo": "toldot-gedolei-yisrael",
+   "alternatives": [],
+   "confidence": "high",
+   "rationale": "טעות בנתוני הביוגרפיות; התיקון ו-issue מקביל נמצאים במאגר הביוגרפיות.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "bug",
+     "from-app",
+     "platform:windows"
+    ],
+    "assignees": [
+     "abaye123",
+     "dudua99"
+    ],
+    "milestone": "0.9.99",
+    "linkedPrs": [
+     "toldot-gedolei-yisrael#1(OPEN)"
+    ]
+   }
+  },
+  {
+   "number": 4898,
+   "title": "[דיווח מהתוכנה] אותיות סימון בהגהות",
+   "targetRepo": "SeforimLibrary",
+   "alternatives": [
+    "otzaria-library"
+   ],
+   "confidence": "high",
+   "rationale": "אותיות ההגהות נוצרות בצינור בניית הספרייה; קרבן נתנאל עוד צריך מקור.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "bug",
+     "from-app",
+     "platform:windows"
+    ],
+    "assignees": [
+     "dudua99"
+    ],
+    "milestone": "0.9.99",
+    "linkedPrs": [
+     "SeforimLibrary#155(MERGED)"
+    ]
+   }
+  },
+  {
+   "number": 4899,
+   "title": "[דיווח מהתוכנה] ציטוטים שלא מקושרים",
+   "targetRepo": "LinkerToOtzaria",
+   "alternatives": [
+    "otzaria-library"
+   ],
+   "confidence": "high",
+   "rationale": "הלינקר מחריג בכוונה את הרי\"ף משיוך מסכת; השינוי נדרש בכלל של LinkerToOtzaria.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "bug",
+     "from-app",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "0.9.99",
+    "linkedPrs": [
+     "LinkerToOtzaria#17(OPEN)"
+    ]
+   }
+  },
+  {
+   "number": 4900,
+   "title": "[דיווח מהתוכנה] ציטוט עם המילה 'לעיל' שלא מסומן",
+   "targetRepo": "LinkerToOtzaria",
+   "alternatives": [
+    "otzaria-library"
+   ],
+   "confidence": "high",
+   "rationale": "\"לעיל\" לא זוהה בשלב ה-NER של הלינקר; התיקון בכלי יצירת הקישורים.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "bug",
+     "from-app",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "0.9.99",
+    "linkedPrs": [
+     "LinkerToOtzaria#17(OPEN)"
+    ]
+   }
+  },
+  {
+   "number": 4901,
+   "title": "[דיווח מהתוכנה] קטע אחד שחלק מהלקמן מודגשים וחלק לא, וכן בלעיל",
+   "targetRepo": "otzaria-library",
+   "alternatives": [
+    "OtzariaLinker"
+   ],
+   "confidence": "medium",
+   "rationale": "הדגשת לעיל/לקמן לא אחידה בקטע מסוים היא תוצר של קישורי/סימון הטקסט בספרייה, אין טיפול בלעיל/לקמן בקוד האפליקציה.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "bug",
+     "from-app",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "0.9.99",
+    "linkedPrs": []
+   }
+  },
+  {
+   "number": 4922,
+   "title": "[דיווח מהתוכנה] טעויות בביוגרפיות על רבי יעקב ישראל פוזן",
+   "targetRepo": "toldot-gedolei-yisrael",
+   "alternatives": [
+    "otzaria"
+   ],
+   "confidence": "high",
+   "rationale": "תיקוני תוכן בביוגרפיה שייכים למאגר הביוגרפיות; התווית performance שגויה.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "from-app",
+     "performance",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "0.9.99",
+    "linkedPrs": []
+   }
+  },
+  {
+   "number": 4991,
+   "title": "[דיווח מהתוכנה] חילוק ספר פרי מגדים לשני ספרים",
+   "targetRepo": "otzaria-library",
+   "alternatives": [],
+   "confidence": "high",
+   "rationale": "פיצול ספר פרי מגדים לשני ספרים הוא שינוי במבנה הספרייה.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "from-app",
+     "suggestion",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "0.9.99",
+    "linkedPrs": []
+   }
+  },
+  {
+   "number": 5272,
+   "title": "[דיווח מהתוכנה] ישנם טעויות רבות במאגר",
+   "targetRepo": "magiah",
+   "alternatives": [
+    "otzaria-library",
+    "Otzaria_Website",
+    "otzaria"
+   ],
+   "confidence": "low",
+   "rationale": "הדיון מתמקד בכלי \"מגיה\" לזיהוי טעויות; תיקוני הטעויות עצמם שייכים לספרייה.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "from-app",
+     "suggestion",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "",
+    "linkedPrs": []
+   }
+  },
+  {
+   "number": 5322,
+   "title": "[דיווח מהתוכנה] ספר שבות יצחק",
+   "targetRepo": "otzaria-library",
+   "alternatives": [],
+   "confidence": "high",
+   "rationale": "בקשה להוספת ספר לספרייה.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "from-app",
+     "suggestion",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "0.9.99",
+    "linkedPrs": []
+   }
+  },
+  {
+   "number": 5525,
+   "title": "[דיווח מהתוכנה] Smart search suggestion",
+   "targetRepo": "otzaria-semantic-search",
+   "alternatives": [
+    "otzaria"
+   ],
+   "confidence": "medium",
+   "rationale": "הצעה לשיפור איכות החיפוש החכם (הקשר המסכת), עניין של המודל/האינדקס הסמנטי.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "from-app",
+     "suggestion",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "0.9.99",
+    "linkedPrs": []
+   }
+  },
+  {
+   "number": 5548,
+   "title": "[דיווח מהתוכנה] קישורים שעדיין לא לחיצים",
+   "targetRepo": "otzaria-library",
+   "alternatives": [
+    "OtzariaLinker",
+    "otzaria-link-generator"
+   ],
+   "confidence": "medium",
+   "rationale": "מראי מקום שלא הפכו לקישורים הם נתוני קישורים בספרייה.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "bug",
+     "from-app",
+     "platform:windows"
+    ],
+    "assignees": [
+     "Y-PLONI"
+    ],
+    "milestone": "0.9.99",
+    "linkedPrs": [
+     "LinkerToOtzaria#17(OPEN)"
+    ]
+   }
+  },
+  {
+   "number": 5593,
+   "title": "[דיווח מהתוכנה] בעיה בקישורים בתוסף ביוגרפיות",
+   "targetRepo": "toldot-gedolei-yisrael",
+   "alternatives": [
+    "otzaria"
+   ],
+   "confidence": "medium",
+   "rationale": "הקישור בין ערכים נקבע לפי מזהה ref בנתוני הביוגרפיות, וכלי הביוגרפיות מובנה ואינו תוסף חיצוני.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "bug",
+     "from-app",
+     "platform:windows",
+     "plugin-developer"
+    ],
+    "assignees": [],
+    "milestone": "0.9.99",
+    "linkedPrs": [
+     "toldot-gedolei-yisrael#3(OPEN)",
+     "toldot-gedolei-yisrael#5(OPEN)"
+    ]
+   }
+  },
+  {
+   "number": 5601,
+   "title": "הוספת עסקים לעמוד התודות באתר",
+   "targetRepo": "Otzaria_Website",
+   "alternatives": [],
+   "confidence": "high",
+   "rationale": "עדכון עמוד התודות באתר, לא קשור לאפליקציה.",
+   "fromApp": false,
+   "snapshot": {
+    "labels": [],
+    "assignees": [
+     "ClickAndGoScript"
+    ],
+    "milestone": "0.9.99",
+    "linkedPrs": []
+   }
+  },
+  {
+   "number": 5749,
+   "title": "[דיווח מהתוכנה] קישורים בטור חו\"מ לסעיף בשו\"ע",
+   "targetRepo": "otzaria-library",
+   "alternatives": [
+    "OtzariaLinker",
+    "LinkerToOtzaria"
+   ],
+   "confidence": "medium",
+   "rationale": "קישורי טור לשו\"ע ברמת סימן ולא סעיף הם נתוני קישורים; דיווחים מאוחרים (#5927, #6075) קרובים.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "from-app",
+     "suggestion",
+     "platform:windows"
+    ],
+    "assignees": [
+     "palmoni5"
+    ],
+    "milestone": "0.9.99",
+    "linkedPrs": []
+   }
+  },
+  {
+   "number": 5760,
+   "title": "[דיווח מהתוכנה] שמות של נשים באודות הספרים",
+   "targetRepo": "otzaria-library",
+   "alternatives": [],
+   "confidence": "low",
+   "rationale": "השמות מופיעים במטא-דאטה של \"אודות\" הספר; ההחלטה על הסרה/סדר היא של צוות הספרייה.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "bug",
+     "from-app",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "0.9.99",
+    "linkedPrs": []
+   }
+  },
+  {
+   "number": 5791,
+   "title": "[דיווח מהתוכנה] שיפור בספריה. בתפארת ישראל על המשניות.",
+   "targetRepo": "otzaria-library",
+   "alternatives": [],
+   "confidence": "high",
+   "rationale": "הוספת ציוני אותיות יכין/בועז וכותרות היא עריכת טקסט בספרייה; #5953 מאוחר וחופף.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "from-app",
+     "suggestion",
+     "platform:windows"
+    ],
+    "assignees": [
+     "palmoni5"
+    ],
+    "milestone": "0.9.99",
+    "linkedPrs": []
+   }
+  },
+  {
+   "number": 5826,
+   "title": "[דיווח מהתוכנה] תיאור תלמוד בבלי בבא בתרא PDF",
+   "targetRepo": "otzaria-library",
+   "alternatives": [
+    "otzar-HB_catalog"
+   ],
+   "confidence": "medium",
+   "rationale": "תיאור \"אודות\" שנראה כהערת עורך הוא מטא-דאטה של הספר.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "bug",
+     "from-app",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "0.9.99",
+    "linkedPrs": [
+     "otzaria-library#1690(OPEN)"
+    ]
+   }
+  },
+  {
+   "number": 5927,
+   "title": "[דיווח מהתוכנה] הקישורים מהסעיפים בטור לשו\"ע לא נכונים",
+   "targetRepo": "otzaria-library",
+   "alternatives": [
+    "OtzariaLinker",
+    "otzaria"
+   ],
+   "confidence": "medium",
+   "rationale": "קישורי סעיפי הטור לשו\"ע שגויים או חסרים — בעיית נתוני קישורים.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "bug",
+     "from-app",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "0.9.99",
+    "linkedPrs": []
+   }
+  },
+  {
+   "number": 5950,
+   "title": "[דיווח מהתוכנה] שו\"ת מהר\"ם לובלין",
+   "targetRepo": "otzaria-library",
+   "alternatives": [],
+   "confidence": "high",
+   "rationale": "שינוי שם ספר \"מהרם לובלין\" לשו\"ת מהר\"ם לובלין — מטא-דאטה של הספרייה.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "from-app",
+     "suggestion",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "0.9.99",
+    "linkedPrs": []
+   }
+  },
+  {
+   "number": 5953,
+   "title": "[דיווח מהתוכנה] ספריה: הוספת אותיות יכין",
+   "targetRepo": "otzaria-library",
+   "alternatives": [],
+   "confidence": "high",
+   "rationale": "הוספת אותיות ציון ליכין (תפארת ישראל) בתוך הטקסט — עבודת נתונים.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "from-app",
+     "suggestion",
+     "platform:windows"
+    ],
+    "assignees": [
+     "palmoni5"
+    ],
+    "milestone": "0.9.99",
+    "linkedPrs": [
+     "SeforimLibrary#158(OPEN)"
+    ]
+   }
+  },
+  {
+   "number": 5987,
+   "title": "[דיווח מהתוכנה] בפרק לא בספר ירמיהו, מופיעה הפס האחרון מהפרק הקודם \"בעת ההיא\" במקום להתחיל בפס \"כהאמר יקוק מצא חן במדבר עם...\"",
+   "targetRepo": "otzaria-library",
+   "alternatives": [],
+   "confidence": "high",
+   "rationale": "חלוקת פרקים שגויה בירמיהו — נתוני ספרייה, ויש PR פתוח ב-otzaria-library.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "bug",
+     "from-app",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "0.9.99",
+    "linkedPrs": [
+     "otzaria-library#1561(CLOSED)"
+    ]
+   }
+  },
+  {
+   "number": 6005,
+   "title": "[דיווח מהתוכנה] בספר שו\"ת מהריט חסר חלק ב' אבן העזר",
+   "targetRepo": "otzaria-library",
+   "alternatives": [],
+   "confidence": "high",
+   "rationale": "חסר חלק אבן העזר בשו\"ת מהרי\"ט ח\"ב — חסר בטקסט הספר.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "bug",
+     "from-app",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "0.9.99",
+    "linkedPrs": []
+   }
+  },
+  {
+   "number": 6006,
+   "title": "[דיווח מהתוכנה] חסר בספר שיטה מקובצת על כתובות",
+   "targetRepo": "otzaria-library",
+   "alternatives": [],
+   "confidence": "high",
+   "rationale": "קטע חסר בשיטה מקובצת כתובות ח-ט — בעיית מקור הטקסט.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "bug",
+     "from-app",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "0.9.99",
+    "linkedPrs": []
+   }
+  },
+  {
+   "number": 6007,
+   "title": "[דיווח מהתוכנה] ספר שקל הקודש להגרח\"ק - חסרים חלקים נרחבים",
+   "targetRepo": "otzaria-library",
+   "alternatives": [],
+   "confidence": "high",
+   "rationale": "בשקל הקודש חסרים מדורים בהלכות קידוש החודש — חסר בנתוני הספר.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "bug",
+     "from-app",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "0.9.99",
+    "linkedPrs": []
+   }
+  },
+  {
+   "number": 6030,
+   "title": "[דיווח מהתוכנה] קישור מהבית יוסף - לשלחן ערוך",
+   "targetRepo": "otzaria-library",
+   "alternatives": [
+    "OtzariaLinker"
+   ],
+   "confidence": "medium",
+   "rationale": "קישור בית יוסף לשו\"ע — נתוני קישורים (אפשר לגזור מסימוני הטור).",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "from-app",
+     "suggestion",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "0.9.99",
+    "linkedPrs": []
+   }
+  },
+  {
+   "number": 6049,
+   "title": "[דיווח מהתוכנה] חסר קטע",
+   "targetRepo": "otzaria-library",
+   "alternatives": [],
+   "confidence": "high",
+   "rationale": "קטע חסר בחידושי הרמב\"ן שבת יח: — טעות טקסט.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "bug",
+     "from-app",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "0.9.99",
+    "linkedPrs": []
+   }
+  },
+  {
+   "number": 6102,
+   "title": "[דיווח מהתוכנה] חיםוש במרחק מילים",
+   "targetRepo": "otzaria_search_engine",
+   "alternatives": [
+    "otzaria"
+   ],
+   "confidence": "medium",
+   "rationale": "מרווח מילים לזוג ללא ערך מקבל את המקסימום במקום הכללי — ב-resolve_gaps במנוע; הוחלט לתקן.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "bug",
+     "from-app",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "0.9.99",
+    "linkedPrs": []
+   }
+  },
+  {
+   "number": 6106,
+   "title": "[דיווח מהתוכנה] ספריה: שו\"ת הרדב\"ז ח\"ה",
+   "targetRepo": "otzaria-library",
+   "alternatives": [],
+   "confidence": "high",
+   "rationale": "סדר מספור פנימי ומספור רציף בשו\"ת הרדב\"ז ח\"ה — עיצוב טקסט הספר.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "from-app",
+     "suggestion",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "0.9.99",
+    "linkedPrs": []
+   }
+  },
+  {
+   "number": 6107,
+   "title": "[דיווח מהתוכנה] ספריה, מפרשים מקושרים פעמיים באותו פרק",
+   "targetRepo": "otzaria-library",
+   "alternatives": [
+    "OtzariaLinker"
+   ],
+   "confidence": "medium",
+   "rationale": "פירוש משנה מקושר גם למשנה אחרת בפרק (בועז, תוי\"ט) — נתוני קישורי מפרשים.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "from-app",
+     "suggestion",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "0.9.99",
+    "linkedPrs": []
+   }
+  },
+  {
+   "number": 6170,
+   "title": "[דיווח מהתוכנה] ספר פלפולא חריפתא",
+   "targetRepo": "otzaria-library",
+   "alternatives": [
+    "SeforimLibrary",
+    "otzaria"
+   ],
+   "confidence": "low",
+   "rationale": "פלפולא חריפתא מופיע כספר עצמאי ולא כמפרש לרא\"ש; האבחון מצא תקלת קישורים בבבא מציעא בנתוני הספרייה.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "bug",
+     "from-app",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "0.9.99",
+    "linkedPrs": []
+   }
+  },
+  {
+   "number": 6194,
+   "title": "[דיווח מהתוכנה] אייקון קצת לא ראוי",
+   "targetRepo": "otzaria_icons",
+   "alternatives": [
+    "otzaria"
+   ],
+   "confidence": "medium",
+   "rationale": "אייקון שמזכיר צלב (המשך ל-#3246); מטופל ע\"י מתחזק ספריית האייקונים וממתין לאישור.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "bug",
+     "from-app",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "0.9.99",
+    "linkedPrs": []
+   }
+  },
+  {
+   "number": 6228,
+   "title": "[דיווח מהתוכנה] איתור בספר ברכי יוסף אורח חיים",
+   "targetRepo": "otzaria-library",
+   "alternatives": [],
+   "confidence": "high",
+   "rationale": "בברכי יוסף או\"ח כתוב 'ז\"ך' במקום 'כ\"ז' בכותרת הסימן; טעות בטקסט הספר.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "bug",
+     "from-app",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "",
+    "linkedPrs": []
+   }
+  },
+  {
+   "number": 6232,
+   "title": "[דיווח מהתוכנה] סדר בספרים",
+   "targetRepo": "otzaria-library",
+   "alternatives": [
+    "otzaria"
+   ],
+   "confidence": "medium",
+   "rationale": "בתיקיות כמו חובת הלבבות המפרשים מופיעים לפני הספר עצמו; הסדר נקבע משדה order בנתונים.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "bug",
+     "from-app",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "",
+    "linkedPrs": []
+   }
+  },
+  {
+   "number": 6233,
+   "title": "[דיווח מהתוכנה] סדר ספרים ובתיקיות",
+   "targetRepo": "otzaria-library",
+   "alternatives": [
+    "otzaria"
+   ],
+   "confidence": "medium",
+   "rationale": "הצעה לארגון מחדש של תיקיות מחברים (רמח\"ל, מהר\"ל) ומפרשיהם בקטלוג הספרייה.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "from-app",
+     "suggestion",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "",
+    "linkedPrs": []
+   }
+  },
+  {
+   "number": 6234,
+   "title": "[דיווח מהתוכנה] הערה בשמות הספרים",
+   "targetRepo": "otzaria-library",
+   "alternatives": [],
+   "confidence": "medium",
+   "rationale": "שאלה על כלל אחיד בשמות ספרים (עם/בלי ה\"א הידיעה); נוגע למטא-דאטה של הספרייה.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "from-app",
+     "suggestion",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "",
+    "linkedPrs": []
+   }
+  },
+  {
+   "number": 6235,
+   "title": "[דיווח מהתוכנה] סדר בספרים ובתיקיות",
+   "targetRepo": "otzaria-library",
+   "alternatives": [],
+   "confidence": "high",
+   "rationale": "מפרשי ספרא בקטגוריית מדרש הלכה צריכים להיות בתוך תיקיית ספרא; שיוך קטגוריה בנתונים.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "from-app",
+     "suggestion",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "",
+    "linkedPrs": []
+   }
+  },
+  {
+   "number": 6236,
+   "title": "[דיווח מהתוכנה] סדר בספרים ובתיקיות",
+   "targetRepo": "otzaria-library",
+   "alternatives": [],
+   "confidence": "high",
+   "rationale": "מפרשי פרקי דרבי אליעזר במדרש אגדה צריכים להיות בתיקייה שלו; שיוך קטגוריה בנתונים.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "from-app",
+     "suggestion",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "",
+    "linkedPrs": []
+   }
+  },
+  {
+   "number": 6237,
+   "title": "[דיווח מהתוכנה] סדר בספרים ובתיקיות",
+   "targetRepo": "otzaria-library",
+   "alternatives": [],
+   "confidence": "medium",
+   "rationale": "שאלה על סדר הספרים בתתי-קטגוריות ועל שיוך רס\"ג לראשונים; סדר ושיוך נקבעים בנתונים.",
+   "fromApp": true,
+   "snapshot": {
+    "labels": [
+     "from-app",
+     "suggestion",
+     "platform:windows"
+    ],
+    "assignees": [],
+    "milestone": "",
+    "linkedPrs": []
+   }
+  }
+ ]
+}

@@ -10,6 +10,7 @@ import path from 'path';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import { hasBookLibraryAccess } from '@/lib/roles';
+import { removeBookSourcePdf } from '@/lib/bookSourcePdf';
 import { CACHE_TAGS, revalidateNow } from '@/lib/cacheTags';
 import { badRequest, notFound, requireAccess, serverError } from '@/lib/apiResponse';
 import {
@@ -77,6 +78,8 @@ export async function DELETE(request) {
 
         // 4. מחיקת רשומת הספר עצמה מה-DB (קורה תמיד!)
         await Book.findByIdAndDelete(bookId);
+        // ה-PDF המקורי ששמור פרטית לאימון (storage/book-sources) — לא בתיקייה הציבורית שנמחקה למעלה
+        await removeBookSourcePdf(book._id);
 
         // עבודה שהתחילה בין הביטול למחיקת הספר — מבוטלת גם היא (לא זורק)
         await cancelLateOcrJobsQuiet([book._id], cancelOpts);

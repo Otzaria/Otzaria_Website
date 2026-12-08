@@ -1,7 +1,7 @@
 /**
  * טקסט ה-issue הציבורי ב-GitHub. לעולם לא נכנסים לכאן מייל, אבחון או תוכן הלוג.
  */
-import { redactEmails } from './redact.js';
+import { redactPersonalData, REDACTION_PLACEHOLDER_RE } from './redact.js';
 import { PUBLIC_SITE_URL } from './config.js';
 
 export const TYPE_LABELS_HE = Object.freeze({ bug: 'תקלה', crash: 'קריסה', performance: 'ביצועים', suggestion: 'הצעה' });
@@ -17,9 +17,10 @@ export const issueLabels = (report) => [
   ...(report.trigger === 'auto_crash' ? ['auto-report'] : []),
 ];
 
-// טקסט משתמש: בלי מייל, בלי תיוג משתמשי GitHub ובלי סימונים שמתחזים למרקרים שלנו
-export function sanitizeUserText(text) {
-  return redactEmails(text)
+// טקסט משתמש: בלי מייל, נתיב עם שם משתמש, טלפון, שם מחשב, IP או טוקן,
+// בלי תיוג משתמשי GitHub ובלי סימונים שמתחזים למרקרים שלנו
+export function sanitizeUserText(text, options) {
+  return redactPersonalData(text, options)
     .replace(/<!--/g, '&lt;!--')
     .replace(/-->/g, '--&gt;')
     .replace(/@(?=[A-Za-z0-9])/g, '@​');
@@ -30,13 +31,14 @@ export function sanitizeUserText(text) {
  * משאירים אותם כפי שנשלחו ומפרסמים את הפענוח בנפרד, גם כשהתחביר נראה מאוזן:
  * הפרדה בטוחה של Markdown שרירותי מחייבת פענוח מלא, ולא ניחוש של תג סוגר.
  * החתימה אינה נבדקת כאן: codeBlock כבר תוחם אותה בגדר ארוכה מתוכן החתימה.
+ * הסימונים שההשמטה משאירה (<user>, <phone>...) הם תג בודד שאינו פותח הקשר, ולכן אינם נספרים.
  */
 export function canAppendTriage(report, { isMerge = false } = {}) {
   return ['description', 'appVersion', 'osVersion', 'arch', ...(isMerge ? [] : ['stepsToReproduce'])]
-    .every((field) => !/<|`{3}|~{3}/.test(sanitizeUserText(report[field])));
+    .every((field) => !/<|`{3}|~{3}/.test(sanitizeUserText(report[field]).replace(REDACTION_PLACEHOLDER_RE, '')));
 }
 
-const tableCell = (text) => sanitizeUserText(text).replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+const tableCell = (text, options) => sanitizeUserText(text, options).replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
 
 function codeBlock(lines) {
   const content = lines.join('\n');
@@ -78,9 +80,10 @@ export function buildMarkers(report) {
   return lines.join('\n');
 }
 
-function osText(report) {
-  const extra = [report.osVersion, report.arch ? `(${report.arch})` : ''].filter(Boolean).join(' ');
-  return extra ? `${report.platform} ${extra}` : report.platform;
+function osCell(report) {
+  const extra = [tableCell(report.osVersion, { versionField: true }), report.arch ? `(${tableCell(report.arch)})` : ''].filter(Boolean).join(' ');
+  const platform = tableCell(report.platform);
+  return extra ? `${platform} ${extra}` : platform;
 }
 
 export const publicImageUrl = (token) => `${PUBLIC_SITE_URL}/api/app-reports/images/${encodeURIComponent(token)}`;
@@ -105,8 +108,8 @@ export function buildIssueBody(report, { previousIssueNumber = null } = {}) {
     '| פרט | ערך |',
     '|---|---|',
     `| סוג | ${TYPE_LABELS_HE[report.type] || report.type} |`,
-    `| גרסה | ${tableCell(report.appVersion)} |`,
-    `| מערכת הפעלה | ${tableCell(osText(report))} |`,
+    `| גרסה | ${tableCell(report.appVersion, { versionField: true })} |`,
+    `| מערכת הפעלה | ${osCell(report)} |`,
     `| מקור | ${triggerLabel(report)} |`,
   ].join('\n'));
   if (report.signature?.exceptionType) {
@@ -127,8 +130,8 @@ export function buildMergeComment(report) {
   parts.push([
     '| פרט | ערך |',
     '|---|---|',
-    `| גרסה | ${tableCell(report.appVersion)} |`,
-    `| מערכת הפעלה | ${tableCell(osText(report))} |`,
+    `| גרסה | ${tableCell(report.appVersion, { versionField: true })} |`,
+    `| מערכת הפעלה | ${osCell(report)} |`,
     `| מקור | ${triggerLabel(report)} |`,
   ].join('\n'));
   if (report.description) parts.push(sanitizeUserText(report.description));

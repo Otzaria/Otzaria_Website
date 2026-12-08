@@ -54,6 +54,8 @@ function buildPrBody({ report, change, attemptId, authority }) {
     `קובץ: \`${change.path}\``,
     `שורה (1-based): ${change.lineIndex + 1}`,
     `מקור האישור: ${authority === 'service' ? 'שירות הבדיקה' : 'מתנדב מורשה'}`,
+    // אישור של כלל בניסיון: מתפרסם רק כ-PR לבדיקה ידנית
+    ...(typeof change.trialRule === 'string' && change.trialRule ? [`כלל בניסיון: \`${sanitizePublicText(change.trialRule, 64)}\` — לבדיקה לפני מיזוג`] : []),
     '',
     '```diff',
     `- ${change.originalLine}`,
