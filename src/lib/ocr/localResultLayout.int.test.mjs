@@ -408,3 +408,24 @@ test('failed עם עמודים מזוהים: שום עמוד לא נכתב, אב
   assert.deepEqual(j.layoutSummary, { ok: 2, absent: 0, dropped: 1 });
   assert.deepEqual(j.pageErrors.map((e) => e.code), ['not_processed']);
 });
+
+test('high-resolution PDF geometry survives intake and Mongo reload and maps back to the unchanged editor image', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const { job, pages } = await makeJobFromEnvelope();
+  const raw = FIXTURE.pages[0].layout;
+  const width = Math.floor(raw.image.width / 2), height = Math.floor(raw.image.height / 2);
+  await OcrJob.updateOne({ _id: job._id }, { $set: { 'pageMap.0.displayImageSize': [width, height] } });
+  await send(job._id, FIXTURE_BYTES);
+  const stored = (await recordsOf(job))[0];
+  assert.deepEqual(stored.displayImageSize, [width, height]);
+  assert.deepEqual(JSON.parse(stored.layoutJson), raw, 'worker geometry stays unchanged');
+  const page = await Page.findById(pages[0]._id).lean();
+  const display = await loadOcrPageData({ page, inspectImage: async () => ({
+    sha256: stored.imageSha256, width, height, orientation: 1,
+  }) });
+  assert.equal(display.image.matches, true);
+  assert.equal(display.image.sizeMatches, true);
+  assert.equal(display.layout.image.width, width);
+  assert.equal(display.layout.image.height, height);
+  assert.equal(display.layout.toSource[0], raw.toSource[0] * width / raw.image.width);
+});

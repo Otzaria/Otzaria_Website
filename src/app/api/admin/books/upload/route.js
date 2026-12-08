@@ -1,5 +1,5 @@
 // Uploads/storage are supplied by the live installation, not bundled build assets.
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import path from 'path';
 import fs from 'fs-extra';
 import slugify from 'slugify';
@@ -8,12 +8,12 @@ import Book from '@/models/Book';
 import Page from '@/models/Page';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
-import { sendBookNotification } from '@/lib/emailService';
-import { checkRateLimit } from '@/lib/rate-limit';
-import { getClientIp } from '@/lib/client-ip';
+import { queueBookNotification } from '@/lib/book-notifications/request';
 import { z } from 'zod';
 import { hasBookLibraryAccess } from '@/lib/roles';
 import { convertPdfToImages } from '@/lib/pdfConverter';
+import { removeBookSourcePdf } from '@/lib/bookSourcePdf';
+import { keepBookSourcePdf } from '@/lib/bookSourcePdfStore';
 import { CACHE_TAGS, revalidateNow } from '@/lib/cacheTags';
 import { badRequest, requireAccess, serverError } from '@/lib/apiResponse';
 
@@ -43,17 +43,7 @@ export async function POST(request) {
     const denied = requireAccess(session, hasBookLibraryAccess);
     if (denied) return denied;
 
-    // 2. Rate Limiting - מגבלה של 10 העלאות לשעה לאדמין — IP אמין
-    const ip = getClientIp(request);
-    const isAllowed = checkRateLimit(ip, 'admin_upload', 10, 'hour');
-    
-    if (!isAllowed) {
-        return NextResponse.json(
-            { error: 'יותר מדי העלאות. נסה שוב מאוחר יותר.' }, 
-            { status: 429 }
-        );
-    }
-
+    // 2. חשבונות הניהול המורשים להעלות ספרים פטורים ממגבלת קצב העלאות.
     await connectDB();
     
     // 3. קבלת הנתונים מהבקשה
@@ -143,18 +133,22 @@ export async function POST(request) {
     }));
 
     await Page.insertMany(pagesData);
-    await fs.remove(tempPdfPath); 
+    // התמונות שבאתר מוקטנות; ה-PDF המקורי נשמר פרטית (מחוץ ל-public) לאימון מודל לספר.
+    await keepBookSourcePdf(newBook._id, pdfBuffer, result.length);
+    await fs.remove(tempPdfPath);
 
-    if (sendNotification) {
-      await sendBookNotification(bookName, slug);
-    }
+    // ההודעה למנויים נכנסת לתור ונשלחת ברקע במנות (issue #306) — לא בתוך הבקשה
+    const notification = sendNotification && !isHidden
+      ? await queueBookNotification(newBook, { requestedBy: session.user?.id, schedule: after })
+      : undefined;
 
     revalidateNow(CACHE_TAGS.BOOKS_ADMIN_LIST);
 
     return NextResponse.json({
       success: true, 
-      message: 'הספר הועלה ועובד בהצלחה' + (sendNotification ? ' (נשלחו התראות)' : ''),
-      bookId: newBook._id 
+      message: 'הספר הועלה ועובד בהצלחה' + (notification?.status === 'queued' ? ' (ההודעה למנויים נשלחת ברקע)' : ''),
+      bookId: newBook._id,
+      ...(notification ? { notification } : {}),
     });
 
   } catch (error) {
@@ -171,6 +165,8 @@ export async function POST(request) {
             
             await Page.deleteMany({ book: createdBookId });
             console.log('- Deleted associated Page documents');
+
+            await removeBookSourcePdf(createdBookId);
         }
 
         // 2. מחיקת התיקייה הפיזית

@@ -1,10 +1,13 @@
 /**
  * תוויות מצב בולטות לממשק המתנדבים (טהור, משותף לרשימה ולדף הדיווח).
  */
-import { isFinalState } from './states.js';
+import { isFinalState, TRIAL_RULE_LABEL } from './states.js';
 
-const RETRY_EXHAUSTED = new Set(['retries_exhausted', 'deadline_exhausted']);
-const NOT_CONFIGURED = new Set(['service_disabled', 'service_not_configured', 'service_misconfigured', 'service_secret_missing', 'mock_forbidden_in_production', 'service_paused']);
+const RETRY_EXHAUSTED = new Set(['retries_exhausted', 'deadline_exhausted', 'lease_expired_repeatedly']);
+const NOT_CONFIGURED = new Set([
+  'service_disabled', 'service_not_configured', 'service_misconfigured', 'service_secret_missing', 'mock_forbidden_in_production', 'service_paused',
+  'agent_not_configured', 'agent_misconfigured',
+]);
 const CONFLICT = new Set(['source_changed', 'service_conflict', 'source_changed_after_approval', 'source_ambiguous']);
 
 /** @returns {Array<{id:string, text:string, tone:'info'|'warn'|'danger'|'success'}>} */
@@ -17,6 +20,7 @@ export function deriveLabels(r) {
   const appr = r.approval || {};
 
   if (appr.authority === 'service' && appr.scope === 'technical_only') add('technical_only', 'אושר טכנית בלבד', 'info');
+  if (typeof v.trialRule === 'string' && v.trialRule) add('trial_rule', TRIAL_RULE_LABEL, 'info');
   if (handoff === 'needs_content_review') add('needs_content', 'נדרש אישור תוכן', 'warn');
   if (NOT_CONFIGURED.has(handoff) || v.status === 'skipped_service_disabled') add('service_off', 'שירות בדיקה חיצונית עצמאית אינו מוגדר', 'info');
   if (v.status === 'queued' && v.attempts > 0) add('retry_wait', 'ממתין לניסיון חוזר', 'warn');
@@ -27,7 +31,8 @@ export function deriveLabels(r) {
   }
   if (pub.status === 'failed') add('publish_failed', 'פרסום נכשל', 'danger');
   if (pub.status === 'unknown_needs_reconcile') add('publish_unknown', 'תוצאת פרסום לא ידועה ונבדקת', 'warn');
-  if (pub.status === 'pr_opened') add('pr_opened', 'נפתח PR (טרם מוזג)', 'info');
+  if (pub.status === 'pr_opened' && pub.prClosedAt) add('pr_closed_awaiting', 'ה-PR נסגר — ממתין לקליטה ב-main', 'info');
+  else if (pub.status === 'pr_opened') add('pr_opened', 'נפתח PR (טרם מוזג)', 'info');
   if (pub.status === 'committed' || r.state === 'closed_published') add('published', 'פורסם במקור', 'success');
   if (pub.status === 'skipped_already_fixed' || r.state === 'closed_already_fixed') add('already_fixed', 'כבר תוקן במקור', 'success');
   if (r.inclusion?.status === 'included_in_release') add('in_release', 'נכלל בגרסת ספרייה', 'success');

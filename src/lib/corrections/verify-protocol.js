@@ -5,7 +5,7 @@
 import { computeChangeDigest } from './ocj1.js';
 import { AUTHORITY } from './config.js';
 import { computeNewLine } from './payload.js';
-import { buildLineHunk, committedNewLine } from './unified-diff.js';
+import { buildLineHunk, proposedLineFor } from './unified-diff.js';
 
 export const API_VERSION = '1';
 export const DECISIONS = Object.freeze(['approved', 'rejected', 'needs_review', 'conflict', 'already_fixed']);
@@ -25,7 +25,7 @@ function requestDiff(source, revision) {
   if (!source || (source.status !== 'exact' && source.status !== 'relocated')) return null;
   return buildLineHunk({
     path: source.path, lineIndex: source.lineIndex, originalLine: source.currentLine,
-    newLine: committedNewLine(source, computeNewLine(revision)), context: source.context ?? null,
+    newLine: proposedLineFor(source, computeNewLine(revision)), context: source.context ?? null,
   });
 }
 
@@ -68,6 +68,79 @@ export function buildVerifyRequest({ report, revision, requestId, requestedScope
   };
 }
 
+export const MAX_EVIDENCE = 24;
+const EVIDENCE_SUPPORTS = new Set(['fix', 'original', 'neither']);
+export const EVIDENCE_ROLES = Object.freeze(['same_work_witness', 'quotation', 'weak_lexical']);
+export const COPY_OF_PREFIX = 'copy_of:';
+export const MAX_COPY_GROUP = 40;
+const clipText = (v, n) => (typeof v === 'string' ? v.slice(0, n) : typeof v === 'number' && Number.isFinite(v) ? String(v).slice(0, n) : null);
+
+/**
+ * ראיות השירות (evidence[], חוזה B §3.2) להצגה למתנדבים בלבד: עד 24 פריטים, שדות טקסט חתוכים, supports רק מהערכים
+ * המוכרים וציון מספרי. נתונים בלבד — לעולם אינם משפיעים על ההחלטה או הניתוב. תשובה בלי evidence → מערך ריק.
+ */
+export function sanitizeEvidence(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const e of list) {
+    if (!isObj(e)) continue;
+    const item = {
+      kind: clipText(e.kind, 40), source: clipText(e.source, 300), edition: clipText(e.edition, 300), ref: clipText(e.ref, 300),
+      page: clipText(e.page, 40), snippet: clipText(e.snippet, 400), supports: EVIDENCE_SUPPORTS.has(e.supports) ? e.supports : null,
+      score: typeof e.score === 'number' && Number.isFinite(e.score) ? e.score : null, assetId: clipText(e.assetId, 128),
+    };
+    // התפקיד נוסף רק כשהוא מוכר: ראיה בלי role נשמרת בדיוק כמו קודם
+    const role = sanitizeEvidenceRole(e.role);
+    if (role) item.role = role;
+    if (!item.kind && !item.snippet) continue;
+    out.push(item);
+    if (out.length >= MAX_EVIDENCE) break;
+  }
+  return out;
+}
+
+/**
+ * תפקיד הראיה (evidence[].role) להצגה בלבד: אחד הערכים המוכרים, או `copy_of:<קבוצה>` עם קבוצה לא ריקה עד 40 תווים
+ * (בלי תווי בקרה). כל דבר אחר → null. אינו משפיע על ההחלטה או הניתוב.
+ */
+export function sanitizeEvidenceRole(v) {
+  if (typeof v !== 'string') return null;
+  if (EVIDENCE_ROLES.includes(v)) return v;
+  if (!v.startsWith(COPY_OF_PREFIX)) return null;
+  const group = cleanLine(v.slice(COPY_OF_PREFIX.length), MAX_COPY_GROUP);
+  return group ? `${COPY_OF_PREFIX}${group}` : null;
+}
+
+const TRIAL_RULE_RE = /^[a-z][a-z0-9_]{0,63}$/;
+/**
+ * הכלל שבניסיון שהכריע את האישור (`trial_rule`): מזהה פשוט באותיות לטיניות קטנות, ספרות וקו תחתון, עד 64 תווים.
+ * רק בהחלטת approved; אחרת, או ערך פגום → null. כשקיים — הפרסום של אותו דיווח רק ב-PR (worker.js), בלי קשר למצב הכללי.
+ */
+export function sanitizeTrialRule(v, decision) {
+  if (decision !== 'approved' || typeof v !== 'string') return null;
+  const t = v.trim();
+  return TRIAL_RULE_RE.test(t) ? t : null;
+}
+
+export const MAX_EXPLANATION_TEXT = 600;
+export const MAX_EXPLANATION_MODEL = 80;
+export const MAX_EXPLANATION_NOTE = 200;
+// תווי בקרה (C0/C1), רווחים לא רגילים ותווי כיוון נסתרים — מוחלפים ברווח וגם מכווצים; אין טקסט שמגיע לתצוגה ככלי כיוון
+const CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F\u00AD\u200B-\u200F\u2028-\u202E\u2060-\u2069\uFEFF]+/g;
+const cleanLine = (v, n) => (typeof v === 'string' ? v.replace(CONTROL_CHARS, ' ').replace(/ {2,}/g, ' ').trim().slice(0, n) : '');
+
+/**
+ * ההסבר האוטומטי למתנדב (`volunteer_explanation`, חוזה B §3.2) להצגה בלבד: רק `source === "llm"` וטקסט לא ריק; בלי תווי בקרה;
+ * text עד 600, model עד 80, note עד 200. כל דבר אחר → null (התעלמות, לעולם לא שגיאה). אינו משפיע על ההחלטה או הניתוב.
+ * @returns {{text:string, model:string|null, note:string|null}|null}
+ */
+export function sanitizeVolunteerExplanation(x) {
+  if (!isObj(x) || x.source !== 'llm') return null;
+  const text = cleanLine(x.text, MAX_EXPLANATION_TEXT);
+  if (!text) return null;
+  return { text, model: cleanLine(x.model, MAX_EXPLANATION_MODEL) || null, note: cleanLine(x.note, MAX_EXPLANATION_NOTE) || null };
+}
+
 function bad(reason) {
   return { ok: false, reason };
 }
@@ -108,10 +181,16 @@ export function validateVerifyResponse(body, { request, currentGeneration, siteA
     if (typeof c.target.path !== 'string' || !Number.isSafeInteger(c.target.line_index) || c.target.line_index < 0) return bad('invalid_response');
     if (!SHA40.test(String(c.base.blob_sha)) || !SHA40.test(String(c.base.commit_sha))) return bad('invalid_response');
     if (typeof c.original_line !== 'string' || typeof c.new_line !== 'string') return bad('invalid_response');
-    const local = computeChangeDigest({
-      path: c.target.path, base_blob_sha: c.base.blob_sha, line_index: c.target.line_index,
-      original_line: c.original_line, new_line: c.new_line,
-    });
+    let local;
+    try {
+      local = computeChangeDigest({
+        path: c.target.path, base_blob_sha: c.base.blob_sha, line_index: c.target.line_index,
+        original_line: c.original_line, new_line: c.new_line,
+      });
+    } catch {
+      // OCJ-1 דוחה קלט פסול (למשל surrogate בודד, שמגיע כ-escape חוקי ב-JSON): תשובה פגומה, לא חריגה.
+      return bad('invalid_response');
+    }
     if (local !== c.change_digest) return bad('invalid_response');
     change = {
       changeId: c.change_id, changeDigest: c.change_digest, repo: typeof c.target.repo === 'string' ? c.target.repo : null,
@@ -150,6 +229,9 @@ export function validateVerifyResponse(body, { request, currentGeneration, siteA
       message: typeof body.message === 'string' ? body.message.slice(0, 2000) : '',
       change,
       candidates,
+      evidence: sanitizeEvidence(body.evidence),
+      volunteerExplanation: sanitizeVolunteerExplanation(body.volunteer_explanation),
+      trialRule: sanitizeTrialRule(body.trial_rule, body.decision),
       workflowGeneration: body.workflow_generation,
     },
   };
@@ -158,7 +240,7 @@ export function validateVerifyResponse(body, { request, currentGeneration, siteA
 /**
  * ניתוב לאחר תשובה תקינה (§3.5). פונקציה טהורה; ההחלה בפועל מותנית-גרסה במקום אחר.
  * ctx: { requestedScope, siteAuthority, autoPublish, autoRejectAllowed, sentNewLine, sentPath, sentLineIndex,
- *        manualActive, finalState, localAlreadyFixedVerified }
+ *        manualActive, finalState, localAlreadyFixedVerified, inexactMatch }
  * @returns {{route:'publish'|'manual'|'close_already_fixed'|'close_rejected', handoffReason?:string, serviceRevision?:boolean}}
  */
 export function routeVerifyDecision(value, ctx) {
@@ -173,13 +255,15 @@ export function routeVerifyDecision(value, ctx) {
         || c.baseBlobSha !== ctx.sentBlobSha || (c.repo !== null && c.repo !== ctx.sentRepo);
       if (differs) return { route: 'manual', handoffReason: 'service_modified_proposal', serviceRevision: c.newLine !== ctx.sentNewLine };
       if (value.approvalScope !== AUTHORITY.FULL) return { route: 'manual', handoffReason: 'needs_content_review' };
+      // שורה שאותרה לפי התוכן בלבד (תגיות שונות מהשורה שדווחה): האישור האוטומטי אינו חל — הראיות מגיעות למתנדב
+      if (ctx.inexactMatch === true) return { route: 'manual', handoffReason: 'inexact_match_review' };
       const allowed = ctx.siteAuthority === AUTHORITY.FULL && ctx.autoPublish === true && ctx.requestedScope === AUTHORITY.FULL;
       return allowed ? { route: 'publish' } : { route: 'manual', handoffReason: 'auto_publish_not_permitted' };
     }
     case 'already_fixed':
       return ctx.localAlreadyFixedVerified ? { route: 'close_already_fixed' } : { route: 'manual', handoffReason: 'already_fixed_unverified' };
     case 'rejected':
-      return ctx.autoRejectAllowed && ctx.siteAuthority !== AUTHORITY.NONE
+      return ctx.autoRejectAllowed && ctx.inexactMatch !== true && ctx.siteAuthority !== AUTHORITY.NONE
         ? { route: 'close_rejected' }
         : { route: 'manual', handoffReason: 'manual_reject_review' };
     case 'conflict':

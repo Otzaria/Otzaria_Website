@@ -1,0 +1,41 @@
+// אזור המפתחים (/library/developers/**) — Server Component.
+//
+// מאחורי DEVELOPER_HUB_ENABLED (src/lib/devhub/flags.js): כבוי = 404 לכל האזור.
+// ההתחברות נאכפת ב-proxy (protected-routes.js), כמו בשאר /library/**; הלשוניות מסוננות לפי
+// הצופה (devhubTabs), ודפי התורים הפנימיים בודקים את ההרשאה בעצמם. התשובה תלוית-session ולכן
+// דינמית ו-no-store (בלי מטמון משותף).
+import { notFound } from 'next/navigation'
+import { getServerSession } from 'next-auth'
+import { authOptions } from '@/app/api/auth/[...nextauth]/route'
+import Header from '@/components/layout/Header'
+import PageHeader from '@/components/ui/PageHeader'
+import DevhubTabs from '@/components/developers/DevhubTabs'
+import { isDevhubEnabled } from '@/lib/devhub/flags'
+import { devhubTabs } from '@/lib/devhub/sections'
+
+export const dynamic = 'force-dynamic'
+
+export const metadata = {
+  title: 'אזור המפתחים | ספריית אוצריא',
+  robots: { index: false, follow: false },
+}
+
+export default async function DevelopersLayout({ children }) {
+  if (!isDevhubEnabled()) notFound()
+  const session = await getServerSession(authOptions)
+  return (
+    <>
+      <Header />
+      <main id="main-content" className="container mx-auto px-4 py-10">
+        <div className="mx-auto max-w-6xl">
+          <PageHeader
+            title="אזור המפתחים"
+            subtitle="איך מצטרפים לפיתוח אוצריא, אילו מאגרים יש, ומה פירוש המונחים — הכול במקום אחד, עם קישורים ישירים ל-GitHub."
+          />
+          <DevhubTabs tabs={devhubTabs(session?.user)} className="mb-6" />
+          {children}
+        </div>
+      </main>
+    </>
+  )
+}

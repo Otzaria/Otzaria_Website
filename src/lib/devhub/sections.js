@@ -1,0 +1,41 @@
+/**
+ * הלשוניות של אזור המפתחים ומי רואה כל אחת — לוגיקה טהורה (נבדקת ב-sections.test.mjs).
+ *
+ * audience:
+ *   member    — כל משתמש מחובר. כל /library/developers דורש התחברות (protected-routes.js), כמו שאר
+ *               /library/**: התוכן הסטטי (קטלוג, מילון, מסלול הצטרפות) אינו סודי, אבל ההתחברות
+ *               שומרת על מוסכמת "/library/** פרטי ו-no-store", ובהמשך גם מונעת שימוש אנונימי
+ *               בטוקן ה-GitHub של האתר. ההרשמה לאתר פתוחה לכל מי שרוצה לתרום.
+ *   developer — מפתח או מנהל כללי בלבד (hasAppReportsAccess): התורים הפנימיים.
+ */
+import { hasAppReportsAccess } from '../roles.js'
+
+export const DEVHUB_BASE = '/library/developers'
+
+/** @type {ReadonlyArray<{id:string, href:string, label:string, shortLabel?:string, icon:string, audience:'member'|'developer'}>} */
+export const DEVHUB_SECTIONS = Object.freeze([
+  { id: 'overview', href: DEVHUB_BASE, label: 'מסלול הצטרפות', shortLabel: 'הצטרפות', icon: 'school', audience: 'member' },
+  { id: 'repos', href: `${DEVHUB_BASE}/repos`, label: 'קטלוג המאגרים', shortLabel: 'מאגרים', icon: 'account_tree', audience: 'member' },
+  { id: 'glossary', href: `${DEVHUB_BASE}/glossary`, label: 'מילון מונחים', shortLabel: 'מילון', icon: 'label', audience: 'member' },
+])
+
+/** האם הצופה רשאי לראות לשונית מסוג audience */
+export function canSeeAudience(user, audience) {
+  if (!user) return false
+  return audience === 'member' ? true : hasAppReportsAccess(user)
+}
+
+/** הלשוניות שהצופה רואה, לפי הסדר */
+export function devhubTabs(user) {
+  return DEVHUB_SECTIONS.filter((s) => canSeeAudience(user, s.audience))
+}
+
+/** הלשונית הפעילה לפי הכתובת: ההתאמה הארוכה ביותר (כך ש-/repos לא נבלע ב-/) */
+export function activeSectionId(pathname, sections = DEVHUB_SECTIONS) {
+  const path = String(pathname || '').replace(/\/+$/, '')
+  let best = null
+  for (const s of sections) {
+    if ((path === s.href || path.startsWith(s.href + '/')) && (!best || s.href.length > best.href.length)) best = s
+  }
+  return best?.id ?? null
+}

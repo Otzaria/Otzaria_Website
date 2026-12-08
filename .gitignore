@@ -51,6 +51,7 @@ files.json
 # Migration scripts (temporary - exclude from git except main migration script)
 scripts/*
 !scripts/build-offline-editor.js
+!scripts/offline-editor-version.cjs
 !scripts/test-book-offline.cjs
 # סקריפטי build אמיתיים — נדרשים ל-npm run build ולכן נשמרים
 !scripts/build-icon-font.mjs
@@ -67,9 +68,13 @@ scripts/*
 # תיקוני טקסט — מופעלים בייצור לפי docs/text-corrections/OPERATIONS.md
 !scripts/corrections-worker.mjs
 !scripts/migrate-corrections.mjs
+!scripts/migrate-corrections-closed-prs.mjs
+!scripts/resubmit-corrections-backlog.mjs
+!scripts/resolve-corrections-failed-publish.mjs
 !scripts/migrate-ocr-local.mjs
 !scripts/ocr-local-fake-worker.mjs
 !scripts/mock-verify-server.mjs
+!scripts/mock-verify-agent.mjs
 !scripts/page-proof-link-import.mjs
 !scripts/patch-plugin-validator.cjs
 # בדיקת התקנה ישנה של הוולידטור מול package-lock.json (pretest; npm run check:plugin-validator)
@@ -93,6 +98,9 @@ public/tessdata/*
 /public/vendor/tesseract/
 public/version.json
 public/export-editor/dicta-editor-offline.html
+public/export-editor/dicta-editor-offline.json
+# מצב הגרסה של העורך האופליין בבנייה מקומית (בפריסה: otzaria-shared/offline-editor-version.json)
+/.offline-editor-version.json
 .vscode/settings.json
 .gstack/
 

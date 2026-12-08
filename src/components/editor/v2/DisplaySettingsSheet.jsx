@@ -52,9 +52,11 @@ const TEXT_VIEWS = [
  * מבוקר: value — ההעדפות (ראו DEFAULT_EDITOR_PREFS ב-hooks/editorPrefs.js), onChange(patch) — עדכון חלקי.
  *
  * @param {{ value: typeof import('@/hooks/editorPrefs').DEFAULT_EDITOR_PREFS,
- *   onChange: (patch: object) => void, onClose: () => void, onReset?: () => void, className?: string }} props
+ *   onChange: (patch: object) => void, onClose: () => void, onReset?: () => void, className?: string,
+ *   viewOnly?: boolean }} props
+ *   viewOnly — עמוד לקריאה בלבד (עמוד הדוגמה): בלי מעקב מילה ומנוחה, שלא שייכים לצפייה
  */
-export default function DisplaySettingsSheet({ value, onChange, onClose, onReset, className }) {
+export default function DisplaySettingsSheet({ value, onChange, onClose, onReset, className, viewOnly = false }) {
   const titleId = useId()
   const panelRef = useRef(null)
   const [opener] = useState(() => (typeof document !== 'undefined' ? document.activeElement : null))
@@ -122,7 +124,7 @@ export default function DisplaySettingsSheet({ value, onChange, onClose, onReset
           )}
         </SheetSection>
 
-        <SheetSection title="הטקסט שאתה מקליד">
+        <SheetSection title={viewOnly ? 'הטקסט' : 'הטקסט שאתה מקליד'}>
           {() => (
             <div className="space-y-4">
               <FontField value={value.fontFamily} onChange={(fontFamily) => onChange({ fontFamily })} />
@@ -184,6 +186,7 @@ export default function DisplaySettingsSheet({ value, onChange, onClose, onReset
           )}
         </SheetSection>
 
+        {!viewOnly && (<>
         <SheetSection title="מעקב מילה">
           {() => (
             <div>
@@ -205,6 +208,7 @@ export default function DisplaySettingsSheet({ value, onChange, onClose, onReset
             />
           )}
         </SheetSection>
+        </>)}
 
         {onReset && (
           <Button variant="text" size="sm" icon="restart_alt" onClick={onReset}>

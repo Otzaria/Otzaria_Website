@@ -16,6 +16,8 @@ const EVENT_LABELS = {
   verify_retry_scheduled: 'נקבע ניסיון חוזר מול השירות',
   verify_pending: 'השירות עדיין מעבד',
   verify_job_superseded: 'בדיקה אוטומטית בוטלה',
+  verify_claimed: 'נלקח לבדיקה בשירות הבדיקה',
+  verify_released: 'שירות הבדיקה החזיר את הבדיקה לתור',
   service_decision: 'החלטת שירות הבדיקה',
   service_response_ignored: 'תשובת שירות מאוחרת (תיעוד בלבד)',
   resubmitted_to_service: 'נשלח מחדש לשירות',
@@ -27,7 +29,16 @@ const EVENT_LABELS = {
   publish_reconciled: 'בדיקת תוצאת פרסום לא ידועה',
   pr_merged: 'ה-PR מוזג',
   pr_closed_unmerged: 'ה-PR נסגר בלי מיזוג',
+  pr_closed_awaiting_absorption: 'ה-PR נסגר בלי מיזוג — ממתינים שהתיקון ייקלט ב-main',
+  pr_absorbed: 'ה-PR נסגר בלי מיזוג והתיקון נמצא ב-main',
+  maintainer_rejected: 'נדחה לפי החלטת מנהל הספרייה ב-PR',
+  maintainer_partially_applied: 'נסגר — נקלט חלקית לפי מנהל הספרייה',
+  maintainer_confirmed_absorbed: 'נסגר כפורסם — מנהל הספרייה כתב שנקלט, והתיקון בשורה ב-main',
+  republish_requested: 'נשלח לפרסום מחדש (האישור המקורי נשמר)',
+  migration_reverted: 'בוטל מעבר של סקריפט תחזוקה',
 }
+
+const ACTORS = { worker: 'מערכת', system: 'סקריפט תחזוקה' }
 
 const AUTHOR = { user: 'המשתמש', service: 'שירות הבדיקה', volunteer: 'מתנדב' }
 
@@ -96,8 +107,9 @@ export default function HistoryPanel({ detail }) {
           {history.map((h, i) => (
             <li key={i}>
               {new Date(h.at).toLocaleString('he-IL')} · {EVENT_LABELS[h.type] || h.type}
-              {h.actorName ? ` · ${h.actorName}` : h.actorKind === 'worker' ? ' · מערכת' : ''}
+              {h.actorName ? ` · ${h.actorName}` : ACTORS[h.actorKind] ? ` · ${ACTORS[h.actorKind]}` : ''}
               {h.data?.reason ? ` · ${h.data.reason}` : ''}
+              {h.data?.comment ? ` · «${h.data.comment}»` : ''}
             </li>
           ))}
         </ul>

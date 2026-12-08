@@ -7,8 +7,8 @@ afterEach(() => vi.useRealTimers())
 it('ה-iframe נשאר כמו שהיה: כתובת, כותרת, רוחב מלא, 1700px, בלי מסגרת', () => {
   render(<DonateWidget title="התרומה באמצעות נדרים פלוס" />)
   const frame = screen.getByTitle('Nedarim Plus Widget') as HTMLIFrameElement
-  expect(NEDARIM_WIDGET_SRC).toBe('https://nedar.im/ezOd')
-  expect(frame.getAttribute('src')).toBe('https://nedar.im/ezOd')
+  expect(NEDARIM_WIDGET_SRC).toBe('https://www.matara.pro/nedarimplus/online/?mosad=7019807')
+  expect(frame.getAttribute('src')).toBe('https://www.matara.pro/nedarimplus/online/?mosad=7019807')
   expect(frame.style.width).toBe('100%')
   expect(frame.style.height).toBe('1700px')
   expect(frame.style.borderStyle || frame.style.border).toMatch(/none/)

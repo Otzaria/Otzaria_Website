@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest'
 import { NextRequest } from 'next/server'
 import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server'
 
@@ -22,11 +22,23 @@ const call = (path, authorization) =>
 const passed = (res) => res.headers.get('x-middleware-next') === '1'
 const toLogin = (res) => res.status === 307 && /\/auth\/login\?callbackUrl=/.test(res.headers.get('location') || '')
 
+// שבת 28.11.2026 12:00 בירושלים (Hebcal המדומה: אסור במלאכה). צאת הכוכבים ב-17:14:21.426 — בעוד 18,861.426 שניות;
+// Retry-After ו-retryAt — עד אליה (shabbat-retry.js), לא "בעוד שעה".
+const SHABBAT_END = '2026-11-28T15:14:21.426Z'
+const duringShabbat = (at = '2026-11-28T10:00:00Z') => {
+  isAssurBemlacha.mockResolvedValue(true)
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(at))
+}
+
 beforeAll(() => {
   process.env.NEXTAUTH_SECRET = process.env.NEXTAUTH_SECRET || 'test-secret-for-proxy'
 })
 beforeEach(() => {
   isAssurBemlacha.mockResolvedValue(false)
+})
+afterEach(() => {
+  vi.useRealTimers()
 })
 
 describe('proxy — מפתח-גישה של תוכנת-הספר', () => {
@@ -62,11 +74,22 @@ describe('proxy — מפתח-גישה של תוכנת-הספר', () => {
   })
 
   it('בשבת/יו"ט — 503 JSON גם לבקשה במפתח', async () => {
-    isAssurBemlacha.mockResolvedValue(true)
+    duringShabbat()
     const res = await call('/api/admin/page-proof', `Bearer ${TOKEN}`)
     expect(res.status).toBe(503)
-    expect(res.headers.get('retry-after')).toBe('3600')
-    expect(await res.json()).toMatchObject({ error: 'shabbat' })
+    expect(res.headers.get('retry-after')).toBe('18862')
+    expect(await res.json()).toMatchObject({ error: 'shabbat', retryAt: SHABBAT_END })
+  })
+})
+
+describe('proxy — דף החסימה (HTML)', () => {
+  it('בשבת/יו"ט — דף HTML עם Retry-After עד צאת השבת ו-no-store', async () => {
+    duringShabbat()
+    const res = await call('/library')
+    expect(res.status).toBe(503)
+    expect(res.headers.get('content-type')).toMatch(/text\/html/)
+    expect(res.headers.get('retry-after')).toBe('18862')
+    expect(res.headers.get('cache-control')).toMatch(/no-store/)
   })
 })
 
@@ -80,17 +103,32 @@ describe('proxy — /api/worker (עובד OCR מקומי)', () => {
     }
   })
 
-  it('בשבת/יו"ט — לא מוחרג: 503 JSON עם Retry-After ו-no-store (לא HTML ולא redirect)', async () => {
-    isAssurBemlacha.mockResolvedValue(true)
+  it('בשבת/יו"ט — לא מוחרג: 503 JSON עם Retry-After ו-retryAt עד צאת השבת, ו-no-store (לא HTML ולא redirect)', async () => {
+    duringShabbat()
     for (const path of paths) {
       const res = await call(path, 'Bearer abc')
       expect(res.status, path).toBe(503)
       expect(res.headers.get('content-type')).toMatch(/application\/json/)
-      expect(res.headers.get('retry-after')).toBe('3600')
+      expect(res.headers.get('retry-after')).toBe('18862')
       expect(res.headers.get('cache-control')).toMatch(/no-store/)
       expect(res.headers.get('location')).toBeNull()
-      expect(await res.json()).toMatchObject({ error: 'shabbat' })
+      expect(await res.json()).toEqual({ error: 'shabbat', message: 'הדף אינו פעיל בשבת ובימים טובים לפי שעון ירושלים', retryAt: SHABBAT_END })
     }
+  })
+
+  it('השבת שאחריה: שישי 4.12.2026 17:00 בירושלים — עד מוצאי שבת 5.12 (17:14:20.619), יותר מיממה', async () => {
+    duringShabbat('2026-12-04T15:00:00Z')
+    const res = await call(paths[0], 'Bearer abc')
+    expect(res.headers.get('retry-after')).toBe('87261')
+    expect((await res.json()).retryAt).toBe('2026-12-05T15:14:20.619Z')
+  })
+
+  it('Hebcal עוד חוסם דקה וחצי אחרי צאת הכוכבים (מטמון): Retry-After 60 ו-retryAt בעוד דקה, לא בעבר', async () => {
+    duringShabbat('2026-11-28T15:15:51.426Z')
+    const res = await call(paths[0], 'Bearer abc')
+    expect(res.status).toBe(503)
+    expect(res.headers.get('retry-after')).toBe('60')
+    expect((await res.json()).retryAt).toBe('2026-11-28T15:16:51.426Z')
   })
 })
 
@@ -153,19 +191,58 @@ describe('proxy — תוספי שירות', () => {
   })
 
   it('שער השבת של ראוט ההעלאה עונה בדיוק כמו ה-proxy', async () => {
-    isAssurBemlacha.mockResolvedValue(true)
+    duringShabbat()
     const fromProxy = await call('/api/service-plugins/worker/claim')
     const fromRoute = await shabbatBlock()
     expect(fromRoute.status).toBe(fromProxy.status)
     for (const h of ['cache-control', 'retry-after']) expect(fromRoute.headers.get(h), h).toBe(fromProxy.headers.get(h))
+    expect(fromRoute.headers.get('retry-after')).toBe('18862')
     expect(await fromRoute.json()).toEqual(await fromProxy.json())
     isAssurBemlacha.mockResolvedValue(false)
     expect(await shabbatBlock()).toBeNull()
   })
 
   it('בשבת/יו"ט — גם נתיבי המתווך נחסמים (503)', async () => {
-    isAssurBemlacha.mockResolvedValue(true)
+    duringShabbat()
     const res = await call('/api/service-plugins/worker/claim', 'Bearer worker-secret')
     expect(res.status).toBe(503)
+  })
+})
+
+describe('proxy — אזור המפתחים כבוי (DEVELOPER_HUB_ENABLED)', () => {
+  // library/loading.jsx עוטף את הדפים ב-Suspense, ולכן notFound() ב-layout של האזור יוצא כ-200 עם תוכן "לא נמצא"
+  // (soft 404). השער ב-proxy מחזיר 404 אמיתי לפני שהעמוד מתחיל להיבנות.
+  const withSession = async (path) => {
+    const { encode } = await import('next-auth/jwt')
+    const jwt = await encode({ secret: process.env.NEXTAUTH_SECRET, token: { id: 'u1', sub: 'u1', role: 'developer', roles: ['developer'] } })
+    return proxy(new NextRequest(`http://localhost:3000${path}`, { headers: { cookie: `next-auth.session-token=${jwt}` } }), event)
+  }
+  const saved = process.env.DEVELOPER_HUB_ENABLED
+  afterEach(() => { if (saved === undefined) delete process.env.DEVELOPER_HUB_ENABLED; else process.env.DEVELOPER_HUB_ENABLED = saved })
+
+  it('כבוי — כל /library/developers/** נשלח לדף 404 של האתר (rewrite לנתיב שאינו קיים)', async () => {
+    delete process.env.DEVELOPER_HUB_ENABLED
+    for (const path of ['/library/developers', '/library/developers/tasks', '/library/developers/queues/logs']) {
+      const res = await withSession(path)
+      expect(res.headers.get('x-middleware-rewrite'), path).toMatch(/\/developers-hub-disabled$/)
+    }
+  })
+
+  it('כבוי — גם אורח מקבל את נתיב ה-404 ולא הפניה להתחברות', async () => {
+    delete process.env.DEVELOPER_HUB_ENABLED
+    for (const path of ['/library/developers', '/library/developers/repos']) {
+      const res = await call(path)
+      expect(res.headers.get('x-middleware-rewrite')).toMatch(/\/developers-hub-disabled$/)
+      expect(res.headers.get('location')).toBeNull()
+    }
+    process.env.DEVELOPER_HUB_ENABLED = '1'
+    expect(toLogin(await call('/library/developers/repos'))).toBe(true)
+  })
+
+  it('דלוק — עובר כרגיל; נתיב שרק מתחיל באותן אותיות אינו מושפע', async () => {
+    process.env.DEVELOPER_HUB_ENABLED = '1'
+    expect(passed(await withSession('/library/developers/tasks'))).toBe(true)
+    delete process.env.DEVELOPER_HUB_ENABLED
+    expect((await withSession('/library/developersX')).headers.get('x-middleware-rewrite')).toBeNull()
   })
 })

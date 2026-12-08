@@ -1,0 +1,60 @@
+/**
+ * לשוניות אזור המפתחים, הרשאת הצפייה ומתג ההפעלה (sections.js, flags.js). הרצה: npm run test:node
+ */
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { DEVHUB_SECTIONS, activeSectionId, canSeeAudience, devhubTabs } from './sections.js'
+import { isDevhubEnabled } from './flags.js'
+
+test('isDevhubEnabled: כבוי כברירת מחדל, רק 1/true מפעיל', () => {
+  assert.equal(isDevhubEnabled({}), false)
+  assert.equal(isDevhubEnabled({ DEVELOPER_HUB_ENABLED: '' }), false)
+  assert.equal(isDevhubEnabled({ DEVELOPER_HUB_ENABLED: '0' }), false)
+  assert.equal(isDevhubEnabled({ DEVELOPER_HUB_ENABLED: 'yes' }), false)
+  assert.equal(isDevhubEnabled({ DEVELOPER_HUB_ENABLED: '1' }), true)
+  assert.equal(isDevhubEnabled({ DEVELOPER_HUB_ENABLED: 'TRUE' }), true)
+})
+
+test('canSeeAudience: אורח לא רואה כלום; member — כל מחובר; developer — מפתח ומנהל כללי בלבד', () => {
+  assert.equal(canSeeAudience(null, 'member'), false)
+  assert.equal(canSeeAudience({ role: 'user' }, 'member'), true)
+  assert.equal(canSeeAudience({ role: 'user' }, 'developer'), false)
+  for (const role of ['admin_books', 'admin_plugins', 'admin_ocr', 'model_trainer', 'private_ocr']) {
+    assert.equal(canSeeAudience({ role }, 'developer'), false, role)
+  }
+  assert.equal(canSeeAudience({ role: 'developer' }, 'developer'), true)
+  assert.equal(canSeeAudience({ role: 'admin' }, 'developer'), true)
+  // תפקידים מרובים: מספיק שאחד מתיר
+  assert.equal(canSeeAudience({ role: 'admin_ocr', roles: ['admin_ocr', 'developer'] }, 'developer'), true)
+})
+
+test('devhubTabs: משתמש רגיל רואה רק לשוניות member; אורח — אף אחת', () => {
+  const memberIds = DEVHUB_SECTIONS.filter((s) => s.audience === 'member').map((s) => s.id)
+  assert.deepEqual(devhubTabs({ role: 'user' }).map((s) => s.id), memberIds)
+  assert.deepEqual(devhubTabs(null), [])
+  assert.deepEqual(devhubTabs({ role: 'developer' }).map((s) => s.id), DEVHUB_SECTIONS.map((s) => s.id))
+})
+
+test('activeSectionId: ההתאמה הארוכה ביותר, עם או בלי / בסוף', () => {
+  assert.equal(activeSectionId('/library/developers'), 'overview')
+  assert.equal(activeSectionId('/library/developers/'), 'overview')
+  assert.equal(activeSectionId('/library/developers/repos'), 'repos')
+  assert.equal(activeSectionId('/library/developers/glossary/x'), 'glossary')
+  assert.equal(activeSectionId('/library/developersX'), null)
+  assert.equal(activeSectionId('/library'), null)
+})
+
+test('כל הלשוניות תחת /library/developers, במזהים ייחודיים', () => {
+  const ids = new Set()
+  for (const s of DEVHUB_SECTIONS) {
+    assert.ok(s.href === '/library/developers' || s.href.startsWith('/library/developers/'), s.href)
+    assert.ok(!ids.has(s.id), s.id)
+    ids.add(s.id)
+  }
+})
+
+test('כל /library/developers דורש התחברות (protected-routes)', async () => {
+  const { isProtectedPath } = await import('../protected-routes.js')
+  assert.equal(isProtectedPath('/library/developers'), true)
+  assert.equal(isProtectedPath('/library/developers/repos'), true)
+})

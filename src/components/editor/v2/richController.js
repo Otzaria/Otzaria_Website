@@ -471,7 +471,13 @@ export function createRichController(host, layer, { column, getProps }) {
 
   // ---------- אירועים ----------
   const textFromEvent = (e) => e.data ?? e.dataTransfer?.getData('text/plain') ?? ''
+  // קריאה בלבד (עמוד הדוגמה): אין עריכה בשום מסלול — גם לא הדבקה, גזירה או beforeinput
+  const isReadOnly = () => Boolean(getProps().readOnly)
   const onBeforeInput = (e) => {
+    if (isReadOnly()) {
+      e.preventDefault()
+      return
+    }
     const t = e.inputType
     if (t === 'insertCompositionText') return
     e.preventDefault()
@@ -554,6 +560,21 @@ export function createRichController(host, layer, { column, getProps }) {
   }
   const onKeyDown = (e) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return
+    if (isReadOnly()) {
+      // בלי contenteditable, Ctrl+A מסמן את כל הדף — כאן רק את השדה; ביטול/חזרה — אין מה לבטל
+      const a = e.code === 'KeyA' || e.key.toLowerCase() === 'a'
+      if (a) {
+        e.preventDefault()
+        const sel = doc.getSelection()
+        const range = doc.createRange()
+        range.selectNodeContents(host)
+        sel?.removeAllRanges()
+        sel?.addRange(range)
+      } else if (/^Key[ZY]$/.test(e.code) || /^[zy]$/i.test(e.key)) {
+        e.preventDefault()
+      }
+      return
+    }
     const z = e.code === 'KeyZ' || e.key.toLowerCase() === 'z'
     const y = e.code === 'KeyY' || e.key.toLowerCase() === 'y'
     if (z && !e.shiftKey) {
@@ -572,12 +593,13 @@ export function createRichController(host, layer, { column, getProps }) {
     const text = st.raw.slice(start, end)
     e.clipboardData.setData('text/plain', text)
     e.clipboardData.setData('text/html', text.replace(/\n/g, '<br>'))
-    if (cut) commit(replaceSelection(st.raw, start, end, ''), 'deleteByCut', 'other')
+    if (cut && !isReadOnly()) commit(replaceSelection(st.raw, start, end, ''), 'deleteByCut', 'other')
   }
   const onCopy = (e) => copyOut(e, false)
   const onCut = (e) => copyOut(e, true)
   const onPaste = (e) => {
     e.preventDefault()
+    if (isReadOnly()) return
     const text = e.clipboardData?.getData('text/plain') ?? ''
     if (!text) return
     const { start, end } = readSelection()
