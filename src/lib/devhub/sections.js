@@ -15,6 +15,7 @@ export const DEVHUB_BASE = '/library/developers'
 /** @type {ReadonlyArray<{id:string, href:string, label:string, shortLabel?:string, icon:string, audience:'member'|'developer'}>} */
 export const DEVHUB_SECTIONS = Object.freeze([
   { id: 'overview', href: DEVHUB_BASE, label: 'מסלול הצטרפות', shortLabel: 'הצטרפות', icon: 'school', audience: 'member' },
+  { id: 'mine', href: `${DEVHUB_BASE}/mine`, label: 'המשימות וה-PR שלי', shortLabel: 'שלי', icon: 'person', audience: 'member' },
   { id: 'repos', href: `${DEVHUB_BASE}/repos`, label: 'קטלוג המאגרים', shortLabel: 'מאגרים', icon: 'account_tree', audience: 'member' },
   { id: 'tasks', href: `${DEVHUB_BASE}/tasks`, label: 'משימות פתוחות', shortLabel: 'משימות', icon: 'task_alt', audience: 'member' },
   { id: 'reviews', href: `${DEVHUB_BASE}/reviews`, label: 'תור הסקירה', shortLabel: 'סקירה', icon: 'rate_review', audience: 'member' },
