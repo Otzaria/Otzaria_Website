@@ -97,4 +97,21 @@ describe('מיילי דיווחי התוכנה לפי מוצר', () => {
       expect(mail.replyTo).toBe('reply+abc@reply.otzaria.org')
     }
   })
+
+  it('מייל הסגירה והפנייה כוללים את תיאור הדיווח ושלבי השחזור (מוברחים), ובלעדיהם נשארים זהים', async () => {
+    const details = { reportDescription: 'החיפוש <b>נתקע</b>\nאחרי הקלדה', reportSteps: '1. לפתוח\n2. לחפש' }
+    await sendAppReportClosedNotification(closed(details))
+    await sendAppReportContactEmail(contact(details))
+    for (const mail of sent) {
+      expect(mail.html).toContain('תיאור הדיווח:')
+      expect(mail.html).toContain('החיפוש &lt;b&gt;נתקע&lt;/b&gt;\nאחרי הקלדה')
+      expect(mail.html).toContain('שלבים לשחזור:')
+      expect(mail.html).toContain('1. לפתוח\n2. לחפש')
+    }
+    sent.length = 0
+    await sendAppReportClosedNotification(closed({ reportDescription: '  ', reportSteps: '' }))
+    await sendAppReportContactEmail(contact({ reportDescription: undefined }))
+    expect(fingerprint(sent[0])).toBe(GOLDEN_CLOSED)
+    expect(fingerprint(sent[1])).toBe(GOLDEN_CONTACT)
+  })
 })

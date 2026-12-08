@@ -166,7 +166,7 @@ export async function handleIssueStateChange(issue, deps) {
 
   const reason = issue.state_reason ?? null;
   const reports = await Model.find({ ...filter, notifiedClosedAt: null, unsubscribed: { $ne: true }, reporterEmail: { $nin: [null, ''] } })
-    .select('_id reportId product title reporterEmail unsubscribed notifiedClosedAt issueUrl replyToken triage.state')
+    .select('_id reportId product title description stepsToReproduce reporterEmail unsubscribed notifiedClosedAt issueUrl replyToken triage.state')
     .sort({ createdAt: 1 })
     .lean();
 
@@ -190,6 +190,8 @@ export async function handleIssueStateChange(issue, deps) {
         to: group.email,
         product: mailProduct,
         reportTitle: first.title,
+        reportDescription: first.description,
+        reportSteps: first.stepsToReproduce,
         issueNumber: issue.number,
         issueUrl: issue.url || first.issueUrl || null,
         reasonKind: kind,

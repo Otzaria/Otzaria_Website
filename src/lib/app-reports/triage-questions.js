@@ -36,7 +36,7 @@ export async function deliverTriageQuestions(reportId, deps) {
       const replyTo = buildReplyAddress(doc.replyToken || await ensureReplyToken(reportId), deps.config.replyDomain);
       if (!replyTo) throw new Error('כתובת המענה אינה זמינה');
       const result = await deps.sendContactMail({
-        to: normalizeEmailInput(doc.reporterEmail), subject, message, reportTitle: doc.title, issueUrl: doc.issueUrl || null, replyTo, product: productOf(doc),
+        to: normalizeEmailInput(doc.reporterEmail), subject, message, reportTitle: doc.title, reportDescription: doc.description, reportSteps: doc.stepsToReproduce, issueUrl: doc.issueUrl || null, replyTo, product: productOf(doc),
       });
       if (!result?.sent) throw new Error(result?.reason || 'משלוח השאלות נכשל');
       const now = deps.now || new Date();

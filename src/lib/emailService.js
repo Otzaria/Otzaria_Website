@@ -601,12 +601,24 @@ function buildAppReportMailHtml({ heading, bodyHtml, ctaUrl, ctaLabel, unsubscri
     `;
 }
 
+// תוכן הדיווח המקורי (תיאור + שלבים לשחזור) לתוך תיבת "הדיווח" במייל, כדי שהמדווח יזכור במה מדובר.
+// בלי תוכן — מחזיר ריק, והמייל זהה לקודם.
+function buildReportDetailsHtml({ reportDescription, reportSteps }) {
+    const part = (label, text) => {
+        const t = (text || '').trim();
+        return t ? `
+                    <p style="margin: 12px 0 4px 0; font-weight: bold;">${label}</p>
+                    <p style="margin: 0; font-size: 15px; line-height: 1.7; white-space: pre-wrap;">${escapeHtml(t)}</p>` : '';
+    };
+    return part('תיאור הדיווח:', reportDescription) + part('שלבים לשחזור:', reportSteps);
+}
+
 // עדכון למדווח שה-issue של הדיווח שלו על התוכנה נסגר
 // closingComment — התגובה שאיתה נסגר ה-issue (אם יש), מוצגת למדווח כלשונה
 // replyTo — כתובת reply+ של הדיווח (src/lib/app-reports/state-change.js): מדווחים עונים למייל הזה
 // (על תגובת הסגירה, או על שאלה שנשלחה לפניו), והתשובה צריכה להגיע ל-issue כמו תשובה לפנייה.
 // בלעדיה — המענה הכללי, והמייל זהה לקודם.
-export async function sendAppReportClosedNotification({ to, product, reportTitle, issueUrl, reasonText, closingComment, unsubscribeUrl, replyTo }) {
+export async function sendAppReportClosedNotification({ to, product, reportTitle, reportDescription, reportSteps, issueUrl, reasonText, closingComment, unsubscribeUrl, replyTo }) {
     try {
         if (!to) return { sent: false, reason: 'missing_recipient_email' };
         const brand = appReportMailBranding(product);
@@ -622,7 +634,7 @@ export async function sendAppReportClosedNotification({ to, product, reportTitle
                     <p style="margin: 0; font-size: 15px; line-height: 1.7; white-space: pre-wrap;">${escapeHtml(closingComment)}</p>
                 </div>` : ''}
                 <div style="background-color: #f0f0f0; padding: 16px; border-radius: 8px; margin: 20px 0;">
-                    <p style="margin: 0;"><strong>הדיווח:</strong> ${escapeHtml(reportTitle || '')}</p>
+                    <p style="margin: 0;"><strong>הדיווח:</strong> ${escapeHtml(reportTitle || '')}</p>${buildReportDetailsHtml({ reportDescription, reportSteps })}
                 </div>${replyTo ? `
                 <p style="font-size: 16px; line-height: 1.8;">התשובה שלך ותמונות שתצרף עשויות להתפרסם בדיון על הדיווח ב־GitHub.</p>` : ''}
                 <p style="font-size: 16px; line-height: 1.8;">${escapeHtml(brand.thanksLine)}</p>`,
@@ -647,7 +659,7 @@ export async function sendAppReportClosedNotification({ to, product, reportTitle
 
 // פנייה של צוות הפיתוח למדווח (מטופס בדף הדיווח בניהול).
 // replyTo — כתובת reply+ ייחודית לדיווח: התשובה נקלטת אוטומטית לדף הדיווח (src/lib/app-reports/inbound.js).
-export async function sendAppReportContactEmail({ to, product, subject, message, reportTitle, issueUrl, replyTo }) {
+export async function sendAppReportContactEmail({ to, product, subject, message, reportTitle, reportDescription, reportSteps, issueUrl, replyTo }) {
     try {
         if (!to) return { sent: false, reason: 'missing_recipient_email' };
         const brand = appReportMailBranding(product);
@@ -658,7 +670,7 @@ export async function sendAppReportContactEmail({ to, product, subject, message,
             bodyHtml: `
                 <p style="font-size: 16px; line-height: 1.8; white-space: pre-wrap;">${escapeHtml(message)}</p>
                 <div style="background-color: #f0f0f0; padding: 16px; border-radius: 8px; margin: 20px 0;">
-                    <p style="margin: 0;"><strong>בעניין הדיווח:</strong> ${escapeHtml(reportTitle || '')}</p>
+                    <p style="margin: 0;"><strong>בעניין הדיווח:</strong> ${escapeHtml(reportTitle || '')}</p>${buildReportDetailsHtml({ reportDescription, reportSteps })}
                     ${issueUrl ? `<p style="margin: 8px 0 0 0;"><a href="${escapeHtml(issueUrl)}" style="color: #d4a373;">לצפייה בדיון על הדיווח</a></p>` : ''}
                 </div>
                 <p style="color: #666; font-size: 14px;">אפשר להשיב למייל זה.</p>`,
