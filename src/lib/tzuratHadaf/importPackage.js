@@ -208,11 +208,11 @@ export async function importPage(ctx, rec) {
     }
   }
   if (!rec.ours) {
-    // Another importer may have installed this build's shot after the same-build
-    // update missed. Decide whether to preserve it in the final write itself.
-    // Pipeline updates are not cast by Mongoose; all fields above come from the
-    // validated package, and $literal keeps user text/model values as data.
-    const literalFields = Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, { $literal: v }]));
+    // ייבוא מקביל אחר עשוי להתקין צילום של אותה בנייה אחרי שהעדכון המותנה החטיא,
+    // ולכן ההחלטה אם לשמר את הצילום מתקבלת בכתיבה הסופית עצמה.
+    // עדכוני pipeline אינם עוברים cast של Mongoose: כל השדות מגיעים מחבילה מאומתת, ו-$literal
+    // שומר על טקסט וערכי מודל כנתונים. שדות undefined מושמטים, כמו ב-$set הרגיל, כדי לא לדרוס ב-null.
+    const literalFields = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined).map(([k, v]) => [k, { $literal: v }]));
     await TzuratPage.updateOne(key, [{ $set: {
       ...literalFields,
       buildId: { $literal: manifest.buildId },
