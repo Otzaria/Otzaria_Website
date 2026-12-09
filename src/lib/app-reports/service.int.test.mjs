@@ -104,6 +104,32 @@ test('דיווח ידני: issue נוצר עם תוויות ומרקרים, בל
   assert.equal(await loadReportFile(body.reportId, 'other', readFile), null);
 });
 
+test('GitHub איטי: התשובה חוזרת אחרי תקרת ההמתנה עם issuePending, והפרסום ממשיך ברקע בלי issue כפול', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const body = manual();
+  const slowFetch = async (...args) => { await new Promise((r) => setTimeout(r, 300)); return gh.fetch(...args); };
+  const started = Date.now();
+  const res = await post(body, { deps: { fetchImpl: slowFetch, publishWaitMs: 50 } });
+  assert.ok(Date.now() - started < 250, 'התשובה לא חיכתה ל-GitHub');
+  assert.equal(res.status, 200);
+  assert.equal(res.body.issuePending, true);
+  assert.equal(res.body.issueNumber, null);
+
+  for (let i = 0; i < 50; i++) {
+    const doc = await AppReport.findOne({ reportId: body.reportId }).lean();
+    if (!doc.issuePending) break;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  const doc = await AppReport.findOne({ reportId: body.reportId }).lean();
+  assert.equal(doc.issuePending, false);
+  assert.equal(doc.issueNumber, 100);
+  assert.equal(gh.calls.filter((c) => c.method === 'POST' && c.path.endsWith('/issues')).length, 1);
+
+  const again = await post(body);
+  assert.equal(again.body.duplicate, true);
+  assert.equal(again.body.issueNumber, 100);
+});
+
 test('idempotency: אותו reportId ותוכן זהה → duplicate בלי קריאות GitHub; תוכן שונה → 409', async (t) => {
   if (db.skip) return t.skip(db.skip);
   const body = manual();
