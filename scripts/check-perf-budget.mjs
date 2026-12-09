@@ -36,6 +36,7 @@ const PAGE_BUDGETS = [
   { page: 'library', label: '/library', gzipKB: 238, allowFramerMotion: false },
   { page: 'about', label: '/about', gzipKB: 236, allowFramerMotion: false },
   { page: 'privacy', label: '/privacy', gzipKB: 236, allowFramerMotion: false },
+  { page: 'security', label: '/security', gzipKB: 236, allowFramerMotion: false },
   { page: 'offline', label: '/offline', gzipKB: 237, allowFramerMotion: false },
   // חנות התוספים: ייבוא אחד של pluginSubmission/pluginManifest מקוד לקוח מחזיר
   // polyfills של node (zlib/stream/buffer, כ-60KB gzip) לכל דפי החנות.

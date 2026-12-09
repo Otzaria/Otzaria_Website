@@ -12,6 +12,7 @@ export const STATIC_PATHS = [
   '/faq',
   '/donate',
   '/privacy',
+  '/security',
   '/license',
   '/offline',
   '/docs',

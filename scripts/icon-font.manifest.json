@@ -1,8 +1,8 @@
 {
   "family": "Material Symbols Outlined",
   "axes": "opsz,wght,FILL,GRAD@24,300..400,0,0",
-  "file": "/fonts/material-symbols-outlined.247c7508.woff2",
-  "bytes": 29888,
+  "file": "/fonts/material-symbols-outlined.c9a21ac7.woff2",
+  "bytes": 30332,
   "icons": [
     "account_tree",
     "add",
@@ -90,6 +90,7 @@
     "filter_list",
     "find_in_page",
     "find_replace",
+    "fingerprint",
     "fit_page_width",
     "flag",
     "flutter",
