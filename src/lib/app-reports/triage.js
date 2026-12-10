@@ -79,7 +79,7 @@ const linkMarker = (reportId, runs) => `<!-- app-report-triage-link: ${reportId}
 const VERDICT_HE = {
   fixed: 'תוקן ב-dev', fix_pending: 'תיקון ב-PR פתוח', duplicate: 'כפול', external: 'סיבה חיצונית',
   no_info: 'אין מידע לפעול לפיו', ask_reporter: 'נדרש מידע מהמדווח', needs_human: 'דורש בדיקה',
-  needs_instrumentation: 'צריך להוסיף מידע לדוחות',
+  needs_instrumentation: 'צריך להוסיף מידע לדוחות', decided: 'הוחלט בעבר',
 };
 const CONFIDENCE_HE = { high: 'גבוהה', medium: 'בינונית', low: 'נמוכה' };
 
@@ -131,9 +131,15 @@ export async function runTriageFollowUp(reportId, github, deps) {
       await client.createComment(loc.number, triageComment(reportId, doc.triage));
     }
     if (f.assign) await client.addAssignees(loc.number, [deps.config.triageAssignee]);
-    // תגית שנדחתה (הרשאה, שם) לא תצליח בניסיון חוזר: נרשמת כהערה ולא עוצרת את ההמשך
+    // דחייה מפורשת של שם/הרשאה היא סופית. כשל זמני או 301 חייבים להגיע למסלול ההשלמה וההעברה.
     let labelError = null;
-    if (f.labels?.length) await client.addLabels(loc.number, f.labels).catch((err) => { labelError = `תגיות: ${String(err?.message || err).slice(0, 200)}`; });
+    if (f.labels?.length) await client.addLabels(loc.number, f.labels).catch((err) => {
+      const message = String(err?.message || err);
+      const invalid = err?.status === 422 && !/abuse|spam|rate.?limit/i.test(message);
+      const forbidden = err?.status === 403 && /resource not accessible|permission|not permitted/i.test(message);
+      if (!invalid && !forbidden) throw err;
+      labelError = `תגיות: ${message.slice(0, 200)}`;
+    });
     // בודקים שוב בזמן הביצוע: דיווח נוסף יכול להצטרף בין ההחלטה לניסיון החוזר ב-cron.
     let notClosed = null;
     if (f.close && !await isSharedTriageIssue(doc)) {
