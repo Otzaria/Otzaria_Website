@@ -198,7 +198,9 @@ async function publishOrRequestTriage(reportId, deps) {
     clearTimeout(timer);
   }
   publishing.catch((err) => console.error('App report: background publish failed:', err?.message));
-  return AppReport.findOne({ reportId }).lean();
+  // הדיווח והצרופות כבר נשמרו לפני הפרסום. קריאה נוספת למסד אחרי התקרה
+  // עלולה להיתקע בעצמה או להפוך קליטה מוצלחת ל-500; מחזירים אישור שמרני בלי להמתין לה.
+  return { reportId, issuePending: true };
 }
 
 /** תשובות שחיכו לבדיקה (issueComment: triage) → pending, כשהדיווח כבר לא ממתין ולא "לא נפתח". */

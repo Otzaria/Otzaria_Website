@@ -104,23 +104,33 @@ test('דיווח ידני: issue נוצר עם תוויות ומרקרים, בל
   assert.equal(await loadReportFile(body.reportId, 'other', readFile), null);
 });
 
-test('GitHub איטי: התשובה חוזרת אחרי תקרת ההמתנה עם issuePending, והפרסום ממשיך ברקע בלי issue כפול', async (t) => {
+test('GitHub איטי: התשובה חוזרת אחרי תקרת ההמתנה עם issuePending, והפרסום ממשיך ברקע בלי issue כפול', { timeout: 10000 }, async (t) => {
   if (db.skip) return t.skip(db.skip);
   const body = manual();
-  const slowFetch = async (...args) => { await new Promise((r) => setTimeout(r, 300)); return gh.fetch(...args); };
-  const started = Date.now();
-  const res = await post(body, { deps: { fetchImpl: slowFetch, publishWaitMs: 50 } });
-  assert.ok(Date.now() - started < 250, 'התשובה לא חיכתה ל-GitHub');
-  assert.equal(res.status, 200);
-  assert.equal(res.body.issuePending, true);
-  assert.equal(res.body.issueNumber, null);
-
-  for (let i = 0; i < 50; i++) {
-    const doc = await AppReport.findOne({ reportId: body.reportId }).lean();
-    if (!doc.issuePending) break;
-    await new Promise((r) => setTimeout(r, 50));
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const slowFetch = async (...args) => { entered.resolve(); await release.promise; return gh.fetch(...args); };
+  let doc;
+  try {
+    // GitHub לא ישוחרר עד לקבלת התשובה: אין תלות במהירות המכונה או בחלון צר של מילישניות.
+    const res = await post(body, { deps: { fetchImpl: slowFetch, publishWaitMs: 50 } });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.issuePending, true);
+    assert.equal(res.body.issueNumber, null);
+    await entered.promise;
+    const retry = await post(body);
+    assert.equal(retry.body.duplicate, true);
+    assert.equal(retry.body.issuePending, true);
+    assert.equal((await runAppReportsSync(syncDeps())).pending.attempted, 0);
+    assert.equal(gh.issues.size, 0);
+  } finally {
+    release.resolve();
+    for (let i = 0; i < 100; i++) {
+      doc = await AppReport.findOne({ reportId: body.reportId }).lean();
+      if (!doc.issuePending) break;
+      await new Promise((r) => setTimeout(r, 20));
+    }
   }
-  const doc = await AppReport.findOne({ reportId: body.reportId }).lean();
   assert.equal(doc.issuePending, false);
   assert.equal(doc.issueNumber, 100);
   assert.equal(gh.calls.filter((c) => c.method === 'POST' && c.path.endsWith('/issues')).length, 1);
@@ -128,6 +138,49 @@ test('GitHub איטי: התשובה חוזרת אחרי תקרת ההמתנה ע
   const again = await post(body);
   assert.equal(again.body.duplicate, true);
   assert.equal(again.body.issueNumber, 100);
+});
+
+test('תקרת הפרסום: כשל בקריאה חוזרת מהמסד אינו מבטל אישור של דיווח שכבר נשמר', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const body = manual();
+  const release = Promise.withResolvers();
+  const originalFindOne = AppReport.findOne.bind(AppReport);
+  const readback = t.mock.method(AppReport, 'findOne', (...args) => {
+    const query = originalFindOne(...args);
+    const lean = query.lean.bind(query);
+    query.lean = (...options) => {
+      // קריאות הקליטה (exists) והמוצר נשארות מול Mongo אמיתי. רק קריאת
+      // המסמך המלא אחרי תחילת הפרסום נכשלת, למשל כשחיבור למסד אבד.
+      if (args[0]?.reportId === body.reportId && !query.projection()) {
+        return Promise.reject(new Error('receipt readback unavailable'));
+      }
+      return lean(...options);
+    };
+    return query;
+  });
+  let res;
+  try {
+    res = await post(body, { deps: {
+      publishWaitMs: 50,
+      fetchImpl: async (...args) => { await release.promise; return gh.fetch(...args); },
+    } });
+  } finally {
+    readback.mock.restore();
+    release.resolve();
+  }
+  // ממתינים לסיום הפרסום גם כשהבדיקה נכשלת, כדי שלא יכתוב למסד של הבדיקה הבאה.
+  let saved;
+  for (let i = 0; i < 100; i++) {
+    saved = await AppReport.findOne({ reportId: body.reportId }).lean();
+    if (!saved.issuePending) break;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.equal(saved.issuePending, false);
+  assert.equal(saved.issueNumber, 100);
+  assert.equal(res.status, 200);
+  assert.equal(res.body.issuePending, true);
+  assert.equal(res.body.issueNumber, null);
+  assert.equal(gh.issues.size, 1);
 });
 
 test('idempotency: אותו reportId ותוכן זהה → duplicate בלי קריאות GitHub; תוכן שונה → 409', async (t) => {
