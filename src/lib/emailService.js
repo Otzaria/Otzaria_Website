@@ -673,8 +673,9 @@ export async function sendAppReportContactEmail({ to, product, subject, message,
         return { sent: true };
     } catch (error) {
         console.error('App Report Contact Email Error:', error);
-        // שרת ה-SMTP דחה את הנמען עצמו (דומיין לא קיים וכו') — לא תקלה זמנית
-        const recipientRejected = error.code === 'EENVELOPE' && (error.command === 'RCPT TO' || error.rejected?.length > 0);
+        // רק דחיית נמען מפורשת ב-5xx היא סופית. Nodemailer מחזיר EENVELOPE גם בדחייה זמנית (450/451).
+        const recipientRejected = error.code === 'EENVELOPE' && error.responseCode >= 500 && error.responseCode < 600
+            && (error.command === 'RCPT TO' || error.rejected?.length > 0);
         return { sent: false, error: error.message, ...(recipientRejected ? { reason: 'recipient_rejected' } : {}) };
     }
 }

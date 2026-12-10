@@ -156,9 +156,28 @@ export async function handleIssueStateChange(issue, deps) {
     throw new Error('GitHub returned an unknown issue state');
   }
   // קריאה מוצלחת במיקום הזה מוכיחה שה-issue קיים: 404 קודם (needs-reconcile) היה זמני
-  await Model.updateMany(filter, {
-    $set: { ...issueStateFields(issue, now), issueLocationStatus: null, issueLocationError: null }, $inc: { issueStateRevision: 1 },
-  });
+  const stateFields = { ...issueStateFields(issue, now), issueLocationStatus: null, issueLocationError: null };
+  if (issue.state === 'open') {
+    // הסבר שנשלח או ממתין למשלוח מחליף את מייל הסגירה הבא גם כשה-issue המקושר עדיין פתוח.
+    // רק מעבר אמיתי מ-closed מאפס אותו. בשאר הדיווחים נשמר האיפוס הרגיל בכל קריאת open.
+    // ה-pipeline בודק את המצב הקודם ומעדכן באותה כתיבה אטומית.
+    await Model.updateMany(filter, [{ $set: {
+      ...stateFields,
+      notifiedClosedAt: { $cond: [
+        { $and: [
+          { $ne: [{ $ifNull: ['$issueState', null] }, 'closed'] },
+          { $eq: ['$triage.state', 'held'] },
+          { $in: [{ $ifNull: ['$triage.verdict', ''] }, ['fixed', 'decided']] },
+          { $ne: [{ $ifNull: ['$triage.reporterMessage', ''] }, ''] },
+          { $or: [{ $eq: ['$triage.questionsPending', true] }, { $ne: [{ $ifNull: ['$triage.questionsSentAt', null] }, null] }] },
+        ] },
+        { $ifNull: ['$notifiedClosedAt', null] }, null,
+      ] },
+      issueStateRevision: { $add: [{ $ifNull: ['$issueStateRevision', 0] }, 1] },
+    } }], { updatePipeline: true });
+  } else {
+    await Model.updateMany(filter, { $set: stateFields, $inc: { issueStateRevision: 1 } });
+  }
 
   if (issue.state !== 'closed') {
     return { transition: 'open', notified: 0, failed: 0 };

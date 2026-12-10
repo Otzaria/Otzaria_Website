@@ -77,6 +77,12 @@ export class FakeIssuesGitHub {
       issue.assignees = [...new Set([...(issue.assignees || []), ...body.assignees])];
       return json(201, issue);
     }
+    if (method === 'POST' && (m = rest.match(/^\/issues\/(\d+)\/labels$/))) {
+      const issue = this.issues.get(Number(m[1]));
+      if (!issue) return json(404, { message: 'Not Found' });
+      issue.labels = [...new Set([...(issue.labels || []), ...body.labels])];
+      return json(200, issue.labels.map((name) => ({ name })));
+    }
     if (method === 'PATCH' && (m = rest.match(/^\/issues\/(\d+)$/))) {
       const issue = this.issues.get(Number(m[1]));
       if (!issue) return json(404, { message: 'Not Found' });

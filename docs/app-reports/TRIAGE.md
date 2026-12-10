@@ -1,9 +1,9 @@
-# בדיקה אוטומטית של תקיעות וקריסות
+# בדיקה אוטומטית של דיווחים מהתוכנה
 
 דיווח מסוג תקיעה או קריסה של אוצריא (`isHangReport`/`isCrashReport`) לא נפתח מיד ב-GitHub. הוא נשמר במצב
 `triage.state: pending`, ושירות בדיקה חיצוני מחליט אם לפתוח אותו. השירות נמצא במאגר הפרטי
-`Otzaria/app-report-triage`. כל שאר הדיווחים נפתחים מיד, כמו קודם. בלי `APP_REPORTS_TRIAGE_SECRET` גם תקיעות
-וקריסות נפתחות מיד.
+`Otzaria/app-report-triage`. עם `APP_REPORTS_TRIAGE_MANUAL` גם דיווח ידני (תקלה, הצעה, איטיות) עובר בדיקה; בלעדיו
+הוא נפתח מיד, כמו קודם. בלי `APP_REPORTS_TRIAGE_SECRET` כל הדיווחים נפתחים מיד.
 
 התוכנה לא ממתינה להחלטה: היא מקבלת מיד `issuePending: true` בלי מספר issue, ומציגה "הדיווח נקלט".
 
@@ -41,11 +41,11 @@
 4. **אם השירות לא ענה:** אחרי ה-deadline ה-cron (`app-reports-sync`, פעם בשעה) מפרסם כרגיל, ומסמן
    `triage.state: timeout`. החלטה שמגיעה אחר כך חלה על ה-issue שנפתח, פעם אחת (`lateDecidedAt`):
    - האתר כותב את הפענוח.
-   - ב-`open` הוא משייך.
+   - ב-`open` הוא משייך ומוסיף את התגיות (`labels`).
    - ב-`hold` הוא סוגר:
      - `fixed` כמתוקן;
      - `duplicate` ככפול של `linkIssue`;
-     - `external` ו-`no_info` כלא רלוונטי;
+     - `external`, `no_info` ו-`decided` כלא רלוונטי;
      - `fix_pending` נשאר פתוח.
    - issue שנפתח ידנית (`forced`), או issue משותף לדיווחים אחרים, מקבל פענוח בלבד.
 5. **"פתח כרטיס בכל זאת"** בדף הדיווח (`POST /api/app-reports/admin/{reportId}/publish`) פותח דיווח שלא נפתח
@@ -75,7 +75,7 @@
 |---|---|
 | `runs` | מספר הסבב מתוך חומר הבדיקה או התור. יש להחזיר אותו ללא שינוי, גם בשליחה חוזרת של החלטה שמורה. חסר מותר לתאימות רק בסבב הראשון; בסבב חוזר חסר או שונה מחזיר `409 stale_run`. |
 | `action` | `open` או `hold` |
-| `verdict` | `fixed`, `fix_pending`, `duplicate`, `external`, `no_info`, `ask_reporter`, `needs_human`, `needs_instrumentation` |
+| `verdict` | `fixed`, `fix_pending`, `duplicate`, `external`, `no_info`, `ask_reporter`, `needs_human`, `needs_instrumentation`, `decided` (יש החלטה מתועדת של הצוות; `linkIssue` הוא ה-issue שבו נכתבה) |
 | `confidence` | `high`, `medium`, `low` |
 | `summary` | הפענוח ב-Markdown, עד 20,000 תווים. מוצג בדף הניהול, ונכתב ב-issue: בפוסט של הדיווח, או בתגובה נפרדת כשה-issue כבר נפתח, כשהפוסט יחרוג ממגבלת האורך של GitHub, או כשהטקסט של המדווח כולל HTML או גדרות קוד. |
 | `questions` | עד 5 שאלות, כל אחת עד 500 תווים (אופציונלי) |
@@ -83,6 +83,8 @@
 | `commentOnLink` | `true`: הפענוח נכתב כתגובה ב-`linkIssue`. דורש `linkIssue`, ולא יחד עם `awaitingReply`. בהחלטה על דיווח שכבר נפתח אין לו השפעה (אופציונלי) |
 | `awaitingReply` | רק עם `hold` ועם שאלות (אופציונלי) |
 | `note` | הערה קצרה לשורת הסיכום שבתחתית התגובה, עד 500 תווים (אופציונלי) |
+| `labels` | עד 3 תגיות תחום (`area:*`, `search`, `PDF`) שנוספות ל-issue שנפתח, גם בהחלטה מאוחרת. תגית שאינה קיימת נוצרת בידי GitHub. דחייה מפורשת בגלל ולידציה או הרשאה נרשמת ב-`triage.followUp.error` ואינה נשלחת שוב; תקלה זמנית, הגבלת קצב או העברת issue נשארות במסלול ההשלמה הרגיל (אופציונלי) |
+| `reporterMessage` | הסבר למדווח, עד 3000 תווים, רק עם `hold` ובלי `awaitingReply`. נשלח במייל עם כתובת המענה של הדיווח, במסלול של השאלות; כשל זמני נשאר בתור להשלמה ב-cron, בלי ניסיון חוזר לנמען שהסיר את עצמו או שכתובתו נדחתה. תשובה מפעילה בדיקה חוזרת. עם שאלות הוא נשלח לפניהן באותו מייל. ב-`fixed` וב-`decided` הוא מחליף את מייל הסגירה של `linkIssue`. בהחלטה על דיווח שכבר נפתח (`late`) הוא לא נשלח, והמדווח יקבל את מייל הסגירה הרגיל (אופציונלי) |
 
 **מספר issue אינו מזהה בלי ריפו.** אחרי Transfer issue ב-GitHub ה-issue של דיווח נמצא בריפו אחר ובמספר אחר, והמספר הישן מפנה (301). לכן כל מקום שמחזיר `issueNumber` מחזיר גם `issueRepo` (`owner/name`, הריפו שבו ה-issue נמצא עכשיו). השירות **חייב** להשתמש בזוג: `issueNumber` לבדו עלול להצביע על issue אחר באוצריא. `product` בחומר הבדיקה הוא המוצר ששלח את הדיווח, גם אם ה-issue שלו הועבר לריפו של מוצר אחר. ההיסטוריה של המיקומים נשמרת בדיווח (`locationHistory`) ואינה חלק מהחוזה.
 
@@ -103,6 +105,7 @@
 | `APP_REPORTS_TRIAGE_DISPATCH_REPO` | ברירת מחדל `Otzaria/app-report-triage`. |
 | `APP_REPORTS_TRIAGE_ASSIGNEE` | למי לשייך issue שנפתח אחרי בדיקה. ברירת מחדל `palmoni5`. |
 | `APP_REPORTS_TRIAGE_WAIT_MINUTES` | כמה זמן לחכות להחלטה לפני פתיחה רגילה. ברירת מחדל 60. |
+| `APP_REPORTS_TRIAGE_MANUAL` | `1`: גם דיווחים ידניים עוברים בדיקה לפני פתיחה. כבוי כברירת מחדל. |
 
 ## העברת השירות לשרת האתר
 

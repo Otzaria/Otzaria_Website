@@ -98,6 +98,8 @@ const TriageSchema = new mongoose.Schema({
   // הפענוח נכתב כתגובה ב-linkedIssue: מידע חדש על בעיה שכבר דווחה
   commentOnLink: { type: Boolean, default: false },
   note: { type: String, default: '', maxlength: 500 },
+  // הסבר למדווח על דיווח שלא נפתח; נשלח במסלול של השאלות (questionsPending)
+  reporterMessage: { type: String, default: undefined, maxlength: 3000 },
   // החלטה שהגיעה אחרי שהדיווח כבר נפתח (timeout / ידני): פעם אחת
   lateDecidedAt: { type: Date, default: null },
   // מה שנשאר לעשות ב-GitHub אחרי ההחלטה (תגובת פענוח, שיוך, סגירה). ה-cron משלים כשל.
@@ -109,6 +111,8 @@ const TriageSchema = new mongoose.Schema({
       duplicateOf: { type: Number, default: null },
       // הריפו שבו נקבע מספר duplicateOf (ה-issue של הדיווח עלול להיות מועבר לריפו אחר לפני הביצוע)
       duplicateOfRepo: { type: String, default: null },
+      // תגיות תחום מההחלטה
+      labels: { type: [String], default: undefined },
       // הפענוח כבר בגוף ה-issue או בתגובת ההצטרפות
       summaryPosted: { type: Boolean, default: false },
       attemptAt: { type: Date, default: null },

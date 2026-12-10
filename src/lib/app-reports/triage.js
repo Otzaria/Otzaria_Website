@@ -15,16 +15,22 @@ export const MAX_TRIAGE_RUNS = 5;
 
 export const TRIAGE_VERDICTS = Object.freeze([
   'fixed', 'fix_pending', 'duplicate', 'external', 'no_info', 'ask_reporter', 'needs_human', 'needs_instrumentation',
+  // יש החלטה מתועדת של הצוות (linkIssue הוא ה-issue שבו נכתבה)
+  'decided',
 ]);
 const CONFIDENCE = ['high', 'medium', 'low'];
 const MAX_SUMMARY = 20000;
 const MAX_QUESTIONS = 5;
 const MAX_QUESTION = 500;
+const MAX_LABELS = 3;
+// תגיות תחום שהשירות מוסיף ל-issue שנפתח
+const LABEL = /^(area:[a-z][a-z-]{1,30}|search|PDF)$/;
+const MAX_REPORTER_MESSAGE = 3000;
 
-/** רק תקיעות וקריסות של אוצריא, ורק כשהשירות מוגדר. */
+/** דיווחי אוצריא כשהשירות מוגדר: תקיעות וקריסות, ועם APP_REPORTS_TRIAGE_MANUAL גם דיווחים ידניים. */
 export function needsTriage(report, config) {
   return Boolean(config?.triageSecret) && productOf(report) === DEFAULT_PRODUCT
-    && (isHangReport(report) || isCrashReport(report));
+    && (Boolean(config.triageManual) || isHangReport(report) || isCrashReport(report));
 }
 
 /** מצב "ממתין לבדיקה" חדש: הפרסום מחכה עד ההחלטה או עד deadline. */
@@ -73,7 +79,7 @@ const linkMarker = (reportId, runs) => `<!-- app-report-triage-link: ${reportId}
 const VERDICT_HE = {
   fixed: 'תוקן ב-dev', fix_pending: 'תיקון ב-PR פתוח', duplicate: 'כפול', external: 'סיבה חיצונית',
   no_info: 'אין מידע לפעול לפיו', ask_reporter: 'נדרש מידע מהמדווח', needs_human: 'דורש בדיקה',
-  needs_instrumentation: 'צריך להוסיף מידע לדוחות',
+  needs_instrumentation: 'צריך להוסיף מידע לדוחות', decided: 'הוחלט בעבר',
 };
 const CONFIDENCE_HE = { high: 'גבוהה', medium: 'בינונית', low: 'נמוכה' };
 
@@ -125,6 +131,15 @@ export async function runTriageFollowUp(reportId, github, deps) {
       await client.createComment(loc.number, triageComment(reportId, doc.triage));
     }
     if (f.assign) await client.addAssignees(loc.number, [deps.config.triageAssignee]);
+    // דחייה מפורשת של שם/הרשאה היא סופית. כשל זמני או 301 חייבים להגיע למסלול ההשלמה וההעברה.
+    let labelError = null;
+    if (f.labels?.length) await client.addLabels(loc.number, f.labels).catch((err) => {
+      const message = String(err?.message || err);
+      const invalid = err?.status === 422 && !/abuse|spam|rate.?limit/i.test(message);
+      const forbidden = err?.status === 403 && /resource not accessible|permission|not permitted/i.test(message);
+      if (!invalid && !forbidden) throw err;
+      labelError = `תגיות: ${message.slice(0, 200)}`;
+    });
     // בודקים שוב בזמן הביצוע: דיווח נוסף יכול להצטרף בין ההחלטה לניסיון החוזר ב-cron.
     let notClosed = null;
     if (f.close && !await isSharedTriageIssue(doc)) {
@@ -146,7 +161,7 @@ export async function runTriageFollowUp(reportId, github, deps) {
         }
       } else if (f.close === 'completed' || f.close === 'not_planned') await client.closeIssue(loc.number, f.close);
     }
-    await AppReport.updateOne({ reportId }, { $set: { 'triage.followUp.status': 'done', 'triage.followUp.error': notClosed } });
+    await AppReport.updateOne({ reportId }, { $set: { 'triage.followUp.status': 'done', 'triage.followUp.error': notClosed || labelError } });
     return 'done';
   } catch (err) {
     console.error(`App report ${reportId}: triage follow-up failed:`, err?.message);
@@ -166,7 +181,8 @@ export async function runTriageFollowUp(reportId, github, deps) {
  */
 export function validateTriageDecision(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return fail('body', 'object expected');
-  const { action, verdict, confidence, summary, questions = [], linkIssue = null, commentOnLink = false, awaitingReply = false, note = '', runs = null } = raw;
+  const { action, verdict, confidence, summary, questions = [], linkIssue = null, commentOnLink = false, awaitingReply = false, note = '', runs = null,
+    labels = [], reporterMessage = '' } = raw;
   if (runs !== null && !(Number.isSafeInteger(runs) && runs > 0)) return fail('runs', 'positive integer');
   if (action !== 'open' && action !== 'hold') return fail('action', 'open|hold');
   if (!TRIAGE_VERDICTS.includes(verdict)) return fail('verdict', 'unknown');
@@ -183,23 +199,37 @@ export function validateTriageDecision(raw) {
   if (typeof note !== 'string' || note.length > 500) return fail('note', 'up to 500 chars');
   if (action === 'open' && (linkIssue !== null || awaitingReply)) return fail('action', 'linkIssue/awaitingReply only with hold');
   if (awaitingReply && !questions.length) return fail('awaitingReply', 'requires questions');
+  if (!Array.isArray(labels) || labels.length > MAX_LABELS || !labels.every((l) => typeof l === 'string' && LABEL.test(l))) {
+    return fail('labels', `up to ${MAX_LABELS} area labels`);
+  }
+  if (typeof reporterMessage !== 'string' || reporterMessage.length > MAX_REPORTER_MESSAGE) return fail('reporterMessage', `up to ${MAX_REPORTER_MESSAGE} chars`);
+  if (reporterMessage.trim() && (action !== 'hold' || awaitingReply)) return fail('reporterMessage', 'only with hold, without awaitingReply');
   return {
     ok: true,
-    value: { action, verdict, confidence, summary: summary.trim(), questions: questions.map((q) => q.trim()), linkIssue, commentOnLink, awaitingReply, note: note.trim(), runs },
+    value: {
+      action, verdict, confidence, summary: summary.trim(), questions: questions.map((q) => q.trim()), linkIssue, commentOnLink, awaitingReply,
+      note: note.trim(), runs, labels: [...new Set(labels)], reporterMessage: reporterMessage.trim(),
+    },
   };
 }
 
-/** מייל השאלות למדווח, בלשון פשוטה. */
-export function triageQuestionsMail(questions) {
+/** מייל השאלות למדווח, בלשון פשוטה; note: הסבר על דיווח שלא נפתח, לפני השאלות. */
+export function triageQuestionsMail(questions, note = '') {
   return {
     subject: 'שאלה קצרה על הדיווח ששלחת',
     message: [
       'שלום,',
+      ...(note ? [note] : []),
       'תודה על הדיווח. כדי שנוכל לטפל בבעיה, נשמח לתשובה על השאלות הבאות:',
       ...questions.map((q, i) => `${i + 1}. ${q}`),
       'אפשר פשוט להשיב למייל הזה.',
     ].join('\n\n'),
   };
+}
+
+/** הסבר למדווח למה הדיווח לא נפתח (מהשירות, בלשון פשוטה); תשובה מפעילה בדיקה חוזרת. */
+export function triageMessageMail(message) {
+  return { subject: 'עדכון על הדיווח ששלחת', message: ['שלום,', message].join('\n\n') };
 }
 
 // קישור לכפילות שנשמר בדיווח שלא נפתח; בבדיקה חוזרת הוא מתבטל, וההחלטה החדשה קובעת מחדש
