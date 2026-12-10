@@ -100,8 +100,9 @@ describe('מיילי דיווחי התוכנה לפי מוצר', () => {
 
   it('מייל הסגירה והפנייה כוללים את תיאור הדיווח ושלבי השחזור (מוברחים), ובלעדיהם נשארים זהים', async () => {
     const details = { reportDescription: 'החיפוש <b>נתקע</b>\nאחרי הקלדה', reportSteps: '1. לפתוח\n2. לחפש' }
-    await sendAppReportClosedNotification(closed(details))
-    await sendAppReportContactEmail(contact(details))
+    expect(await sendAppReportClosedNotification(closed(details))).toEqual({ sent: true })
+    expect(await sendAppReportContactEmail(contact(details))).toEqual({ sent: true })
+    expect(sent).toHaveLength(2)
     for (const mail of sent) {
       expect(mail.html).toContain('תיאור הדיווח:')
       expect(mail.html).toContain('החיפוש &lt;b&gt;נתקע&lt;/b&gt;\nאחרי הקלדה')
