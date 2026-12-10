@@ -418,7 +418,7 @@ test('תור הממתינים לפי מועד הניסיון האחרון — ד
 
 test('סגירה: מייל פעם אחת לכל מדווח עם מייל שלא הוסר; פתיחה מחדש מאפסת', async (t) => {
   if (db.skip) return t.skip(db.skip);
-  const a = await post(crash({ trigger: 'crash_prompt', reporterEmail: 'one@example.com' }));
+  const a = await post(crash({ trigger: 'crash_prompt', reporterEmail: 'one@example.com', description: 'קרס כשפתחתי ספר' }));
   await post(crash({ trigger: 'crash_prompt', reporterEmail: 'ONE@example.com', description: 'שוב' }));
   await post(crash());
   const d = await post(crash({ trigger: 'crash_prompt', reporterEmail: 'gone@example.com', description: 'שלישי' }));
@@ -434,6 +434,7 @@ test('סגירה: מייל פעם אחת לכל מדווח עם מייל שלא 
   assert.equal(s1.states.notified, 1);
   assert.deepEqual(mails.map((m) => m.to), ['one@example.com']);
   assert.equal(mails[0].reasonKind, 'not_planned');
+  assert.equal(mails[0].reportDescription, 'קרס כשפתחתי ספר');
   assert.equal(mails[0].issueUrl, `https://github.com/Otzaria/otzaria/issues/${a.body.issueNumber}`);
   assert.match(mails[0].unsubscribeUrl, /^https:\/\/otzaria\.org\/api\/app-reports\/unsubscribe\?token=/);
   // בלי APP_REPORTS_REPLY_DOMAIN אין כתובת ייעודית: המייל חוזר למענה הכללי, כמו בפנייה
@@ -548,6 +549,7 @@ test('יצירת קשר: 404 לדיווח חסר, 422 בלי מייל, שליח�
   const doc = await AppReport.findOne({ reportId: withMail.body.reportId }).lean();
   assert.ok(doc.issueUrl);
   assert.equal(sent[0].issueUrl, doc.issueUrl);
+  assert.equal(sent[0].reportDescription, 'לחצתי ולא קרה כלום');
   assert.equal(doc.contactLog.length, 1);
   assert.equal(doc.contactLog[0].byName, 'מפתח');
   assert.equal(doc.contactLog[0].subject, 'שאלה');
