@@ -438,6 +438,20 @@ export const SPONSOR_COMPANIES = [
     logo: '/sponsors/clickandgo.webp',
     width: 400,
     height: 400
+  },
+  {
+    name: 'GitHub',
+    url: 'https://github.com/',
+    logo: '/sponsors/github.svg',
+    width: 240,
+    height: 240
+  },
+  {
+    name: 'Claude',
+    url: 'https://claude.ai/',
+    logo: '/sponsors/claude.svg',
+    width: 240,
+    height: 240
   }
 ]
 
