@@ -103,7 +103,7 @@ const SPECS = Object.freeze({
   F: { lastErrors: ['pr_closed_unmerged', 'reconcile_failed:net'], republish: true },
   // ההכרעה כולה מהתוכן בזמן הריצה (המיזוג משנה את הקובץ), בתקציב החישוב של סוג א (קבצים של 44–62MB)
   G: {
-    lastErrors: ['github_422'], content: true, unfenced: true, budget: 'large',
+    lastErrors: ['github_422', 'large_file'], content: true, unfenced: true, budget: 'large',
     close: {
       state: 'closed_published', status: 'resolved', closeReason: 'large_file_fix_merged', event: 'large_file_fix_merged', decision: 'published', actorName: SCRIPT_NAME,
       message: 'התיקון הוחל מחוץ ל-API (קובץ גדול מדי) ונמצא ב-main', published: true,

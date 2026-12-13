@@ -113,7 +113,13 @@ export function resolveRebased(content, baseLines, change) {
  * @param {{branch:string, mode:'pr'|'direct', maxRefRetries:number}} a.target
  * @returns {Promise<{status:'committed'|'pr_opened'|'already_fixed', commitSha?:string, prNumber?:number, prUrl?:string, branch?:string, rebased?:boolean}>}
  */
-export async function publishChange({ client, target, change, report, attemptId, authority, cache = new ByteLru(16 * 1024 * 1024) }) {
+/**
+ * גודל הקובץ המרבי לפרסום דרך ה-API של GitHub. מעליו GitHub דוחה את יצירת ה-blob ב-422 ("your input was too large to
+ * process"; נמדד: 44–62MB, למשל 53.7MB ב-12.2026), ולכן אין טעם לנסות: PublishConflict('large_file') לפני כל כתיבה.
+ */
+export const MAX_API_BLOB_BYTES = 40_000_000;
+
+export async function publishChange({ client, target, change, report, attemptId, authority, cache = new ByteLru(16 * 1024 * 1024), maxBlobBytes = MAX_API_BLOB_BYTES }) {
   if (!isAllowedRepoPath(change.path)) throw new PublishConflict('path_not_allowed');
   if (target.mode !== 'pr' && target.mode !== 'direct') throw new PublishConflict('publish_disabled');
   // שינוי מבני (שבירת שורה בהצעה) — לפני כל איתור, כמו ב-applyLineChange
@@ -145,7 +151,9 @@ export async function publishChange({ client, target, change, report, attemptId,
     if (applied.status !== 'applied') {
       throw new PublishConflict(applied.reason || 'source_changed', { currentLine: applied.currentLine ?? null, commitSha: head.commitSha });
     }
-    const blob = await client.createBlob(Buffer.from(applied.content, 'utf8'));
+    const bytes = Buffer.from(applied.content, 'utf8');
+    if (bytes.length > maxBlobBytes) throw new PublishConflict('large_file', { bytes: bytes.length, commitSha: head.commitSha });
+    const blob = await client.createBlob(bytes);
     const tree = await client.createTree(head.treeSha, [{ path: change.path, mode: '100644', type: 'blob', sha: blob.sha }]);
     const commit = await client.createCommit({ message, treeSha: tree.sha, parents: [head.commitSha] });
 

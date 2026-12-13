@@ -1038,7 +1038,9 @@ async function handlePublishConflict({ job, report, change, attemptId, err, now 
       $inc: { workflowGeneration: 1 },
     });
   } else {
-    await ErrorReport.updateOne({ _id: report._id }, { $set: { 'publish.status': 'failed', 'publish.lastError': err.reason, 'publish.updatedAt': now, ...manualQueueSet('publish_failed', now) } });
+    // קובץ גדול מדי ל-API: האישור נשמר, ומנהל הספרייה מחיל את השינוי בעותק מקומי (לא עבודה למתנדב)
+    const reason = err.reason === 'large_file' ? 'large_file_manual_apply' : 'publish_failed';
+    await ErrorReport.updateOne({ _id: report._id }, { $set: { 'publish.status': 'failed', 'publish.lastError': err.reason, 'publish.updatedAt': now, ...manualQueueSet(reason, now) } });
   }
   await logEvent(report._id, 'publish_conflict', WORKER_ACTOR, report.workflowGeneration, { reason: err.reason, changeId: change.changeId, attemptId });
   await finishJob(job, 'failed', `conflict:${err.reason}`);

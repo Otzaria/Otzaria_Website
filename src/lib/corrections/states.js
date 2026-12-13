@@ -47,6 +47,7 @@ export const HANDOFF_REASON_LABELS = {
   structural_change: 'שינוי מבני',
   source_changed_after_approval: 'המקור השתנה אחרי האישור',
   publish_failed: 'הפרסום נכשל',
+  large_file_manual_apply: 'הקובץ גדול מדי לפרסום אוטומטי — מנהל הספרייה מחיל אותו ידנית',
   pr_closed_not_absorbed: 'ה-PR נסגר בלי מיזוג והתיקון לא נקלט ב-main',
   source_changed_after_pr_close: 'המקור השתנה אחרי סגירת ה-PR',
   pr_rejected_by_maintainer: 'מנהל הספרייה סימן את ה-PR כלא נקלט',
