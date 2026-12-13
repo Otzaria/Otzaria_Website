@@ -103,6 +103,24 @@ describe('מיילי דיווחי התוכנה לפי מוצר', () => {
     }
   })
 
+  it('מייל הסגירה והפנייה כוללים את תיאור הדיווח ושלבי השחזור (מוברחים), ובלעדיהם נשארים זהים', async () => {
+    const details = { reportDescription: 'החיפוש <b>נתקע</b>\nאחרי הקלדה', reportSteps: '1. לפתוח\n2. לחפש' }
+    expect(await sendAppReportClosedNotification(closed(details))).toEqual({ sent: true })
+    expect(await sendAppReportContactEmail(contact(details))).toEqual({ sent: true })
+    expect(sent).toHaveLength(2)
+    for (const mail of sent) {
+      expect(mail.html).toContain('תיאור הדיווח:')
+      expect(mail.html).toContain('החיפוש &lt;b&gt;נתקע&lt;/b&gt;\nאחרי הקלדה')
+      expect(mail.html).toContain('שלבים לשחזור:')
+      expect(mail.html).toContain('1. לפתוח\n2. לחפש')
+    }
+    sent.length = 0
+    await sendAppReportClosedNotification(closed({ reportDescription: '  ', reportSteps: '' }))
+    await sendAppReportContactEmail(contact({ reportDescription: undefined }))
+    expect(fingerprint(sent[0])).toBe(GOLDEN_CLOSED)
+    expect(fingerprint(sent[1])).toBe(GOLDEN_CONTACT)
+  })
+
   it.each([450, 451])('דחיית נמען זמנית ב-SMTP (%i) אינה מסומנת כדחייה סופית', async (responseCode) => {
     smtpFailure.error = Object.assign(new Error('Recipient temporarily deferred'), {
       code: 'EENVELOPE', command: 'RCPT TO', responseCode, rejected: ['r@example.com'],
