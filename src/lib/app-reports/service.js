@@ -177,12 +177,30 @@ async function ingestCompleteReport(value, doc, deps) {
   return { status: 200, body: replyFor(published) };
 }
 
+// תקרת ההמתנה של התוכנה לפרסום ה-issue. בדרך כלל הוא מסתיים תוך שנייה והמספר חוזר בתשובה;
+// כש-GitHub או המסד איטיים התשובה חוזרת עם issuePending והפרסום ממשיך ברקע (נעילת ה-lease שלו נשמרת).
+const PUBLISH_WAIT_MS = 4000;
+const STILL_PUBLISHING = Symbol('still-publishing');
+
 /** פרסום מיד, או — לדיווח שממתין לבדיקה — הערת השירות. */
 async function publishOrRequestTriage(reportId, deps) {
-  const doc = await publishReport(reportId, deps);
-  // בלי await: התוכנה לא ממתינה ל-GitHub. כשל נרשם בלוג, והשירות מושך את התור גם בעצמו
-  if (doc?.triage?.state === 'pending' && doc.issuePending) dispatchTriage(reportId, deps);
-  return doc;
+  const publishing = publishReport(reportId, deps).then((doc) => {
+    // בלי await: התוכנה לא ממתינה ל-GitHub. כשל נרשם בלוג, והשירות מושך את התור גם בעצמו
+    if (doc?.triage?.state === 'pending' && doc.issuePending) dispatchTriage(reportId, deps);
+    return doc;
+  });
+  let timer;
+  const waited = new Promise((resolve) => { timer = setTimeout(() => resolve(STILL_PUBLISHING), deps.publishWaitMs ?? PUBLISH_WAIT_MS); });
+  try {
+    const result = await Promise.race([publishing, waited]);
+    if (result !== STILL_PUBLISHING) return result;
+  } finally {
+    clearTimeout(timer);
+  }
+  publishing.catch((err) => console.error('App report: background publish failed:', err?.message));
+  // הדיווח והצרופות כבר נשמרו לפני הפרסום. קריאה נוספת למסד אחרי התקרה
+  // עלולה להיתקע בעצמה או להפוך קליטה מוצלחת ל-500; מחזירים אישור שמרני בלי להמתין לה.
+  return { reportId, issuePending: true };
 }
 
 /** תשובות שחיכו לבדיקה (issueComment: triage) → pending, כשהדיווח כבר לא ממתין ולא "לא נפתח". */

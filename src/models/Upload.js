@@ -34,6 +34,8 @@ const UploadSchema = new mongoose.Schema({
 // שאילתות תכופות מסננות לפי isDeleted (+ מיון לפי תאריך יצירה) ולפי uploader —
 // בלי אינדקסים אלה כל שאילתא כזו היא סריקת קולקציה מלאה.
 UploadSchema.index({ isDeleted: 1, createdAt: -1 });
+// מונה "ממתינות לבדיקה" בסרגל הניהול: ספירה מכוסה-אינדקס במקום קריאת כל המסמכים
+UploadSchema.index({ isDeleted: 1, bookStatus: 1 });
 UploadSchema.index({ uploader: 1 });
 UploadSchema.index({ fileStorageId: 1 }, { sparse: true });
 
