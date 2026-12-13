@@ -127,6 +127,10 @@ export function createGithubClient({ token, repo, fetchImpl = fetch }) {
     async addAssignees(issueNumber, assignees) {
       await call('POST', `/issues/${issueNumber}/assignees`, { assignees });
     },
+    /** תגיות שאינן קיימות במאגר נוצרות בידי GitHub. */
+    async addLabels(issueNumber, labels) {
+      await call('POST', `/issues/${issueNumber}/labels`, { labels });
+    },
     /** reason: completed | not_planned */
     async closeIssue(issueNumber, reason) {
       await call('PATCH', `/issues/${issueNumber}`, { state: 'closed', state_reason: reason });

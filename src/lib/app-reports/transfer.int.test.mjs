@@ -387,6 +387,24 @@ test('פעולות ההמשך של הבדיקה האוטומטית אינן נו
   assert.deepEqual([other.assignees, other.state, other.state_reason], [['triager'], 'closed', 'completed']);
 });
 
+test('העברה בזמן הוספת תגיות: ההמשך עובר למיקום החדש ומשלים את התגיות', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const a = await post(manual());
+  // הפענוח והשיוך הושלמו לפני ההעברה: הוספת התגיות היא הכתיבה הראשונה שמקבלת 301.
+  await AppReport.updateOne({ reportId: a.reportId }, { $set: { triage: {
+    state: 'opened', runs: 1, summary: 'פענוח', decidedAt: new Date(),
+    followUp: { status: 'pending', assign: false, summaryPosted: true, labels: ['search'], close: null },
+  } } });
+  const moved = hub.transfer(OTZ_REPO, a.issueNumber, OTHER_REPO);
+  const d = { config, fetchImpl: hub.fetch };
+  assert.equal(await runTriageFollowUp(a.reportId, createGithubClient({ token: 'test-token', repo: OTZ_REPO, fetchImpl: hub.fetch }), d), 'done');
+  const doc = await find(a.reportId);
+  assert.deepEqual([doc.issueRepo, doc.issueNumber, doc.triage.followUp.status], [OTHER_REPO, moved.number, 'done']);
+  assert.deepEqual(hub.repo(OTHER_REPO).issues.get(moved.number).labels, ['search']);
+  assert.equal(doc.triage.followUp.error, null);
+  assert.equal(hub.repo(OTHER_REPO).comments.length, 0);
+});
+
 test('שאלות הבדיקה האוטומטית: התגובה על הפנייה לא נכתבת ב-issue של מוצר שמספרו כמספר ה-issue שהועבר', async (t) => {
   if (db.skip) return t.skip(db.skip);
   const { a } = await movedToUnmappedWithCollision();

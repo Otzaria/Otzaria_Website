@@ -3,8 +3,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { createHash } from 'node:crypto'
 
 const sent = vi.hoisted(() => [])
+const smtpFailure = vi.hoisted(() => ({ error: null }))
 vi.mock('@/lib/smtp-transport', () => ({
-  createSmtpTransport: () => ({ sendMail: async (m) => { sent.push(m) } }),
+  createSmtpTransport: () => ({ sendMail: async (m) => {
+    if (smtpFailure.error) throw smtpFailure.error
+    sent.push(m)
+  } }),
   createCustomSmtpTransport: vi.fn(),
 }))
 vi.mock('@/app/api/user/unsubscribe/route', () => ({ encryptToken: vi.fn() }))
@@ -31,6 +35,7 @@ const GOLDEN_CONTACT = 'e077de94c05bb72fb34b8db747aedb41bb4bfa077c6710e74c9206bf
 describe('מיילי דיווחי התוכנה לפי מוצר', () => {
   beforeEach(() => {
     sent.length = 0
+    smtpFailure.error = null
     process.env.NEXTAUTH_URL = 'https://otzaria.org'
     process.env.SMTP_FROM = 'no-reply@otzaria.org'
     process.env.SMTP_REPLY_TO = 'office@otzaria.org'
@@ -96,5 +101,32 @@ describe('מיילי דיווחי התוכנה לפי מוצר', () => {
       expect(mail.from.name).toBe(team)
       expect(mail.replyTo).toBe('reply+abc@reply.otzaria.org')
     }
+  })
+
+  it.each([450, 451])('דחיית נמען זמנית ב-SMTP (%i) אינה מסומנת כדחייה סופית', async (responseCode) => {
+    smtpFailure.error = Object.assign(new Error('Recipient temporarily deferred'), {
+      code: 'EENVELOPE', command: 'RCPT TO', responseCode, rejected: ['r@example.com'],
+    })
+    expect(await sendAppReportContactEmail(contact())).toEqual({ sent: false, error: 'Recipient temporarily deferred' })
+    expect(sent).toHaveLength(0)
+  })
+
+  it('דחיית נמען קבועה ב-SMTP (550) נשארת recipient_rejected', async () => {
+    smtpFailure.error = Object.assign(new Error('No such recipient'), {
+      code: 'EENVELOPE', command: 'RCPT TO', responseCode: 550, rejected: ['r@example.com'],
+    })
+    expect(await sendAppReportContactEmail(contact())).toEqual({
+      sent: false, error: 'No such recipient', reason: 'recipient_rejected',
+    })
+  })
+
+  it('כשל מעטפה ללא קוד SMTP אינו מניח שהנמען נדחה לצמיתות', async () => {
+    smtpFailure.error = Object.assign(new Error('Envelope failure'), { code: 'EENVELOPE', command: 'RCPT TO' })
+    expect(await sendAppReportContactEmail(contact())).toEqual({ sent: false, error: 'Envelope failure' })
+  })
+
+  it('דחיית שולח ב-SMTP אינה מסומנת ככתובת נמען שגויה', async () => {
+    smtpFailure.error = Object.assign(new Error('Sender rejected'), { code: 'EENVELOPE', command: 'MAIL FROM', responseCode: 550 })
+    expect(await sendAppReportContactEmail(contact())).toEqual({ sent: false, error: 'Sender rejected' })
   })
 })
