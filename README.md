@@ -23,7 +23,7 @@ bun dev
 | שכבה | סמכות | איפה |
 |---|---|---|
 | **נתונים** — מתודות, הרשאות, אירועים, גרסאות מינימום, מדיניות ההגדרות | `spec.json`, מחולל בריפו של אוצריא מקוד האפליקציה | נוסע בתוך החבילה (`src/spec.json`) |
-| **לוגיקה** — תאימות למפרט: כללי מניפסט, תנאי `when`, סריקת קוד, הצלבת הרשאות, תאימות עיצוב | החבילה | `otzaria-plugin-validator` |
+| **לוגיקה** — תאימות למפרט: כללי מניפסט, תנאי `when`, כללי רשת, platforms, סריקת קוד, הצלבת הרשאות ותאימות עיצוב | החבילה | `otzaria-plugin-validator` |
 | **מדיניות** — מה חוסם ובאיזו חומרה, ומה נדרש כדי להתפרסם: צילום מסך חובה, `homepage` חייב http(s), אורכי `author`/`description`, חסימה על אזהרות | האתר | `src/lib/pluginValidation.js` (חומרה), `src/app/api/plugins/upload/route.js` ו-`admin/plugins/[id]/edit` (שערי פרסום), `src/lib/pluginSubmission.js` (מגבלות שדה) |
 
 **אין כאן עותק של המפרט.** היה כאן `src/lib/pluginSdkSpec.js` עם סקריפט סנכרון,
@@ -31,18 +31,28 @@ bun dev
 מהחבילה בלבד; `src/lib/pluginValidationPackage.test.mjs` נכשל אם החנות מפסיקה
 להישען עליה.
 
-### הצמדה: ראש `v1` בכל בנייה
+### הצמדה מקומית ופריסה של גרסה שנבדקה
 
-התלות מוצהרת `github:Otzaria/otzaria-plugin-validator#v1` — תגית נעה. מפני
-ש‑`npm ci` נאמן ל‑SHA שב‑`package-lock.json`, `.github/workflows/deploy.yml`
-מריץ צעד רענון מפורש אחרי כל התקנה (גם ב‑build-check וגם בדריסה לשרת):
+`package.json` ו-`package-lock.json` מוצמדים לארכיון של קומיט בלתי משתנה של
+הוולידטור, עם בדיקת שלמות ב-lock וללא צורך בשליפת Git בזמן ההתקנה המקומית.
+`npm ci --legacy-peer-deps` משחזר את התלות שנבדקה עם קוד האתר.
+
+בפריסה האוטומטית נשמר מנגנון הרענון: `.github/workflows/deploy.yml` פותר את
+תגית `v1` פעם אחת, מעביר את ה-SHA המדויק לבדיקות ולסקריפט הפריסה, ומתקין אותו
+בשני המקומות. אין פתרון מחדש של תגית נעה באמצע הפריסה:
 
 ```bash
-npm install "github:Otzaria/otzaria-plugin-validator#v1" --legacy-peer-deps --no-save
+npm install "github:Otzaria/otzaria-plugin-validator#COMMIT_SHA" --legacy-peer-deps --no-save
 ```
 
-**המשמעות: כלל ולידציה חדש בוולידטור נכנס לחנות בבנייה הבאה, מיד ובלי שער
-סקירה.** לכן כלל חוסם חדש שם פוסל מכאן ואילך גם *עדכון* של תוסף שכבר מפורסם.
+שחרור וולידטור מפעיל בדיקות תאימות בחנות לפני העדכון האוטומטי; בדיקות ההעלאה,
+התאימות והבנייה באתר חייבות לעבור לפני הפעלת הגרסה בשרת. כלל חוסם חדש בחבילה
+משפיע גם על עדכון תוסף קיים, ולכן שינוי כזה דורש בדיקת תאימות מפורשת.
+
+כללי הרשת והשדה `platforms` נצרכים מהחבילה ללא עותק מקומי. שדה פלטפורמות
+לא תקין חוסם, אך ההסקה מהקוד היא advisory בלבד: היא אינה מוכיחה תאימות,
+אינה מחליפה את הצהרת המפתח ואינה מסננת תוספים בחנות. תיקון הסורק מגיע
+מהחבילה עצמה; אין עוד סקריפט שמשכתב קוד בתוך `node_modules`.
 
 ### בפיתוח מקומי: רענון הוולידטור
 
@@ -54,15 +64,20 @@ npm install "github:Otzaria/otzaria-plugin-validator#v1" --legacy-peer-deps --no
 
 ```bash
 # חזרה לגרסה הנעולה ב-package-lock.json (התיקון הרגיל):
-npm ci
+npm ci --legacy-peer-deps
 
-# בדיקה מול ראש v1 העדכני, כמו בפריסה (ה-lock לא משתנה):
-npm install "github:Otzaria/otzaria-plugin-validator#v1" --legacy-peer-deps --no-save
-node scripts/patch-plugin-validator.cjs
+# בדיקה מול קומיט חדש שנבחר במפורש (ה-lock לא משתנה):
+npm install "https://github.com/Otzaria/otzaria-plugin-validator/archive/COMMIT_SHA.tar.gz" --legacy-peer-deps --no-save
+npm run test:plugin-compatibility
 ```
 
-עדכון הגרסה הנעולה עצמה (אותה פקודה בלי `--no-save`) הוא קומיט נפרד ומכוון של
-`package-lock.json`.
+עדכון הגרסה הנעולה עצמה (אותה פקודה עם `--save-exact` במקום `--no-save`)
+נשמר יחד ב-`package.json` וב-`package-lock.json`, לאחר הבדיקות.
+
+ב-npm 12 התקנת URL דורשת הסכמה מפורשת. לאחר סקירת התלות המוצהרת, הוסיפו
+`--allow-remote=root` לפקודת `npm ci` או `npm install`: הדגל מאפשר באותה
+פקודה רק תלויות URL שהוגדרו ישירות ב-`package.json`, ללא שינוי הגדרה גלובלית.
+ראו [תיעוד npm](https://docs.npmjs.com/cli/using-npm/config/#allow-remote).
 
 ### הוספת כלל
 

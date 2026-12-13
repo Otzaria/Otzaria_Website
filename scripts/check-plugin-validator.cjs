@@ -1,8 +1,8 @@
 // בודק ש-otzaria-plugin-validator המותקן ב-node_modules אינו ישן מהגרסה הנעולה
-// ב-package-lock.json. התלות מוצמדת לתגית נעה (#v1): התקנה מקומית ישנה (למשל
+// ב-package-lock.json. התקנה מקומית ישנה (למשל
 // 1.14, שבה main הוא ה-Action עצמו ואינו מייצא דבר) הפילה עד כה את הטסטים
 // ב-TypeError סתום בזמן import. גרסה *חדשה* מה-lock תקינה — כך בדיוק נראית
-// בנייה שרועננה ל-#v1 בלי --save (ראו README, "הצמדה: ראש v1 בכל בנייה").
+// בנייה שהתקינה את הקומיט החדש שנפתר מ-v1 בלי --save (ראו README).
 // קריאת קבצים מקומיים בלבד, בלי רשת. רץ כ-pretest; ידנית: npm run check:plugin-validator
 const fs = require('node:fs')
 const path = require('node:path')
@@ -63,7 +63,7 @@ function checkPluginValidatorInstall(root = process.cwd()) {
     result.ok = false
     result.message =
       `${PACKAGE} המותקן ישן מהנעול: מותקן ${result.installedVersion}, נדרש לפחות ${result.lockedVersion}` +
-      ` (${result.lockedResolved ?? 'ראו package-lock.json'}). התלות מוצמדת לתגית נעה #v1, ו-node_modules לא` +
+      ` (${result.lockedResolved ?? 'ראו package-lock.json'}). node_modules לא` +
       ` מתעדכן מעצמו. הריצו: ${FIX}`
   } else if (cmp > 0) {
     result.message = `${PACKAGE} ${result.installedVersion} חדש מהנעול (${result.lockedVersion}) — תקין אחרי רענון #v1`

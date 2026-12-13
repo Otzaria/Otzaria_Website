@@ -125,8 +125,8 @@ jobs:
 
       - name: Verify plugin upload safety
         run: |
-          node scripts/patch-plugin-validator.cjs
           npm run test:plugin-safety
+          npm run test:plugin-compatibility
 
       - name: Verify deployment regressions
         run: npm run test:deployment-regressions
