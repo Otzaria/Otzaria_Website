@@ -35,6 +35,7 @@ import { newId, logEvent } from './store.js';
 import { loadCorrectionsConfig } from './runtime.js';
 import { EXIT, restClosed } from './resubmit-backlog.js';
 import { LOCATE_BUDGETS, loadPathMap } from './closed-pr-migration-cli.js';
+import { ABSORBED_NOTES, classifyCloseNote, citedCommits } from './close-note.js';
 
 export { EXIT };
 export const FAILED_PUBLISH_SCRIPT = 'resolve-corrections-failed-publish';
@@ -67,25 +68,8 @@ export const DEFAULT_CLASSES = Object.freeze(['B', 'C', 'D', 'X', 'F']);
 /** מועמדים שהחקירה השאירה לאדם במפורש: 4ב בלי הערת סגירה. */
 export const LEFT_FOR_HUMANS = Object.freeze({ '6acf744cb9775d9e1a5d2528': 'no_close_note_left_for_humans' });
 
-// מה מנהל הספרייה כתב בסגירת ה-PR — אותו סיווג כמו בחקירה (scripts/classify_comments.py), לפי נוסח ההערה בלבד.
-const NOTE_SHA = /(?<![0-9a-f])[0-9a-f]{9}(?![0-9a-f])/g;
-export function classifyCloseNote(body) {
-  if (body == null) return 'no_comment';
-  const b = String(body).trim();
-  if (/^(לא שולב|נדחה|לא נקלט|לא הוחל|לא למזג)/.test(b)) return 'rejected';
-  if (/^התיקון "[^"]+" נדחה/.test(b)) return 'partial';
-  if (/חלקית|למעט|חוץ מ|בצורה מתוקנת|בניסוח|תוקן ידנית|בלי הרווח הכפול/.test(b)) return 'partial';
-  if (/תיקון חלופי/.test(b)) return 'superseded_by_other_pr';
-  if (/קומיט מקומי|יידחף ל-main בקרוב|ייכנס ל-main בקרוב/.test(b)) return 'applied_local_commit';
-  if (/כבר (ב-main|ב־main|קיים|נקלט)/.test(b)) return 'already_in_main';
-  if (/@[\p{L}\p{N}_]+/u.test(b)) return 'other';
-  if (/(?<![0-9a-f])[0-9a-f]{9}(?![0-9a-f])/.test(b) && /נקלט|שולב|הוחל|יושם|תוקן/.test(b)) return 'applied_commit';
-  if (/(תוקן ושולב|שולב) ב[־-]main/.test(b)) return 'applied_main_nosha';
-  return 'other';
-}
-/** הקומיטים (9 תווים הקסדצימליים) שההערה מצטטת. */
-export const citedCommits = (body) => [...new Set(String(body ?? '').match(NOTE_SHA) || [])];
-const ABSORBED_NOTES = Object.freeze(['applied_commit', 'applied_local_commit', 'already_in_main', 'applied_main_nosha']);
+// סיווג הערת הסגירה והקומיטים שהיא מצטטת — close-note.js (משותף גם לבדיקת הראיה מקומיט, commit-evidence.js)
+export { classifyCloseNote, citedCommits };
 
 const PR_CLOSED = ['pr_closed_unmerged'];
 /** תנאי כל סוג: שגיאת הפרסום, סוג ההערה, הבדיקות מול main, והמעבר. */

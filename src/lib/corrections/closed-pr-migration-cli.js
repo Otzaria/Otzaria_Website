@@ -9,6 +9,7 @@ import { loadCorrectionsConfig } from './runtime.js';
 import { locateLimits } from './locate-edit.js';
 import { isAllowedRepoPath } from './resolver.js';
 import { EXIT, restClosed } from './resubmit-backlog.js';
+import { COMMIT_EVIDENCE_LIMITS } from './commit-evidence.js';
 
 export { EXIT };
 
@@ -22,6 +23,8 @@ export { EXIT };
 export const LOCATE_BUDGETS = Object.freeze({
   large: Object.freeze({ maxWork: 2_000_000_000, maxPostings: 50_000_000, maxCells: 64_000_000, maxScan: 2_000_000_000 }),
 });
+/** --commit-evidence בהרצה ידנית: קבצים עד 64MB ועד 10 קומיטים לדיווח (ה-worker: COMMIT_EVIDENCE_LIMITS). אותו כלל. */
+export const MANUAL_COMMIT_EVIDENCE = Object.freeze({ ...COMMIT_EVIDENCE_LIMITS, maxBytes: 64 * 1024 * 1024, maxCommits: 10 });
 
 const ID_RE = /^[0-9a-f]{24}$/;
 const RUN_RE = /^[A-Za-z0-9_.:-]{1,80}$/;
@@ -56,7 +59,7 @@ export const migrationRunId = (now = new Date()) => `closed-prs-${now.toISOStrin
 
 export const USAGE = [
   'שימוש: node scripts/migrate-corrections-closed-prs.mjs [--apply] [--out <file.jsonl>] [--locate-budget large [--max-cells N]]',
-  '         [--path-map <file.json>] [--exclude <id>]... [--include-awaiting]',
+  '         [--path-map <file.json>] [--exclude <id>]... [--include-awaiting] [--commit-evidence] [--only-close]',
   '       node scripts/migrate-corrections-closed-prs.mjs --revert [--run <runId> | --all-runs] [--apply]',
   '  בלי --apply: dry-run.',
   '  --out F            שורת JSON לכל דיווח (מזהה, PR, נתיב, שורה, תוצאה, פעולה) — בלי פרטים אישיים',
@@ -65,6 +68,8 @@ export const USAGE = [
   '  --path-map F       ספרים שהועברו: {"<נתיב ישן>": "<נתיב חדש>"}; רק כשהישן חסר ב-main והחדש קיים',
   '  --exclude ID       דיווח שההרצה אינה נוגעת בו (אפשר כמה פעמים)',
   '  --include-awaiting גם דיווחים שה-PR שלהם נסגר והם ממתינים לקליטה (לא בתור הידני): נסגרים רק כשנקלטו; השאר — בלי שינוי',
+  '  --commit-evidence  כשמנהל הספרייה כתב שנקלט והתוכן לא הכריע: ראיה מהקומיט שהחיל את התיקון (commit-evidence.js)',
+  '  --only-close       כותבים רק סגירה כ"נקלט"; מעברים אחרים (המתנה, סיבה אחרת בתור הידני) — בלי כתיבה',
   '  --revert           ביטול: חזרה למצב שלפני ה-migration; עם --run — של הרצה אחת בלבד (מזהה ההרצה מהפלט שלה)',
   '  --all-runs         עם --revert --apply בלי --run: אישור מפורש לביטול כל ההרצות, כולל הקודמות והערות מנהל הספרייה שנוספו בהן',
   'קודי יציאה: 0 הצלחה; 1 שגיאות (הרצה חוזרת משלימה); 2 ארגומנטים שגויים; 3 סירוב או עצירה — שבת/יו"ט (גם ב-dry-run).',
@@ -72,7 +77,7 @@ export const USAGE = [
 
 /** @returns {object | {error:string}} */
 export function parseMigrationArgs(argv) {
-  const opts = { apply: false, revert: false, allRuns: false, run: null, out: null, budget: null, maxCells: null, pathMapFile: null, exclude: [], includeAwaiting: false, help: false };
+  const opts = { apply: false, revert: false, allRuns: false, run: null, out: null, budget: null, maxCells: null, pathMapFile: null, exclude: [], includeAwaiting: false, commitEvidence: false, onlyClose: false, help: false };
   for (let i = 0; i < argv.length; i++) {
     const raw = String(argv[i]);
     const eq = raw.startsWith('--') ? raw.indexOf('=') : -1;
@@ -84,6 +89,8 @@ export function parseMigrationArgs(argv) {
       case '--revert':
       case '--all-runs':
       case '--include-awaiting':
+      case '--commit-evidence':
+      case '--only-close':
       case '--help':
       case '-h':
         if (inline !== undefined) return { error: `${name} אינו מקבל ערך` };
@@ -91,6 +98,8 @@ export function parseMigrationArgs(argv) {
         else if (name === '--revert') opts.revert = true;
         else if (name === '--all-runs') opts.allRuns = true;
         else if (name === '--include-awaiting') opts.includeAwaiting = true;
+        else if (name === '--commit-evidence') opts.commitEvidence = true;
+        else if (name === '--only-close') opts.onlyClose = true;
         else opts.help = true;
         break;
       case '--out': {
@@ -140,7 +149,9 @@ export function parseMigrationArgs(argv) {
   if (opts.revert && opts.apply && !opts.run && !opts.allRuns) {
     return { error: '--revert --apply בלי --run מבטל את כל הרצות ה-migration, כולל הקודמות. ציין --run <runId>, או --all-runs במפורש' };
   }
-  if (opts.revert && (opts.budget || opts.pathMapFile || opts.exclude.length || opts.out || opts.includeAwaiting)) return { error: '--revert אינו מקבל --locate-budget/--path-map/--exclude/--out/--include-awaiting' };
+  if (opts.revert && (opts.budget || opts.pathMapFile || opts.exclude.length || opts.out || opts.includeAwaiting || opts.commitEvidence || opts.onlyClose)) {
+    return { error: '--revert אינו מקבל --locate-budget/--path-map/--exclude/--out/--include-awaiting/--commit-evidence/--only-close' };
+  }
   return opts;
 }
 
@@ -211,6 +222,7 @@ export async function runClosedPrMigrationCli(argv, deps = {}) {
     const rows = opts.out ? [] : null;
     const res = await migrateClosedPullReports({
       config, apply: opts.apply, now, rows, pathMap, exclude: opts.exclude, includeAwaiting: opts.includeAwaiting,
+      commitEvidence: opts.commitEvidence ? MANUAL_COMMIT_EVIDENCE : null, onlyClose: opts.onlyClose,
       deps: { githubFetch, ...(limits ? { locateLimits: limits } : {}) },
       isRestClosed: opts.apply ? isRestClosed : null, runId: opts.apply ? migrationRunId(now) : null,
     });

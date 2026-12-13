@@ -17,6 +17,8 @@ import {
 } from './absorption.js';
 import { currentRevisionOf, logEvent, manualQueueSet } from './store.js';
 import { locateLimits } from './locate-edit.js';
+import { COMMIT_EVIDENCE_LIMITS, findCommitEvidence } from './commit-evidence.js';
+import { ABSORBED_NOTES, classifyCloseNote } from './close-note.js';
 
 // גרסת הכלל: תוצאה שמורה מגרסה אחרת אינה ממוחזרת (publish.absorptionCheck.v).
 // 6: כל "נקלט" מותנה באיתור הפסקה המדווחת ובמצב העריכה בה (locate-edit.js).
@@ -76,7 +78,7 @@ export async function closedPrChange(report, { gitSource, head, source, packages
     if (pkg) {
       return {
         path: pkg.path, lineIndex: pkg.lineIndex, originalLine: pkg.originalLine, newLine: pkg.newLine, from: 'package', changeId,
-        base: contextBase(report.resolvedSource, pkg), baseBlobSha: pkg.baseBlobSha,
+        base: contextBase(report.resolvedSource, pkg), baseBlobSha: pkg.baseBlobSha, createdAt: pkg.createdAt ?? null,
       };
     }
   }
@@ -215,6 +217,17 @@ export function createAbsorptionChecker({ config, deps = {} }) {
     evaluate,
     unresolved,
     /**
+     * הראיה מקומיט ב-main (commit-evidence.js) לשינוי שכבר אותר; הקובץ ב-main מאותו קומיט של הבודק. קריאה בלבד.
+     * @param {object} found  תוצאת change()  @param {string|null} note  הערת הסגירה
+     */
+    async commitEvidence(found, note = null, limits = COMMIT_EVIDENCE_LIMITS) {
+      const { commitSha } = await head();
+      const f = await file(found.path);
+      if (!f || f.lossy) return { verified: false, detail: f ? 'non_utf8_source' : 'target_missing', mainSha: commitSha, path: found.path, blobSha: f?.blobSha ?? null };
+      const ev = await findCommitEvidence({ client, git, headSha: commitSha, change: found, mainTexts: f.texts, note, limits });
+      return { ...ev, mainSha: commitSha, path: found.path, blobSha: f.blobSha };
+    },
+    /**
      * בדיקה לדיווח. כש-main לא זז מאז הבדיקה הקודמת, או שהקובץ עצמו לא השתנה — התוצאה הקודמת
      * (מאותה גרסת כלל ואותה חבילה) נשארת, בלי להוריד את הקובץ שוב.
      */
@@ -286,7 +299,7 @@ const checkSnapshot = (v, now) => ({
  * @param {{now:Date, closedAt:Date, graceSeconds:number, actor:object, filter?:object, data?:object, comment?:object|null}} opts
  * @returns {Promise<'closed'|'awaiting'|'handoff'|'unchanged'|'raced'>}
  */
-export async function applyClosedPrAction(r, action, verdict, { now, closedAt, graceSeconds, actor, filter = {}, data = {}, comment = null }) {
+export async function applyClosedPrAction(r, action, verdict, { now, closedAt, graceSeconds, actor, filter = {}, data = {}, comment = null, closeReason = 'pr_absorbed', closeEvent = 'pr_absorbed' }) {
   const queued = r.publish?.status === 'failed';
   const first = !queued && !r.publish?.prClosedAt;
   const where = {
@@ -310,13 +323,13 @@ export async function applyClosedPrAction(r, action, verdict, { now, closedAt, g
   if (action === CLOSED_PR_ACTION.CLOSE_ABSORBED) {
     update = {
       $set: {
-        ...common, state: 'closed_published', status: 'resolved', closedAt: now, resolvedAt: now, closeReason: 'pr_absorbed', 'manual.status': 'none',
+        ...common, state: 'closed_published', status: 'resolved', closedAt: now, resolvedAt: now, closeReason, 'manual.status': 'none',
         ...(queued ? CLEAR_MANUAL : {}), 'dispatch.publish': false, 'publish.status': 'committed', 'publish.absorbed': true,
         'publish.lastError': null, 'publish.conflictReason': null, 'inclusion.status': 'merged_to_main', 'inclusion.at': now,
       },
       $inc: { workflowGeneration: 1 },
     };
-    [event, result] = ['pr_absorbed', 'closed'];
+    [event, result] = [closeEvent, 'closed'];
     eventData.relocated = Boolean(verdict?.relocated);
   } else if (action === CLOSED_PR_ACTION.AWAIT) {
     // בלי בדיקה מוצלחת (תקלה) — שגיאת המעקב נשארת גלויה.
@@ -393,8 +406,63 @@ export async function processClosedPull(r, pr, { checker, client, config, now, a
     if (!comments.has(pr.number)) comments.set(pr.number, fetchCloseComment(client, pr));
     comment = await comments.get(pr.number);
   }
-  const verdict = rejected ? null : await checker.check(r);
+  let verdict = rejected ? null : await checker.check(r);
+  // "נקלט" לא הוכרע מתוכן main לבדו, ומנהל הספרייה כתב שהתיקון נקלט: הראיה מהקומיט שהחיל אותו (commit-evidence.js)
+  // רק "לא ודאי" (changed): "ממתין" פירושו שהמקור עדיין ב-main, ואז גם הראיה מקומיט אינה יכולה להתקיים
+  const byCommit = verdict?.outcome === ABSORPTION.CHANGED ? await commitEvidenceFor(r, comment ?? r.publish?.prCloseComment ?? null, checker, now) : null;
+  if (byCommit?.verified) verdict = commitVerdict(byCommit, r);
   const action = rejected ? CLOSED_PR_ACTION.HANDOFF_REJECTED : closedPrAction(verdict, { closedAt, now, graceSeconds });
-  const res = await applyClosedPrAction(r, action, verdict, { now, closedAt, graceSeconds, actor, comment, data: rejected ? { labels: pr.labels } : {} });
+  const res = await applyClosedPrAction(r, action, verdict, {
+    now, closedAt, graceSeconds, actor, comment, data: rejected ? { labels: pr.labels } : byCommit ? { commitEvidence: evidenceData(byCommit) } : {},
+    ...(byCommit?.verified ? { closeReason: COMMIT_VERIFIED, closeEvent: COMMIT_VERIFIED } : {}),
+  });
+  if (byCommit && !byCommit.verified && res !== 'raced') await rememberEvidence(r, byCommit, now);
   return res === 'closed' || res === 'handoff' || (res === 'awaiting' && first);
+}
+
+/** סיבת הסגירה (ושם האירוע) של "נקלט לפי קומיט": מנהל הספרייה כתב שנקלט, והקומיט ב-main מכיל את העריכה הזו. */
+export const COMMIT_VERIFIED = 'maintainer_commit_verified';
+// גרסת הכלל של הראיה מקומיט; תוצאה שלילית שמורה מאותה גרסה ומאותו main אינה מחושבת שוב.
+export const COMMIT_EVIDENCE_VERSION = 1;
+
+const evidenceData = (ev) => ({
+  v: COMMIT_EVIDENCE_VERSION, verified: Boolean(ev.verified), detail: ev.detail, commit: ev.commit ?? null, cited: Boolean(ev.cited),
+  hits: ev.hits ?? null, mainSha: ev.mainSha ?? null, path: ev.path ?? null, blobSha: ev.blobSha ?? null, note: ev.note ?? null,
+});
+
+/** תוצאת "נקלט" מהראיה מקומיט, בצורת תוצאת הבודק (לשמירה ב-absorptionCheck). */
+export function commitVerdict(ev, r) {
+  return {
+    outcome: ABSORPTION.ABSORBED, detail: COMMIT_VERIFIED, lineIndex: ev.hits?.[0]?.after ?? null, relocated: false, anchored: false,
+    path: ev.path, mainSha: ev.mainSha, blobSha: ev.blobSha, changeId: r.publish?.changeId ?? null, from: 'package',
+  };
+}
+
+/**
+ * הראיה מקומיט לדיווח שה-PR שלו נסגר, רק כשמנהל הספרייה כתב שהתיקון נקלט (ABSORBED_NOTES) ורק לחבילת שינוי. דיווח בהמתנה
+ * מכוונת (publish.hold) — בלי. תוצאה שלילית מאותה גרסת כלל כשהקובץ ב-main לא השתנה מאז (אותו blob) — בלי לחשב שוב: קומיט
+ * חדש שנוגע בקובץ משנה את ה-blob. limits — הרצה ידנית (migration): תמיד מחושב. null — לא נבדק.
+ */
+export async function commitEvidenceFor(r, comment, checker, now, limits) {
+  if (r.publish?.hold) return null;
+  const note = comment?.body ?? null;
+  const category = classifyCloseNote(note);
+  if (!ABSORBED_NOTES.includes(category)) return null;
+  const { commitSha } = await checker.head();
+  const found = await checker.change(r);
+  if (found.error || found.from !== 'package') return null;
+  const prev = r.publish?.commitEvidence;
+  if (!limits && prev && prev.v === COMMIT_EVIDENCE_VERSION && !prev.verified && prev.path === found.path && prev.blobSha
+    && (await checker.fileShaAt(found.path, commitSha).catch(() => null)) === prev.blobSha) return null;
+  try {
+    return { ...(await checker.commitEvidence(found, note, limits)), note: category };
+  } catch (err) {
+    // תקלה (רשת, קובץ שנמחק): לא ראיה, וגם לא נשמרת — הבדיקה הבאה תנסה שוב
+    return { verified: false, detail: `error:${err?.status || 'net'}`, transient: true, mainSha: commitSha };
+  }
+}
+
+async function rememberEvidence(r, ev, now) {
+  if (ev.transient) return;
+  await ErrorReport.updateOne({ _id: r._id, workflowGeneration: r.workflowGeneration }, { $set: { 'publish.commitEvidence': { ...evidenceData(ev), at: now } } });
 }

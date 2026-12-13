@@ -33,6 +33,9 @@ export const PR_ABSORPTION_RELOCATION_LINES = 50;
 export const PR_REJECTED_LABELS = Object.freeze(['לא נקלט', 'rejected', 'wontfix', 'invalid']);
 // מטמון נפרד לקבצים שנבדקים לקליטה, כדי שקבצים ענקיים לא ידחקו את מטמון התצוגה והפרסום.
 export const PR_ABSORPTION_CACHE_BYTES = 32 * 1024 * 1024;
+// PR פתוח שמתנגש ואי אפשר לבנות אותו מחדש בוודאות (pr-heal.js): כמה זמן ממתינים (אולי מנהל הספרייה יסגור אותו עם הערה,
+// או ש-main ישתנה) לפני שהדיווח עובר לידני.
+export const PR_HEAL_GRACE_SECONDS = 86_400;
 export const WORKER_BATCH_SIZE = 10;
 export const WORKER_CONCURRENCY = 2;
 export const JOB_LEASE_SECONDS = 120;
@@ -203,6 +206,7 @@ export function getCorrectionsConfig(env = process.env, runtime = {}) {
       absorptionRelocationLines: PR_ABSORPTION_RELOCATION_LINES,
       rejectedLabels: PR_REJECTED_LABELS,
       absorptionCacheBytes: PR_ABSORPTION_CACHE_BYTES,
+      healGraceSeconds: PR_HEAL_GRACE_SECONDS,
     },
     source: { repo: SOURCE_REPO, ref: SOURCE_REF, token },
     worker: {

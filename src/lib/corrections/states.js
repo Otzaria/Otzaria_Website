@@ -52,6 +52,7 @@ export const HANDOFF_REASON_LABELS = {
   source_changed_after_pr_close: 'המקור השתנה אחרי סגירת ה-PR',
   pr_rejected_by_maintainer: 'מנהל הספרייה סימן את ה-PR כלא נקלט',
   pr_closed_unverified: 'ה-PR נסגר ולא ניתן היה לבדוק את main עד תום ההמתנה',
+  pr_conflict_unhealable: 'ה-PR מתנגש עם main ואי אפשר להחיל את התיקון מחדש בוודאות',
   worker_error: 'תקלה פנימית חוזרת בעיבוד האוטומטי',
   volunteer_released: 'שוחרר ע"י מתנדב',
   claim_expired: 'תוקף השיוך פג',

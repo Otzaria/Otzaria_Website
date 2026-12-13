@@ -330,7 +330,7 @@ function matchLooseIn(texts, orig, target, notes = null) {
  */
 export const REBASE_RULE = Object.freeze({ minSim: 0.9, margin: 0.25, maxDistance: 200 });
 
-function tokenDice(a, b) {
+export function tokenDice(a, b) {
   if (!a.length && !b.length) return 1;
   const m = new Map();
   for (const t of a) m.set(t, (m.get(t) || 0) + 1);

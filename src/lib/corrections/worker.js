@@ -20,6 +20,7 @@ import { computeNewLine } from './payload.js';
 import { computeChangeDigest } from './ocj1.js';
 import { publishChange, reconcilePublish, PublishConflict } from './publisher.js';
 import { createAbsorptionChecker, processClosedPull, onClosedPullError, expireAwaitingReports } from './closed-pr.js';
+import { openPullConflict, healOpenPull } from './pr-heal.js';
 import { newId, logEvent, WORKER_ACTOR, currentRevisionOf, manualQueueSet } from './store.js';
 
 const RESOLVE_HANDOFF = {
@@ -1048,22 +1049,38 @@ async function handlePublishConflict({ job, report, change, attemptId, err, now 
 }
 
 /**
- * מעקב PR: מוזג → committed; נסגר בלי מיזוג → בדיקת קליטה ב-main (closed-pr.js); בסיס השתנה → סימון.
+ * מעקב PR: מוזג → committed; נסגר בלי מיזוג → בדיקת קליטה ב-main (closed-pr.js); פתוח ומתנגש (הבסיס השתנה) → בנייה מחדש
+ * על main (pr-heal.js), או סגירה כ"נקלט" כשהתיקון כבר שם, או המתנה ואז ידני.
  * מנהל הספרייה מחיל PRs בקומיט מקומי וסוגר אותם, ולכן ב-PR שנסגר הקובע הוא main.
+ * סדר הבדיקה: קודם PR שהשתנו לאחרונה ב-GitHub ונסגרו/מוזגו (קריאה אחת לרשימה), כדי שמיזוגים לא ימתינו לתורם; אחר כך
+ * הפתוחים והממתינים לקליטה, הוותיקים בבדיקה קודם (limit לכל אחד).
  */
-export async function trackOpenPulls({ config, deps, now, limit = 10 }) {
+export async function trackOpenPulls({ config, deps, now, limit = 20 }) {
   // הפרסום כבוי: בלי GitHub — אבל דיווח שה-PR שלו נסגר עדיין עובר לידני בתום ההמתנה.
   if (config.publish.mode === 'disabled') return expireAwaitingReports({ config, now, actor: WORKER_ACTOR });
   const tracked = { 'publish.status': 'pr_opened', state: 'open' };
+  if (!(await ErrorReport.exists(tracked))) return 0;
+  const client = publishClient(config, deps);
+  // PR שנסגרו או מוזגו לאחרונה: נבדקים ראשונים בכל אצווה (כשל ברשימה אינו מכשיל — הסדר הרגיל ממשיך)
+  const recentDone = await client.listRecentPulls(100).then((list) => list.filter((p) => p.state === 'closed').map((p) => p.number)).catch(() => []);
   // PR שנסגרו וממתינים לקליטה נבדקים בתור משלהם, כדי שלא ידחקו את ה-PR הפתוחים (ולהפך).
+  const seen = new Set();
   const reports = [
+    ...(recentDone.length ? await ErrorReport.find({ ...tracked, 'publish.prNumber': { $in: recentDone }, 'publish.prClosedAt': null }).limit(50).lean() : []),
     ...await ErrorReport.find({ ...tracked, 'publish.prClosedAt': null }).sort({ 'publish.updatedAt': 1 }).limit(limit).lean(),
     ...await ErrorReport.find({ ...tracked, 'publish.prClosedAt': { $ne: null } }).sort({ 'publish.updatedAt': 1 }).limit(limit).lean(),
-  ];
+  ].filter((r) => !seen.has(String(r._id)) && seen.add(String(r._id)));
   if (!reports.length) return 0;
-  const client = publishClient(config, deps);
   // הקשר לאצווה: main נקרא רק כשיש PR שנסגר ופעם אחת; כל PR והערות הסגירה שלו — פעם אחת (ל-PR מרוכז יש עשרות דיווחים).
   const ctx = { checker: null, client, config, now, actor: WORKER_ACTOR, comments: new Map() };
+  const getChecker = () => (ctx.checker ??= createAbsorptionChecker({ config, deps }));
+  const git = createGitSource({ client, ref: config.publish.branch, cache: getSharedSourceCache(config.cacheBytes) });
+  let headPromise = null;
+  const mainHead = () => (headPromise ??= git.getHead().catch((err) => {
+    headPromise = null;
+    throw err;
+  }));
+  const healCtx = { client, git, getChecker, config, now, actor: WORKER_ACTOR };
   const pulls = new Map();
   const getPull = (n) => {
     // PR שאינו קיים עוד (404) נבדק כמו PR שנסגר: התוכן ב-main הוא הקובע.
@@ -1083,24 +1100,34 @@ export async function trackOpenPulls({ config, deps, now, limit = 10 }) {
         await logEvent(r._id, 'pr_merged', WORKER_ACTOR, r.workflowGeneration, { prNumber: pr.number });
         changed += 1;
       } else if (pr.state === 'closed') {
-        ctx.checker ??= createAbsorptionChecker({ config, deps });
+        // בהמתנה מכוונת (publish.hold): ה-PR נסגר בידי מנהל הספרייה, וההכרעה על הדיווח שלו — בלי אוטומציה
+        if (r.publish?.hold) continue;
+        ctx.checker = getChecker();
         if (await processClosedPull(r, pr, ctx)) changed += 1;
       } else {
         // PR פתוח (או שנפתח מחדש אחרי סגירה) → המעקב הרגיל (prClosedAt מתאפס). GitHub כבר אישר שה-PR פתוח, ולכן
         // כשל בבדיקת המקור הנוספת (סימון "הבסיס השתנה") אינו מעביר לידני: הסימון הקודם נשאר והשגיאה נרשמת.
         const set = { 'publish.prClosedAt': null, 'publish.updatedAt': now };
+        let healed = null;
         try {
           const change = await ChangePackage.findOne({ changeId: r.publish.changeId }).lean();
           if (change) {
-            const git = createGitSource({ client, ref: config.publish.branch, cache: getSharedSourceCache(config.cacheBytes) });
-            const head = await git.getHead();
+            const head = await mainHead();
             const f = await git.getFile(change.path, head.commitSha);
-            const m = f ? matchLine(f.content, { originalLine: change.originalLine, lineIndex: change.lineIndex, newLine: change.newLine }) : null;
-            const conflict = !m || (m.status !== 'exact' && m.status !== 'already_applied') || m.lineIndex !== change.lineIndex;
-            set['publish.conflictReason'] = conflict ? 'base_changed_while_pr_open' : null;
+            const st = openPullConflict(r, pr, change, f);
+            set['publish.conflictReason'] = st.conflict ? 'base_changed_while_pr_open' : null;
+            // מתנגש וה-PR נפתח אצלנו (לא נפתח מחדש אחרי סגירה): בנייה מחדש על main
+            if (st.conflict && f && !r.publish.prClosedAt) {
+              healed = await healOpenPull({ r, pr, change, file: f, head, ctx: healCtx });
+              if (healed.action === 'foreign_head') set['publish.lastError'] = 'pr_head_moved';
+            }
           }
         } catch (err) {
           set['publish.lastError'] = `pr_source_check_failed:${err.status || 'net'}`;
+        }
+        if (healed?.handled) {
+          if (healed.action !== 'raced') changed += 1;
+          continue;
         }
         // מותנה במצב שנקרא: אצווה ישנה אינה מאפסת את prClosedAt בדיווח שכבר עבר לידני או נסגר בינתיים.
         await ErrorReport.updateOne({ _id: r._id, state: 'open', 'publish.status': 'pr_opened', 'publish.prClosedAt': r.publish.prClosedAt ?? null }, { $set: set });
@@ -1109,7 +1136,7 @@ export async function trackOpenPulls({ config, deps, now, limit = 10 }) {
       await ErrorReport.updateOne({ _id: r._id }, { $set: { 'publish.lastError': `pr_track_failed:${err.status || 'net'}`, 'publish.updatedAt': now } });
       // PR סגור (או ממתין) שבדיקתו נכשלת — גם שוב ושוב — יוצא מההמתנה בתום הזמן, בלי תלות ב-GitHub. PR ש-GitHub
       // החזיר פתוח (או ממוזג) אינו נכנס לכאן גם כשהדיווח עדיין מסומן כממתין: הוא אינו סגור.
-      if (pr ? pr.state === 'closed' && !pr.merged : Boolean(r.publish.prClosedAt)) {
+      if (!r.publish?.hold && (pr ? pr.state === 'closed' && !pr.merged : Boolean(r.publish.prClosedAt))) {
         const res = await onClosedPullError(r, { now, config, actor: WORKER_ACTOR }).catch(() => null);
         if (res === 'handoff' || (res === 'awaiting' && !r.publish.prClosedAt)) changed += 1;
       }
