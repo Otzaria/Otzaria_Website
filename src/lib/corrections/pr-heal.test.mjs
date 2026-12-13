@@ -150,10 +150,12 @@ test('findCommitEvidence: הקומיט המצוטט קודם; קומיט שלפ�
   assert.equal(ev.verified, true);
   assert.equal(ev.commit, consolidated);
   assert.equal(ev.cited, true);
-  // בלי הערה — הקומיטים מהחדש לישן, עד שנמצא
+  // בלי הערה — הקומיטים שאחרי החבילה מהישן לחדש: הקומיט המרוכז נבדק ראשון (גם כשאחריו עוד קומיטים)
   const ev2 = await findCommitEvidence({ client, git, headSha: head, change, mainTexts, note: null });
   assert.equal(ev2.commit, consolidated);
-  assert.equal(ev2.checked, 2);
+  assert.equal(ev2.checked, 1);
+  const ev3 = await findCommitEvidence({ client, git, headSha: head, change, mainTexts, note: null, limits: { maxBytes: 1 << 24, maxCommits: 1 } });
+  assert.equal(ev3.commit, consolidated);
   // חבילה שנבנתה אחרי הקומיטים: אין קומיט לבדוק
   const late = await findCommitEvidence({ client, git, headSha: head, change: { ...change, createdAt: new Date(Date.now() + 7_200_000) }, mainTexts });
   assert.deepEqual([late.verified, late.detail], [false, 'no_commit_since_package']);

@@ -215,7 +215,7 @@
 (הסוד נלקח מאותה שורה כמו שאר ה-cron של האתר; ראו `investigation/pr-heal-20261213` במחברת התפעול):
 
 ```
-*/5 * * * * curl -fsS -m 280 -X POST -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:3000/api/cron/corrections-worker >> /var/log/corrections-worker.log 2>&1
+*/5 * * * * curl -fsS -m 280 -w '\n' -X POST -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:3000/api/cron/corrections-worker >> /var/log/corrections-worker.log 2>&1
 ```
 
 נבחר cron ולא תהליך pm2 קבוע (`scripts/corrections-worker.mjs`): אין עוד תהליך node ארוך בשרת שהזיכרון בו מוגבל,
@@ -425,7 +425,8 @@
 
 **ראיה מקומיט (`commit-evidence.js`)**: כשכלל הקליטה לא הכריע "נקלט" (למשל `unlocated_crowded_work` או
 `lookalike_unresolved` בקבצים גדולים), ומנהל הספרייה כתב בהערת הסגירה שהתיקון נקלט — נבדקים הקומיטים ב-main שנגעו
-בקובץ מאז שנבנתה חבילת השינוי (המצוטט בהערה ראשון; עד 5, קבצים עד 8MB ב-worker). "נקלט" רק כשבהשוואת הקובץ בהורה
+בקובץ מאז שנבנתה חבילת השינוי (המצוטט בהערה ראשון, ואחריו מהישן לחדש — התיקון בדרך כלל מהראשונים שאחרי החבילה;
+עד 5 קומיטים וקבצים עד 8MB ב-worker). "נקלט" רק כשבהשוואת הקובץ בהורה
 של הקומיט לקובץ בקומיט, הפסקה המדווחת (זהה או דמיון ≥0.9) עם העריכה במצב "מקורי" הוחלפה באותו מקום בשורה שבה היא
 "הוחל"; אין בקומיט שינוי אחר של פסקה כזו; וב-main עכשיו המקור אינו בשום מקום, התיקון ישנו, ושינוי התגיות במקומו.
 נסגר `closed_published` / `maintainer_commit_verified`. תוצאה שלילית נשמרת (`publish.commitEvidence`) ואינה מחושבת

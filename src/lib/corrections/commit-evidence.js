@@ -10,7 +10,8 @@
  *  3. אין בקומיט שינוי אחר של פסקה כזו (דומה + במצב "מקורי" או "שניהם") שאינו העריכה הזו, ואין פיצול/איחוד של פסקה כזו.
  *  4. ב-main עכשיו: המקור (השורה כולה, או העריכה בהקשרה, גולמית או מנורמלת — originalPresent) אינו בשום מקום בקובץ; התיקון
  *     בהקשרו ישנו; ואין עותק שבו המילה תוקנה ושינוי התגיות לא (rawPartHeld).
- * כל ספק — לא נקלט (ההתנהגות הקיימת ממשיכה: המתנה ואז ידני). הערת הסגירה רק מסדרת את סדר הבדיקה (הקומיט שהיא מצטטת קודם).
+ * כל ספק — לא נקלט (ההתנהגות הקיימת ממשיכה: המתנה ואז ידני). הערת הסגירה רק מסדרת את סדר הבדיקה (הקומיט שהיא מצטטת קודם,
+ * ואחריו הקומיטים שאחרי החבילה מהישן לחדש).
  */
 import { splitSourceLines } from './source-text.js';
 import { editState, lineEdit, originalPresent, rawPartHeld } from './absorption.js';
@@ -161,8 +162,7 @@ async function fileAt(git, path, commitSha, maxBytes) {
 
 /** מגבלות ברירת המחדל (ה-worker, בתהליך האתר — הזיכרון בשרת מוגבל): קובץ עד 8MB, עד 5 קומיטים לבדיקה. */
 export const COMMIT_EVIDENCE_LIMITS = Object.freeze({ maxBytes: 8 * 1024 * 1024, maxCommits: 5 });
-// קומיט שנכתב עד שעה לפני בניית החבילה עדיין נבדק (הפרשי שעון); מוקדם יותר — לא יכול לתקן את מה שעוד היה בבסיס.
-const SINCE_SLACK_MS = 3_600_000;
+const HISTORY_PAGES = 3;
 
 /**
  * הראיה מקומיט ב-main לשינוי של דיווח. קריאה בלבד.
@@ -178,15 +178,25 @@ const SINCE_SLACK_MS = 3_600_000;
 export async function findCommitEvidence({ client, git, headSha, change, mainTexts, note = null, limits = COMMIT_EVIDENCE_LIMITS }) {
   const held = fixHeldIn(mainTexts, change);
   if (!held.ok) return { verified: false, detail: held.detail, checked: 0 };
-  const since = change.createdAt ? new Date(new Date(change.createdAt).getTime() - SINCE_SLACK_MS) : null;
+  // קומיט מלפני בניית החבילה לא יכול לתקן את מה שעוד היה בבסיס שלה (החמצה כאן = "לא אומת", לעולם לא סגירה)
+  const since = change.createdAt ? new Date(change.createdAt) : null;
   if (!since) return { verified: false, detail: 'no_package_time', checked: 0 };
-  const history = await client.listCommits({ sha: headSha, path: change.path, perPage: 100, since });
+  // הקומיטים שנגעו בקובץ מאז החבילה (עד HISTORY_PAGES עמודים). התיקון נעשה אחרי החבילה, ובקובץ "עמוס" (ייבוא מחדש,
+  // עוד תיקונים) הוא בדרך כלל מהראשונים שאחריה — לכן מהישן לחדש; המצוטט בהערה תמיד ראשון.
+  const history = [];
+  for (let page = 1; page <= HISTORY_PAGES; page++) {
+    const list = await client.listCommits({ sha: headSha, path: change.path, perPage: 100, page, since });
+    history.push(...list);
+    if (list.length < 100) break;
+  }
   const refs = commitRefs(note);
   const cited = history.filter((h) => refs.some((r) => h.sha.startsWith(r)));
-  const order = [...cited, ...history.filter((h) => !cited.includes(h))].slice(0, limits.maxCommits);
+  const order = [...cited, ...history.filter((h) => !cited.includes(h)).reverse()];
   if (!order.length) return { verified: false, detail: 'no_commit_since_package', checked: 0 };
   let checked = 0;
-  for (const { sha } of order) {
+  // התקציב נספר בקומיטים שנבדקו בפועל; קומיט מיזוג או קובץ חסר אינם נספרים, אבל גם הם מוגבלים
+  for (const { sha } of order.slice(0, limits.maxCommits * 3)) {
+    if (checked >= limits.maxCommits) break;
     const meta = await client.getCommit(sha);
     if (meta.parents?.length !== 1) continue;
     const before = await fileAt(git, change.path, meta.parents[0], limits.maxBytes);
