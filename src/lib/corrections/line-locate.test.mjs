@@ -334,3 +334,53 @@ test('הערה בתוך הסמן נותרת בדיווח לצד גוף חיצו�
   assert.equal(r.status, 'relocated');
   assert.equal(r.rebasedNewLine, full.replace('לאחי', 'לאה'));
 });
+
+// ---- שורה שנערכה מאז הדיווח (matchBasis 'rebased') ----
+const PARA = 'ואמר רבי שמעון כי הדבר הזה נאמר בגמרא בפרק שני ונראה שהכונה היא לדין המבואר לעיל בארוכה';
+const PARA_OTHER = PARA.replace('בגמרא', 'בגמרה'); // מילה אחרת בשורה — "תוקנה" מאז שהמדווח קרא (כאן: הפוך, לצורך הבדיקה)
+const PARA_FIX = PARA.replace('ונראה', 'ונראה לי');
+const OTHER_LINES = ['פרק ראשון בענין הזה כאן', 'והנה מצאתי בספר אחר דברים אחרים לגמרי שאין להם קשר', 'סוף הפרק'];
+
+test('rebased: השורה נערכה במקום אחר בה מאז הדיווח → relocated על השורה הנוכחית, התיקון האחר נשמר', async () => {
+  const { git } = setup({ [PATH]: file(OTHER_LINES[0], PARA_OTHER, OTHER_LINES[1], OTHER_LINES[2]) });
+  const r = await resolve(git, report({ location: { lineIndex: 2 } }), rev({ originalLine: PARA, proposedText: PARA_FIX }));
+  assert.equal(r.status, 'relocated');
+  assert.equal(r.matchBasis, 'rebased');
+  assert.equal(r.lineIndex, 2);
+  assert.equal(r.currentLine, PARA_OTHER);
+  assert.equal(r.rebasedNewLine, PARA_OTHER.replace('ונראה', 'ונראה לי'), 'העריכה של המדווח על השורה שבקובץ, בלי לדרוס את השינוי האחר');
+  const req = buildVerifyRequest({ report: report(), revision: rev({ originalLine: PARA, proposedText: PARA_FIX }), requestId: 'x', requestedScope: 'technical_and_content', source: r });
+  assert.equal(req.source.current_line, PARA_OTHER);
+  assert.match(req.diff.unified, /^\+.*ונראה לי/m);
+});
+
+test('rebased: גם כשהשורה זזה (שורות נוספו לפניה)', async () => {
+  const { git } = setup({ [PATH]: file('הקדמה', 'הקדמה שנייה', OTHER_LINES[0], PARA_OTHER, OTHER_LINES[1]) });
+  const r = await resolve(git, report({ location: { lineIndex: 2 } }), rev({ originalLine: PARA, proposedText: PARA_FIX }));
+  assert.deepEqual([r.status, r.matchBasis, r.lineIndex], ['relocated', 'rebased', 4]);
+});
+
+test('rebased: כל ספק נשאר source_changed (ידני)', async () => {
+  const cases = {
+    'הטעות בשתי שורות': [PARA_OTHER, OTHER_LINES[1], PARA_OTHER.replace('רבי שמעון', 'רבי יהודה')],
+    'התיקון כבר בקובץ (במקום אחר)': [PARA_OTHER, OTHER_LINES[1], 'וכתב עוד בזה בפרק שני ונראה לי שהכונה היא לדין אחר'],
+    'פסקה כמעט זהה נוספת (בלי הטעות בהקשרה)': [PARA_OTHER, PARA.replace('ונראה שהכונה', 'ונראה דהכונה').replace('רבי שמעון', 'רבי יהודה')],
+    'השורה שונה מדי': [PARA_OTHER.replace('ואמר רבי שמעון כי הדבר הזה', 'ובספר אחר כתבו שהענין').replace('בארוכה', 'בקיצור נמרץ מאד מאד')],
+    'רחוקה מהמקום המדווח': [...Array.from({ length: 250 }, (_, i) => `שורת מילוי מספר ${i} בספר`), PARA_OTHER],
+  };
+  for (const [name, lines] of Object.entries(cases)) {
+    const { git } = setup({ [PATH]: file(...lines) });
+    const r = await resolve(git, report({ location: { lineIndex: 1 } }), rev({ originalLine: PARA, proposedText: PARA_FIX }));
+    assert.equal(r.status, 'source_changed', name);
+    assert.equal(r.matchBasis, null, name);
+  }
+});
+
+test('rebased: מתנדב שבחר שורה (override) — אין איתור מחדש; וכלל התגיות קודם לו', async () => {
+  const { git } = setup({ [PATH]: file(OTHER_LINES[0], PARA_OTHER) });
+  const r = await resolve(git, report(), rev({ originalLine: PARA, proposedText: PARA_FIX }), { override: { path: PATH, lineIndex: 2, expectedLine: PARA } });
+  assert.notEqual(r.matchBasis, 'rebased');
+  const t = setup({ [PATH]: file('פתיח', ...PAD, FILE_FOOT) });
+  const r2 = await resolve(t.git, report({ location: { lineIndex: 2 } }), rev({ originalLine: FOOT, proposedText: FIXED_FOOT }));
+  assert.equal(r2.matchBasis, 'tags');
+});

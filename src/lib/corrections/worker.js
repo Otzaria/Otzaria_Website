@@ -807,8 +807,9 @@ async function applyServiceDecision({ job, report, rev, source, value, authority
       path: c.path, baseCommitSha: c.baseCommitSha, baseBlobSha: c.baseBlobSha, lineIndex: c.lineIndex, originalLine: c.originalLine,
       newLine: c.newLine, changeDigest: computeChangeDigest({ path: c.path, base_blob_sha: c.baseBlobSha, line_index: c.lineIndex, original_line: c.originalLine, new_line: c.newLine }),
       createdBy: 'service', serviceChangeId: c.changeId,
-      // אישור של כלל בניסיון: החבילה מתפרסמת רק ב-PR, גם כשמצב הפרסום הכללי direct (processPublishJob)
-      publishMode: value.trialRule ? 'pr' : null, trialRule: value.trialRule ?? null,
+      // אישור של כלל בניסיון, או של שורה שנערכה מאז הדיווח (resolver.js, matchBasis 'rebased'): החבילה מתפרסמת רק ב-PR,
+      // גם כשמצב הפרסום הכללי direct (processPublishJob)
+      publishMode: packagePublishMode(value, source), trialRule: value.trialRule ?? null,
     });
     update = {
       $set: {
@@ -903,6 +904,11 @@ async function markPublishOutcome({ report, job, attempt, outcome, config, now }
  * מצב הפרסום של חבילה: חבילה שסומנה 'pr' (אישור של כלל בניסיון) — תמיד PR, גם כשהמצב הכללי direct; בלי סימון —
  * המצב הכללי. ערך אחר בחבילה → null (נכשל סגור: אין כתיבה ישירה). המצב הכללי disabled נבדק לפני כן.
  */
+/** הסימון בחבילה שהשירות אישר: 'pr' לכלל בניסיון או לשורה שנערכה מאז הדיווח (resolver.js, matchBasis 'rebased'); אחרת null. */
+export function packagePublishMode(value, source) {
+  return value?.trialRule || source?.matchBasis === 'rebased' ? 'pr' : null;
+}
+
 export function publishModeFor(change, config) {
   const forced = change?.publishMode ?? null;
   if (forced === null) return config.publish.mode;
