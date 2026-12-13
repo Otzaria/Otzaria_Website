@@ -50,7 +50,7 @@
     "next-auth": "^4.24.15",
     "nodemailer": "^10.1.4",
     "nspell": "^2.1.5",
-    "otzaria-plugin-validator": "https://github.com/Otzaria/otzaria-plugin-validator/archive/973599afc6fa1c131e633ec4199fdd1a21216436.tar.gz",
+    "otzaria-plugin-validator": "https://github.com/Otzaria/otzaria-plugin-validator/archive/68cf0750664e888a9143447607f689bd578746b1.tar.gz",
     "pdf-lib": "^1.17.1",
     "pdf-to-img": "^7.0.0",
     "pdfjs-dist": "6.2.108",
