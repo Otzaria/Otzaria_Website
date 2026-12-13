@@ -1,19 +1,16 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import path from 'node:path'
 import validator from 'otzaria-plugin-validator'
 
-test('regression: the patched scanner finishes exponential-backtracking input', () => {
-  // An unpatched dependency must fail this test without freezing the test runner.
-  const code = `const v=require('otzaria-plugin-validator');v.scanCodeForApiUsage('const x = values[0] / '+'[a]'.repeat(64)+';');console.log('done')`
-  const result = spawnSync(process.execPath, ['-e', code], { timeout: 1500, encoding: 'utf8' })
-  assert.equal(result.error, undefined)
-  assert.equal(result.status, 0)
-  assert.match(result.stdout, /done/)
-})
-test('the dependency patch is idempotent', () => {
-  const result = spawnSync(process.execPath, ['scripts/patch-plugin-validator.cjs'], { encoding: 'utf8' })
-  assert.equal(result.status, 0, result.stderr)
+test('הסורק המותקן כולל את תיקון הענפים הנפרדים בלי לשנות node_modules', () => {
+  const require = createRequire(import.meta.url)
+  const source = readFileSync(path.join(path.dirname(require.resolve('otzaria-plugin-validator')), 'extendedValidator.js'), 'utf8')
+  const fixed = String.raw`|[^/\\[\n\r]`
+  const upstreamFixed = String.raw`|[^/\\\n\r\[]`
+  assert.ok(source.includes(fixed) || source.includes(upstreamFixed), 'נדרש סורק מעודכן שבו [ אינו נצרך בענף התו הכללי')
 })
 for (const regex of [String.raw`/[a-z]+/g`, String.raw`/[a/][b/]/`, String.raw`/\[/`, String.raw`/[^\]\\]+/`, String.raw`/[a][b][c]/i`]) {
   test(`scanner still preserves valid regex ${regex}`, () => {

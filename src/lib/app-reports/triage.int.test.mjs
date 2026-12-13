@@ -884,3 +884,288 @@ test('תגובת פענוח: תווי כיוון ותמונות מנוטרלים
   assert.match(body, /\[PR\]\(https:\/\/github\.com\/o\/r\/pull\/5\) ו-#123/);
   assert.equal(body.split('<!-- app-report-triage-report:').length, 2);
 });
+
+test('דיווח ידני: נבדק רק עם APP_REPORTS_TRIAGE_MANUAL; open מוסיף את תגיות התחום', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const manual = { type: 'suggestion', trigger: 'manual', description: 'להוסיף מסנן בחיפוש', signature: null };
+  const direct = await post(report(manual));
+  assert.ok(direct.body.issueNumber);
+  assert.equal(dispatches.length, 0);
+
+  const withManual = { ...config, triageManual: true };
+  // תיאור אחר: דיווח זהה בחלון השליחה החוזרת מוחזר כשליחה חוזרת של הראשון
+  const { body } = await post(report({ ...manual, description: 'להוסיף מסנן לפי דור' }), { config: withManual });
+  assert.equal(body.issueNumber, null);
+  assert.equal(body.issuePending, true);
+  assert.equal(dispatches.length, 1);
+  const r = await applyTriageDecision(body.reportId, decision({
+    action: 'open', verdict: 'needs_human', confidence: 'medium', labels: ['search', 'area:settings'],
+  }), deps({ config: withManual }));
+  assert.equal(r.status, 200);
+  const issue = gh.issues.get(r.body.issueNumber);
+  assert.deepEqual(issue.labels.filter((l) => ['search', 'area:settings'].includes(l)), ['search', 'area:settings']);
+  assert.deepEqual(issue.assignees, ['palmoni5']);
+});
+
+test('decided: לא נפתח, מקושר להחלטה, ההסבר נשלח למדווח בלי מייל סגירה נוסף; תשובה מפעילה בדיקה חוזרת', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  // מדווח אחר: מייל הסגירה שלו על ההחלטה הקודמת לא שייך לבדיקה
+  const prior = await post(report({ type: 'suggestion', trigger: 'manual', description: 'בקשה ישנה', signature: null, reporterEmail: 'prior@example.com' }),
+    { config: { ...config, triageSecret: null } });
+  assert.ok(prior.body.issueNumber, JSON.stringify(prior));
+  gh.setState(prior.body.issueNumber, 'closed', 'not_planned');
+  const { body } = await post(report());
+  const r = await applyTriageDecision(body.reportId, decision({
+    verdict: 'decided', linkIssue: prior.body.issueNumber, reporterMessage: 'הצוות כבר החליט לא לשנות זאת, כי השינוי מכוון.',
+    questions: ['באיזה מסך זה מפריע לך?'],
+  }), deps());
+  assert.equal(r.body.state, 'held');
+  assert.equal(r.body.questionsSent, true);
+  assert.equal(contactMails.length, 1);
+  assert.match(contactMails[0].message, /השינוי מכוון/);
+  // הסבר ושאלות באותו מייל
+  assert.match(contactMails[0].message, /באיזה מסך זה מפריע לך\?/);
+  let doc = await AppReport.findOne({ reportId: body.reportId }).lean();
+  assert.equal(doc.issueNumber, prior.body.issueNumber);
+  assert.ok(doc.notifiedClosedAt);
+  assert.equal(doc.contactLog.at(-1).message, contactMails[0].message);
+
+  await sync(new Date());
+  assert.equal(mails.filter((m) => m.to === 'reporter@example.com').length, 0);
+  assert.equal(gh.comments.length, 0);
+
+  const reply = await ingestInboundReply({
+    to: contactMails[0].replyTo, from: 'reporter@example.com', subject: 'Re', messageId: '<d@x>', text: 'אבל אצלי זה מפריע בגלל X.', headers: {}, attachments: 0,
+  }, { ...deps(), saveFile, deleteFile });
+  assert.equal(reply.body.status, 'stored');
+  doc = await AppReport.findOne({ reportId: body.reportId }).lean();
+  assert.equal(doc.triage.state, 'pending');
+  assert.equal(doc.triage.runs, 2);
+});
+
+test('החלטה מאוחרת: decided נסגר כ-not planned; open מוסיף תגיות', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const a = await post(report());
+  const b = await post(report({ description: 'אחר', signature: { exceptionType: 'AppHang', frames: ['app.so+0x80'] } }));
+  await AppReport.updateMany({ reportId: { $in: [a.body.reportId, b.body.reportId] } }, { $set: { 'triage.deadline': new Date(Date.now() - 1000) } });
+  await sync(new Date());
+  const aIssue = (await getTriageStatus(a.body.reportId)).issueNumber;
+  const bIssue = (await getTriageStatus(b.body.reportId)).issueNumber;
+  await applyTriageDecision(a.body.reportId, decision({ verdict: 'decided', linkIssue: 5 }), deps());
+  assert.deepEqual([gh.issues.get(aIssue).state, gh.issues.get(aIssue).state_reason], ['closed', 'not_planned']);
+  await applyTriageDecision(b.body.reportId, decision({ action: 'open', verdict: 'needs_human', labels: ['area:ui'] }), deps());
+  assert.equal(gh.issues.get(bIssue).state, 'open');
+  assert.ok(gh.issues.get(bIssue).labels.includes('area:ui'));
+});
+
+test('decided המקושר ל-issue פתוח: סנכרון רגיל שומר את הודעת ההסבר, ופתיחה מחדש אמיתית מאפשרת עדכון נוסף', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const prior = await post(report({ description: 'בקשה קודמת', reporterEmail: 'prior@example.com' }),
+    { config: { ...config, triageSecret: null } });
+  const { body } = await post(report());
+  await applyTriageDecision(body.reportId, decision({
+    verdict: 'decided', linkIssue: prior.body.issueNumber, reporterMessage: 'הצוות כבר דן בבקשה והחליט להשאיר את ההתנהגות.',
+  }), deps());
+  const explainedAt = (await AppReport.findOne({ reportId: body.reportId }).lean()).notifiedClosedAt;
+  assert.ok(explainedAt);
+
+  // המצב המקומי מתחיל ב-null, ואחר כך open. אף אחת מהקריאות אינה פתיחה מחדש אחרי סגירה.
+  await sync(new Date());
+  await sync(new Date());
+  let doc = await AppReport.findOne({ reportId: body.reportId }).lean();
+  assert.equal(doc.issueState, 'open');
+  assert.deepEqual(doc.notifiedClosedAt, explainedAt);
+  assert.equal(contactMails.length, 1);
+
+  gh.setState(prior.body.issueNumber, 'closed', 'not_planned');
+  await sync(new Date());
+  assert.equal(mails.filter((m) => m.to === 'reporter@example.com').length, 0);
+  assert.equal((await AppReport.findOne({ reportId: body.reportId }).lean()).issueState, 'closed');
+
+  // סבב חדש באמת: closed → open → closed כן צריך לאפשר מייל סגירה נוסף, כמו לפני השינוי.
+  gh.setState(prior.body.issueNumber, 'open');
+  await sync(new Date());
+  doc = await AppReport.findOne({ reportId: body.reportId }).lean();
+  assert.equal(doc.notifiedClosedAt, null);
+  gh.setState(prior.body.issueNumber, 'closed', 'completed');
+  await sync(new Date());
+  await sync(new Date());
+  assert.equal(mails.filter((m) => m.to === 'reporter@example.com').length, 1);
+  assert.equal(contactMails.length, 1);
+});
+
+test('כפילות בלי הסבר למדווח: open מאפס הודעת סגירה קודמת גם לפני בדיקת המצב הראשונה של הכפילות', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const prior = await post(report({ description: 'דיווח קודם' }), { config: { ...config, triageSecret: null } });
+  gh.setState(prior.body.issueNumber, 'closed', 'completed');
+  await sync(new Date());
+  assert.equal(mails.length, 1);
+
+  const { body } = await post(report());
+  await applyTriageDecision(body.reportId, decision({ verdict: 'duplicate', linkIssue: prior.body.issueNumber }), deps());
+  const linked = await AppReport.findOne({ reportId: body.reportId }).lean();
+  assert.equal(linked.issueState, null);
+  assert.ok(linked.notifiedClosedAt);
+
+  gh.setState(prior.body.issueNumber, 'open');
+  await sync(new Date());
+  assert.equal((await AppReport.findOne({ reportId: body.reportId }).lean()).notifiedClosedAt, null);
+  gh.setState(prior.body.issueNumber, 'closed', 'completed');
+  await sync(new Date());
+  await sync(new Date());
+  assert.equal(mails.length, 2);
+});
+
+test('ולידציה: תגיות והסבר למדווח', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const { body } = await post(report());
+  const bad = [
+    [{ labels: ['bug'] }, 'labels'], [{ labels: ['area:a', 'area:b', 'area:c', 'area:d'] }, 'labels'],
+    [{ action: 'open', verdict: 'needs_human', reporterMessage: 'x' }, 'reporterMessage'],
+    [{ reporterMessage: 'x'.repeat(3001) }, 'reporterMessage'],
+  ];
+  for (const [over, field] of bad) {
+    const r = await applyTriageDecision(body.reportId, decision(over), deps());
+    assert.deepEqual([r.status, r.body.field], [422, field], JSON.stringify(over));
+  }
+});
+
+test('הסבר בלי שאלות: מייל עדכון עם כתובת מענה', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const { body } = await post(report());
+  const r = await applyTriageDecision(body.reportId, decision({ verdict: 'external', reporterMessage: 'הבעיה נובעת מהמחשב.' }), deps());
+  assert.equal(r.body.questionsSent, true);
+  assert.deepEqual([contactMails.length, contactMails[0].subject], [1, 'עדכון על הדיווח ששלחת']);
+  assert.match(contactMails[0].message, /הבעיה נובעת מהמחשב\./);
+  assert.match(contactMails[0].replyTo, /^reply\+/);
+});
+
+for (const [verdict, failMail] of [
+  ['fixed', async () => ({ sent: false, error: 'SMTP temporary failure' })],
+  ['decided', async () => { throw new Error('SMTP connection lost'); }],
+]) {
+  test(`${verdict}: כשל זמני במייל ההסבר נשאר בתור ומשוחזר פעם אחת, בלי מייל סגירה נוסף`, async (t) => {
+    if (db.skip) return t.skip(db.skip);
+    const prior = await post(report({ description: 'דיווח קודם', reporterEmail: 'prior@example.com' }),
+      { config: { ...config, triageSecret: null } });
+    gh.setState(prior.body.issueNumber, 'closed', verdict === 'fixed' ? 'completed' : 'not_planned');
+    const { body } = await post(report());
+    const questions = verdict === 'fixed' ? ['יש מידע נוסף?'] : [];
+    const r = await applyTriageDecision(body.reportId, decision({
+      verdict, linkIssue: prior.body.issueNumber, reporterMessage: 'הסבר על החלטת הצוות.', questions,
+    }), deps({ sendContactMail: failMail }));
+    assert.equal(r.body.questionsSent, false);
+    let doc = await AppReport.findOne({ reportId: body.reportId }).lean();
+    assert.equal(doc.triage.state, 'held');
+    assert.equal(doc.triage.questionsPending, true);
+    assert.equal(doc.triage.questionsSentAt, null);
+    assert.ok(doc.notifiedClosedAt);
+
+    // כשל נוסף ב-cron אינו מוחק את המשלוח ואינו מאפשר מייל סגירה במקום ההסבר.
+    await runAppReportsSync(deps({ sendContactMail: failMail, now: new Date() }));
+    assert.equal(mails.filter((m) => m.to === 'reporter@example.com').length, 0);
+    assert.equal((await AppReport.findOne({ reportId: body.reportId }).lean()).triage.questionsPending, true);
+    await sync(new Date());
+    await sync(new Date());
+    doc = await AppReport.findOne({ reportId: body.reportId }).lean();
+    assert.equal(doc.triage.questionsPending, false);
+    assert.ok(doc.triage.questionsSentAt);
+    assert.equal(doc.contactLog.length, 1);
+    assert.equal(contactMails.length, 1);
+    assert.match(contactMails[0].message, /הסבר על החלטת הצוות\./);
+    if (questions.length) assert.match(contactMails[0].message, /יש מידע נוסף\?/);
+    else assert.equal(contactMails[0].subject, 'עדכון על הדיווח ששלחת');
+    assert.equal(mails.filter((m) => m.to === 'reporter@example.com').length, 0);
+    assert.equal(gh.comments.length, 0);
+  });
+}
+
+test('מייל הסבר שאי אפשר לשלוח או שנמענו נדחה אינו נשאר בתור לנצח', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  for (const mode of ['missing_email', 'unsubscribed', 'missing_reply_domain', 'recipient_rejected']) {
+    const { body } = await post(report({ description: mode, ...(mode === 'missing_email' ? { reporterEmail: null } : {}) }));
+    if (mode === 'unsubscribed') await AppReport.updateOne({ reportId: body.reportId }, { $set: { unsubscribed: true } });
+    const d = deps({
+      ...(mode === 'missing_reply_domain' ? { config: { ...config, replyDomain: null } } : {}),
+      ...(mode === 'recipient_rejected' ? { sendContactMail: async () => ({ sent: false, reason: 'recipient_rejected' }) } : {}),
+    });
+    const r = await applyTriageDecision(body.reportId, decision({ reporterMessage: 'הסבר על ההחלטה.' }), d);
+    assert.equal(r.body.questionsSent, false, mode);
+    const doc = await AppReport.findOne({ reportId: body.reportId }).lean();
+    assert.equal(doc.triage.questionsPending, false, mode);
+    assert.equal(doc.triage.state, 'held', mode);
+  }
+  await sync(new Date());
+  assert.equal(contactMails.length, 0);
+});
+
+test('תשובת מדווח בזמן כשל במייל הסבר אינה מחזירה לתור מייל מסבב קודם', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const { body } = await post(report());
+  await applyTriageDecision(body.reportId, decision({ reporterMessage: 'ההסבר הישן.' }), deps({
+    sendContactMail: async () => {
+      assert.equal(await requestRetriage(body.reportId, deps()), true);
+      return { sent: false, error: 'SMTP failure after retriage' };
+    },
+  }));
+  const doc = await AppReport.findOne({ reportId: body.reportId }).lean();
+  assert.equal(doc.triage.state, 'pending');
+  assert.equal(doc.triage.runs, 2);
+  assert.equal(doc.triage.questionsPending, false);
+  assert.equal(doc.triage.questionsSentAt, null);
+  assert.equal(doc.notifiedClosedAt, null);
+  await sync(new Date());
+  assert.equal(contactMails.length, 0);
+});
+
+for (const status of [0, 403, 422, 429, 502]) {
+  test(`תגיות: כשל זמני ${status} נשאר בתור ומושלם ב-cron בלי פענוח כפול`, async (t) => {
+    if (db.skip) return t.skip(db.skip);
+    const { body } = await post(report());
+    let attempts = 0;
+    const failLabels = (url, init) => {
+      if (String(url).endsWith('/labels')) {
+        attempts += 1;
+        if (!status) throw new Error('network unavailable');
+        const message = status === 403 ? 'API rate limit exceeded'
+          : status === 422 ? 'Validation failed, or the endpoint has been spammed' : 'Temporary failure';
+        return Promise.resolve(new Response(JSON.stringify({ message }), { status }));
+      }
+      return fetchImpl(url, init);
+    };
+    const r = await applyTriageDecision(body.reportId, decision({
+      action: 'open', verdict: 'needs_human', labels: ['search'], summary: '<details>פענוח נפרד',
+    }), deps({ fetchImpl: failLabels }));
+    let doc = await AppReport.findOne({ reportId: body.reportId }).lean();
+    assert.equal(doc.triage.followUp.status, 'pending');
+    assert.equal(attempts, 1);
+    await sync(new Date());
+    await sync(new Date());
+    doc = await AppReport.findOne({ reportId: body.reportId }).lean();
+    assert.equal(doc.triage.followUp.status, 'done');
+    assert.equal(doc.triage.followUp.error, null);
+    assert.deepEqual(gh.issues.get(r.body.issueNumber).labels, ['search']);
+    const reportPost = gh.issues.get(r.body.issueNumber).body;
+    const comments = gh.comments.filter((c) => c.body.includes('<!-- app-report-triage -->'));
+    assert.equal(Number(reportPost.includes('<!-- app-report-triage -->')) + comments.length, 1);
+  });
+}
+
+for (const [status, message] of [[422, 'Validation Failed'], [403, 'Resource not accessible by integration']]) {
+  test(`תגית שנדחתה מפורשות (${status}) נרשמת כהערה ואינה נשלחת מחדש בכל cron`, async (t) => {
+    if (db.skip) return t.skip(db.skip);
+    const { body } = await post(report());
+    let attempts = 0;
+    const failLabels = (url, init) => {
+      if (!String(url).endsWith('/labels')) return fetchImpl(url, init);
+      attempts += 1;
+      return Promise.resolve(new Response(JSON.stringify({ message }), { status }));
+    };
+    await applyTriageDecision(body.reportId, decision({ action: 'open', verdict: 'needs_human', labels: ['search'] }), deps({ fetchImpl: failLabels }));
+    await runAppReportsSync(deps({ fetchImpl: failLabels, now: new Date() }));
+    const doc = await AppReport.findOne({ reportId: body.reportId }).lean();
+    assert.equal(doc.triage.followUp.status, 'done');
+    assert.match(doc.triage.followUp.error, new RegExp(`תגיות:.*${status}`));
+    assert.equal(attempts, 1);
+  });
+}

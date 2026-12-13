@@ -12,7 +12,7 @@ import CorrectionEvent from '../../models/CorrectionEvent.js';
 import { NON_OTZARIA_SOURCE_FOLDER_RE } from './report-email.js';
 import { libraryVersionKeyExpr, LIBRARY_VERSION_SORT_SCHEMA } from './listSort.js';
 import { PR_CLOSED_HANDOFF, CLOSED_PR_ACTION, closedPrAction, handoffReasonOf, absorptionDeadline } from './absorption.js';
-import { createAbsorptionChecker, applyClosedPrAction, fetchCloseComment } from './closed-pr.js';
+import { createAbsorptionChecker, applyClosedPrAction, fetchCloseComment, commitEvidenceFor, commitVerdict, COMMIT_VERIFIED } from './closed-pr.js';
 import { locateLimits } from './locate-edit.js';
 import { logEvent } from './store.js';
 
@@ -69,6 +69,11 @@ export const CLOSED_PR_FAILED_FILTER = Object.freeze({
   state: 'open', 'publish.status': 'failed', 'publish.lastError': 'pr_closed_unmerged', 'publish.prNumber': { $type: 'number' },
   'manual.handoffReason': { $in: ['publish_failed', ...Object.values(PR_CLOSED_HANDOFF)] },
 });
+// דיווחים שה-PR שלהם נסגר והם ממתינים לקליטה במעקב ה-PR (לא בתור הידני). נכללים רק ב-includeAwaiting, ורק לסגירה כ"נקלט":
+// כל תוצאה אחרת נשארת למעקב ה-PR של ה-worker, שממשיך לבדוק עד תום ההמתנה.
+export const CLOSED_PR_AWAITING_FILTER = Object.freeze({
+  state: 'open', 'publish.status': 'pr_opened', 'publish.prClosedAt': { $ne: null }, 'publish.prNumber': { $type: 'number' },
+});
 const MIGRATION_ACTOR = Object.freeze({ kind: 'system' });
 const count = (obj, key, n = 1) => { obj[key] = (obj[key] || 0) + n; };
 
@@ -114,6 +119,11 @@ async function retrying(fn, delayMs) {
  * - exclude — מזהי דיווחים שההרצה הזו אינה נוגעת בהם.
  * - isRestClosed — נבדק לפני כל כתיבה: חלון מנוחה (שבת/יו"ט) שהתחיל באמצע עוצר את ההרצה (stoppedForRest).
  * - runId — מזהה ההרצה ביומן (data.migrationRun), עם השדות שההרצה דורסת — לביטול של ההרצה הזו בלבד.
+ * - includeAwaiting — גם דיווחים שממתינים לקליטה (CLOSED_PR_AWAITING_FILTER): נסגרים רק כש"נקלט" לפי אותו כלל; כל תוצאה
+ *   אחרת (ממתין, ידני, תווית דחייה) אינה נכתבת (skipped.awaitingLeftToWorker) — מעקב ה-PR ממשיך כרגיל.
+ * - commitEvidence — כש"נקלט" לא הוכרע מהתוכן, ומנהל הספרייה כתב שנקלט: הראיה מהקומיט שהחיל את התיקון (commit-evidence.js,
+ *   אותו כלל כמו במעקב ה-PR), במגבלות שניתנו (קובץ גדול יותר, יותר קומיטים). נסגר כ-maintainer_commit_verified.
+ * - onlyClose — כותבים רק סגירה כ"נקלט"; כל מעבר אחר (המתנה, שינוי סיבה בתור הידני) אינו נכתב (skipped.notClose).
  * @param {{config:object, deps?:{githubFetch?:Function, retryDelayMs?:number, locateLimits?:object, hooks?:{beforeWrite?:Function}},
  *   apply?:boolean, now?:Date, rows?:Array, pathMap?:Map<string,string>|null, exclude?:Iterable<string>|null,
  *   isRestClosed?:Function|null, runId?:string|null}} args
@@ -121,19 +131,24 @@ async function retrying(fn, delayMs) {
  */
 export async function migrateClosedPullReports({
   config, deps = {}, apply = false, now = new Date(), rows = null, pathMap = null, exclude = null, isRestClosed = null, runId = null,
+  includeAwaiting = false, commitEvidence = null, onlyClose = false,
 }) {
   const limits = deps.locateLimits ? locateLimits(deps.locateLimits) : null;
   const result = {
     apply, runId, mainSha: null, publishMode: config.publish.mode, locateLimits: limits ? { ...limits } : null,
     candidates: 0, skippedClaimed: 0, skippedExcluded: 0, files: 0, renamed: 0, rejectedLabeled: 0,
     outcomes: {}, details: {}, actions: {}, anchored: { yes: 0, no: 0 }, written: {}, unchanged: 0, raced: 0,
-    skipped: { awaitPublishDisabled: 0 }, errors: 0, errorSamples: [], stoppedForRest: false,
+    skipped: { awaitPublishDisabled: 0, awaitingLeftToWorker: 0, notClose: 0, held: 0 }, includeAwaiting: Boolean(includeAwaiting), errors: 0, errorSamples: [], stoppedForRest: false,
+    commitEvidence: commitEvidence ? { limits: { ...commitEvidence }, checked: 0, verified: 0, details: {} } : null, onlyClose: Boolean(onlyClose),
   };
-  const all = await ErrorReport.find(CLOSED_PR_FAILED_FILTER).lean();
+  const all = await ErrorReport.find(includeAwaiting ? { $or: [CLOSED_PR_FAILED_FILTER, CLOSED_PR_AWAITING_FILTER] } : CLOSED_PR_FAILED_FILTER).lean();
   result.candidates = all.length;
   const excluded = new Set([...(exclude || [])].map(String));
-  const kept = all.filter((r) => !excluded.has(String(r._id)));
-  result.skippedExcluded = all.length - kept.length;
+  // דיווח בהמתנה מכוונת (publish.hold — למשל אישור שבביקורת תוכן): אף סקריפט אינו נוגע בו עד שהסימון מוסר
+  const notHeld = all.filter((r) => !r.publish?.hold);
+  result.skipped.held = all.length - notHeld.length;
+  const kept = notHeld.filter((r) => !excluded.has(String(r._id)));
+  result.skippedExcluded = notHeld.length - kept.length;
   const reports = kept.filter((r) => !(r.manual?.status === 'claimed' && r.manual.leaseExpiresAt && new Date(r.manual.leaseExpiresAt) > now));
   result.skippedClaimed = kept.length - reports.length;
   if (!reports.length) return result;
@@ -170,6 +185,26 @@ export async function migrateClosedPullReports({
     }
   }
   result.files = byPath.size;
+  const pulls = new Map();
+  const commentOf = (n) => {
+    if (!pulls.has(n)) {
+      pulls.set(n, checker.client.getPull(n).then((pr) => fetchCloseComment(checker.client, pr)).catch(() => null));
+    }
+    return pulls.get(n);
+  };
+  // הראיה מקומיט (commitEvidence): באותו מעבר על הקובץ, לפני שהוא משתחרר מהזיכרון
+  const withEvidence = async (entry) => {
+    const { r, verdict } = entry;
+    if (!commitEvidence || verdict?.outcome !== 'changed') return entry;
+    const comment = r.publish?.prCloseComment ?? await commentOf(r.publish.prNumber);
+    const ev = await commitEvidenceFor(r, comment, checker, now, commitEvidence);
+    if (!ev) return entry;
+    result.commitEvidence.checked += 1;
+    count(result.commitEvidence.details, ev.detail);
+    if (!ev.verified) return { ...entry, evidence: ev };
+    result.commitEvidence.verified += 1;
+    return { ...entry, verdict: commitVerdict(ev, r), evidence: ev };
+  };
   for (const [path, items] of byPath) {
     let moved = null;
     try {
@@ -183,7 +218,7 @@ export async function migrateClosedPullReports({
         if (moved && found.baseBlobSha) {
           result.renamed += 1;
           settled.push({ r, verdict: await checker.evaluate({ ...found, path: moved }, movedFile), renamedFrom: path });
-        } else settled.push({ r, verdict: await checker.evaluate(found, file) });
+        } else settled.push(await withEvidence({ r, verdict: await checker.evaluate(found, file) }));
       }
     } catch (err) {
       fail(items.length, err);
@@ -194,14 +229,7 @@ export async function migrateClosedPullReports({
   }
 
   const graceSeconds = config.publish.absorptionGraceSeconds;
-  const pulls = new Map();
-  const commentOf = (n) => {
-    if (!pulls.has(n)) {
-      pulls.set(n, checker.client.getPull(n).then((pr) => fetchCloseComment(checker.client, pr)).catch(() => null));
-    }
-    return pulls.get(n);
-  };
-  for (const { r, verdict, rejected: isRejected, renamedFrom = null } of settled) {
+  for (const { r, verdict, rejected: isRejected, renamedFrom = null, evidence = null } of settled) {
     const closedAt = r.publish.prClosedAt || r.publish.updatedAt || now;
     const action = isRejected ? CLOSED_PR_ACTION.HANDOFF_REJECTED : closedPrAction(verdict, { closedAt, now, graceSeconds });
     if (isRejected) result.rejectedLabeled += 1;
@@ -215,9 +243,23 @@ export async function migrateClosedPullReports({
       id: String(r._id), pr: r.publish.prNumber, path: verdict?.path ?? null, lineIndex: verdict?.lineIndex ?? null, outcome: verdict?.outcome ?? null,
       detail: isRejected ? 'rejected_label' : verdict.detail, anchored: Boolean(verdict?.anchored), action, closedAt,
       deadline: absorptionDeadline(closedAt, graceSeconds), renamedFrom, written: null,
+      ...(evidence ? { evidence: { verified: Boolean(evidence.verified), detail: evidence.detail, commit: evidence.commit ?? null, cited: Boolean(evidence.cited), hits: evidence.hits ?? null, note: evidence.note ?? null } } : {}),
     };
     if (row) rows.push(row);
-    const sameReason = r.manual?.handoffReason === handoffReasonOf(action);
+    const byCommit = Boolean(evidence?.verified) && action === CLOSED_PR_ACTION.CLOSE_ABSORBED;
+    if (onlyClose && action !== CLOSED_PR_ACTION.CLOSE_ABSORBED) {
+      result.skipped.notClose += 1;
+      if (row) row.written = 'skipped_not_close';
+      continue;
+    }
+    // ממתין לקליטה (includeAwaiting): רק סגירה כ"נקלט"; כל השאר נשאר למעקב ה-PR, בלי כתיבה.
+    const awaiting = r.publish.status === 'pr_opened';
+    if (awaiting && action !== CLOSED_PR_ACTION.CLOSE_ABSORBED) {
+      result.skipped.awaitingLeftToWorker += 1;
+      if (row) row.written = 'left_to_worker';
+      continue;
+    }
+    const sameReason = !awaiting && r.manual?.handoffReason === handoffReasonOf(action);
     // ממתין רק כשמעקב ה-PR רץ: כשהפרסום כבוי, דיווח שהיה עובר להמתנה נשאר בתור הידני.
     if (action === CLOSED_PR_ACTION.AWAIT && config.publish.mode === 'disabled') {
       result.skipped.awaitPublishDisabled += 1;
@@ -243,10 +285,14 @@ export async function migrateClosedPullReports({
       ...(runId ? { migrationRun: runId, beforePublish: pickPublish(r), commentAdded: Boolean(comment && !r.publish?.prCloseComment) } : {}),
       ...(renamedFrom ? { renamedFrom } : {}),
       ...(limits ? { locateLimits: { ...limits } } : {}),
+      ...(byCommit ? { commitEvidence: { commit: evidence.commit, cited: Boolean(evidence.cited), hits: evidence.hits ?? null, note: evidence.note ?? null, mainSha: evidence.mainSha, blobSha: evidence.blobSha } } : {}),
     };
     const res = await applyClosedPrAction(r, action, verdict, {
-      now, closedAt, graceSeconds, actor: MIGRATION_ACTOR, comment, data,
-      filter: { 'publish.lastError': 'pr_closed_unmerged', $or: [{ 'manual.status': { $ne: 'claimed' } }, { 'manual.leaseExpiresAt': { $lte: now } }] },
+      now, closedAt, graceSeconds, actor: MIGRATION_ACTOR, comment, data, ...(byCommit ? { closeReason: COMMIT_VERIFIED, closeEvent: COMMIT_VERIFIED } : {}),
+      filter: {
+        'publish.lastError': awaiting ? (r.publish.lastError ?? null) : 'pr_closed_unmerged',
+        $or: [{ 'manual.status': { $ne: 'claimed' } }, { 'manual.leaseExpiresAt': { $lte: now } }],
+      },
     });
     if (row) row.written = res;
     if (res === 'unchanged') result.unchanged += 1;

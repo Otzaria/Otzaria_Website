@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { sanitizeEvidence, sanitizeEvidenceRole, sanitizeTrialRule, validateVerifyResponse } from './verify-protocol.js';
 import { evidenceRoleLabel, TRIAL_RULE_LABEL } from './states.js';
 import { deriveLabels } from './labels.js';
-import { publishModeFor } from './worker.js';
+import { publishModeFor, packagePublishMode } from './worker.js';
 
 test('role: ערכים מוכרים עוברים; copy_of עם קבוצה חתוכה ל-40; כל השאר נשמט', () => {
   for (const r of ['same_work_witness', 'quotation', 'weak_lexical']) assert.equal(sanitizeEvidenceRole(r), r);
@@ -73,4 +73,12 @@ test('מצב פרסום לחבילה: pr גובר על direct; בלי סימון
   assert.equal(publishModeFor({}, pr), 'pr');
   assert.equal(publishModeFor({ publishMode: 'direct' }, direct), null);
   assert.equal(publishModeFor({ publishMode: 'x' }, direct), null);
+});
+
+test('חבילה שהשירות אישר: PR בלבד לכלל בניסיון ולשורה שנערכה מאז הדיווח (rebased); אחרת לפי המצב הכללי', () => {
+  assert.equal(packagePublishMode({ trialRule: 'approve_lm_ocr' }, { matchBasis: null }), 'pr');
+  assert.equal(packagePublishMode({ trialRule: null }, { matchBasis: 'rebased' }), 'pr');
+  assert.equal(packagePublishMode({ trialRule: null }, { matchBasis: 'tags' }), null);
+  assert.equal(packagePublishMode({}, {}), null);
+  assert.equal(packagePublishMode({}, null), null);
 });

@@ -149,6 +149,14 @@ const ErrorReportSchema = new mongoose.Schema({
     absorptionDeadline: Date,
     absorptionCheck: { type: mongoose.Schema.Types.Mixed, default: undefined },
     prCloseComment: { type: mongoose.Schema.Types.Mixed, default: undefined },
+    // הראיה האחרונה מקומיט (commit-evidence.js) — כשלא אומתה, כדי לא לחשב שוב על אותו main.
+    commitEvidence: { type: mongoose.Schema.Types.Mixed, default: undefined },
+    // ה-PR נבנה מחדש על main (pr-heal.js): הבסיס החדש (sha של main ושל הקובץ, השורה שנכתבה) ומספר הבניות.
+    rebuilt: { type: mongoose.Schema.Types.Mixed, default: undefined },
+    // מתי נקבע לראשונה שאי אפשר לבנות את ה-PR מחדש בוודאות (בתום healGraceSeconds — ידני).
+    unhealableSince: Date,
+    // המתנה מכוונת ({reason, at, by}): האוטומציה אינה בונה מחדש, אינה סוגרת ואינה מעבירה לידני עד שהסימון מוסר.
+    hold: { type: mongoose.Schema.Types.Mixed, default: undefined },
     updatedAt: Date,
   },
   inclusion: {

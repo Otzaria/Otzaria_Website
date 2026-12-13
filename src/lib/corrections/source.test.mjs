@@ -191,6 +191,17 @@ test('פרסום direct: קומיט יחיד עם parent=head, force:false, וה
   assert.match(gh.commits.get(out.commitSha).message, /Publish-Attempt: pa_1/);
 });
 
+test('קובץ גדול מדי ל-API → PublishConflict(large_file) לפני כל כתיבה (בלי blob, בלי קומיט)', async () => {
+  const { gh, client } = setup();
+  const head = gh.headSha('main');
+  await assert.rejects(
+    publishChange({ client, target: { branch: 'main', mode: 'pr', maxRefRetries: 3 }, change: changeFor(gh), report: report(), attemptId: 'pa_big', maxBlobBytes: 10 }),
+    (e) => e instanceof PublishConflict && e.reason === 'large_file' && e.details.bytes > 10,
+  );
+  assert.equal(gh.calls.filter((c) => c.method !== 'GET').length, 0);
+  assert.equal(gh.headSha('main'), head);
+});
+
 test('[T21] שינוי לא קשור באותו קובץ בין הבסיס לפרסום → פרסום על ה-head החדש, השינוי הזר נשמר', async () => {
   const { gh, client } = setup();
   const change = changeFor(gh);

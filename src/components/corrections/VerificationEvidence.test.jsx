@@ -38,6 +38,11 @@ describe('VerificationEvidence', () => {
     expect(screen.getByText('השירות המליץ לדחות')).toBeInTheDocument()
   })
 
+  it('הערה על שורה שנערכה מאז הדיווח (rebased)', () => {
+    render(<VerificationEvidence verification={{ decision: 'needs_review', reasonCode: 'svc_no_evidence' }} source={{ matchBasis: 'rebased' }} />)
+    expect(screen.getByText(/השורה נערכה בקובץ מאז הדיווח/)).toBeInTheDocument()
+  })
+
   it('טקסט מהשירות מוצג כטקסט, לא כ-HTML', () => {
     const { container } = render(<VerificationEvidence verification={{ decision: 'approved', reasonCode: 'ok', message: '<img src=x onerror=alert(1)>', evidence: [{ kind: 'llm', snippet: '<b>מודגש</b>' }] }} />)
     expect(container.querySelector('img')).toBeNull()

@@ -6,7 +6,7 @@ on:
       - '.github/workflows/app-reports-qa.yml'
       - 'package.json'
       - 'package-lock.json'
-      - 'scripts/patch-plugin-validator.cjs'
+      - 'src/lib/pluginValidatorScanner.test.mjs'
       - 'src/lib/app-reports/**'
       - 'src/lib/errorReportLogic.js'
       - 'src/lib/errorReportLogic.test.js'

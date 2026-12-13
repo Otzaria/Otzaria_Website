@@ -100,8 +100,8 @@ Middleware שחוסם את כל האתר (מלבד `/api/cron`, `/api/auth`, ו�
 ### חנות התוספים (Plugin Store) — מקור האמת למפרט ה-SDK אינו בריפו הזה
 
 ראו README.md לטבלה המלאה. בקצרה: מפרט ה-SDK (מתודות/הרשאות/גרסאות) חי בחבילה החיצונית
-`otzaria-plugin-validator` (תלות `github:...#v1`, תגית נעה — `.github/workflows/deploy.yml`
-מרענן אותה בכל build כדי לעקוף את נאמנות `npm ci` ל-SHA הנעול). **אין להוסיף כאן עותק מקומי
+`otzaria-plugin-validator` (תלות נעולה לקומיט בלתי משתנה; `.github/workflows/deploy.yml`
+פותר את `v1` פעם אחת ומעביר אותו SHA לבדיקות ולפריסה). **אין להוסיף כאן עותק מקומי
 של המפרט** (`src/lib/pluginSdkSpec.js` נמחק כי נסחף מהמקור). כלל תאימות-למפרט → בוולידטור
 החיצוני; כלל שהוא דרישת-חנות-בלבד (צילום מסך חובה וכו') → כאן, ב-`src/lib/pluginValidation.js`.
 

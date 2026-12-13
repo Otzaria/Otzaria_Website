@@ -17,6 +17,8 @@ export class FakeGitHub {
     this.subtrees = new Map();
     this.pulls = [];
     this.issueComments = [];
+    // mergeable שמוחזר ל-PR (מספר → true/false); בלי ערך — null, כמו ב-GitHub כשהחישוב עוד לא הסתיים
+    this.mergeable = new Map();
     this.calls = [];
     this.hooks = {};
     const tree = this._putTree(this._filesToEntries(files));
@@ -45,7 +47,7 @@ export class FakeGitHub {
 
   _putCommit({ message, tree, parents }) {
     const sha = sha1(`commit:${tree}:${parents.join(',')}:${message}:${this.commits.size}`);
-    this.commits.set(sha, { sha, message, tree, parents });
+    this.commits.set(sha, { sha, message, tree, parents, date: new Date(Date.now() + this.commits.size).toISOString() });
     return sha;
   }
 
@@ -188,6 +190,7 @@ export class FakeGitHub {
     if (method === 'GET' && rest === '/commits') {
       let sha = this.refs.get(q.get('sha')) || q.get('sha');
       const path = q.get('path');
+      const since = q.get('since') ? new Date(q.get('since')).getTime() : null;
       const perPage = Number(q.get('per_page') || 30);
       let skip = (Number(q.get('page') || 1) - 1) * perPage;
       const out = [];
@@ -195,6 +198,7 @@ export class FakeGitHub {
         const c = this.commits.get(sha);
         if (!c) break;
         const parent = c.parents[0] ? this.commits.get(c.parents[0]) : null;
+        if (since !== null && new Date(c.date).getTime() < since) break;
         const touched = !path || !parent || this.trees.get(c.tree).get(path) !== this.trees.get(parent.tree).get(path);
         if (touched && skip > 0) skip -= 1;
         else if (touched) out.push({ sha: c.sha, commit: { message: c.message } });
@@ -203,18 +207,20 @@ export class FakeGitHub {
       return json(200, out);
     }
     if (method === 'POST' && rest === '/pulls') {
-      const pr = { number: this.pulls.length + 1, html_url: `https://github.com/${this.repo}/pull/${this.pulls.length + 1}`, state: 'open', head: body.head, base: body.base, title: body.title, body: body.body, merged_at: null, merged: false, closed_at: null, labels: [] };
+      const pr = { number: this.pulls.length + 1, html_url: `https://github.com/${this.repo}/pull/${this.pulls.length + 1}`, state: 'open', head: body.head, base: body.base, title: body.title, body: body.body, merged_at: null, merged: false, closed_at: null, labels: [], created_at: new Date().toISOString() };
       this.pulls.push(pr);
-      return json(201, pr);
+      return json(201, this._pullView(pr));
     }
     if (method === 'GET' && rest === '/pulls') {
       const head = q.get('head');
+      // בלי head: ה-PR שעודכנו לאחרונה (listRecentPulls) — כאן פשוט מהחדש לישן
+      if (!head) return json(200, [...this.pulls].reverse().map((p) => this._pullView(p)));
       const branch = head.includes(':') ? head.split(':')[1] : head;
-      return json(200, this.pulls.filter((p) => p.head === branch));
+      return json(200, this.pulls.filter((p) => p.head === branch).map((p) => this._pullView(p)));
     }
     if (method === 'GET' && (m = rest.match(/^\/pulls\/(\d+)$/))) {
       const pr = this.pulls[Number(m[1]) - 1];
-      return pr ? json(200, pr) : json(404, {});
+      return pr ? json(200, this._pullView(pr)) : json(404, {});
     }
     if (method === 'PATCH' && (m = rest.match(/^\/pulls\/(\d+)$/))) {
       const pr = this.pulls[Number(m[1]) - 1];
@@ -237,6 +243,16 @@ export class FakeGitHub {
       return json(200, Number(q.get('page') || 1) === 1 ? hit.map((p) => ({ number: p.number, pull_request: { url: p.html_url } })) : []);
     }
     return json(404, { message: `fake: no route ${method} ${rest}` });
+  }
+
+  /** ה-PR כפי ש-GitHub מחזיר אותו: head כאובייקט (ענף + ה-sha שבראשו) ו-mergeable (null כשלא נקבע). */
+  _pullView(pr) {
+    const known = this.mergeable.has(pr.number);
+    return {
+      ...pr, head: { ref: pr.head, sha: this.refs.get(pr.head) ?? pr.headShaAtClose ?? null },
+      mergeable: known ? this.mergeable.get(pr.number) : null, rebaseable: known ? this.mergeable.get(pr.number) : null,
+      mergeable_state: known ? (this.mergeable.get(pr.number) ? 'clean' : 'dirty') : 'unknown',
+    };
   }
 
   /**
