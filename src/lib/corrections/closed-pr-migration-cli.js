@@ -56,7 +56,7 @@ export const migrationRunId = (now = new Date()) => `closed-prs-${now.toISOStrin
 
 export const USAGE = [
   'שימוש: node scripts/migrate-corrections-closed-prs.mjs [--apply] [--out <file.jsonl>] [--locate-budget large [--max-cells N]]',
-  '         [--path-map <file.json>] [--exclude <id>]...',
+  '         [--path-map <file.json>] [--exclude <id>]... [--include-awaiting]',
   '       node scripts/migrate-corrections-closed-prs.mjs --revert [--run <runId> | --all-runs] [--apply]',
   '  בלי --apply: dry-run.',
   '  --out F            שורת JSON לכל דיווח (מזהה, PR, נתיב, שורה, תוצאה, פעולה) — בלי פרטים אישיים',
@@ -64,6 +64,7 @@ export const USAGE = [
   '  --max-cells N      עם --locate-budget: תקרת תאי טבלת יישור אחת (4 בתים לתא) — להקטנת שיא הזיכרון',
   '  --path-map F       ספרים שהועברו: {"<נתיב ישן>": "<נתיב חדש>"}; רק כשהישן חסר ב-main והחדש קיים',
   '  --exclude ID       דיווח שההרצה אינה נוגעת בו (אפשר כמה פעמים)',
+  '  --include-awaiting גם דיווחים שה-PR שלהם נסגר והם ממתינים לקליטה (לא בתור הידני): נסגרים רק כשנקלטו; השאר — בלי שינוי',
   '  --revert           ביטול: חזרה למצב שלפני ה-migration; עם --run — של הרצה אחת בלבד (מזהה ההרצה מהפלט שלה)',
   '  --all-runs         עם --revert --apply בלי --run: אישור מפורש לביטול כל ההרצות, כולל הקודמות והערות מנהל הספרייה שנוספו בהן',
   'קודי יציאה: 0 הצלחה; 1 שגיאות (הרצה חוזרת משלימה); 2 ארגומנטים שגויים; 3 סירוב או עצירה — שבת/יו"ט (גם ב-dry-run).',
@@ -71,7 +72,7 @@ export const USAGE = [
 
 /** @returns {object | {error:string}} */
 export function parseMigrationArgs(argv) {
-  const opts = { apply: false, revert: false, allRuns: false, run: null, out: null, budget: null, maxCells: null, pathMapFile: null, exclude: [], help: false };
+  const opts = { apply: false, revert: false, allRuns: false, run: null, out: null, budget: null, maxCells: null, pathMapFile: null, exclude: [], includeAwaiting: false, help: false };
   for (let i = 0; i < argv.length; i++) {
     const raw = String(argv[i]);
     const eq = raw.startsWith('--') ? raw.indexOf('=') : -1;
@@ -82,12 +83,14 @@ export function parseMigrationArgs(argv) {
       case '--apply':
       case '--revert':
       case '--all-runs':
+      case '--include-awaiting':
       case '--help':
       case '-h':
         if (inline !== undefined) return { error: `${name} אינו מקבל ערך` };
         if (name === '--apply') opts.apply = true;
         else if (name === '--revert') opts.revert = true;
         else if (name === '--all-runs') opts.allRuns = true;
+        else if (name === '--include-awaiting') opts.includeAwaiting = true;
         else opts.help = true;
         break;
       case '--out': {
@@ -137,7 +140,7 @@ export function parseMigrationArgs(argv) {
   if (opts.revert && opts.apply && !opts.run && !opts.allRuns) {
     return { error: '--revert --apply בלי --run מבטל את כל הרצות ה-migration, כולל הקודמות. ציין --run <runId>, או --all-runs במפורש' };
   }
-  if (opts.revert && (opts.budget || opts.pathMapFile || opts.exclude.length || opts.out)) return { error: '--revert אינו מקבל --locate-budget/--path-map/--exclude/--out' };
+  if (opts.revert && (opts.budget || opts.pathMapFile || opts.exclude.length || opts.out || opts.includeAwaiting)) return { error: '--revert אינו מקבל --locate-budget/--path-map/--exclude/--out/--include-awaiting' };
   return opts;
 }
 
@@ -207,7 +210,7 @@ export async function runClosedPrMigrationCli(argv, deps = {}) {
     const now = deps.now ? deps.now() : new Date();
     const rows = opts.out ? [] : null;
     const res = await migrateClosedPullReports({
-      config, apply: opts.apply, now, rows, pathMap, exclude: opts.exclude,
+      config, apply: opts.apply, now, rows, pathMap, exclude: opts.exclude, includeAwaiting: opts.includeAwaiting,
       deps: { githubFetch, ...(limits ? { locateLimits: limits } : {}) },
       isRestClosed: opts.apply ? isRestClosed : null, runId: opts.apply ? migrationRunId(now) : null,
     });

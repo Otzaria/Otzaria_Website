@@ -53,12 +53,14 @@ const snapAll = async () => JSON.stringify(await ErrorReport.find({}).sort({ _id
 
 test('ארגומנטים: --locate-budget/--max-cells/--path-map/--exclude/--run; צירופים שגויים נדחים', () => {
   assert.deepEqual(parseMigrationArgs(['--apply', '--locate-budget', 'large', '--max-cells=40000000', '--exclude', 'a'.repeat(24)]), {
-    apply: true, revert: false, allRuns: false, run: null, out: null, budget: 'large', maxCells: 40_000_000, pathMapFile: null, exclude: ['a'.repeat(24)], help: false,
+    apply: true, revert: false, allRuns: false, run: null, out: null, budget: 'large', maxCells: 40_000_000, pathMapFile: null, exclude: ['a'.repeat(24)], includeAwaiting: false, help: false,
   });
+  assert.equal(parseMigrationArgs(['--include-awaiting', '--locate-budget', 'large']).includeAwaiting, true);
   for (const bad of [
     ['--locate-budget', 'huge'], ['--max-cells', '50000000'], ['--locate-budget', 'large', '--max-cells', '10'], ['--exclude', 'x'],
     ['--run', 'r1'], ['--revert', '--locate-budget', 'large'], ['--revert', '--exclude', 'a'.repeat(24)], ['--apply=1'], ['--what'],
     ['--all-runs'], ['--apply', '--all-runs'], ['--revert', '--run', 'closed-prs-20261128T201500Z', '--all-runs'], ['--revert', '--all-runs=1'],
+    ['--revert', '--include-awaiting'], ['--include-awaiting=1'],
   ]) assert.ok(parseMigrationArgs(bad).error, JSON.stringify(bad));
   // ביטול כללי בכתיבה — רק עם --all-runs; תצוגה מקדימה (dry-run) כללית מותרת
   assert.match(parseMigrationArgs(['--revert', '--apply']).error, /--all-runs/);

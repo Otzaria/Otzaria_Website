@@ -69,6 +69,11 @@ export const CLOSED_PR_FAILED_FILTER = Object.freeze({
   state: 'open', 'publish.status': 'failed', 'publish.lastError': 'pr_closed_unmerged', 'publish.prNumber': { $type: 'number' },
   'manual.handoffReason': { $in: ['publish_failed', ...Object.values(PR_CLOSED_HANDOFF)] },
 });
+// דיווחים שה-PR שלהם נסגר והם ממתינים לקליטה במעקב ה-PR (לא בתור הידני). נכללים רק ב-includeAwaiting, ורק לסגירה כ"נקלט":
+// כל תוצאה אחרת נשארת למעקב ה-PR של ה-worker, שממשיך לבדוק עד תום ההמתנה.
+export const CLOSED_PR_AWAITING_FILTER = Object.freeze({
+  state: 'open', 'publish.status': 'pr_opened', 'publish.prClosedAt': { $ne: null }, 'publish.prNumber': { $type: 'number' },
+});
 const MIGRATION_ACTOR = Object.freeze({ kind: 'system' });
 const count = (obj, key, n = 1) => { obj[key] = (obj[key] || 0) + n; };
 
@@ -114,6 +119,8 @@ async function retrying(fn, delayMs) {
  * - exclude — מזהי דיווחים שההרצה הזו אינה נוגעת בהם.
  * - isRestClosed — נבדק לפני כל כתיבה: חלון מנוחה (שבת/יו"ט) שהתחיל באמצע עוצר את ההרצה (stoppedForRest).
  * - runId — מזהה ההרצה ביומן (data.migrationRun), עם השדות שההרצה דורסת — לביטול של ההרצה הזו בלבד.
+ * - includeAwaiting — גם דיווחים שממתינים לקליטה (CLOSED_PR_AWAITING_FILTER): נסגרים רק כש"נקלט" לפי אותו כלל; כל תוצאה
+ *   אחרת (ממתין, ידני, תווית דחייה) אינה נכתבת (skipped.awaitingLeftToWorker) — מעקב ה-PR ממשיך כרגיל.
  * @param {{config:object, deps?:{githubFetch?:Function, retryDelayMs?:number, locateLimits?:object, hooks?:{beforeWrite?:Function}},
  *   apply?:boolean, now?:Date, rows?:Array, pathMap?:Map<string,string>|null, exclude?:Iterable<string>|null,
  *   isRestClosed?:Function|null, runId?:string|null}} args
@@ -121,15 +128,16 @@ async function retrying(fn, delayMs) {
  */
 export async function migrateClosedPullReports({
   config, deps = {}, apply = false, now = new Date(), rows = null, pathMap = null, exclude = null, isRestClosed = null, runId = null,
+  includeAwaiting = false,
 }) {
   const limits = deps.locateLimits ? locateLimits(deps.locateLimits) : null;
   const result = {
     apply, runId, mainSha: null, publishMode: config.publish.mode, locateLimits: limits ? { ...limits } : null,
     candidates: 0, skippedClaimed: 0, skippedExcluded: 0, files: 0, renamed: 0, rejectedLabeled: 0,
     outcomes: {}, details: {}, actions: {}, anchored: { yes: 0, no: 0 }, written: {}, unchanged: 0, raced: 0,
-    skipped: { awaitPublishDisabled: 0 }, errors: 0, errorSamples: [], stoppedForRest: false,
+    skipped: { awaitPublishDisabled: 0, awaitingLeftToWorker: 0 }, includeAwaiting: Boolean(includeAwaiting), errors: 0, errorSamples: [], stoppedForRest: false,
   };
-  const all = await ErrorReport.find(CLOSED_PR_FAILED_FILTER).lean();
+  const all = await ErrorReport.find(includeAwaiting ? { $or: [CLOSED_PR_FAILED_FILTER, CLOSED_PR_AWAITING_FILTER] } : CLOSED_PR_FAILED_FILTER).lean();
   result.candidates = all.length;
   const excluded = new Set([...(exclude || [])].map(String));
   const kept = all.filter((r) => !excluded.has(String(r._id)));
@@ -217,7 +225,14 @@ export async function migrateClosedPullReports({
       deadline: absorptionDeadline(closedAt, graceSeconds), renamedFrom, written: null,
     };
     if (row) rows.push(row);
-    const sameReason = r.manual?.handoffReason === handoffReasonOf(action);
+    // ממתין לקליטה (includeAwaiting): רק סגירה כ"נקלט"; כל השאר נשאר למעקב ה-PR, בלי כתיבה.
+    const awaiting = r.publish.status === 'pr_opened';
+    if (awaiting && action !== CLOSED_PR_ACTION.CLOSE_ABSORBED) {
+      result.skipped.awaitingLeftToWorker += 1;
+      if (row) row.written = 'left_to_worker';
+      continue;
+    }
+    const sameReason = !awaiting && r.manual?.handoffReason === handoffReasonOf(action);
     // ממתין רק כשמעקב ה-PR רץ: כשהפרסום כבוי, דיווח שהיה עובר להמתנה נשאר בתור הידני.
     if (action === CLOSED_PR_ACTION.AWAIT && config.publish.mode === 'disabled') {
       result.skipped.awaitPublishDisabled += 1;
@@ -246,7 +261,10 @@ export async function migrateClosedPullReports({
     };
     const res = await applyClosedPrAction(r, action, verdict, {
       now, closedAt, graceSeconds, actor: MIGRATION_ACTOR, comment, data,
-      filter: { 'publish.lastError': 'pr_closed_unmerged', $or: [{ 'manual.status': { $ne: 'claimed' } }, { 'manual.leaseExpiresAt': { $lte: now } }] },
+      filter: {
+        'publish.lastError': awaiting ? (r.publish.lastError ?? null) : 'pr_closed_unmerged',
+        $or: [{ 'manual.status': { $ne: 'claimed' } }, { 'manual.leaseExpiresAt': { $lte: now } }],
+      },
     });
     if (row) row.written = res;
     if (res === 'unchanged') result.unchanged += 1;
