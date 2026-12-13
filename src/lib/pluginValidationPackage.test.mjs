@@ -36,7 +36,7 @@ test('מפת ההרשאות של המתודות נלקחת מהמפרט במלו
 test('כללי המניפסט שהחנות אינה חוסמת עליהם מוכרזים במפורש', () => {
   // אין כאן "מה נכון" — יש כאן "מה הוכרע". הרחבת הרשימה היא החלטת מדיניות.
   const enforcedByStore = new Set([
-    'schemaVersion', 'name', 'description', 'toolTabTitle', 'permissions',
+    'schemaVersion', 'name', 'description', 'toolTabTitle', 'permissions', 'platforms',
   ])
   const notEnforcedByStore = validator.ALL_MANIFEST_RULES.filter((r) => !enforcedByStore.has(r))
   assert.deepEqual(notEnforcedByStore, [

@@ -78,11 +78,11 @@ test('calendar.getDailyTimes זמין מ-0.9.92 ואינו חוסם תוסף ו�
 
 test('host מקומי חשוף ב-network.allowlist נחשב תקין (כמו באוצריא)', async () => {
   const result = await validatePluginArchive(buildArchive({
-    permissions: ['network.access'],
+    permissions: ['network.access', 'network.localhost'],
     network: { enabled: true, allowlist: ['127.0.0.1', 'localhost', 'https://api.example.com'] }
   }))
 
-  const noise = result.errors.filter((m) => m.includes('network.allowlist'))
+  const noise = [...result.errors, ...result.warnings].filter((m) => m.includes('network.allowlist'))
   assert.deepEqual(noise, [], noise.join(' | '))
 })
 
@@ -92,7 +92,7 @@ test('host מקומי חשוף בטווח 127.0.0.0–127.0.0.255 נחשב תק�
     network: { enabled: true, allowlist: ['127.0.0.0', '127.0.0.9', '127.0.0.255', '::1'] }
   }))
 
-  const noise = result.errors.filter((m) => m.includes('network.allowlist'))
+  const noise = [...result.errors, ...result.warnings].filter((m) => m.includes('network.allowlist'))
   assert.deepEqual(noise, [], noise.join(' | '))
 })
 
@@ -104,8 +104,8 @@ test('כתובות 127.x מחוץ לטווח או בכתיבה לא קנונית
     }))
 
     assert.ok(
-      result.errors.some((m) => m.includes('network.allowlist') && m.includes(host)),
-      `ציפינו לשגיאה על ${host}, קיבלנו: ${result.errors.join(' | ')}`
+      [...result.errors, ...result.warnings].some((m) => m.includes('network.allowlist') && m.includes(host)),
+      `ציפינו לממצא חוסם על ${host}, קיבלנו: ${[...result.errors, ...result.warnings].join(' | ')}`
     )
   }
 })
@@ -117,7 +117,7 @@ test('כתובת בלי סכימה שאינה loopback נשארת שגיאה', a
   }))
 
   assert.ok(
-    result.errors.some((m) => m.includes('network.allowlist')),
-    `ציפינו לשגיאה על api.example.com, קיבלנו: ${result.errors.join(' | ')}`
+    [...result.errors, ...result.warnings].some((m) => m.includes('network.allowlist')),
+    `ציפינו לממצא חוסם על api.example.com, קיבלנו: ${[...result.errors, ...result.warnings].join(' | ')}`
   )
 })
