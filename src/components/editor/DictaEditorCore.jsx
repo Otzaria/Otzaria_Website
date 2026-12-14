@@ -17,6 +17,7 @@ import EmbedImageModal from '@/components/dicta-tools/EmbedImageModal'
 import ShortcutsDialog from '@/components/editor/modals/ShortcutsDialog'
 import FindReplaceDialog from '@/components/editor/modals/FindReplaceDialog'
 import SpellcheckDialog from '@/components/editor/modals/SpellcheckDialog'
+import EditorFormatToolbar from '@/components/editor/EditorFormatToolbar'
 import useTextareaDropCaret from '@/components/editor/useTextareaDropCaret'
 import { getTextareaCaretTop } from '@/lib/editorUtils'
 import { withShortcut } from '@/lib/shortcuts'
@@ -1575,85 +1576,14 @@ export default function DictaEditorCore({
           ) : editMode && canEdit ? (
             <>
               <div className={`${showPreview ? 'flex-1' : 'w-full'} flex flex-col h-full border-l`}>
-                <div className="bg-surface-container-low border-b px-4 py-2 flex items-center justify-between gap-2 flex-wrap">
-                  <div className="flex items-center gap-2 flex-wrap">
-                  <Button
-                    icon="format_bold"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => insertTag('b')}
-                    label="מודגש"
-                    title={tip("מודגש", 'bold')}
-                  />
-                  <Button
-                    icon="format_italic"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => insertTag('i')}
-                    label="נטוי"
-                    title={tip("נטוי", 'italic')}
-                  />
-                  <Button
-                    icon="format_underlined"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => insertTag('u')}
-                    label="קו תחתון"
-                    title={tip("קו תחתון", 'underline')}
-                  />
-                  
-                  <div className="w-px h-6 bg-outline-variant mx-1"></div>
-                  
-                  <Button variant="ghost" size="sm" onClick={() => insertTag('h1')} label="H1" title={tip("כותרת H1", 'h1')} />
-                  <Button variant="ghost" size="sm" onClick={() => insertTag('h2')} label="H2" title={tip("כותרת H2", 'h2')} />
-                  <Button variant="ghost" size="sm" onClick={() => insertTag('h3')} label="H3" title={tip("כותרת H3", 'h3')} />
-                  <Button variant="ghost" size="sm" onClick={() => insertTag('h4')} label="H4" title={tip("כותרת H4", 'h4')} />
-                  <Button variant="ghost" size="sm" onClick={() => insertTag('h5')} label="H5" title={tip("כותרת H5", 'h5')} />
-                  <Button variant="ghost" size="sm" onClick={() => insertTag('h6')} label="H6" title={tip("כותרת H6", 'h6')} />
-                  
-                  <div className="w-px h-6 bg-outline-variant mx-1"></div>
-                  
-                  <Button
-                    icon="text_increase"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => insertTag('big')}
-                    label="גדול"
-                    title={tip("הגדל גופן טקסט", 'bigger')}
-                  />
-                  <Button
-                    icon="text_decrease"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => insertTag('small')}
-                    label="קטן"
-                    title={tip("הקטן גופן טקסט", 'smaller')}
-                  />
-                  
-                  <div className="w-px h-6 bg-outline-variant mx-1"></div>
-                  
-                  <Button
-                    icon="format_clear"
-                    variant="ghost"
-                    size="sm"
-                    onClick={removeTags}
-                    label="הסר תגים"
-                    title={tip("הסרת תגי HTML מהטקסט הנבחר", 'removeTags')}
-                  />
-                  </div>
-                  
-                  {!showPreview && (
-                    <button
-                      onClick={() => handleTogglePreview(true)}
-                      className="flex items-center gap-1 text-xs text-on-surface-variant hover:text-on-surface hover:bg-surface-container px-2 py-1 rounded transition-colors"
-                      title="הצג תצוגה מקדימה"
-                    >
-                      <span className="material-symbols-outlined text-sm">visibility</span>
-                      <span>הצג תצוגה מקדימה</span>
-                    </button>
-                  )}
-                </div>
-                
+                <EditorFormatToolbar
+                  insertTag={insertTag}
+                  removeTags={removeTags}
+                  tip={tip}
+                  showPreview={showPreview}
+                  onShowPreview={() => handleTogglePreview(true)}
+                />
+
                 <textarea
                   ref={textareaRef}
                   value={content}

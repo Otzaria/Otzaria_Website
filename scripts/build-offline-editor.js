@@ -59,6 +59,7 @@ const COMPONENT_PATHS = [
   'src/components/editor/modals/SpellcheckDialog.jsx',
   'src/components/editor/dictaEditorTextUtils.js',
   'src/components/editor/dictaEditorShortcutUtils.js',
+  'src/components/editor/EditorFormatToolbar.jsx',
   'src/components/editor/useTextareaDropCaret.js',
   'src/components/editor/DictaEditorCore.jsx',
   'src/components/editor/OfflineEditorApp.jsx',
