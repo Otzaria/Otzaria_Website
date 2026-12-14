@@ -62,6 +62,8 @@ const COMPONENT_PATHS = [
   'src/components/editor/dictaEditorShortcutUtils.js',
   'src/components/editor/EditorFormatToolbar.jsx',
   'src/components/editor/useTextareaDropCaret.js',
+  'src/components/editor/panelResizeLogic.js',
+  'src/components/editor/PanelResizeHandle.jsx',
   'src/components/editor/DictaEditorCore.jsx',
   'src/components/editor/OfflineEditorApp.jsx',
 ];

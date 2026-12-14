@@ -19,6 +19,8 @@ import FindReplaceDialog from '@/components/editor/modals/FindReplaceDialog'
 import SpellcheckDialog from '@/components/editor/modals/SpellcheckDialog'
 import EditorFormatToolbar from '@/components/editor/EditorFormatToolbar'
 import useTextareaDropCaret from '@/components/editor/useTextareaDropCaret'
+import PanelResizeHandle from '@/components/editor/PanelResizeHandle'
+import { parseStoredWidth } from '@/components/editor/panelResizeLogic'
 import useDebouncedValue from '@/hooks/useDebouncedValue'
 import { getTextareaCaretTop } from '@/lib/editorUtils'
 import { withShortcut } from '@/lib/shortcuts'
@@ -60,6 +62,9 @@ const DEFAULT_SHORTCUTS = {
   'undo': 'Ctrl+KeyZ',
   'redo': 'Ctrl+KeyY',
 }
+
+// רוחב תוכן העניינים בפיקסלים. ברירת המחדל צרה מהקודם (256), לבקשת משתמשים
+const TOC_WIDTH = { min: 140, max: 480, default: 208 }
 
 // תקרת צעדי undo/redo - כל צעד שומר עותק מלא של המסמך, ללא תקרה הזיכרון תופח במסמך גדול
 const MAX_HISTORY = 100
@@ -126,6 +131,9 @@ export default function DictaEditorCore({
   const [toolbarExpanded, setToolbarExpanded] = useState(false)
   const [headerCompact, setHeaderCompact] = useState(false)
   const [tocExpanded, setTocExpanded] = useState(true)
+  // רוחב תוכן העניינים: ניתן לשינוי בגרירת הידית שבקצהו (נשמר ב-localStorage)
+  const [tocWidth, setTocWidth] = useState(TOC_WIDTH.default)
+  const tocAsideRef = useRef(null)
   
   // מנגנון undo/redo
   const [history, setHistory] = useState([{ content: initialContent, selection: { start: 0, end: 0 } }])
@@ -150,6 +158,7 @@ export default function DictaEditorCore({
       if (savedToc === 'false') {
         setTocExpanded(false)
       }
+      setTocWidth(parseStoredWidth(localStorage.getItem('dicta_editor_toc_width'), { ...TOC_WIDTH, fallback: TOC_WIDTH.default }))
     }
   }, [])
   
@@ -241,6 +250,11 @@ export default function DictaEditorCore({
   useEffect(() => {
     localStorage.setItem('dicta_editor_toc_expanded', tocExpanded.toString())
   }, [tocExpanded])
+
+  const handleTocResize = useCallback((width) => {
+    setTocWidth(width)
+    localStorage.setItem('dicta_editor_toc_width', String(width))
+  }, [])
 
   useEffect(() => {
     const saved = localStorage.getItem('dicta_editor_shortcuts')
@@ -1042,7 +1056,24 @@ export default function DictaEditorCore({
   // memoization של אזורים שאינם תלויים בתוכן - מונע reconciliation שלהם בכל הקלדה
   // סרגל תוכן העניינים ניתן לכיווץ בדיוק כמו סרגל הכלים מנגד, כדי לפנות רוחב לטקסט
   const tocSidebar = useMemo(() => (
-    <aside className={`${tocExpanded ? 'w-64 p-4' : 'w-12 py-4'} bg-surface border-r overflow-y-auto shadow-sm transition-all duration-300 shrink-0`}>
+    <>
+    {tocExpanded && (
+      <PanelResizeHandle
+        panelRef={tocAsideRef}
+        width={tocWidth}
+        min={TOC_WIDTH.min}
+        max={TOC_WIDTH.max}
+        defaultWidth={TOC_WIDTH.default}
+        growDirection={1}
+        onResize={handleTocResize}
+        label="שינוי רוחב תוכן העניינים"
+      />
+    )}
+    <aside
+      ref={tocAsideRef}
+      className={`${tocExpanded ? 'p-4' : 'w-12 py-4'} bg-surface border-r overflow-y-auto shadow-sm transition-all duration-300 shrink-0`}
+      style={tocExpanded ? { width: `${tocWidth}px` } : undefined}
+    >
       {tocExpanded ? (
         <>
           <div className="flex items-center justify-between mb-4">
@@ -1083,7 +1114,8 @@ export default function DictaEditorCore({
         </button>
       )}
     </aside>
-  ), [toc, scrollToHeading, tocExpanded])
+    </>
+  ), [toc, scrollToHeading, tocExpanded, tocWidth, handleTocResize])
 
   const toolsSidebar = useMemo(() => {
     if (!canEdit) return null
