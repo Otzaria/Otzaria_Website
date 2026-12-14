@@ -96,6 +96,10 @@ export default function DictaEditorCore({
     () => (typeof window !== 'undefined' ? DOMPurify.sanitize(deferredContent || '') : ''),
     [deferredContent]
   )
+  // אובייקט יציב ל-dangerouslySetInnerHTML: React 19 משווה את האובייקט לפי זהות (לא את המחרוזת
+  // שבתוכו), ואובייקט חדש בכל רינדור גרם לכתיבה מחדש של כל הספר לתצוגה (innerHTML) בכל הקשה —
+  // 2-5 שניות לאות בספר של 1.8MB. עכשיו ה-innerHTML מתחלף רק כשהתוכן עצמו משתנה.
+  const previewHtml = useMemo(() => ({ __html: sanitizedContent }), [sanitizedContent])
   const [fontSize, setFontSize] = useState(18)
   const [selectedFont, setSelectedFont] = useState("'Times New Roman'")
   const [textAlign, setTextAlign] = useState('right')
@@ -1632,7 +1636,7 @@ export default function DictaEditorCore({
                   <div
                     className="max-w-4xl mx-auto prose prose-lg [&_h1]:font-bold [&_h2]:font-bold [&_h3]:font-bold [&_h4]:font-bold [&_h5]:font-bold [&_h6]:font-bold bg-surface p-6 rounded-lg shadow-sm"
                     style={{ fontSize: `${fontSize}px`, fontFamily: selectedFont, textAlign: textAlign, whiteSpace: 'pre-wrap' }}
-                    dangerouslySetInnerHTML={{ __html: sanitizedContent }}
+                    dangerouslySetInnerHTML={previewHtml}
                   />
                 </div>
               </div>
@@ -1644,7 +1648,7 @@ export default function DictaEditorCore({
                 ref={contentRef}
                 className="max-w-4xl mx-auto prose prose-lg [&_h1]:font-bold [&_h2]:font-bold [&_h3]:font-bold [&_h4]:font-bold [&_h5]:font-bold [&_h6]:font-bold"
                 style={{ fontSize: `${fontSize}px`, fontFamily: selectedFont, textAlign: textAlign, whiteSpace: 'pre-wrap' }}
-                dangerouslySetInnerHTML={{ __html: sanitizedContent }}
+                dangerouslySetInnerHTML={previewHtml}
               />
             </div>
           )}
