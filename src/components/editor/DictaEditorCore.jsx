@@ -1078,7 +1078,7 @@ export default function DictaEditorCore({
     const toolButton = (tool, icon, label, title = label) => (
       <button
         onClick={() => setActiveTool(tool)}
-        className={`${toolbarExpanded ? 'flex items-center gap-3 px-4 py-3' : 'p-3'} hover:bg-surface-container rounded-lg transition-colors mx-2`}
+        className={`${toolbarExpanded ? 'flex items-center gap-3 px-4 py-2.5' : 'flex justify-center p-2'} hover:bg-surface-container rounded-lg transition-colors mx-2`}
         title={tip(title, tool)}
       >
         <span className="material-symbols-outlined text-on-surface">{icon}</span>
@@ -1086,13 +1086,23 @@ export default function DictaEditorCore({
       </button>
     )
 
+    // כפתור הכיווץ/ההרחבה בראש הסרגל, כמו בתוכן העניינים שמנגד. קודם הוא ישב בתחתית, ובמסך
+    // נמוך נדחק מתחת לקו הגלילה של הסרגל, כך שלא נראה שאפשר לכווץ אותו בכלל
     return (
-      <aside className={`${toolbarExpanded ? 'w-56' : 'w-20'} bg-surface border-l flex flex-col py-4 gap-2 overflow-y-auto shadow-sm transition-all duration-300`}>
-        {toolbarExpanded && (
-          <div className="px-4 mb-2">
-            <span className="text-sm font-medium text-on-surface">כלי עריכה</span>
-          </div>
-        )}
+      <aside className={`${toolbarExpanded ? 'w-56' : 'w-14'} bg-surface border-l flex flex-col py-2 gap-1 overflow-y-auto shadow-sm transition-all duration-300 shrink-0`}>
+        <div className={`flex items-center ${toolbarExpanded ? 'justify-between pr-4 pl-2' : 'justify-center'} mb-1`}>
+          {toolbarExpanded && <span className="text-sm font-medium text-on-surface">כלי עריכה</span>}
+          <button
+            onClick={() => setToolbarExpanded(!toolbarExpanded)}
+            className="p-1 hover:bg-surface-container rounded transition-colors"
+            title={toolbarExpanded ? 'כווץ סרגל כלים' : 'הרחב סרגל כלים'}
+            aria-expanded={toolbarExpanded}
+          >
+            <span className="material-symbols-outlined text-on-surface-variant">
+              {toolbarExpanded ? 'chevron_right' : 'chevron_left'}
+            </span>
+          </button>
+        </div>
         {toolButton('createHeaders', 'title', 'יצירת כותרות')}
         {toolButton('singleLetterHeaders', 'format_size', 'כותרות אותיות')}
         {toolButton('changeHeading', 'format_indent_increase', 'שינוי רמת כותרת')}
@@ -1103,19 +1113,6 @@ export default function DictaEditorCore({
         {toolButton('headerCheck', 'bug_report', 'בדיקת שגיאות', 'בדיקת שגיאות בכותרות')}
         {toolButton('cleanText', 'cleaning_services', 'ניקוי טקסט')}
         {toolButton('embedImage', 'image', 'הטמעת תמונה')}
-        <div className="flex-1"></div>
-        <div className="border-t pt-2 mt-2">
-          <button
-            onClick={() => setToolbarExpanded(!toolbarExpanded)}
-            className={`${toolbarExpanded ? 'flex items-center gap-3 px-4 py-3' : 'p-3'} hover:bg-surface-container rounded-lg transition-colors mx-2 w-full`}
-            title={toolbarExpanded ? 'כווץ סרגל' : 'הרחב סרגל'}
-          >
-            <span className="material-symbols-outlined text-on-surface-variant">
-              {toolbarExpanded ? 'chevron_right' : 'chevron_left'}
-            </span>
-            {toolbarExpanded && <span className="text-sm text-on-surface-variant">{toolbarExpanded ? 'כווץ' : 'הרחב'}</span>}
-          </button>
-        </div>
       </aside>
     )
   }, [canEdit, toolbarExpanded, tip])
