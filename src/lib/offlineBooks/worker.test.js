@@ -48,3 +48,12 @@ test('serves hashed application assets after deployment but no assets to unrelat
   w.clients.get.mockResolvedValue({ url: 'https://site.test/library/books/book' })
   await expect(w.dispatch('/_next/static/chunk.js', { mode: 'cors' })).rejects.toThrow('offline')
 })
+test('serves the prepared offline workspace shell and its assets, with or without a trailing slash', async () => {
+  const w = worker()
+  w.match.mockImplementation(async request => request === '/library/books/offline-workspace'
+    ? new Response('<html><head></head><body>workspace</body></html>') : typeof request === 'string' ? undefined : new Response('cached script'))
+  expect(await (await w.dispatch('/library/books/offline-workspace')).text()).toContain('workspace')
+  expect(await (await w.dispatch('/library/books/offline-workspace/')).text()).toContain('workspace')
+  w.clients.get.mockResolvedValue({ url: 'https://site.test/library/books/offline-workspace' })
+  expect(await (await w.dispatch('/_next/static/chunk.js', { mode: 'cors' })).text()).toBe('cached script')
+})
