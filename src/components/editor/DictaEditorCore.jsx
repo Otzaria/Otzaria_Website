@@ -19,6 +19,7 @@ import FindReplaceDialog from '@/components/editor/modals/FindReplaceDialog'
 import SpellcheckDialog from '@/components/editor/modals/SpellcheckDialog'
 import EditorFormatToolbar from '@/components/editor/EditorFormatToolbar'
 import useTextareaDropCaret from '@/components/editor/useTextareaDropCaret'
+import useDebouncedValue from '@/hooks/useDebouncedValue'
 import { getTextareaCaretTop } from '@/lib/editorUtils'
 import { withShortcut } from '@/lib/shortcuts'
 import DOMPurify from 'dompurify'
@@ -33,7 +34,8 @@ import {
   computeReplaceCurrentResult,
   computeReplaceAllResult,
   computeSavedReplacementsResult,
-  computeParagraphJumpSelection
+  computeParagraphJumpSelection,
+  previewRefreshDelay
 } from '@/components/editor/dictaEditorTextUtils'
 import { buildShortcutCombination, findShortcutActionId } from '@/components/editor/dictaEditorShortcutUtils'
 
@@ -87,19 +89,6 @@ export default function DictaEditorCore({
   const { showAlert } = useDialog()
 
   const [content, setContent] = useState(initialContent)
-  // התצוגה המקדימה ותוכן העניינים נגזרים מערך מושהה כדי שההקלדה תישאר חלקה
-  // גם במסמכים גדולים - ה-sanitize וה-regex הכבדים רצים רק כשהמשתמש עוצר.
-  const deferredContent = useDeferredValue(content)
-  // ניקוי HTML לפני רינדור כדי למנוע XSS. DOMPurify תלוי ב-window ולכן רץ רק
-  // בצד הלקוח; ב-SSR מוחזר תוכן ריק וההידרציה בצד הלקוח מבצעת את הניקוי.
-  const sanitizedContent = useMemo(
-    () => (typeof window !== 'undefined' ? DOMPurify.sanitize(deferredContent || '') : ''),
-    [deferredContent]
-  )
-  // אובייקט יציב ל-dangerouslySetInnerHTML: React 19 משווה את האובייקט לפי זהות (לא את המחרוזת
-  // שבתוכו), ואובייקט חדש בכל רינדור גרם לכתיבה מחדש של כל הספר לתצוגה (innerHTML) בכל הקשה —
-  // 2-5 שניות לאות בספר של 1.8MB. עכשיו ה-innerHTML מתחלף רק כשהתוכן עצמו משתנה.
-  const previewHtml = useMemo(() => ({ __html: sanitizedContent }), [sanitizedContent])
   const [fontSize, setFontSize] = useState(18)
   const [selectedFont, setSelectedFont] = useState("'Times New Roman'")
   const [textAlign, setTextAlign] = useState('right')
@@ -114,6 +103,24 @@ export default function DictaEditorCore({
   const [useRegex, setUseRegex] = useState(false)
   const [savedSearches, setSavedSearches] = useState([])
   const [showPreview, setShowPreview] = useState(true)
+  // התצוגה המקדימה ותוכן העניינים מתעדכנים רק אחרי הפסקה בהקלדה (previewRefreshDelay).
+  // useDeferredValue לבדו לא מספיק: ציור התצוגה המקדימה (innerHTML של כל הספר) הוא עבודה
+  // סינכרונית שאי אפשר לקטוע, ובספר גדול רענון אחרי כל אות היה מקפיא את ההקלדה.
+  // מחוץ לעריכה ידנית אין הקלדה (התוכן מתחלף רק בטעינת קובץ) — מציגים מיד
+  const debouncedContent = useDebouncedValue(content, editMode ? previewRefreshDelay(content.length) : 0)
+  const deferredContent = useDeferredValue(debouncedContent)
+  // ניקוי HTML לפני רינדור כדי למנוע XSS. DOMPurify תלוי ב-window ולכן רץ רק
+  // בצד הלקוח; ב-SSR מוחזר תוכן ריק וההידרציה בצד הלקוח מבצעת את הניקוי.
+  // בעריכה ידנית עם תצוגה מקדימה מוסתרת אף אחד לא מציג את התוצאה — לא מנקים בכלל.
+  const previewVisible = !editMode || showPreview
+  const sanitizedContent = useMemo(
+    () => (typeof window !== 'undefined' && previewVisible ? DOMPurify.sanitize(deferredContent || '') : ''),
+    [deferredContent, previewVisible]
+  )
+  // אובייקט יציב ל-dangerouslySetInnerHTML: React 19 משווה את האובייקט לפי זהות (לא את המחרוזת
+  // שבתוכו), ואובייקט חדש בכל רינדור גרם לכתיבה מחדש של כל הספר לתצוגה (innerHTML) בכל הקשה —
+  // 2-5 שניות לאות בספר של 1.8MB. עכשיו ה-innerHTML מתחלף רק כשהתוכן עצמו משתנה.
+  const previewHtml = useMemo(() => ({ __html: sanitizedContent }), [sanitizedContent])
   const [isPending, startTransition] = useTransition()
   
   const [toolbarExpanded, setToolbarExpanded] = useState(false)
@@ -986,7 +993,8 @@ export default function DictaEditorCore({
       if (!textareaRef.current || !toc[index]) return;
       
       const textarea = textareaRef.current;
-      const heading = toc[index];
+      // toc מתעדכן באיחור (אחרי הפסקה בהקלדה), ולכן המיקום נלקח מהטקסט העדכני
+      const heading = buildTocFromContent(textarea.value)[index] || toc[index];
       const matchIndex = heading.position;
       
       if (matchIndex !== -1) {

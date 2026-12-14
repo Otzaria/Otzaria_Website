@@ -386,3 +386,16 @@ export function computeParagraphJumpSelection({ text, start, end, selectionDirec
     ? { start: newFocus, end: anchor, selectionDirection: 'backward' }
     : { start: anchor, end: newFocus, selectionDirection: 'forward' }
 }
+
+/**
+ * כמה זמן (ms) לחכות אחרי ההקלדה האחרונה לפני רענון התצוגה המקדימה ותוכן העניינים.
+ * הרענון מעבד ומצייר את כל הספר מחדש (DOMPurify ו-innerHTML), ובספר גדול זה לוקח זמן שבו
+ * הדף לא מגיב. לכן ככל שהטקסט ארוך יותר מחכים יותר — כדי לא להתחיל רענון באמצע הקלדה.
+ *
+ * @param {number} length אורך הטקסט בתווים
+ */
+export function previewRefreshDelay(length) {
+  if (length > 500_000) return 1500
+  if (length > 100_000) return 800
+  return 300
+}

@@ -12,7 +12,8 @@ import {
   computeReplaceAllResult,
   computeSavedReplacementsResult,
   paragraphJumpTarget,
-  computeParagraphJumpSelection
+  computeParagraphJumpSelection,
+  previewRefreshDelay
 } from './dictaEditorTextUtils'
 
 describe('buildTocFromContent', () => {
@@ -445,5 +446,18 @@ describe('computeParagraphJumpSelection', () => {
   it('בחירה לאחור: הקצה הנע הוא ההתחלה', () => {
     expect(computeParagraphJumpSelection({ text, start: 4, end: 6, selectionDirection: 'backward', direction: -1, extend: true }))
       .toEqual({ start: 0, end: 6, selectionDirection: 'backward' })
+  })
+})
+
+describe('previewRefreshDelay', () => {
+  it('מסמך קטן — רענון כמעט מיידי', () => {
+    expect(previewRefreshDelay(0)).toBe(300)
+    expect(previewRefreshDelay(100_000)).toBe(300)
+  })
+
+  it('ככל שהמסמך גדול יותר — מחכים יותר', () => {
+    expect(previewRefreshDelay(100_001)).toBe(800)
+    expect(previewRefreshDelay(500_000)).toBe(800)
+    expect(previewRefreshDelay(2_000_000)).toBe(1500)
   })
 })
