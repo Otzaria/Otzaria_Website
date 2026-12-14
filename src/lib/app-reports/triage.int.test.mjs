@@ -885,7 +885,7 @@ test('תגובת פענוח: תווי כיוון ותמונות מנוטרלים
   assert.equal(body.split('<!-- app-report-triage-report:').length, 2);
 });
 
-test('דיווח ידני: נבדק רק עם APP_REPORTS_TRIAGE_MANUAL; open מוסיף את תגיות התחום', async (t) => {
+test('דיווח ידני: נבדק רק עם APP_REPORTS_TRIAGE_MANUAL; open מוסיף את תגיות התחום, בלי שיוך', async (t) => {
   if (db.skip) return t.skip(db.skip);
   const manual = { type: 'suggestion', trigger: 'manual', description: 'להוסיף מסנן בחיפוש', signature: null };
   const direct = await post(report(manual));
@@ -904,7 +904,7 @@ test('דיווח ידני: נבדק רק עם APP_REPORTS_TRIAGE_MANUAL; open מ
   assert.equal(r.status, 200);
   const issue = gh.issues.get(r.body.issueNumber);
   assert.deepEqual(issue.labels.filter((l) => ['search', 'area:settings'].includes(l)), ['search', 'area:settings']);
-  assert.deepEqual(issue.assignees, ['palmoni5']);
+  assert.deepEqual(issue.assignees, []);
 });
 
 test('decided: לא נפתח, מקושר להחלטה, ההסבר נשלח למדווח בלי מייל סגירה נוסף; תשובה מפעילה בדיקה חוזרת', async (t) => {

@@ -394,7 +394,7 @@ async function moveWithTriage(triage, { toRepo = OTHER_REPO, otzNumbers = 2 } = 
   for (let i = 0; i < otzNumbers; i += 1) reports.push(await post(manual({ reporterEmail: `r${i}@example.com`, title: `דיווח ${i}` })));
   const a = reports.at(-1);
   const moved = await transfer(OTZ_REPO, a.issueNumber, toRepo);
-  await AppReport.updateOne({ reportId: a.reportId }, { $set: { triage } });
+  await AppReport.updateOne({ reportId: a.reportId }, { $set: { type: 'crash', triage } });
   return { a, reports, moved };
 }
 
@@ -732,7 +732,7 @@ test('אירוע closed מריפו שאין בו דיווחים: מתעלמים 
 test('המשך הבדיקה האוטומטית על issue שהועבר בלי שה-webhook הגיע: ה-301 מעביר את הדיווח וההמשך מושלם במיקום החדש, פעם אחת', async (t) => {
   if (db.skip) return t.skip(db.skip);
   const a = await post(manual());
-  await AppReport.updateOne({ reportId: a.reportId }, { $set: { triage: {
+  await AppReport.updateOne({ reportId: a.reportId }, { $set: { type: 'crash', triage: {
     state: 'opened', runs: 1, summary: 'פענוח הבדיקה', decidedAt: new Date(), verdict: 'needs_human', confidence: 'medium',
     followUp: { status: 'pending', assign: true, close: null, duplicateOf: null },
   } } });

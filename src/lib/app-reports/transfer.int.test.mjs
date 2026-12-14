@@ -370,7 +370,7 @@ test('ביטול שיוך (בדיקה חוזרת) של דיווח שה-issue ש�
 test('פעולות ההמשך של הבדיקה האוטומטית אינן נוגעות ב-issue של מוצר שמספרו כמספר ה-issue שהועבר', async (t) => {
   if (db.skip) return t.skip(db.skip);
   const { a } = await movedToUnmappedWithCollision();
-  await AppReport.updateOne({ reportId: a.reportId }, { $set: {
+  await AppReport.updateOne({ reportId: a.reportId }, { $set: { type: 'crash',
     triage: { state: 'opened', runs: 1, summary: 'פענוח', decidedAt: new Date(), followUp: { status: 'pending', assign: true, close: 'completed', duplicateOf: null } },
   } });
   const otz = hub.repo(OTZ_REPO);
