@@ -17,6 +17,7 @@ import EmbedImageModal from '@/components/dicta-tools/EmbedImageModal'
 import ShortcutsDialog from '@/components/editor/modals/ShortcutsDialog'
 import FindReplaceDialog from '@/components/editor/modals/FindReplaceDialog'
 import SpellcheckDialog from '@/components/editor/modals/SpellcheckDialog'
+import useTextareaDropCaret from '@/components/editor/useTextareaDropCaret'
 import { getTextareaCaretTop } from '@/lib/editorUtils'
 import { withShortcut } from '@/lib/shortcuts'
 import DOMPurify from 'dompurify'
@@ -146,6 +147,8 @@ export default function DictaEditorCore({
   const scrollingSource = useRef(null)
   const timeoutRef = useRef(null)
   const pendingScrollRestoreRef = useRef(null)
+  // סמן שחרור בגרירת טקסט — כרום לא מצייר אותו ב-textarea (ראו useTextareaDropCaret)
+  const dropCaret = useTextareaDropCaret(textareaRef)
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- איפוס התוכן וההיסטוריה כשמגיע initialContent חדש מהאב (עורך אינטראקטיבי — לא משנים בלי בדיקה בדפדפן, ר' CLAUDE.md)
@@ -1657,6 +1660,10 @@ export default function DictaEditorCore({
                   onChange={handleTextareaChange}
                   onScroll={handleTextareaScroll}
                   onKeyDown={handleTextareaKeyDown}
+                  onDragOver={dropCaret.onDragOver}
+                  onDragLeave={dropCaret.onDragLeave}
+                  onDrop={dropCaret.onDrop}
+                  onDragEnd={dropCaret.onDragEnd}
                   spellCheck={false}
                   className="flex-1 p-6 border-0 resize-none focus:ring-0 outline-none"
                   style={{ fontSize: `${fontSize}px`, fontFamily: selectedFont, direction: 'rtl', textAlign: textAlign, lineHeight: 1.5 }}
