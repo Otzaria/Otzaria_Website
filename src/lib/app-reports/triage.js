@@ -130,7 +130,8 @@ export async function runTriageFollowUp(reportId, github, deps) {
     if (!f.summaryPosted && !comments.some((c) => c.body.includes(marker))) {
       await client.createComment(loc.number, triageComment(reportId, doc.triage));
     }
-    if (f.assign) await client.addAssignees(loc.number, [deps.config.triageAssignee]);
+    // שיוך רק לתקיעות וקריסות: דיווח ידני נשאר בלי שיוך
+    if (f.assign && (isHangReport(doc) || isCrashReport(doc))) await client.addAssignees(loc.number, [deps.config.triageAssignee]);
     // דחייה מפורשת של שם/הרשאה היא סופית. כשל זמני או 301 חייבים להגיע למסלול ההשלמה וההעברה.
     let labelError = null;
     if (f.labels?.length) await client.addLabels(loc.number, f.labels).catch((err) => {
