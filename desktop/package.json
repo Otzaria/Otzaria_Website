@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "description": "עורך הספרים של אוצריא לשולחן העבודה — עריכה מקומית וסנכרון של העמודים שלך",
   "author": "Otzaria",
+  "homepage": "https://otzaria.org",
   "license": "MIT",
   "private": true,
   "main": "src/main.cjs",
@@ -92,7 +93,8 @@
       "executableName": "otzaria-book-editor",
       "icon": "build/icon.png",
       "synopsis": "עורך הספרים של אוצריא",
-      "syncDesktopName": true
+      "syncDesktopName": true,
+      "maintainer": "Otzaria (https://github.com/Otzaria/Otzaria_Website)"
     }
   },
   "desktopName": "otzaria-book-editor.desktop"
