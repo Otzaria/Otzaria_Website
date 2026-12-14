@@ -1040,6 +1040,25 @@ test('הסבר בלי שאלות: מייל עדכון עם כתובת מענה',
   assert.match(contactMails[0].replyTo, /^reply\+/);
 });
 
+for (const verdict of ['plugin_developer', 'needs_source']) {
+  test(`${verdict}: לא נפתח ושולח הסבר; בהחלטה מאוחרת נסגר כ-not planned`, async (t) => {
+    if (db.skip) return t.skip(db.skip);
+    const { body } = await post(report());
+    const r = await applyTriageDecision(body.reportId, decision({ verdict, reporterMessage: 'הסבר למדווח.' }), deps());
+    assert.deepEqual([r.status, r.body.state, r.body.issueNumber, r.body.questionsSent], [200, 'held', null, true]);
+    assert.equal(gh.issues.size, 0);
+
+    const other = await post(report({ description: 'דיווח אחר' }));
+    await AppReport.updateOne({ reportId: other.body.reportId }, { $set: { 'triage.deadline': new Date(Date.now() - 1000) } });
+    await sync(new Date());
+    const status = await getTriageStatus(other.body.reportId);
+    const late = await applyTriageDecision(other.body.reportId, decision({ verdict }), deps());
+    assert.equal(late.body.late, true);
+    const issue = gh.issues.get(status.issueNumber);
+    assert.deepEqual([issue.state, issue.state_reason], ['closed', 'not_planned']);
+  });
+}
+
 for (const [verdict, failMail] of [
   ['fixed', async () => ({ sent: false, error: 'SMTP temporary failure' })],
   ['decided', async () => { throw new Error('SMTP connection lost'); }],

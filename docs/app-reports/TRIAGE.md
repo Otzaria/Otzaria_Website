@@ -75,7 +75,7 @@
 |---|---|
 | `runs` | מספר הסבב מתוך חומר הבדיקה או התור. יש להחזיר אותו ללא שינוי, גם בשליחה חוזרת של החלטה שמורה. חסר מותר לתאימות רק בסבב הראשון; בסבב חוזר חסר או שונה מחזיר `409 stale_run`. |
 | `action` | `open` או `hold` |
-| `verdict` | `fixed`, `fix_pending`, `duplicate`, `external`, `no_info`, `ask_reporter`, `needs_human`, `needs_instrumentation`, `decided` (יש החלטה מתועדת של הצוות; `linkIssue` הוא ה-issue שבו נכתבה) |
+| `verdict` | `fixed`, `fix_pending`, `duplicate`, `external`, `no_info`, `ask_reporter`, `needs_human`, `needs_instrumentation`, `decided` (יש החלטה מתועדת של הצוות; `linkIssue` הוא ה-issue שבו נכתבה), `plugin_developer` (שייך למפתח של תוסף), `needs_source` (בקשת ספר בלי מקור המותר בהפצה). בהחלטה על דיווח שכבר נפתח, שתי האחרונות סוגרות אותו כ-not planned |
 | `confidence` | `high`, `medium`, `low` |
 | `summary` | הפענוח ב-Markdown, עד 20,000 תווים. מוצג בדף הניהול, ונכתב ב-issue: בפוסט של הדיווח, או בתגובה נפרדת כשה-issue כבר נפתח, כשהפוסט יחרוג ממגבלת האורך של GitHub, או כשהטקסט של המדווח כולל HTML או גדרות קוד. |
 | `questions` | עד 5 שאלות, כל אחת עד 500 תווים (אופציונלי) |
