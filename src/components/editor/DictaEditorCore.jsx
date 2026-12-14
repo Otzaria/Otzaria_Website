@@ -30,7 +30,8 @@ import {
   computeFindNextMatch,
   computeReplaceCurrentResult,
   computeReplaceAllResult,
-  computeSavedReplacementsResult
+  computeSavedReplacementsResult,
+  computeParagraphJumpSelection
 } from '@/components/editor/dictaEditorTextUtils'
 import { buildShortcutCombination, findShortcutActionId } from '@/components/editor/dictaEditorShortcutUtils'
 
@@ -451,6 +452,28 @@ export default function DictaEditorCore({
     textareaRef.current.scrollTimeout = setTimeout(() => {
       scrollingSource.current = null
     }, 50)
+  }, [])
+
+  // Ctrl+↓ / Ctrl+↑ (עם Shift — בחירה): לתחילת הפסקה הבאה/הנוכחית, כמו במעבדי תמלילים.
+  // ב-textarea הדפדפן מזיז לאותה עמודה בשורה הבאה, כמו חץ רגיל — לא לתחילת הפסקה.
+  const handleTextareaKeyDown = useCallback((e) => {
+    if (e.defaultPrevented || !e.ctrlKey || e.altKey || e.metaKey) return
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    const textarea = e.currentTarget
+    e.preventDefault()
+    const next = computeParagraphJumpSelection({
+      text: textarea.value,
+      start: textarea.selectionStart,
+      end: textarea.selectionEnd,
+      selectionDirection: textarea.selectionDirection,
+      direction: e.key === 'ArrowDown' ? 1 : -1,
+      extend: e.shiftKey,
+    })
+    textarea.setSelectionRange(next.start, next.end, next.selectionDirection)
+    // setSelectionRange לא גולל אל הסמן (כרום); blur+focus כן — בלי למדוד את כל הטקסט כמו
+    // getTextareaCaretTop, שהיה כבד בכל לחיצה בספר גדול
+    textarea.blur()
+    textarea.focus()
   }, [])
 
   const handlePreviewScroll = useCallback(() => {
@@ -1633,6 +1656,7 @@ export default function DictaEditorCore({
                   value={content}
                   onChange={handleTextareaChange}
                   onScroll={handleTextareaScroll}
+                  onKeyDown={handleTextareaKeyDown}
                   spellCheck={false}
                   className="flex-1 p-6 border-0 resize-none focus:ring-0 outline-none"
                   style={{ fontSize: `${fontSize}px`, fontFamily: selectedFont, direction: 'rtl', textAlign: textAlign, lineHeight: 1.5 }}
