@@ -128,8 +128,10 @@ export default function DictaEditorCore({
         // eslint-disable-next-line react-hooks/set-state-in-effect -- העדפות מ-localStorage, שאינו קיים ברינדור השרת — קריאה בעליה מונעת hydration mismatch (עורך אינטראקטיבי, ר' CLAUDE.md)
         setToolbarExpanded(true)
       }
-      const savedCompact = localStorage.getItem('dicta_editor_header_compact')
-      if (savedCompact === 'true') {
+      // הכותרת המכווצת (שורה אחת) היא ברירת המחדל — רק 'false' מפורש מרחיב. מפתח חדש (_v2):
+      // הישן נכתב 'false' אוטומטית אצל כל מי שפתח את העורך, ולכן לא היה מבחין בין בחירה לברירת מחדל
+      const savedCompact = localStorage.getItem('dicta_editor_header_compact_v2')
+      if (savedCompact !== 'false') {
         setHeaderCompact(true)
       }
       // ברירת המחדל פתוחה, ולכן רק 'false' מפורש מכווץ
@@ -222,7 +224,7 @@ export default function DictaEditorCore({
   }, [toolbarExpanded])
 
   useEffect(() => {
-    localStorage.setItem('dicta_editor_header_compact', headerCompact.toString())
+    localStorage.setItem('dicta_editor_header_compact_v2', headerCompact.toString())
   }, [headerCompact])
 
   useEffect(() => {
@@ -1124,7 +1126,7 @@ export default function DictaEditorCore({
         <div className={singleLineHeader && headerCompact ? 'px-2 py-2' : 'container mx-auto px-4 py-3'}>
           {singleLineHeader ? (
             headerCompact ? (
-              // שורה אחת קומפקטית - כל המסכים
+              // שורה אחת קומפקטית - כל המסכים. כפתורי האייקון צרים יותר (px-2) כדי שהשורה לא תישבר לשתיים במסך 14"
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-2 flex-wrap min-w-0">
                   {headerStartElement}
@@ -1135,6 +1137,7 @@ export default function DictaEditorCore({
                     icon="unfold_more"
                     variant="ghost"
                     size="sm"
+                    className="px-2!"
                     onClick={() => setHeaderCompact(false)}
                     title="הרחב כותרת"
                   />
@@ -1146,6 +1149,7 @@ export default function DictaEditorCore({
                         icon="find_replace"
                         variant="ghost"
                         size="sm"
+                        className="px-2!"
                         onClick={() => setShowFindReplace(true)}
                         title={tip("חיפוש והחלפה", 'findReplace')}
                       />
@@ -1154,6 +1158,7 @@ export default function DictaEditorCore({
                         icon="spellcheck"
                         variant="ghost"
                         size="sm"
+                        className="px-2!"
                         onClick={() => setShowSpellcheck(true)}
                         title="בדיקת איות"
                       />
@@ -1162,6 +1167,7 @@ export default function DictaEditorCore({
                         icon="keyboard"
                         variant="ghost"
                         size="sm"
+                        className="px-2!"
                         onClick={() => setShowShortcutsDialog(true)}
                         title={tip("קיצורי מקשים", 'shortcuts')}
                       />
@@ -1169,6 +1175,7 @@ export default function DictaEditorCore({
                         icon={editMode ? 'visibility' : 'edit'}
                         variant="ghost"
                         size="sm"
+                        className="px-2!"
                         onClick={handleToggleEditMode}
                         title={tip(editMode ? 'תצוגה' : 'עריכה ידנית', 'toggleEdit')}
                       />
@@ -1180,6 +1187,7 @@ export default function DictaEditorCore({
                       icon="format_align_right"
                       variant={textAlign === 'right' ? 'primary' : 'ghost'}
                       size="sm"
+                      className="px-2!"
                       onClick={() => setTextAlign('right')}
                       title={tip("יישור לימין", 'alignRight')}
                     />
@@ -1187,6 +1195,7 @@ export default function DictaEditorCore({
                       icon="format_align_center"
                       variant={textAlign === 'center' ? 'primary' : 'ghost'}
                       size="sm"
+                      className="px-2!"
                       onClick={() => setTextAlign('center')}
                       title={tip("יישור למרכז", 'alignCenter')}
                     />
@@ -1194,6 +1203,7 @@ export default function DictaEditorCore({
                       icon="format_align_left"
                       variant={textAlign === 'left' ? 'primary' : 'ghost'}
                       size="sm"
+                      className="px-2!"
                       onClick={() => setTextAlign('left')}
                       title={tip("יישור לשמאל", 'alignLeft')}
                     />
@@ -1201,6 +1211,7 @@ export default function DictaEditorCore({
                       icon="format_align_justify"
                       variant={textAlign === 'justify' ? 'primary' : 'ghost'}
                       size="sm"
+                      className="px-2!"
                       onClick={() => setTextAlign('justify')}
                       title={tip("יישור מלא", 'alignJustify')}
                     />
@@ -1210,6 +1221,7 @@ export default function DictaEditorCore({
                     icon="remove"
                     variant="ghost"
                     size="sm"
+                    className="px-2!"
                     onClick={() => setFontSize(prev => Math.max(12, prev - 2))}
                     title={tip("הקטן גופן", 'fontDecrease')}
                   />
@@ -1218,6 +1230,7 @@ export default function DictaEditorCore({
                     icon="add"
                     variant="ghost"
                     size="sm"
+                    className="px-2!"
                     onClick={() => setFontSize(prev => Math.min(32, prev + 2))}
                     title={tip("הגדל גופן", 'fontIncrease')}
                   />
@@ -1244,6 +1257,7 @@ export default function DictaEditorCore({
                         icon="save"
                         variant={hasUnsavedChangesOuter ? "primary" : "ghost"}
                         size="sm"
+                        className="px-2!"
                         onClick={handleSaveClick}
                         loading={saving}
                         title={tip(hasUnsavedChangesOuter ? "שמור שינויים" : "שמירה", 'save')}
