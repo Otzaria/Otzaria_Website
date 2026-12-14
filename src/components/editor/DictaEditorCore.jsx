@@ -1169,10 +1169,15 @@ export default function DictaEditorCore({
             headerCompact ? (
               // שורה אחת קומפקטית - כל המסכים. כפתורי האייקון צרים יותר (px-2) כדי שהשורה לא תישבר לשתיים במסך 14"
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-2 flex-wrap min-w-0">
+                {/* flex-1 (בסיס 0): הקבוצה לא דוחקת את headerEndElement ("נשמר ב־...") לשורה הבאה */}
+                <div className="flex-1 flex items-center gap-2 flex-wrap min-w-0">
                   {headerStartElement}
-                  {/* שם קובץ ארוך היה מחזיר את הכותרת המכווצת לשתי שורות ומבטל את הכיווץ */}
-                  <h1 className="text-base font-bold text-on-surface truncate max-w-[14rem] min-w-0" title={title}>{title}</h1>
+                  {/* שם הקובץ מתכווץ (עם "...", עד 6rem) לפני שהשורה נשברת. בסיס 0 (flex-1) קובע ששבירת
+                      השורה מחשבת אותו לפי המינימום, ואחר כך הוא גדל בחזרה עד רוחב הטקסט (ולכל היותר 14rem).
+                      בלי זה שם ארוך (14rem) הוריד את בחירת הגופן לשורה שנייה ברוחב 1280 (מסך 14" ב-150%) */}
+                  <div className="flex-1 min-w-24" style={{ maxWidth: 'fit-content' }}>
+                    <h1 className="text-base font-bold text-on-surface truncate max-w-[14rem]" title={title}>{title}</h1>
+                  </div>
 
                   <Button
                     icon="unfold_more"
