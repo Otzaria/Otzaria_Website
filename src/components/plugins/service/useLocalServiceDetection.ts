@@ -11,7 +11,7 @@ export type DetectionState = { status: DetectionStatus | 'checking' | 'idle'; ve
 
 const UNKNOWN: DetectionResult = { status: 'unknown', version: null }
 
-async function probePort(port: number, expected: { serviceId: string; range: ServiceRange | null }, signal: AbortSignal): Promise<DetectionResult> {
+async function probePort(port: number, expected: { serviceId: string; range: ServiceRange | null; latest: string | null }, signal: AbortSignal): Promise<DetectionResult> {
   try {
     const response = await fetch(`http://127.0.0.1:${port}${DETECTION_PATH}`, {
       method: 'GET',
@@ -35,16 +35,18 @@ async function probePort(port: number, expected: { serviceId: string; range: Ser
  * זיהוי השירות המקומי — רק כשהחלון פתוח (enabled) ורק בפורטים שהועברו (של המערכת המוצגת).
  * כל בקשה מוגבלת בזמן; ביטול בסגירה או בהחלפת פורטים.
  */
-export function useLocalServiceDetection({ enabled, ports, serviceId, range, timeoutMs = DEFAULT_TIMEOUT_MS }: {
+export function useLocalServiceDetection({ enabled, ports, serviceId, range, latest = null, timeoutMs = DEFAULT_TIMEOUT_MS }: {
   enabled: boolean
   ports: number[]
   serviceId: string
   range: ServiceRange | null
+  /** גרסת השירות העדכנית שפורסמה — שירות בטווח אך ישן ממנה מסווג "מיושן" */
+  latest?: string | null
   timeoutMs?: number
 }): DetectionState {
   const portsKey = ports.join(',')
   const rangeKey = range ? `${range.min}-${range.max ?? ''}` : ''
-  const requestKey = enabled && portsKey && serviceId ? `${portsKey}|${serviceId}|${rangeKey}` : null
+  const requestKey = enabled && portsKey && serviceId ? `${portsKey}|${serviceId}|${rangeKey}|${latest ?? ''}` : null
   const [result, setResult] = useState<{ key: string; value: DetectionResult } | null>(null)
 
   useEffect(() => {
@@ -52,7 +54,7 @@ export function useLocalServiceDetection({ enabled, ports, serviceId, range, tim
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), timeoutMs)
     let cancelled = false
-    const expected = { serviceId, range }
+    const expected = { serviceId, range, latest }
     Promise.all(portsKey.split(',').map((port) => probePort(Number(port), expected, controller.signal)))
       .then((results) => {
         if (!cancelled) setResult({ key: requestKey, value: mergeDetections(results) })
@@ -63,7 +65,7 @@ export function useLocalServiceDetection({ enabled, ports, serviceId, range, tim
       clearTimeout(timer)
       controller.abort()
     }
-    // requestKey מכסה את הפורטים, serviceId והטווח
+    // requestKey מכסה את הפורטים, serviceId, הטווח והגרסה העדכנית
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requestKey, timeoutMs])
 

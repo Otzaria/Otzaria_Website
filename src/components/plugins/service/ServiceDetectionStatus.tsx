@@ -9,9 +9,11 @@ import type { DetectionState } from './useLocalServiceDetection'
  * תוצאת זיהוי השירות במחשב הזה. אין תשובה = "לא הצלחנו לזהות" — לעולם לא "לא מותקן": הדפדפן
  * עלול לחסום את הבדיקה או לבקש הרשאה, וההורדה הידנית נשארת זמינה תמיד.
  */
-export default function ServiceDetectionStatus({ detection, range, otherOs, className }: {
+export default function ServiceDetectionStatus({ detection, range, latest = null, otherOs, className }: {
   detection: DetectionState
   range: ServiceRange | null
+  /** גרסת השירות העדכנית שפורסמה (למצב "מיושן") */
+  latest?: string | null
   /** נבחרה מערכת אחרת מזו של המחשב הזה — הזיהוי לא רלוונטי */
   otherOs: boolean
   className?: string
@@ -46,6 +48,23 @@ export default function ServiceDetectionStatus({ detection, range, otherOs, clas
       <div role="status" className={cx(box, 'bg-success-container text-on-success-container', className)}>
         <AppIcon name="check_circle" className="mt-0.5 shrink-0 text-[1.25rem]" />
         <p>השירות מותקן במחשב הזה (גרסה <Ltr>{detection.version}</Ltr>) ותואם לתוסף. מספיק להוריד את התוסף.</p>
+      </div>
+    )
+  }
+
+  if (detection.status === 'outdated') {
+    return (
+      <div role="status" className={cx(box, 'bg-warning-container text-on-warning-container', className)}>
+        <AppIcon name="upgrade" className="mt-0.5 shrink-0 text-[1.25rem]" />
+        <div>
+          <p className="font-semibold">יש עדכון לשירות</p>
+          <p className="mt-1">
+            במחשב הזה מותקנת גרסה <Ltr>{detection.version}</Ltr> של השירות
+            {latest ? <>, והגרסה העדכנית היא <Ltr>{latest}</Ltr></> : null}.
+            {' '}השירות אינו מתעדכן יחד עם התוסף: כדי לעדכן אותו התקינו את המתקין העדכני — הוא כולל גם את התוסף.
+            {' '}התוסף לבדו ימשיך לעבוד גם עם הגרסה המותקנת.
+          </p>
+        </div>
       </div>
     )
   }
