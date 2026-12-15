@@ -20,13 +20,6 @@ on:
 permissions:
   contents: read
 
-# ה-cron וה-push יכולים להיפגש, ושתי פריסות במקביל רצות git reset --hard
-# ו-npm install על אותה תיקייה. cancel-in-progress: false — פריסה שנקטעה באמצע
-# משאירה את השרת במצב ביניים.
-concurrency:
-  group: deploy-otzaria-web
-  cancel-in-progress: false
-
 jobs:
   # שלב 0: האם יש מה לפרוס. push והפעלה ידנית רצים תמיד; ב-cron משווים
   # את ה-SHA של תגית v1 לזה שכבר נפרס, וזהות = אין מה לעשות.
@@ -145,6 +138,13 @@ jobs:
     needs: [gate, build-check]
     if: needs.gate.outputs.deploy == 'true'
     runs-on: ubuntu-latest
+    # ה-cron וה-push יכולים להיפגש, ושתי פריסות במקביל רצות git reset --hard
+    # ו-npm install על אותה תיקייה. cancel-in-progress: false — פריסה שנקטעה באמצע
+    # משאירה את השרת במצב ביניים. ברמת ה-job: בקבוצה נשמרת ממתינה אחת, ו-cron בלי
+    # מה לפרוס ביטל push שחיכה לפריסה (#364).
+    concurrency:
+      group: deploy-otzaria-web
+      cancel-in-progress: false
     steps:
       - name: Deploy using SSH
         uses: appleboy/ssh-action@v1.2.5
