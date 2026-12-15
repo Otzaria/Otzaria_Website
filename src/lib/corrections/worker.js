@@ -18,6 +18,7 @@ import { resolveSource, USABLE_STATUSES, matchLine } from './resolver.js';
 import { createGitSource, getSharedSourceCache } from './git-source.js';
 import { computeNewLine } from './payload.js';
 import { computeChangeDigest } from './ocj1.js';
+import { MARK_DROPPED_NOTE } from './states.js';
 import { publishChange, reconcilePublish, PublishConflict } from './publisher.js';
 import { createAbsorptionChecker, processClosedPull, onClosedPullError, expireAwaitingReports } from './closed-pr.js';
 import { openPullConflict, healOpenPull } from './pr-heal.js';
@@ -773,12 +774,15 @@ async function applyServiceDecision({ job, report, rev, source, value, authority
     siteAuthority: config.verify.authority,
     autoPublish: config.autoPublish,
     autoRejectAllowed: config.verify.autoRejectAllowed,
-    sentNewLine, sentPath: source.path, sentLineIndex: source.lineIndex, sentBlobSha: source.blobSha, sentRepo: config.source.repo,
+    sentNewLine, sentOriginalLine: source.currentLine, sentPath: source.path, sentLineIndex: source.lineIndex, sentBlobSha: source.blobSha, sentRepo: config.source.repo,
     manualActive: false, finalState: false, localAlreadyFixedVerified, inexactMatch: source.matchBasis === 'tags',
   });
+  const markDropped = route.markDropped === true;
+  // השירות השמיט סימן ?/! שהמדווח הוסיף: הערה קצרה בהיסטוריית ההחלטות (הרשומה של הדיווח); הטקסט שמתפרסם הוא שורת השירות
+  const decisionMessage = markDropped ? [MARK_DROPPED_NOTE, value.message].filter(Boolean).join('\n') : value.message;
   const decisionEntry = {
     decisionId: value.decisionId, source: 'service', decision: value.decision, scope: value.approvalScope, reasonCode: value.reasonCode,
-    message: value.message, revision: rev.revision, generation: report.workflowGeneration, at: now,
+    message: decisionMessage, revision: rev.revision, generation: report.workflowGeneration, at: now,
   };
   // תנאי ההחזקה (heldBy) נוסף רק ברגע הכתיבה, אחרי הצעדים האיטיים (אימות מקומי, יצירת החבילה): השעון נקרא ממש לפני
   // הכתיבה האטומית — lease שפג בינתיים אינו מכריע, גם בלי תפיסה מתחרה.
@@ -796,6 +800,8 @@ async function applyServiceDecision({ job, report, rev, source, value, authority
     'verification.volunteerExplanation': value.volunteerExplanation ?? null,
     // כלל בניסיון (trial_rule) שהכריע את האישור — לתצוגה; null מנקה כלל של בדיקה קודמת
     'verification.trialRule': value.trialRule ?? null,
+    // הסימן שהמדווח הוסיף (?/!) הושמט באישור — לתצוגה; false מנקה סימון של בדיקה קודמת
+    'verification.markDropped': markDropped,
   };
   let update;
   let changeId = null;
@@ -810,7 +816,7 @@ async function applyServiceDecision({ job, report, rev, source, value, authority
       createdBy: 'service', serviceChangeId: c.changeId,
       // אישור של כלל בניסיון, או של שורה שנערכה מאז הדיווח (resolver.js, matchBasis 'rebased'): החבילה מתפרסמת רק ב-PR,
       // גם כשמצב הפרסום הכללי direct (processPublishJob)
-      publishMode: packagePublishMode(value, source), trialRule: value.trialRule ?? null,
+      publishMode: packagePublishMode(value, source), trialRule: value.trialRule ?? null, markDropped,
     });
     update = {
       $set: {
@@ -867,7 +873,7 @@ async function applyServiceDecision({ job, report, rev, source, value, authority
   }
   await logEvent(report._id, 'service_decision', { kind: 'service' }, report.workflowGeneration + 1, {
     decision: value.decision, scope: value.approvalScope, reasonCode: value.reasonCode, route: route.route, handoff: route.handoffReason ?? null, authorityExceeded, changeId,
-    trialRule: value.trialRule ?? null,
+    trialRule: value.trialRule ?? null, markDropped,
   });
   await finishJob(job, 'done', route.route);
   // "כבר תוקן" שאומת מקומית אחרי החלטת השירות — אותה הודעה למדווח כמו בסגירה האוטומטית של האתר; רק אחרי שהכתיבה

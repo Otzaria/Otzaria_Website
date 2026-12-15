@@ -715,3 +715,40 @@ test('[D2] ראיות השירות נשמרות בדיווח ומגיעות למ
     assert.equal(detail.body.report.verification.evidence[1].kind, 'lexical');
   assert.equal(detail.body.report.verification.reasonCode, 'content_doubtful');
 });
+
+test('[TR3] השירות השמיט "?" שהמדווח הוסיף, עם trial_rule, במצב direct → PR בשורת השירות והערה; בלי trial_rule → service_modified_proposal', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const direct = cfg(FULL_AUTO_ENV, { publishMode: 'direct', autoPublish: true });
+  const withMark = { correction: { original_line: LINE, original_selection: SEL, selection_offset: { unit: 'utf16_code_units', start: START, end: START + SEL.length }, proposed_text: 'אֱלֹקִ֑ים?', context_before: LINE.slice(0, START), context_after: '' } };
+  const gh = new FakeGitHub({ repo: REPO, files: { [PATH]: FILE } });
+  const trial = createMockVerifyFetch((call) => ({ status: 200, body: { ...buildMockDecision(call.body, { scope: 'technical_and_content', newLine: NEW }), trial_rule: 'approve_lexical_ocr_mark_dropped' } }));
+  const r = await ingest('tr2-mark', direct, withMark);
+  await run(direct, { verifyFetch: trial, githubFetch: gh.fetch }, T0);
+  let s = await load(r._id);
+  assert.equal(s.publish.status, 'ready');
+  assert.equal(s.verification.markDropped, true);
+  assert.match(s.decisions.at(-1).message, /^השירות אישר את תיקון המילה והשמיט סימן/);
+  const pkg = await ChangePackage.findOne({ changeId: s.publish.changeId }).lean();
+  assert.equal(pkg.newLine, NEW, 'מתפרסמת שורת השירות, בלי הסימן');
+  assert.equal(pkg.publishMode, 'pr');
+  assert.equal(pkg.markDropped, true);
+  await run(direct, { verifyFetch: trial, githubFetch: gh.fetch }, at(5));
+  s = await load(r._id);
+  assert.equal(s.publish.status, 'pr_opened', 'כלל בניסיון → PR גם במצב direct');
+  assert.equal(gh.pulls.length, 1);
+  assert.equal(gh.readFile(s.publish.branch, PATH), FILE.replace(LINE, NEW));
+  assert.equal(gh.readFile('main', PATH), FILE, 'main לא השתנה');
+  assert.match(gh.pulls[0].body, /השמיט סימן \(\? או !\) שהמדווח הוסיף/);
+  assert.ok(deriveLabels(s).some((l) => l.id === 'mark_dropped'));
+
+  await db.reset();
+  const gh2 = new FakeGitHub({ repo: REPO, files: { [PATH]: FILE } });
+  const plain = createMockVerifyFetch((call) => ({ status: 200, body: buildMockDecision(call.body, { scope: 'technical_and_content', newLine: NEW }) }));
+  const r2 = await ingest('tr2-plain', direct, withMark);
+  await run(direct, { verifyFetch: plain, githubFetch: gh2.fetch }, T0);
+  const s2 = await load(r2._id);
+  assert.equal(s2.manual.handoffReason, 'service_modified_proposal');
+  assert.equal(s2.verification.markDropped, false);
+  assert.equal(await ChangePackage.countDocuments({}), 0);
+  assert.equal(gh2.pulls.length, 0);
+});

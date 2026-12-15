@@ -1,7 +1,7 @@
 'use client'
 
 import {
-  VERIFY_DECISION_LABELS, VERIFY_REASON_LABELS, EVIDENCE_KIND_LABELS, EVIDENCE_SUPPORTS_LABELS, TRIAL_RULE_LABEL, evidenceRoleLabel,
+  VERIFY_DECISION_LABELS, VERIFY_REASON_LABELS, EVIDENCE_KIND_LABELS, EVIDENCE_SUPPORTS_LABELS, TRIAL_RULE_LABEL, MARK_DROPPED_NOTE, evidenceRoleLabel,
 } from '@/lib/corrections/states'
 
 // כמה פריטי ראיה מוצגים לפני "הצגת כל הראיות" (השירות מחזיר עד 24).
@@ -43,6 +43,7 @@ export default function VerificationEvidence({ verification, source = null }) {
   const notes = []
   if (source?.matchBasis === 'tags') notes.push('השורה אותרה לפי התוכן בלי התגיות — בקובץ התגיות שונות מאלה שבדיווח, והשינוי מחושב על השורה שבקובץ.')
   if (source?.matchBasis === 'rebased') notes.push('השורה נערכה בקובץ מאז הדיווח (תיקונים אחרים באותה פסקה) — השינוי מחושב על השורה שבקובץ, ואישור אוטומטי שלו מתפרסם כ-PR.')
+  if (verification.markDropped === true) notes.push(MARK_DROPPED_NOTE)
   if (source?.pathMatch === 'name_fallback') notes.push('הקובץ אותר לפי שם הספר או שם הקובץ, כי הנתיב שנשלח מהתוכנה חסר או לא עדכני.')
   const rest = evidence.slice(SHOWN)
   const trialRule = typeof verification.trialRule === 'string' && verification.trialRule ? verification.trialRule : null

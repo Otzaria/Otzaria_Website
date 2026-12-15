@@ -108,6 +108,8 @@ const ErrorReportSchema = new mongoose.Schema({
     volunteerExplanation: { type: { text: String, model: String, note: String, _id: false }, default: undefined },
     // כלל בניסיון שהכריע אישור (trial_rule): הפרסום של האישור הזה רק ב-PR, בלי קשר למצב הפרסום הכללי
     trialRule: { type: String, default: undefined },
+    // השירות השמיט באישור סימן ?/! שהמדווח הוסיף; מתפרסמת שורת השירות — לתצוגה בלבד
+    markDropped: { type: Boolean, default: undefined },
     // המשימה הפעילה (worker.js): מזהה המשימה, ה-fence של התפיסה הנוכחית ותוקף ה-lease שלה (לעולם לא מאוחר מזה
     // שבמשימה). כל כתיבת החלטה מותנית בו — fence זהה ו-lease בתוקף ברגע הכתיבה; ביטול, השהיה, מתנדב או מעבר לידני
     // מנקים אותו באותו עדכון אטומי.
