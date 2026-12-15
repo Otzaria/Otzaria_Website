@@ -41,7 +41,7 @@ export default function VerificationEvidence({ verification, source = null }) {
   const evidence = Array.isArray(verification.evidence) ? verification.evidence : []
   const reason = VERIFY_REASON_LABELS[verification.reasonCode] || verification.reasonCode
   const notes = []
-  if (source?.matchBasis === 'tags') notes.push('השורה אותרה לפי התוכן בלי התגיות — בקובץ התגיות שונות מאלה שבדיווח, והשינוי מחושב על השורה שבקובץ.')
+  if (source?.matchBasis === 'tags') notes.push('השורה אותרה לפי התוכן בלי התגיות — בקובץ התגיות שונות מאלה שבדיווח, והשינוי מחושב על השורה שבקובץ. אישור אוטומטי שלו מתפרסם כ-PR.')
   if (source?.matchBasis === 'rebased') notes.push('השורה נערכה בקובץ מאז הדיווח (תיקונים אחרים באותה פסקה) — השינוי מחושב על השורה שבקובץ, ואישור אוטומטי שלו מתפרסם כ-PR.')
   if (verification.markDropped === true) notes.push(MARK_DROPPED_NOTE)
   if (source?.pathMatch === 'name_fallback') notes.push('הקובץ אותר לפי שם הספר או שם הקובץ, כי הנתיב שנשלח מהתוכנה חסר או לא עדכני.')

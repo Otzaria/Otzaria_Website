@@ -12,7 +12,7 @@ import { isExactlyApplied } from './already-applied.js';
 import { sendAlreadyFixedThanks } from './reporter-thanks.js';
 import { createRepoClient } from '../dicta/github-api.js';
 import { classifyVerifyFailure, computeRetry, FAILURE_CLASS } from './classify.js';
-import { buildVerifyRequest, validateVerifyResponse, routeVerifyDecision } from './verify-protocol.js';
+import { buildVerifyRequest, validateVerifyResponse, routeVerifyDecision, keepsLibraryTags } from './verify-protocol.js';
 import { callVerifyService } from './verify-client.js';
 import { resolveSource, USABLE_STATUSES, matchLine } from './resolver.js';
 import { createGitSource, getSharedSourceCache } from './git-source.js';
@@ -22,7 +22,7 @@ import { MARK_DROPPED_NOTE } from './states.js';
 import { publishChange, reconcilePublish, PublishConflict } from './publisher.js';
 import { createAbsorptionChecker, processClosedPull, onClosedPullError, expireAwaitingReports } from './closed-pr.js';
 import { openPullConflict, healOpenPull } from './pr-heal.js';
-import { newId, logEvent, WORKER_ACTOR, currentRevisionOf, manualQueueSet } from './store.js';
+import { newId, logEvent, WORKER_ACTOR, currentRevisionOf, manualQueueSet, alreadyAppliedUpdate } from './store.js';
 
 const RESOLVE_HANDOFF = {
   not_found: 'source_not_found',
@@ -533,6 +533,13 @@ export const isStaleVerifyJob = (job, report) => !report || report.reportKind ==
 // המקור שאותר באותו generation (נשמר בהכנה) — אותו מקור שממנו נבנתה הבקשה שנשלחה.
 const cachedSource = (report) => (report.resolvedSource && report.resolvedSource.generation === report.workflowGeneration ? report.resolvedSource : null);
 
+/** הקובץ של מקור שאותר מראש עדיין באותו תוכן (blob) בראש הענף. */
+async function sameBlobAtHead(source, git) {
+  const head = await git.getHead();
+  const f = await git.getFile(source.path, head.commitSha);
+  return Boolean(f) && !f.lossy && f.blobSha === source.blobSha;
+}
+
 const requestFor = ({ report, rev, source }, job, config) => buildVerifyRequest({
   report, revision: rev, requestId: job.requestId, requestedScope: report.verification?.requestedScope || config.verify.requestedScope, source,
 });
@@ -544,20 +551,7 @@ const requestFor = ({ report, rev, source }, job, config) => buildVerifyRequest(
 async function closeAlreadyApplied({ job, report, rev, source, now, deps }) {
   const res = await ErrorReport.updateOne(
     { _id: report._id, workflowGeneration: report.workflowGeneration, state: 'open', 'manual.status': { $ne: 'claimed' }, ...heldBy(job, leaseNow(deps, now)) },
-    {
-      $set: {
-        state: 'closed_already_fixed', status: 'resolved', 'publish.status': 'skipped_already_fixed', closedAt: now, resolvedAt: now,
-        closeReason: 'source_already_applied', 'manual.status': 'none', 'verification.status': 'not_requested', 'dispatch.verify': false, assignedTo: null,
-        'verification.activeJob': null,
-      },
-      $inc: { workflowGeneration: 1 },
-      $push: {
-        decisions: {
-          decisionId: newId('dec'), source: 'system', decision: 'already_fixed', reasonCode: 'already_applied',
-          message: 'השורה במקור כבר זהה לשורה המוצעת', revision: rev.revision, generation: report.workflowGeneration, at: now,
-        },
-      },
-    },
+    alreadyAppliedUpdate({ revision: rev.revision, generation: report.workflowGeneration, now }),
   );
   await finishJob(job, 'done', 'resolve_already_applied');
   // המייל רק אחרי שהכתיבה המותנית אכן התאימה ושינתה את הדיווח (modifiedCount === 1).
@@ -620,10 +614,14 @@ export async function prepareVerify(job, { config, deps, now }) {
   // הסגירה וההעברה לידני נעשות רק לפי מקור שאותר זה עתה, ומקור כזה לעולם אינו נשלח לשירות כ"מוכן".
   let source = cachedSource(report);
   if (source && !USABLE_STATUSES.has(source.status)) source = null;
-  if (!source) {
+  if (!source || source.prelocated === true) {
     try {
-      source = await resolveSource({
-        report, revision: rev, gitSource: sourceGit(config, deps), source: config.source, contextLines: config.diffContextLines,
+      const git = sourceGit(config, deps);
+      // מקור שאותר מראש בתהליך נפרד במגבלות גדולות (relocate-backlog.js): כאן האיתור היה נכשל במגבלות האתר, ולכן הוא
+      // נשלח כמו שהוא — אבל רק כל עוד הקובץ בראש הענף הוא אותו blob. קובץ שהשתנה (או נעלם) → איתור רגיל מחדש.
+      if (source && !(await sameBlobAtHead(source, git))) source = null;
+      source ??= await resolveSource({
+        report, revision: rev, gitSource: git, source: config.source, contextLines: config.diffContextLines,
         override: rev.targetPath ? { path: rev.targetPath, lineIndex: rev.targetLineIndex, expectedLine: rev.originalLine } : null,
       });
     } catch (err) {
@@ -635,6 +633,8 @@ export async function prepareVerify(job, { config, deps, now }) {
       }
       return { ready: false, result: await failPermanently({ job, report, reason: 'source_not_found', now, deps }) };
     }
+  }
+  if (source !== cachedSource(report)) {
     budgetLeft();
     // המקור שייך לתפיסה ששולחת אותו: הכתיבה מותנית בסימון של אותה תפיסה (fence). תפיסה ישנה שהתעכבה כאן אחרי שתפיסה
     // חדשה כבר נקשרה (ואולי איתרה ושלחה מקור אחר) אינה דורסת אותו — היא אינה נמסרת, וההשוואה של התוצאה החדשה
@@ -776,6 +776,7 @@ async function applyServiceDecision({ job, report, rev, source, value, authority
     autoRejectAllowed: config.verify.autoRejectAllowed,
     sentNewLine, sentOriginalLine: source.currentLine, sentPath: source.path, sentLineIndex: source.lineIndex, sentBlobSha: source.blobSha, sentRepo: config.source.repo,
     manualActive: false, finalState: false, localAlreadyFixedVerified, inexactMatch: source.matchBasis === 'tags',
+    tagsKept: source.matchBasis === 'tags' && value.decision === 'approved' && keepsLibraryTags(source.currentLine, value.change?.newLine),
   });
   const markDropped = route.markDropped === true;
   // השירות השמיט סימן ?/! שהמדווח הוסיף: הערה קצרה בהיסטוריית ההחלטות (הרשומה של הדיווח); הטקסט שמתפרסם הוא שורת השירות
@@ -814,8 +815,7 @@ async function applyServiceDecision({ job, report, rev, source, value, authority
       path: c.path, baseCommitSha: c.baseCommitSha, baseBlobSha: c.baseBlobSha, lineIndex: c.lineIndex, originalLine: c.originalLine,
       newLine: c.newLine, changeDigest: computeChangeDigest({ path: c.path, base_blob_sha: c.baseBlobSha, line_index: c.lineIndex, original_line: c.originalLine, new_line: c.newLine }),
       createdBy: 'service', serviceChangeId: c.changeId,
-      // אישור של כלל בניסיון, או של שורה שנערכה מאז הדיווח (resolver.js, matchBasis 'rebased'): החבילה מתפרסמת רק ב-PR,
-      // גם כשמצב הפרסום הכללי direct (processPublishJob)
+      // אישור של כלל בניסיון, או של שורה שלא אותרה כלשונה (packagePublishMode): החבילה מתפרסמת רק ב-PR, גם כשמצב הפרסום הכללי direct (processPublishJob)
       publishMode: packagePublishMode(value, source), trialRule: value.trialRule ?? null, markDropped,
     });
     update = {
@@ -908,14 +908,18 @@ async function markPublishOutcome({ report, job, attempt, outcome, config, now }
 }
 
 /**
- * מצב הפרסום של חבילה: חבילה שסומנה 'pr' (אישור של כלל בניסיון) — תמיד PR, גם כשהמצב הכללי direct; בלי סימון —
- * המצב הכללי. ערך אחר בחבילה → null (נכשל סגור: אין כתיבה ישירה). המצב הכללי disabled נבדק לפני כן.
+ * הסימון בחבילה שהשירות אישר: 'pr' לכלל בניסיון, לשורה שנערכה מאז הדיווח או שהתגיות שלה שונות (resolver.js, matchBasis
+ * 'rebased'/'tags'), ולמקור שאותר מראש במגבלות גדולות (relocate-backlog.js); אחרת null.
  */
-/** הסימון בחבילה שהשירות אישר: 'pr' לכלל בניסיון או לשורה שנערכה מאז הדיווח (resolver.js, matchBasis 'rebased'); אחרת null. */
+const PR_ONLY_BASIS = new Set(['rebased', 'tags']);
 export function packagePublishMode(value, source) {
-  return value?.trialRule || source?.matchBasis === 'rebased' ? 'pr' : null;
+  return value?.trialRule || PR_ONLY_BASIS.has(source?.matchBasis) || source?.prelocated === true ? 'pr' : null;
 }
 
+/**
+ * מצב הפרסום של חבילה: חבילה שסומנה 'pr' — תמיד PR, גם כשהמצב הכללי direct; בלי סימון — המצב הכללי. ערך אחר בחבילה →
+ * null (נכשל סגור: אין כתיבה ישירה). המצב הכללי disabled נבדק לפני כן.
+ */
 export function publishModeFor(change, config) {
   const forced = change?.publishMode ?? null;
   if (forced === null) return config.publish.mode;

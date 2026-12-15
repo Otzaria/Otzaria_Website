@@ -638,22 +638,34 @@ test('[D2] דיווח בלי נתיב והספר לא נמצא → ידני כמ
 
 const taggedFile = (line) => fileOf(['<h1>ספר בדיקה</h1>', 'פסקה ראשונה בספר הבדיקה הזה', line, 'פסקה אחרונה בספר הבדיקה הזה']);
 
-test('[D2] תגיות שונות בקובץ: נשלח לשירות עם השורה שבקובץ; "approved" מלא אינו מתפרסם אוטומטית אלא מגיע למתנדב עם הראיות', async (t) => {
+test('[D2] תגיות שונות בקובץ: נשלח לשירות עם השורה שבקובץ; "approved" מלא מתפרסם כ-PR בלבד (גם במצב direct), עם התגיות של הספרייה', async (t) => {
   if (db.skip) return t.skip(db.skip);
   const gh = new FakeGitHub({ repo: REPO, files: { [PATH]: taggedFile(IN_FILE_TAGS(TAGGED)) } });
-  const auto = cfg(FULL_AUTO_ENV, AUTO_RUNTIME);
+  const auto = cfg(FULL_AUTO_ENV, { publishMode: 'direct', autoPublish: true });
   const r = await ingest('d2-tags', auto, fullLineCorrection(2, TAGGED, TAGGED_FIXED));
   const verify = createMockVerifyFetch((call) => ({ status: 200, body: buildMockDecision(call.body, { scope: 'technical_and_content', newLine: IN_FILE_TAGS(TAGGED_FIXED) }) }));
   await run(auto, { verifyFetch: verify, githubFetch: gh.fetch }, T0);
   assert.equal(verify.calls.length, 1);
   assert.equal(verify.calls[0].body.source.current_line, IN_FILE_TAGS(TAGGED));
   assert.equal(verify.calls[0].body.source.match, 'unique_normalized');
+  await run(auto, { verifyFetch: verify, githubFetch: gh.fetch }, at(5)); // הפרסום
   const s = await load(r._id);
-  assert.equal(s.state, 'open');
-  assert.equal(s.publish.status === 'ready', false);
-  assert.equal(s.manual.status, 'queued');
-  assert.equal(s.manual.handoffReason, 'inexact_match_review');
-  assert.equal(s.verification.decision, 'approved', 'ההחלטה והסיבה נשמרות להצגה למתנדב');
+  assert.equal(s.verification.decision, 'approved');
+  assert.equal(s.publish.status, 'pr_opened');
+  const pkg = await ChangePackage.findOne({ changeId: s.publish.changeId }).lean();
+  assert.deepEqual([pkg.publishMode, pkg.originalLine, pkg.newLine], ['pr', IN_FILE_TAGS(TAGGED), IN_FILE_TAGS(TAGGED_FIXED)]);
+});
+
+test('[D2] תגיות שונות וההצעה משנה תגית: האישור אינו מתפרסם אלא מגיע למתנדב', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const gh = new FakeGitHub({ repo: REPO, files: { [PATH]: taggedFile(IN_FILE_TAGS(TAGGED)) } });
+  const auto = cfg(FULL_AUTO_ENV, AUTO_RUNTIME);
+  const bold = (s) => s.replace('בעולם', '<b>בעולם</b>');
+  const r = await ingest('d2-tags-changed', auto, fullLineCorrection(2, TAGGED, bold(TAGGED_FIXED)));
+  const verify = createMockVerifyFetch((call) => ({ status: 200, body: buildMockDecision(call.body, { scope: 'technical_and_content', newLine: bold(IN_FILE_TAGS(TAGGED_FIXED)) }) }));
+  await run(auto, { verifyFetch: verify, githubFetch: gh.fetch }, T0);
+  const s = await load(r._id);
+  assert.deepEqual([s.state, s.manual.status, s.manual.handoffReason, s.verification.decision], ['open', 'queued', 'inexact_match_review', 'approved']);
 });
 
 test('[D2] תגיות שונות והמקור כבר תוקן: נסגר "כבר תוקן" רק כשהעריכה במקומה; אחרת ידני', async (t) => {

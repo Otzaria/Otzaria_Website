@@ -282,10 +282,32 @@ export function validateVerifyResponse(body, { request, currentGeneration, siteA
   };
 }
 
+const TAG_SPLIT_RE = /(<[^<>]*>)/;
+/**
+ * השורה שתתפרסם שומרת על התגיות של הספרייה: אותן תגיות בדיוק (כולל תכונות), באותו סדר ובאותו מקום — רק טקסט שבין תגיות
+ * משתנה. שני קטעי טקסט סמוכים ששניהם השתנו → false: כך נראית גם תגית שזזה ממקומה, ואין כאן ניחוש. ספק → false (מתנדב).
+ */
+export function keepsLibraryTags(currentLine, newLine) {
+  if (typeof currentLine !== 'string' || typeof newLine !== 'string' || currentLine === newLine) return false;
+  const a = currentLine.split(TAG_SPLIT_RE);
+  const b = newLine.split(TAG_SPLIT_RE);
+  if (a.length !== b.length) return false;
+  let changedBefore = false; // קטע הטקסט הקודם (בלי לספור קטעים ריקים בין תגיות צמודות) השתנה
+  for (let i = 0; i < a.length; i++) {
+    const tag = i % 2 === 1;
+    if (a[i] !== b[i]) {
+      if (tag || changedBefore) return false;
+      changedBefore = true;
+    } else if (!tag && a[i].trim() !== '') changedBefore = false;
+  }
+  return true;
+}
+
 /**
  * ניתוב לאחר תשובה תקינה (§3.5). פונקציה טהורה; ההחלה בפועל מותנית-גרסה במקום אחר.
  * ctx: { requestedScope, siteAuthority, autoPublish, autoRejectAllowed, sentNewLine, sentOriginalLine, sentPath, sentLineIndex,
- *        manualActive, finalState, localAlreadyFixedVerified, inexactMatch }
+ *        manualActive, finalState, localAlreadyFixedVerified, inexactMatch, tagsKept }
+ * inexactMatch: השורה אותרה בתגיות אחרות מאלה שבדיווח; האישור מתפרסם (תמיד כ-PR, packagePublishMode) רק כש-tagsKept.
  * markDropped: אישור שבו השירות השמיט סימן ?/! שהמדווח הוסיף (isAddedMarkDrop) — מתפרסמת שורת השירות.
  * @returns {{route:'publish'|'manual'|'close_already_fixed'|'close_rejected', handoffReason?:string, serviceRevision?:boolean, markDropped?:boolean}}
  */
@@ -309,8 +331,9 @@ export function routeVerifyDecision(value, ctx) {
         && isAddedMarkDrop({ originalLine: ctx.sentOriginalLine, proposedLine: ctx.sentNewLine, serviceLine: c.newLine });
       if (lineDiffers && !markDropped) return modified;
       if (value.approvalScope !== AUTHORITY.FULL) return markDropped ? modified : { route: 'manual', handoffReason: 'needs_content_review' };
-      // שורה שאותרה לפי התוכן בלבד (תגיות שונות מהשורה שדווחה): האישור האוטומטי אינו חל — הראיות מגיעות למתנדב
-      if (ctx.inexactMatch === true) return markDropped ? modified : { route: 'manual', handoffReason: 'inexact_match_review' };
+      // שורה שאותרה לפי התוכן בלבד (תגיות שונות מהשורה שדווחה): האישור חל רק כשהשורה שתתפרסם שומרת על תגיות הספרייה
+      // (keepsLibraryTags) ועל אותה שורה שנשלחה; אחרת — מתנדב
+      if (ctx.inexactMatch === true && !(ctx.tagsKept === true && c.originalLine === ctx.sentOriginalLine)) return markDropped ? modified : { route: 'manual', handoffReason: 'inexact_match_review' };
       const allowed = ctx.siteAuthority === AUTHORITY.FULL && ctx.autoPublish === true && ctx.requestedScope === AUTHORITY.FULL;
       if (!allowed) return markDropped ? modified : { route: 'manual', handoffReason: 'auto_publish_not_permitted' };
       return markDropped ? { route: 'publish', markDropped: true } : { route: 'publish' };

@@ -10,7 +10,7 @@ import { createGitSource } from './git-source.js';
 import { ByteLru } from './lru.js';
 import { createRepoClient } from '../dicta/github-api.js';
 import { FakeGitHub } from './testing/fake-github.js';
-import { buildVerifyRequest, routeVerifyDecision, sanitizeEvidence, MAX_EVIDENCE } from './verify-protocol.js';
+import { buildVerifyRequest, routeVerifyDecision, sanitizeEvidence, MAX_EVIDENCE, keepsLibraryTags } from './verify-protocol.js';
 import { HANDOFF_REASON_LABELS } from './states.js';
 
 const REPO = 'Otzaria/otzaria-library';
@@ -174,6 +174,23 @@ test('תגיות: "כבר תוקן" לא נסגר כששינוי התגיות ש
   const r = await resolve(git, report({ location: { lineIndex: 2 } }), v);
   assert.equal(isExactlyApplied(r, v), false);
   assert.notEqual(r.status, 'relocated');
+});
+
+test('תגיות: האישור מתפרסם רק כשהשורה שומרת על תגיות הספרייה, באותו מקום', () => {
+  const cur = 'ויאמר אלהים <sup>1</sup> יהי <b>אור</b><i>גדול</i> בעולם';
+  assert.equal(keepsLibraryTags(cur, cur.replace('אלהים', 'אלקים')), true);
+  assert.equal(keepsLibraryTags(cur, cur.replace('אלהים', 'אלקים').replace('גדול', 'קטן')), true, 'שני תיקונים רחוקים');
+  for (const [name, next] of Object.entries({
+    'תגית הוסרה': cur.replace('<sup>1</sup>', '1'), 'תכונה של המדווח נכנסה': cur.replace('<sup>', '<sup class="footnote-marker">'),
+    'תגית הוחלפה': cur.replace('<b>אור</b>', '<u>אור</u>'), 'תגית נוספה': cur.replace('יהי', '<b>יהי</b>'),
+    'תגית זזה ליד מילה': cur.replace('אלהים <sup>', '<sup>אלהים '), 'תגיות צמודות זזו': cur.replace('אור</b><i>גדול', 'אורגדול</b><i>'),
+    'בלי שינוי': cur, 'לא טקסט': null,
+  })) assert.equal(keepsLibraryTags(cur, next), false, name);
+  const approved = { decision: 'approved', reasonKnown: true, approvalScope: 'technical_and_content', change: { originalLine: 'o', newLine: 'x', path: 'p', lineIndex: 1, baseBlobSha: 'b', repo: null } };
+  const ctx = { requestedScope: 'technical_and_content', siteAuthority: 'technical_and_content', autoPublish: true, sentNewLine: 'x', sentOriginalLine: 'o', sentPath: 'p', sentLineIndex: 1, sentBlobSha: 'b', sentRepo: REPO, inexactMatch: true };
+  assert.deepEqual(routeVerifyDecision(approved, { ...ctx, tagsKept: true }), { route: 'publish' });
+  assert.deepEqual(routeVerifyDecision(approved, { ...ctx, tagsKept: false }), { route: 'manual', handoffReason: 'inexact_match_review' });
+  assert.deepEqual(routeVerifyDecision(approved, { ...ctx, tagsKept: true, sentOriginalLine: 'אחרת' }), { route: 'manual', handoffReason: 'inexact_match_review' });
 });
 
 test('תגיות: אין ספק יוצא למתנדבים — כל התאמה שאינה מדויקת אינה מאשרת/דוחה אוטומטית', () => {
