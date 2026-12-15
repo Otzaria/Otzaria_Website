@@ -99,3 +99,31 @@ describe('הערת הסגירה של מנהל הספרייה בטיפול היד
     expect(screen.queryByText(/הערת מנהל הספרייה/)).toBeNull()
   })
 })
+
+describe('אזהרה על הדבקת מילים', () => {
+  const withProposal = (originalLine, newLine, source = null) => {
+    const d = detail({ status: 'queued' })
+    d.report.proposals = [{ revision: 0, originalLine, newLine }]
+    d.source = source
+    render(<ReportActions detail={d} meId="me" busy={false} run={async () => true} />)
+  }
+  const WARN = /ייתכן שאבד כאן רווח/
+
+  it('ההצעה מדביקה שתי מילים: אזהרה בלבד, האישור לא נחסם; ונעלמת כשמחזירים את הרווח בעריכה', () => {
+    const line = 'ראה בתוספות ובש"כ שם שכתב'
+    withProposal(line, 'ראה בתוספות ובש"ךשם שכתב', { status: 'exact', currentLine: line, lineIndex: 1, path: 'p', blobSha: 'b' })
+    expect(screen.getByText(WARN)).toBeTruthy()
+    expect(screen.getByText('ובש"ךשם')).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^check אישור$/ }).disabled).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: /עריכה ואז אישור/ }))
+    expect(screen.getByText(WARN)).toBeTruthy()
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'ראה בתוספות ובש"ך שם שכתב' } })
+    expect(screen.queryByText(WARN)).toBeNull()
+    expect(screen.getByRole('button', { name: 'אישור הנוסח הערוך' }).disabled).toBe(false)
+  })
+
+  it('תיקון רגיל — בלי אזהרה', () => {
+    withProposal('ראה בתוספות ובש"כ שם שכתב', 'ראה בתוספות ובש"ך שם שכתב')
+    expect(screen.queryByText(WARN)).toBeNull()
+  })
+})
