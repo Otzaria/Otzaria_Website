@@ -112,6 +112,9 @@ export function evidenceRoleLabel(role) {
   return Object.prototype.hasOwnProperty.call(EVIDENCE_ROLE_LABELS, role) && role !== 'copy_of' ? EVIDENCE_ROLE_LABELS[role] : null
 }
 export const TRIAL_RULE_LABEL = 'כלל בניסיון — PR'
+// אישור שבו השירות השמיט סימן ?/! שהמדווח הוסיף להצעה (verify-protocol.js, isAddedMarkDrop)
+export const MARK_DROPPED_LABEL = 'הושמט סימן שהמדווח הוסיף'
+export const MARK_DROPPED_NOTE = 'השירות אישר את תיקון המילה והשמיט סימן (? או !) שהמדווח הוסיף; מתפרסמת השורה בלי הסימן.'
 export const EVIDENCE_SUPPORTS_LABELS = {
   fix: 'תומך בתיקון',
   original: 'תומך בנוסח הקיים',

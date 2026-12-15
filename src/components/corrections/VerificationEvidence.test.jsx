@@ -103,4 +103,12 @@ describe('VerificationEvidence', () => {
     render(<VerificationEvidence verification={{ decision: 'approved', reasonCode: 'ok' }} />)
     expect(screen.queryByText('כלל בניסיון — PR')).toBeNull()
   })
+
+  it('השירות השמיט סימן שהמדווח הוסיף — הערה קצרה; בלעדיו — אין', () => {
+    const { unmount } = render(<VerificationEvidence verification={{ decision: 'approved', reasonCode: 'ok', trialRule: 'approve_lexical_ocr_mark_dropped', markDropped: true }} />)
+    expect(screen.getByText(/והשמיט סימן \(\? או !\) שהמדווח הוסיף/)).toBeInTheDocument()
+    unmount()
+    render(<VerificationEvidence verification={{ decision: 'approved', reasonCode: 'ok' }} />)
+    expect(screen.queryByText(/והשמיט סימן/)).toBeNull()
+  })
 })
