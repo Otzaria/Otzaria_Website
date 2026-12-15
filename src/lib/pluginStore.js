@@ -9,11 +9,16 @@ import { compareByRating } from '@/lib/pluginRating'
 
 export const PUBLIC_PLUGIN_FILTER = { isApproved: true, isHidden: false, ...NOT_SUSPENDED_FILTER }
 
-// שליפת תוספים ציבוריים לפי מזהים — מחזיר Map<idString, pluginDoc>
+// מה שמוצג בקטלוג (רשימות, קטגוריות, נבחרים, חיפוש, ספירות, sitemap): הציבוריים, בלי רשומות שהוחלפו
+// בתוסף אחר (Plugin.supersededBy; null תואם גם מסמך בלי השדה). דף התוסף, ההורדה ובדיקת העדכונים
+// ממשיכים להשתמש ב-PUBLIC_PLUGIN_FILTER — קישורים ישנים ואפליקציות מותקנות צריכים להמשיך לעבוד.
+export const LISTED_PLUGIN_FILTER = { ...PUBLIC_PLUGIN_FILTER, supersededBy: null }
+
+// שליפת תוספים לקטלוג לפי מזהים (נבחרים, קטגוריות) — מחזיר Map<idString, pluginDoc>
 export async function fetchPublicPluginsByIds(ids) {
   const unique = [...new Set(ids.map((id) => id.toString()))]
   if (unique.length === 0) return new Map()
-  const plugins = await Plugin.find({ _id: { $in: unique }, ...PUBLIC_PLUGIN_FILTER })
+  const plugins = await Plugin.find({ _id: { $in: unique }, ...LISTED_PLUGIN_FILTER })
     .select('-__v -pendingUpdate -pendingChangeSummary')
     .lean()
   return new Map(plugins.map((plugin) => [plugin._id.toString(), plugin]))

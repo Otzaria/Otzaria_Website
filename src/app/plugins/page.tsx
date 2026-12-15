@@ -22,7 +22,7 @@ import { getStoreSettings } from '@/models/StoreSettings'
 import { formatPluginForPublic } from '@/lib/pluginSubmission'
 import { toPluginCardData } from '@/lib/pluginCardData'
 import {
-  PUBLIC_PLUGIN_FILTER,
+  LISTED_PLUGIN_FILTER,
   fetchPublicPluginsByIds,
   orderByIds,
   orderCategoryPlugins,
@@ -53,7 +53,7 @@ async function loadStoreHomeDataUncached(): Promise<StoreHomeData> {
   const [settings, categories, totalPublicPlugins] = await Promise.all([
     getStoreSettings(),
     PluginCategory.find({ isVisible: true }).sort({ order: 1 }).lean(),
-    PluginModel.countDocuments(PUBLIC_PLUGIN_FILTER)
+    PluginModel.countDocuments(LISTED_PLUGIN_FILTER)
   ])
 
   // שאילתת תוספים אחת מרוכזת: נבחרים + כל המשובצים בקטגוריות
