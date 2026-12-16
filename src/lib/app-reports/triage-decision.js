@@ -220,7 +220,10 @@ async function commentQuestions(doc, mail, deps) {
 }
 
 // סגירה לפי ההחלטה, כשהדיווח כבר נפתח בלי החלטה. fix_pending — נשאר פתוח עד שה-PR ימוזג.
-const LATE_CLOSE = { fixed: 'completed', external: 'not_planned', no_info: 'not_planned', decided: 'not_planned', duplicate: 'duplicate' };
+const LATE_CLOSE = {
+  fixed: 'completed', external: 'not_planned', no_info: 'not_planned', decided: 'not_planned', duplicate: 'duplicate',
+  plugin_developer: 'not_planned', needs_source: 'not_planned',
+};
 
 /**
  * החלטה על דיווח שכבר נפתח (השירות לא ענה בזמן, או נפתח ידנית): פענוח ב-issue, ושיוך או סגירה.

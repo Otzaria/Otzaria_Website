@@ -17,6 +17,8 @@ export const TRIAGE_VERDICTS = Object.freeze([
   'fixed', 'fix_pending', 'duplicate', 'external', 'no_info', 'ask_reporter', 'needs_human', 'needs_instrumentation',
   // יש החלטה מתועדת של הצוות (linkIssue הוא ה-issue שבו נכתבה)
   'decided',
+  // דיווח ידני שלא נפתח: שייך למפתח של תוסף, או בקשת ספר בלי מקור המותר בהפצה
+  'plugin_developer', 'needs_source',
 ]);
 const CONFIDENCE = ['high', 'medium', 'low'];
 const MAX_SUMMARY = 20000;
@@ -80,6 +82,7 @@ const VERDICT_HE = {
   fixed: 'תוקן ב-dev', fix_pending: 'תיקון ב-PR פתוח', duplicate: 'כפול', external: 'סיבה חיצונית',
   no_info: 'אין מידע לפעול לפיו', ask_reporter: 'נדרש מידע מהמדווח', needs_human: 'דורש בדיקה',
   needs_instrumentation: 'צריך להוסיף מידע לדוחות', decided: 'הוחלט בעבר',
+  plugin_developer: 'שייך למפתח התוסף', needs_source: 'בקשת ספר בלי מקור מותר בהפצה',
 };
 const CONFIDENCE_HE = { high: 'גבוהה', medium: 'בינונית', low: 'נמוכה' };
 
