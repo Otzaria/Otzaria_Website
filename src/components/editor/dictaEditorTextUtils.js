@@ -359,9 +359,10 @@ export function paragraphJumpTarget(text, pos, direction) {
     const lineEnd = value.indexOf('\n', at)
     return lineEnd === -1 ? value.length : lineEnd + 1
   }
+  if (at === 0) return 0
   const lineStart = value.lastIndexOf('\n', at - 1) + 1
   if (at > lineStart || lineStart === 0) return lineStart
-  return value.lastIndexOf('\n', lineStart - 2) + 1
+  return lineStart <= 1 ? 0 : value.lastIndexOf('\n', lineStart - 2) + 1
 }
 
 /**

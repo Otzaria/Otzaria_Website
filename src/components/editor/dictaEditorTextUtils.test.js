@@ -399,6 +399,8 @@ describe('paragraphJumpTarget', () => {
 
   it('Ctrl+↑ בתחילת הטקסט נשאר במקום', () => {
     expect(paragraphJumpTarget(text, 0, -1)).toBe(0)
+    expect(paragraphJumpTarget('\nראשונה', 0, -1)).toBe(0)
+    expect(paragraphJumpTarget('\n\nראשונה', 1, -1)).toBe(0)
   })
 
   it('סוף פסקה (על ה-\\n) נחשב לאמצע הפסקה', () => {

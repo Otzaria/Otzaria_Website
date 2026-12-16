@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { widthFromDrag, widthFromKey } from '@/components/editor/panelResizeLogic'
 
 /**
@@ -24,12 +24,21 @@ import { widthFromDrag, widthFromKey } from '@/components/editor/panelResizeLogi
 export default function PanelResizeHandle({ panelRef, width, min, max, defaultWidth, growDirection, onResize, label }) {
   const dragRef = useRef(null)
 
-  const finishDrag = (event) => {
+  // שחזור גם אם הידית נעלמה בזמן הגרירה (למשל סגירת העורך).
+  useEffect(() => () => {
     const drag = dragRef.current
     if (!drag) return
+    drag.panel.style.transition = drag.transition
+    document.body.style.userSelect = drag.userSelect
+    document.body.style.cursor = drag.cursor
     dragRef.current = null
-    const panel = panelRef.current
-    if (panel) panel.style.transition = drag.transition
+  }, [])
+
+  const finishDrag = (event) => {
+    const drag = dragRef.current
+    if (!drag || event.pointerId !== drag.pointerId) return
+    dragRef.current = null
+    drag.panel.style.transition = drag.transition
     document.body.style.userSelect = drag.userSelect
     document.body.style.cursor = drag.cursor
     if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
@@ -39,10 +48,12 @@ export default function PanelResizeHandle({ panelRef, width, min, max, defaultWi
   }
 
   const handlePointerDown = (event) => {
-    if (event.button !== 0 || !panelRef.current) return
+    if (event.button !== 0 || !panelRef.current || dragRef.current) return
     event.preventDefault()
     const panel = panelRef.current
     dragRef.current = {
+      panel,
+      pointerId: event.pointerId,
       startX: event.clientX,
       startWidth: panel.getBoundingClientRect().width,
       width,
@@ -59,7 +70,7 @@ export default function PanelResizeHandle({ panelRef, width, min, max, defaultWi
 
   const handlePointerMove = (event) => {
     const drag = dragRef.current
-    if (!drag || !panelRef.current) return
+    if (!drag || event.pointerId !== drag.pointerId || !panelRef.current) return
     drag.width = widthFromDrag({ startWidth: drag.startWidth, startX: drag.startX, currentX: event.clientX, growDirection, min, max })
     panelRef.current.style.width = `${drag.width}px`
   }
@@ -85,6 +96,7 @@ export default function PanelResizeHandle({ panelRef, width, min, max, defaultWi
       onPointerMove={handlePointerMove}
       onPointerUp={finishDrag}
       onPointerCancel={finishDrag}
+      onLostPointerCapture={finishDrag}
       onKeyDown={handleKeyDown}
       onDoubleClick={() => onResize(defaultWidth)}
       className="w-1.5 shrink-0 cursor-col-resize touch-none bg-transparent hover:bg-primary/30 active:bg-primary/40 focus-visible:bg-primary/40 focus-visible:outline-none transition-colors"
