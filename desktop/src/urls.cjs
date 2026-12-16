@@ -33,8 +33,8 @@ const workspaceUrl = origin => origin + WORKSPACE_PATH
 function classifyUrl(raw, origin) {
   let url
   try { url = new URL(raw) } catch { return 'blocked' }
-  if (url.origin === origin) return 'app'
-  if (url.protocol === 'https:' && AUTH_HOSTS.has(url.hostname)) return 'app'
+  if ((url.protocol === 'https:' || url.protocol === 'http:') && url.origin === origin) return 'app'
+  if (url.protocol === 'https:' && !url.port && AUTH_HOSTS.has(url.hostname)) return 'app'
   if (url.protocol === 'https:' || url.protocol === 'http:' || url.protocol === 'mailto:') return 'external'
   return 'blocked'
 }

@@ -30,6 +30,13 @@ export default function OfflineWorkspace() {
   const [fallback] = useState(localFallbackSession)
   const { session, status } = useRequireAuth({ localFallback: fallback })
   const userId = session?.user?._id || session?.user?.id
+  // A session change must discard the previous account's list, snapshots and pending jobs.
+  return <Workspace key={userId || 'anonymous'} session={session} status={status} userId={userId} />
+}
+
+function Workspace({ session, status, userId }) {
+  const mounted = useRef(true)
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   const [online, setOnline] = useState(true)
   // השרת עצמו קובע אם יש חיבור מאומת: session של next-auth לא מתעדכן לבד אחרי חזרת רשת
   // כשהדף נפתח בלי רשת, ולכן מרכז העבודה בודק ישירות מול /api/user/offline-workspace.
@@ -62,6 +69,7 @@ export default function OfflineWorkspace() {
     if (navigator.onLine === false) { markReachable(false); setLoading(false); return false }
     try {
       const result = await fetchWorkspace()
+      if (!mounted.current) return false
       if (result.user?.id && result.user.id !== String(userId)) {
         // חשבון אחר מחובר כעת: לא מסנכרנים עותקים של החשבון הקודם בשמו
         markReachable(false)
@@ -136,6 +144,7 @@ export default function OfflineWorkspace() {
         assetsRef.current = await collectEditorAssets(editorHref(queue[0].bookPath, queue[0].pageNumber))
       }
       for (let index = 0; index < queue.length; index++) {
+        if (!mounted.current) break
         if (navigator.onLine === false) { firstError ??= 'החיבור נותק. ההכנה תימשך כשתלחצו שוב.'; failed += queue.length - index; break }
         const { bookPath: path, pageNumber } = queue[index]
         try {

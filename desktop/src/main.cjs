@@ -59,10 +59,15 @@ function createWindow(url = workspaceUrl(origin)) {
     openExternal(url)
     return { action: 'deny' }
   })
-  contents.on('will-navigate', (event, url) => {
+  const guardNavigation = (event, url) => {
     if (classifyUrl(url, origin) === 'app') return
     event.preventDefault()
     openExternal(url)
+  }
+  contents.on('will-navigate', guardNavigation)
+  // Redirects do not emit will-navigate; apply the same boundary to every main-frame hop.
+  contents.on('will-redirect', (event, url, _inPlace, isMainFrame) => {
+    if (isMainFrame) guardNavigation(event, url)
   })
   // beforeunload של העורך (טיוטה שעוד לא נשמרה במכשיר) — באפליקציה אין חלון של הדפדפן, אז שואלים כאן
   contents.on('will-prevent-unload', event => {
@@ -78,7 +83,7 @@ function createWindow(url = workspaceUrl(origin)) {
   })
   // גם ה-Service Worker לא הצליח (העמוד לא הוכן, או שזו ההפעלה הראשונה בלי רשת)
   contents.on('did-fail-load', (_event, code, _description, failedUrl, isMainFrame) => {
-    if (!isMainFrame || !isNetworkFailure(code) || !failedUrl.startsWith(origin)) return
+    if (!isMainFrame || !isNetworkFailure(code) || new URL(failedUrl).origin !== origin) return
     void win.loadFile(offlinePage, { query: { target: failedUrl, home: workspaceUrl(origin) } })
   })
   void win.loadURL(url)

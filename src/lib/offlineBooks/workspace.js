@@ -2,9 +2,6 @@
 // שולחן העבודה (desktop/): בניית רשימת העמודים של המשתמש מהשרת, ומיזוגה עם העותקים
 // המקומיים (store.js). בלי DOM, בלי localStorage ובלי fetch — כך שאפשר לבדוק ב-node:test.
 
-// עמוד אחד שהשרת מחזיר לספר אישי גדול: הרשימה היא מספרים בלבד, אבל לא ללא גבול.
-export const MAX_PERSONAL_BOOK_PAGES = 3000
-
 /** מצבו המקומי של עמוד: לא הוכן / מוכן / טיוטה ממתינה לסנכרון / נעצר בבעיה */
 export function localPageState(record) {
   if (!record) return 'not-prepared'

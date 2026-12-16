@@ -74,10 +74,11 @@ export function collectEditorAssets(href, { settleMs = 4000, timeoutMs = 45000 }
 
 /** מכין עמוד אחד לעבודה מקומית: אותם נתונים שהעורך מעביר ל-preparePage */
 export async function prepareWorkspacePage({ user, bookPath, pageNumber, extraAssets = [] }) {
-  const query = `page=${pageNumber}`
-  const editor = await readJson(await fetch(`/api/book/${encodeURIComponent(bookPath)}/editor?${query}`, { cache: 'no-store', credentials: 'same-origin' }), 'טעינת העמוד נכשלה')
-  const content = await readJson(await fetch(`/api/page-content?bookPath=${encodeURIComponent(bookPath)}&pageNumber=${pageNumber}`, { cache: 'no-store', credentials: 'same-origin' }), 'טעינת תוכן העמוד נכשלה')
-  return preparePage({ user, bookPath, pageNumber, book: editor.book, data: { ...editor.data, ...content.data }, extraAssets })
+  const editor = await readJson(await fetch(`/api/book/${encodeURIComponent(bookPath)}/editor?page=${pageNumber}&expectedUserId=${encodeURIComponent(user.id)}`, {
+    cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(20000),
+  }), 'טעינת העמוד נכשלה')
+  // The editor endpoint already includes the complete content, scan and version in one snapshot.
+  return preparePage({ user, bookPath, pageNumber, book: editor.book, data: editor.data, extraAssets })
 }
 
 /**
@@ -99,7 +100,16 @@ export async function prepareWorkspaceShell() {
     performance.getEntriesByType('resource').forEach(entry => add(entry.name))
     for (const url of urls) {
       const response = await fetch(url, { cache: 'reload', signal: AbortSignal.timeout(20000) })
-      if (!response.ok || response.headers.get('content-type')?.includes('text/html')) throw new Error('asset')
+      if (!response.ok || response.redirected || response.headers.get('content-type')?.includes('text/html')) throw new Error('asset')
+      if (new URL(url).pathname.endsWith('.css')) {
+        const css = await response.clone().text()
+        for (const match of css.matchAll(/url\(\s*["']?([^\s"')]+)["']?\s*\)/g)) {
+          if (!match[1].startsWith('data:')) {
+            const dependency = new URL(match[1], url)
+            if (isAsset(dependency)) urls.add(dependency.href)
+          }
+        }
+      }
       await cache.put(url, response)
     }
     await cache.put(WORKSPACE_PATH, new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }))

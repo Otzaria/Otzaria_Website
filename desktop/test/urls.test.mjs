@@ -28,6 +28,8 @@ test('classifyUrl keeps the site and Google sign-in in-app, everything else outs
   assert.equal(classifyUrl('https://github.com/Otzaria', origin), 'external')
   assert.equal(classifyUrl('mailto:office@example.org', origin), 'external')
   assert.equal(classifyUrl('file:///etc/passwd', origin), 'blocked')
+  assert.equal(classifyUrl('blob:https://otzaria.org/untrusted', origin), 'blocked')
+  assert.equal(classifyUrl('https://accounts.google.com:8443/', origin), 'external')
   assert.equal(classifyUrl('javascript:alert(1)', origin), 'blocked')
   assert.equal(classifyUrl('not a url', origin), 'blocked')
 })

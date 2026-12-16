@@ -6,7 +6,7 @@ import connectDB from '@/lib/db'
 import Book from '@/models/Book'
 import Page from '@/models/Page'
 import { hasBookLibraryAccess } from '@/lib/roles'
-import { buildWorkspace, MAX_PERSONAL_BOOK_PAGES } from '@/lib/offlineBooks/workspace'
+import { buildWorkspace } from '@/lib/offlineBooks/workspace'
 
 // רשימת העמודים שהמשתמש עובד עליהם — למרכז העבודה המקומי ולאפליקציית שולחן העבודה
 // (desktop/). תלוי-משתמש לחלוטין: אסור לשמור במטמון משותף.
@@ -30,7 +30,7 @@ export async function GET() {
       personalIds.length
         ? Page.find({ book: { $in: personalIds }, $or: [{ status: 'available' }, { status: 'in-progress', claimedBy: owner }] })
           .select('book pageNumber status claimedBy').sort({ book: 1, pageNumber: 1 })
-          .limit(MAX_PERSONAL_BOOK_PAGES * personalIds.length).lean()
+          .lean()
         : [],
       Book.find({ _id: { $in: [...new Set(claimedPages.map(page => String(page.book)))] } })
         .select('name slug ownerId isHidden isPrivate totalPages completedPages').lean(),
