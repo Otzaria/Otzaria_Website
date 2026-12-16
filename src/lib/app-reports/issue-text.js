@@ -8,6 +8,7 @@ export const TYPE_LABELS_HE = Object.freeze({ bug: 'תקלה', crash: 'קריס�
 export const TRIGGER_LABELS_HE = Object.freeze({ manual: 'ידני', crash_prompt: 'אחרי קריסה', auto_crash: 'אוטומטי' });
 
 const MAX_TITLE_CHARS = 250;
+export const GITHUB_BODY_LIMIT = 65536;
 
 export const reportPageUrl = (reportId) => `${PUBLIC_SITE_URL}/library/admin/app-reports/${encodeURIComponent(reportId)}`;
 
@@ -33,8 +34,8 @@ export function sanitizeUserText(text, options) {
  * החתימה אינה נבדקת כאן: codeBlock כבר תוחם אותה בגדר ארוכה מתוכן החתימה.
  * הסימונים שההשמטה משאירה (<user>, <phone>...) הם תג בודד שאינו פותח הקשר, ולכן אינם נספרים.
  */
-export function canAppendTriage(report, { isMerge = false } = {}) {
-  return ['description', 'appVersion', 'osVersion', 'arch', ...(isMerge ? [] : ['stepsToReproduce'])]
+export function canAppendTriage(report, { isMerge = false, withTitle = false } = {}) {
+  return ['description', 'appVersion', 'osVersion', 'arch', ...(isMerge ? [] : ['stepsToReproduce']), ...(withTitle ? ['title'] : [])]
     .every((field) => !/<|`{3}|~{3}/.test(sanitizeUserText(report[field]).replace(REDACTION_PLACEHOLDER_RE, '')));
 }
 
@@ -135,6 +136,30 @@ export function buildMergeComment(report) {
     `| מקור | ${triggerLabel(report)} |`,
   ].join('\n'));
   if (report.description) parts.push(sanitizeUserText(report.description));
+  const images = imagesSection(report);
+  if (images) parts.push(images);
+  parts.push(`[הדוח המלא והקבצים (למפתחים)](${reportPageUrl(report.reportId)})`);
+  parts.push(`<!-- app-report: ${report.reportId} -->`);
+  return parts.join('\n\n');
+}
+
+/** דיווח שהבדיקה צירפה ל-issue קיים בלי לפתוח: הדיווח עצמו, לפני הפענוח, כדי שהמתחזק יראה מה נכתב. */
+export function buildLinkedReportComment(report) {
+  const parts = ['**דיווח נוסף שצורף לכרטיס הזה**'];
+  if (report.title) parts.push(`**${sanitizeUserText(report.title).replace(/\s+/g, ' ').trim()}**`);
+  parts.push(report.description ? sanitizeUserText(report.description) : '_(ללא תיאור)_');
+  if (report.stepsToReproduce) {
+    parts.push('### שלבים לשחזור');
+    parts.push(sanitizeUserText(report.stepsToReproduce));
+  }
+  parts.push([
+    '| פרט | ערך |',
+    '|---|---|',
+    `| סוג | ${TYPE_LABELS_HE[report.type] || report.type} |`,
+    `| גרסה | ${tableCell(report.appVersion, { versionField: true })} |`,
+    `| מערכת הפעלה | ${osCell(report)} |`,
+    `| מקור | ${triggerLabel(report)} |`,
+  ].join('\n'));
   const images = imagesSection(report);
   if (images) parts.push(images);
   parts.push(`[הדוח המלא והקבצים (למפתחים)](${reportPageUrl(report.reportId)})`);

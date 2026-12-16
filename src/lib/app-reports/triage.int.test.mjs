@@ -271,7 +271,7 @@ test('החלטה מאוחרת: כפול נסגר ככפול; issue שנפתח י
 test('כפול עם מידע חדש: לא נפתח, והפענוח נכתב פעם אחת כתגובה בכפילות', async (t) => {
   if (db.skip) return t.skip(db.skip);
   const orig = await post(report({ signature: { exceptionType: 'AppHang', frames: ['app.so+0x80'] } }), { config: { ...config, triageSecret: null } });
-  const { body } = await post(report());
+  const { body } = await post(report({ description: 'החלון קפא אחרי חיפוש' }));
   const comment = (c) => c.issue === orig.body.issueNumber && c.body.includes('<!-- app-report-triage -->');
   const failing = async (url, init = {}) => (init.method === 'POST' && String(url).endsWith('/comments') ? new Response('{}', { status: 502 }) : fetchImpl(url, init));
   const r = await applyTriageDecision(body.reportId, decision({ verdict: 'duplicate', linkIssue: orig.body.issueNumber, commentOnLink: true }), deps({ fetchImpl: failing }));
@@ -285,7 +285,7 @@ test('כפול עם מידע חדש: לא נפתח, והפענוח נכתב פע
   assert.equal(gh.issues.size, 1);
   const posted = gh.comments.filter(comment);
   assert.equal(posted.length, 1);
-  assert.match(posted[0].body, /לחץ זיכרון[\s\S]*מידע חדש מדיווח נוסף · כפול/);
+  assert.match(posted[0].body, /דיווח נוסף שצורף[\s\S]*החלון קפא אחרי חיפוש[\s\S]*<!-- app-report-triage -->[\s\S]*לחץ זיכרון[\s\S]*מידע חדש מדיווח נוסף · כפול/);
   const doc = await AppReport.findOne({ reportId: body.reportId }).lean();
   assert.deepEqual([doc.issueNumber, doc.mergedIntoExisting, doc.triage.followUp.status], [orig.body.issueNumber, true, 'done']);
   assert.deepEqual(gh.issues.get(orig.body.issueNumber).assignees, []);
@@ -298,11 +298,24 @@ test('כפול עם מידע חדש: לא נפתח, והפענוח נכתב פע
   await applyTriageDecision(body.reportId, decision({ verdict: 'duplicate', linkIssue: orig.body.issueNumber, runs: 3 }), deps());
   await sync(new Date());
   assert.deepEqual(gh.comments.filter(comment).map((c) => /המדווח השיב/.test(c.body)), [false, true]);
+  // הדיווח עצמו פורסם פעם אחת, לא בכל סבב
+  assert.equal(gh.comments.filter((c) => c.body.includes(`<!-- app-report: ${body.reportId} -->`)).length, 1);
 
   const other = await post(report({ description: 'אחר' }));
   for (const bad of [{ commentOnLink: true }, { commentOnLink: 'yes', linkIssue: 3 }]) {
     assert.equal((await applyTriageDecision(other.body.reportId, decision({ verdict: 'duplicate', ...bad }), deps())).status, 422);
   }
+});
+
+test('כפול עם מידע חדש וגדר קוד בתיאור: הדיווח בתגובה נפרדת לפני הפענוח', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const orig = await post(report({ signature: { exceptionType: 'AppHang', frames: ['app.so+0x90'] } }), { config: { ...config, triageSecret: null } });
+  const { body } = await post(report({ description: 'נתקע כאן:\n```\nקוד' }));
+  await applyTriageDecision(body.reportId, decision({ verdict: 'duplicate', linkIssue: orig.body.issueNumber, commentOnLink: true }), deps());
+  const posted = gh.comments.filter((c) => c.issue === orig.body.issueNumber).map((c) => c.body);
+  assert.equal(posted.length, 2);
+  assert.ok(posted[0].includes(`<!-- app-report: ${body.reportId} -->`) && !posted[0].includes('<!-- app-report-triage -->'));
+  assert.match(posted[1], /^<!-- app-report-triage -->[\s\S]*לחץ זיכרון/);
 });
 
 test('GitHub נכשל בפתיחה: ה-cron פותח עם הפענוח בגוף ה-issue, בלי תגובה נוספת', async (t) => {
