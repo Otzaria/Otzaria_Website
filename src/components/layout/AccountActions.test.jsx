@@ -1,5 +1,5 @@
 // בדיקות לאזור החשבון המשותף (כותרת הספרייה + כותרת האתר בחנות התוספים): אורח, טעינה,
-// מחובר (כפתור חשבון בלי שם ותפריט נפתח נגיש), "ניהול" לפי תפקיד, ו-OtzariaSoftwareHeader showAuth.
+// מחובר (כפתור חשבון בלי שם ותפריט נפתח נגיש), "ניהול" לפי תפקיד, ו-OtzariaSoftwareHeader.
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -142,28 +142,27 @@ describe('AccountActions — תפריט נייד (compact)', () => {
   })
 })
 
-describe('OtzariaSoftwareHeader showAuth', () => {
+describe('OtzariaSoftwareHeader — אזור החשבון', () => {
   test('אורח: "התחבר" חוזר לדף הנוכחי', () => {
-    render(<OtzariaSoftwareHeader showAuth />)
+    render(<OtzariaSoftwareHeader />)
     expect(screen.getByRole('link', { name: /התחבר/ })).toHaveAttribute('href', '/auth/login?callbackUrl=%2Fplugins%2Fabc')
   })
 
   test('מחובר: כפתור החשבון, וההתנתקות משאירה באותו דף', async () => {
     session = demoUser()
     status = 'authenticated'
-    render(<OtzariaSoftwareHeader showAuth />)
+    render(<OtzariaSoftwareHeader />)
     expect(screen.queryByRole('link', { name: /התחבר/ })).toBeNull()
     await userEvent.click(accountButton())
     await userEvent.click(within(accountPanel()).getByRole('button', { name: 'התנתק' }))
     expect(signOut).toHaveBeenCalledWith({ callbackUrl: '/plugins/abc' })
   })
 
-  test('ברירת המחדל (דף הבית ודפי השיווק) — בלי אזור חשבון ובלי מקום שמור ריק', () => {
+  test('אזור החשבון קבוע בכל דפי האתר — הכותרת לא משנה פריטים במעבר בין לשוניות', () => {
     session = demoUser()
     status = 'authenticated'
-    const { container } = render(<OtzariaSoftwareHeader />)
-    expect(screen.queryByRole('link', { name: /התחבר/ })).toBeNull()
-    expect(screen.queryByRole('button', { name: /החשבון של/ })).toBeNull()
-    expect(container.querySelector('[data-account-slot]')).toBeNull()
+    const { container } = render(<OtzariaSoftwareHeader wordmarkHandoff />)
+    expect(screen.getByRole('button', { name: /החשבון של/ })).toBeInTheDocument()
+    expect(container.querySelector('[data-account-slot]')).toHaveAttribute('data-state', 'user')
   })
 })
