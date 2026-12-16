@@ -318,6 +318,22 @@ test('כפול עם מידע חדש וגדר קוד בתיאור: הדיווח �
   assert.match(posted[1], /^<!-- app-report-triage -->[\s\S]*לחץ זיכרון/);
 });
 
+test('כפול עם < בכותרת והפענוח נכשל: ה-cron משלים רק את הפענוח, והדיווח לא נכתב שוב', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const orig = await post(report({ signature: { exceptionType: 'AppHang', frames: ['app.so+0xa0'] } }), { config: { ...config, triageSecret: null } });
+  const { body } = await post(report({ title: 'נתקע <div>', description: 'פרטים' }));
+  let posts = 0;
+  const failSecond = async (url, init = {}) => (init.method === 'POST' && String(url).endsWith('/comments') && ++posts === 2
+    ? new Response('{}', { status: 502 }) : fetchImpl(url, init));
+  await applyTriageDecision(body.reportId, decision({ verdict: 'duplicate', linkIssue: orig.body.issueNumber, commentOnLink: true }), deps({ fetchImpl: failSecond }));
+  await sync(new Date());
+  const posted = gh.comments.filter((c) => c.issue === orig.body.issueNumber).map((c) => c.body);
+  assert.equal(posted.length, 2);
+  assert.equal(posted.filter((b) => b.includes(`<!-- app-report: ${body.reportId} -->`)).length, 1);
+  assert.ok(!posted[0].includes('<!-- app-report-triage -->'));
+  assert.match(posted[1], /^<!-- app-report-triage -->/);
+});
+
 test('GitHub נכשל בפתיחה: ה-cron פותח עם הפענוח בגוף ה-issue, בלי תגובה נוספת', async (t) => {
   if (db.skip) return t.skip(db.skip);
   const { body } = await post(report());
