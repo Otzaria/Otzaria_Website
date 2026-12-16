@@ -15,7 +15,7 @@ test('prepares a complete page snapshot with one bounded editor request', async 
 })
 test('workspace shell caches fonts referenced only by stylesheets, including relative URLs', async () => {
   const put = vi.fn()
-  vi.stubGlobal('caches', { open: async () => ({ put }), delete: vi.fn() })
+  vi.stubGlobal('caches', { open: async () => ({ put, match: vi.fn() }), delete: vi.fn() })
   const fetch = vi.fn(async url => {
     if (url === '/library/books/offline-workspace') return { ok: true, url: location.origin + url, headers: new Headers({ 'content-type': 'text/html' }), text: async () => '<head><link rel="stylesheet" href="/_next/static/css/site.css"></head>' }
     const css = { ok: true, headers: new Headers({ 'content-type': 'text/css' }), clone: () => ({ text: async () => 'body{font:url(../media/font.woff2)} .icon{src:url(/fonts/icons.woff2)}' }) }

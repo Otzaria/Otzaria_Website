@@ -1,3 +1,4 @@
+import { offlineAsset } from './assets'
 import { pageKey, readRecord, rememberOwner, writeRecord } from './store'
 
 export const CACHE_PREFIX = 'otzaria-book-offline-v1-'
@@ -58,7 +59,8 @@ async function preparePageContents({ user, bookPath, pageNumber, book, data, ext
     while (urls.size > done.size) {
       const batch = [...urls].filter(url => !done.has(url)).slice(0, 6)
       await Promise.all(batch.map(async url => {
-        const res = await fetch(url, { cache: 'reload', signal: AbortSignal.timeout(20000) })
+        const asset = await offlineAsset(url, cache)
+        const res = asset.response || await fetch(url, { cache: 'reload', signal: AbortSignal.timeout(20000) })
         if (!res.ok || res.redirected || res.headers.get('content-type')?.includes('text/html')) throw new Error('הורדת קובצי העורך נכשלה. נסו שוב.')
         if (url.split('?')[0].endsWith('.css')) {
           const css = await res.clone().text()
@@ -66,7 +68,7 @@ async function preparePageContents({ user, bookPath, pageNumber, book, data, ext
             if (!match[1].startsWith('data:')) add(match[1], url)
           }
         }
-        await cache.put(url, res)
+        if (!asset.response) await asset.cache.put(url, res)
         done.add(url)
       }))
     }

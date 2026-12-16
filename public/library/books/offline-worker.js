@@ -1,6 +1,8 @@
 /* global self, caches */
 // Scope is /library/books/. Only explicitly prepared editor URLs have a fallback.
 // No API responses, authentication, book listings, or other website pages are cached.
+const STATIC_CACHE = 'otzaria-book-offline-static-v1'
+const sharedAsset = path => path.startsWith('/_next/static/') || /^\/fonts\/[^/]+\.[a-f0-9]{8,}\./.test(path)
 const PREFIX = 'otzaria-book-offline-v1-'
 const editorPath = path => /^\/library\/books\/[^/]+\/[1-9]\d*\/?$/.test(path)
 // מרכז העבודה המקומי (רשימת העמודים שהוכנו) — גם הוא נפתח מעותק מוכן כשאין רשת.
@@ -40,7 +42,8 @@ self.addEventListener('fetch', event => {
     const path = client && new URL(client.url).pathname
     const cache = path && offlinePath(path) && await preparedCache(shellKey(path))
     // Content-hashed assets remain usable after a deployment removes old chunks.
-    const cached = cache && await cache.match(request)
+    const cached = cache && (await cache.match(request) ||
+      (sharedAsset(url.pathname) && await (await caches.open(STATIC_CACHE)).match(request)))
     if (cached && url.pathname.startsWith('/_next/static/')) return cached
     try { return await fetch(request) } catch (error) {
       if (cached) return cached

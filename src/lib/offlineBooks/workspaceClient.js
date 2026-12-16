@@ -1,5 +1,6 @@
 // צד הדפדפן של מרכז העבודה המקומי: טעינת רשימת העמודים, הכנת עמודים בלי לפתוח את העורך,
 // ושמירת מעטפת מרכז העבודה עצמו כדי שייפתח גם בלי רשת (באתר ובאפליקציית שולחן העבודה).
+import { offlineAsset } from './assets'
 import { CACHE_PREFIX, ensureOfflineWorker, offlineSupported, preparePage } from './prepare'
 import { editorHref } from './workspace'
 
@@ -99,7 +100,8 @@ export async function prepareWorkspaceShell() {
     new DOMParser().parseFromString(html, 'text/html').querySelectorAll('script[src],link[rel="stylesheet"][href],link[as="font"][href]').forEach(el => add(el.getAttribute('src') || el.getAttribute('href')))
     performance.getEntriesByType('resource').forEach(entry => add(entry.name))
     for (const url of urls) {
-      const response = await fetch(url, { cache: 'reload', signal: AbortSignal.timeout(20000) })
+      const asset = await offlineAsset(url, cache)
+      const response = asset.response || await fetch(url, { cache: 'reload', signal: AbortSignal.timeout(20000) })
       if (!response.ok || response.redirected || response.headers.get('content-type')?.includes('text/html')) throw new Error('asset')
       if (new URL(url).pathname.endsWith('.css')) {
         const css = await response.clone().text()
@@ -110,7 +112,7 @@ export async function prepareWorkspaceShell() {
           }
         }
       }
-      await cache.put(url, response)
+      if (!asset.response) await asset.cache.put(url, response)
     }
     await cache.put(WORKSPACE_PATH, new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }))
     const previous = localStorage.getItem(WORKSPACE_CACHE_KEY)
