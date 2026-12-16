@@ -5,7 +5,7 @@ import PluginCategory from '@/models/PluginCategory'
 import { getStoreSettings } from '@/models/StoreSettings'
 import { formatPluginForPublic } from '@/lib/pluginSubmission'
 import {
-  LISTED_PLUGIN_FILTER,
+  getListedPluginFilter,
   fetchPublicPluginsByIds,
   orderByIds,
   orderCategoryPlugins,
@@ -93,9 +93,9 @@ export async function GET(request) {
 // דרך לנסח את התאימות כשאילתה (הטווח נבדק על כל רשומת גרסה בנפרד), ולכן נשלפים
 // שדות התאימות בלבד — בלי התיאורים שבתוך versions — והספירה מתבצעת בזיכרון.
 async function countPublicPlugins(appVersion) {
-  if (!appVersion) return Plugin.countDocuments(LISTED_PLUGIN_FILTER)
+  if (!appVersion) return Plugin.countDocuments(await getListedPluginFilter())
 
-  const docs = await Plugin.find(LISTED_PLUGIN_FILTER)
+  const docs = await Plugin.find(await getListedPluginFilter())
     .select('version compatibleWith maxAppVersion hasService versions.version versions.compatibleWith versions.maxAppVersion')
     .lean()
   return docs.filter((doc) => hasCompatibleVersion(doc, appVersion)).length

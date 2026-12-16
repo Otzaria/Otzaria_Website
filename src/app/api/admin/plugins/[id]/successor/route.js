@@ -53,8 +53,23 @@ export async function PUT(request, { params }) {
     }
 
     await Plugin.updateOne({ _id: plugin._id }, { $set: { supersededBy: successor ? successor._id : null } })
+    // Concurrent A→B and B→C (or B→A) can both pass the preflight check.
+    // Remove only links introduced since that check, then recheck our target.
+    // Conditional rollback cannot undo a newer administrator's choice.
+    let changed = false
+    if (successor) {
+      await Plugin.updateMany({ supersededBy: plugin._id }, { $set: { supersededBy: null } })
+      const stillValid = await Plugin.exists({ _id: successor._id, ...PUBLIC_PLUGIN_FILTER, supersededBy: null })
+      const stillLinked = await Plugin.exists({ _id: plugin._id, supersededBy: successor._id })
+      if (!stillValid || !stillLinked) {
+        await Plugin.updateOne({ _id: plugin._id, supersededBy: successor._id }, { $set: { supersededBy: null } })
+        changed = true
+      }
+    }
     invalidatePluginSearchIndex()
     revalidateNow(CACHE_TAGS.PLUGINS_PUBLIC)
+
+    if (changed) return NextResponse.json({ error: 'מצב התוסף המחליף השתנה. יש לרענן ולנסות שוב.' }, { status: 409 })
 
     return NextResponse.json({
       success: true,

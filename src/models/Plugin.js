@@ -138,7 +138,7 @@ const PluginSchema = new mongoose.Schema(
     suspendedByRole: { type: String, enum: ['owner', 'admin', null], default: null },
 
     // הרשומה הוחלפה בתוסף אחר בחנות (למשל מעבר למזהה חדש / לתוסף שירות). נקבע בניהול התוספים בלבד,
-    // דרך /api/admin/plugins/<id>/successor. רשומה מוחלפת אינה מופיעה בקטלוג (LISTED_PLUGIN_FILTER),
+    // דרך /api/admin/plugins/<id>/successor. רשומה מוחלפת אינה מופיעה בקטלוג (getListedPluginFilter),
     // ודף התוסף מפנה למחליף במקום להציע התקנה. ההורדה ובדיקת העדכונים ממשיכות לעבוד (צרכנים
     // חיצוניים), ובבדיקת העדכונים מצורפים פרטי המחליף. ראו src/lib/pluginSuccessor.js.
     supersededBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Plugin', default: null, index: true },

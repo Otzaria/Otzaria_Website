@@ -31,7 +31,7 @@ export async function buildPluginDetailPayload(plugin, id, version) {
     // הרשומה הוחלפה בתוסף אחר — הדף מפנה אליו במקום להציע התקנה. מחליף שאינו ציבורי כרגע
     // (מושהה, הוסתר) — כאילו אין מחליף, כדי לא להפנות לדף שאינו קיים.
     plugin.supersededBy
-      ? Plugin.findOne({ _id: plugin.supersededBy, ...PUBLIC_PLUGIN_FILTER }).select('name pluginUid').lean()
+      ? Plugin.findOne({ _id: plugin.supersededBy, ...PUBLIC_PLUGIN_FILTER, supersededBy: null }).select('name pluginUid').lean()
       : null
   ])
 

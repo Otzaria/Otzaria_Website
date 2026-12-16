@@ -50,7 +50,7 @@ export async function GET(request) {
     const successorIds = [...new Set(plugins.filter((p) => p.supersededBy).map((p) => String(p.supersededBy)))]
     const successors = successorIds.length === 0
       ? new Map()
-      : new Map((await Plugin.find({ _id: { $in: successorIds }, ...PUBLIC_PLUGIN_FILTER }).select('name pluginUid').lean())
+      : new Map((await Plugin.find({ _id: { $in: successorIds }, ...PUBLIC_PLUGIN_FILTER, supersededBy: null }).select('name pluginUid').lean())
         .map((doc) => [String(doc._id), doc]))
 
     const updates = resolvePluginUpdates(plugins, requests, appVersion, successors)
