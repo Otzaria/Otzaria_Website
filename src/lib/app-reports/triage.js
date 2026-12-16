@@ -3,7 +3,7 @@
  * הערת השירות, ובדיקת ההחלטה שהוא מחזיר. בלי תלות ב-service.js, שמייבא מכאן.
  */
 import AppReport from '../../models/AppReport.js';
-import { isCrashReport, isHangReport } from './issue-text.js';
+import { GITHUB_BODY_LIMIT, buildLinkedReportComment, canAppendTriage, isCrashReport, isHangReport } from './issue-text.js';
 import { resolveGithubToken } from '../github/botToken.js';
 import { DEFAULT_PRODUCT, isProductKey, productOf } from './products.js';
 import { IssueMovedError } from './github.js';
@@ -128,7 +128,16 @@ export async function runTriageFollowUp(reportId, github, deps) {
     const comments = f.summaryPosted ? [] : await client.listComments(loc.number);
     const marker = doc.triage.commentOnLink ? linkMarker(reportId, doc.triage.runs) : reportMarker(reportId);
     if (!f.summaryPosted && !comments.some((c) => c.body.includes(marker))) {
-      await client.createComment(loc.number, triageComment(reportId, doc.triage));
+      const decoded = triageComment(reportId, doc.triage);
+      // צירוף בלי פתיחה: הדיווח עצמו לא פורסם ב-issue. מפרסמים אותו פעם אחת, עם הפענוח כשאפשר
+      const reportText = doc.triage.commentOnLink && !comments.some((c) => c.body.includes(`<!-- app-report: ${reportId} -->`))
+        ? buildLinkedReportComment(doc) : null;
+      if (reportText && canAppendTriage(doc, { withTitle: true }) && reportText.length + decoded.length + 2 <= GITHUB_BODY_LIMIT) {
+        await client.createComment(loc.number, `${reportText}\n\n${decoded}`);
+      } else {
+        if (reportText) await client.createComment(loc.number, reportText);
+        await client.createComment(loc.number, decoded);
+      }
     }
     // שיוך רק לתקיעות וקריסות: דיווח ידני נשאר בלי שיוך
     if (f.assign && (isHangReport(doc) || isCrashReport(doc))) await client.addAssignees(loc.number, [deps.config.triageAssignee]);
