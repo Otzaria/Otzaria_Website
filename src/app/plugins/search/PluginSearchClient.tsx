@@ -298,7 +298,7 @@ export default function PluginSearchClient({ initialQuery, initialSection = 'ver
                 : 'נסה ניסוח אחר, או עיין ברשימה המלאה של כל התוספים.'}
               actions={otherSectionTotal > 0 ? (
                 <Button variant="tonal" onClick={() => changeSection(otherSection)} iconEnd="chevron_left">
-                  {otherSection === 'independent' ? 'לתוצאות בתוספים העצמאיים' : 'לתוצאות בהרחבות לאוצריא'}
+                  {otherSection === 'independent' ? 'לתוצאות בהרחבות' : 'לתוצאות בתוספים'}
                 </Button>
               ) : (
                 <Button href="/plugins/all" variant="tonal" iconEnd="chevron_left">

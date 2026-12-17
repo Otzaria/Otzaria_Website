@@ -28,7 +28,7 @@ const plugin: Plugin = {
 
 describe('PluginHero', () => {
   it('מדור החנות: מאומת — סימן ירוק בלי ההודעה; לא מאומת — ההודעה הקבועה, ונקודה אדומה לתוכן תורני מבינה מלאכותית', () => {
-    const notice = /תוספים אלה אינם חלק מאוצריא/
+    const notice = /הרחבות אלה אינן חלק מאוצריא/
     const { rerender } = render(<PluginHero plugin={{ ...plugin, isVerified: true, aiTorahContent: true }} titleId="t" actions={null} />)
     expect(screen.getByText('אומת ואושר על ידי אוצריא')).toBeInTheDocument()
     expect(screen.queryByText(notice)).toBeNull()

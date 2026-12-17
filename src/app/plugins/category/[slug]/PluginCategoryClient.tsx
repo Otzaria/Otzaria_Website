@@ -121,7 +121,7 @@ export default function PluginCategoryClient({ category, notFound }: PluginCateg
               description="תוספי הקטגוריה נמצאים במדור השני של החנות."
               actions={
                 <Button variant="tonal" onClick={() => setSection(otherSection)} iconEnd="chevron_left">
-                  {otherSection === 'independent' ? 'לתוספים העצמאיים' : 'להרחבות לאוצריא'}
+                  {otherSection === 'independent' ? 'להרחבות' : 'לתוספים'}
                 </Button>
               }
             />

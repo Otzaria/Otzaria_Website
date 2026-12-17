@@ -30,7 +30,7 @@ import type { Plugin } from './types'
  * האייקון (hero: 96 → 120 → 168, bleed — השוליים הלבנים המובנים באייקונים נחתכים מעט) alt="" — השם
  * כתוב ב-h1 שלצדו. priority — מועמד ל-LCP. שם ותיאור — טקסט המפתח: dir="auto" ויישור לימין.
  * מדור החנות (src/lib/pluginSections.js): סימן האמון בשורת התגים, ותוסף שלא אומת — ההודעה הקבועה
- * של התוספים העצמאיים בשורה שקטה מעל ההורדה.
+ * של ההרחבות בשורה שקטה מעל ההורדה.
  */
 export default function PluginHero({ plugin, titleId, actions, secondaryActions, media, className }: {
   plugin: Plugin

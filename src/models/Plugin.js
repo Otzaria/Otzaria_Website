@@ -80,7 +80,7 @@ const PluginSchema = new mongoose.Schema(
     approvedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     approvedAt: { type: Date },
 
-    // "הרחבה לאוצריא": תוצרי ההפצה (גרסה + SHA-256 של הקובץ) שמנהל תוספים אימת
+    // "תוסף מאומת": תוצרי ההפצה (גרסה + SHA-256 של הקובץ) שמנהל תוספים אימת
     // (/api/admin/plugins/<id>/verification). קובץ חדש אינו מאומת אלא אם המנהל המאשר העביר אליו את האימות.
     verifiedArtifacts: [{
       _id: false,
@@ -90,7 +90,7 @@ const PluginSchema = new mongoose.Schema(
       verifiedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null }
     }],
     // נגזר: התוצר הנוכחי ב-verifiedArtifacts (src/lib/pluginVerifiedArtifacts.js); מחושב מחדש בכל שינוי.
-    // אחרת התוסף במדור "תוספים עצמאיים". ראו src/lib/pluginSections.js.
+    // אחרת התוסף במדור "הרחבות". ראו src/lib/pluginSections.js.
     isVerified: { type: Boolean, default: false, index: true },
     // האימות האחרון — לתצוגה
     verifiedAt: { type: Date, default: null },

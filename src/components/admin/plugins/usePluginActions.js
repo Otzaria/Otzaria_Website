@@ -241,7 +241,7 @@ export function usePluginActions({ data, toast, confirm, openApprove, openEdit, 
     }
   }, [track, toast, openEdit, fail])
 
-  // אימות ("הרחבה לאוצריא") וסימון התוכן התורני מבינה מלאכותית — נשמר מיד, בשתי הרשימות
+  // אימות ("תוסף מאומת") וסימון התוכן התורני מבינה מלאכותית — נשמר מיד, בשתי הרשימות
   const setMarks = useCallback(async (plugin, marks) => {
     try {
       const res = await track([plugin._id], () => api.setPluginMarks(plugin._id, marks))

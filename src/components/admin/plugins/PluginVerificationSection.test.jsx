@@ -4,13 +4,13 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import PluginVerificationSection from './PluginVerificationSection'
 
 describe('PluginVerificationSection', () => {
-  test('תוסף שלא אומת: "אמת כהרחבה לאוצריא" שולח isVerified=true', () => {
+  test('תוסף שלא אומת: "אמת כתוסף" שולח isVerified=true', () => {
     const onSave = vi.fn()
     const plugin = { _id: 'p1', isVerified: false, aiTorahContent: false }
     render(<PluginVerificationSection plugin={plugin} busy={false} onSave={onSave} />)
     expect(screen.getByRole('heading', { name: 'מדור בחנות' })).toBeInTheDocument()
-    expect(screen.getByText('תוספים עצמאיים')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'אמת כהרחבה לאוצריא' }))
+    expect(screen.getByText('הרחבות')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'אמת כתוסף' }))
     expect(onSave).toHaveBeenCalledWith(plugin, { isVerified: true })
   })
 
@@ -18,7 +18,7 @@ describe('PluginVerificationSection', () => {
     const onSave = vi.fn()
     const plugin = { _id: 'p1', isVerified: true, verifiedAt: '2026-12-01T00:00:00Z', verifiedBy: { name: 'מנהל א' }, aiTorahContent: false }
     render(<PluginVerificationSection plugin={plugin} busy={false} onSave={onSave} />)
-    expect(screen.getByText('הרחבות לאוצריא')).toBeInTheDocument()
+    expect(screen.getByText('תוספים')).toBeInTheDocument()
     expect(screen.getByText('מנהל א')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'בטל את האימות' }))
     expect(onSave).toHaveBeenLastCalledWith(plugin, { isVerified: false })
@@ -30,7 +30,7 @@ describe('PluginVerificationSection', () => {
 
   test('בזמן בקשה פתוחה — הפקדים מושבתים', () => {
     render(<PluginVerificationSection plugin={{ _id: 'p1' }} busy onSave={vi.fn()} />)
-    expect(screen.getByRole('button', { name: 'אמת כהרחבה לאוצריא' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'אמת כתוסף' })).toBeDisabled()
     expect(screen.getByRole('switch')).toBeDisabled()
   })
 
@@ -41,7 +41,7 @@ describe('PluginVerificationSection', () => {
     expect(screen.getByText(/הקובץ הנוכחי לא אומת/)).toHaveTextContent('1.0.0')
     fireEvent.click(screen.getByRole('button', { name: 'בטל את האימות של הגרסאות הקודמות' }))
     expect(onSave).toHaveBeenLastCalledWith(plugin, { isVerified: false })
-    fireEvent.click(screen.getByRole('button', { name: 'אמת כהרחבה לאוצריא' }))
+    fireEvent.click(screen.getByRole('button', { name: 'אמת כתוסף' }))
     expect(onSave).toHaveBeenLastCalledWith(plugin, { isVerified: true })
   })
 })

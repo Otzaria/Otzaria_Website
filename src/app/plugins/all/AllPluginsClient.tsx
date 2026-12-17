@@ -245,9 +245,9 @@ export default function AllPluginsClient({ plugins: allPlugins }: AllPluginsClie
               <EmptyState
                 as="h3"
                 icon="verified"
-                title="בקרוב יופיעו כאן הרחבות לאוצריא"
-                description="צוות אוצריא בודק תוספים ומאשר אותם למדור הזה. בינתיים אפשר לעיין בתוספים העצמאיים."
-                actions={<Button variant="tonal" onClick={() => setSection('independent')} iconEnd="chevron_left">לתוספים העצמאיים</Button>}
+                title="בקרוב יופיעו כאן תוספים"
+                description="צוות אוצריא בודק תוספים ומאשר אותם למדור הזה. בינתיים אפשר לעיין בהרחבות."
+                actions={<Button variant="tonal" onClick={() => setSection('independent')} iconEnd="chevron_left">להרחבות</Button>}
               />
             ) : plugins.length === 0 ? (
               <EmptyState

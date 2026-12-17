@@ -25,7 +25,7 @@ import {
 // (לא בהכרח האחרונה), ותוספים שאין להם אף גרסה תואמת מושמטים. כך צרכן שמציג
 // את הרשימה ומתקין מ-downloadUrl מקבל תמיד משהו שיעבוד אצלו.
 //
-// ?section=verified|independent — רק "הרחבות לאוצריא" (isVerified) או רק התוספים העצמאיים.
+// ?section=verified|independent — רק "תוספים" (isVerified) או רק "הרחבות".
 // בלי הפרמטר — כל התוספים, כמו קודם (גרסאות ישנות של תוסף החנות). ראו src/lib/pluginSections.js.
 export async function GET(request) {
   try {

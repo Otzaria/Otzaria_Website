@@ -29,15 +29,15 @@ describe('AllPluginsClient — מדורים', () => {
     render(<AllPluginsClient plugins={PLUGINS} />)
     expect(names()).toEqual(['תוסף v'])
     const radios = within(screen.getByRole('radiogroup', { name: 'מדורי החנות' })).getAllByRole('radio')
-    expect(radios.map((r) => r.textContent)).toEqual(['הרחבות לאוצריא (1)', 'תוספים עצמאיים (2)'])
+    expect(radios.map((r) => r.textContent)).toEqual(['תוספים (1)', 'הרחבות (2)'])
   })
 
-  it('מעבר לעצמאיים: הרשימה, ההודעה הקבועה והמקרא מתחלפים; הכתובת נשמרת גם כשמסננים', () => {
+  it('מעבר להרחבות: הרשימה, ההודעה הקבועה והמקרא מתחלפים; הכתובת נשמרת גם כשמסננים', () => {
     render(<AllPluginsClient plugins={PLUGINS} />)
-    fireEvent.click(screen.getByRole('radio', { name: /תוספים עצמאיים/ }))
+    fireEvent.click(screen.getByRole('radio', { name: /הרחבות/ }))
     expect(names()).toEqual(['תוסף r', 'תוסף i'])
     expect(window.location.search).toBe('?section=independent')
-    expect(screen.getByText(/תוספים אלה אינם חלק מאוצריא/)).toBeInTheDocument()
+    expect(screen.getByText(/הרחבות אלה אינן חלק מאוצריא/)).toBeInTheDocument()
     expect(screen.getByRole('list', { name: 'מקרא הסימנים' })).toHaveTextContent('תוכן תורני שנכתב בבינה מלאכותית ולא אומת')
     fireEvent.change(screen.getByRole('combobox', { name: /סטטוס|יציבות/ }), { target: { value: 'beta' } })
     expect(replace).toHaveBeenLastCalledWith(expect.stringContaining('section=independent'), { scroll: false })

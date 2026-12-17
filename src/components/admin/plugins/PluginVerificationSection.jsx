@@ -8,7 +8,7 @@ import { TrustDotGlyph } from '@/components/plugins/sections/PluginTrustDot'
 import { PLUGIN_SECTION_TEXTS, pluginDot } from '@/lib/pluginSections'
 
 /**
- * "מדור בחנות" במגירת התוסף: אימות הקובץ הנוכחי כהרחבה לאוצריא (או ביטול האימות של כל הגרסאות), ותיקון
+ * "מדור בחנות" במגירת התוסף: אימות הקובץ הנוכחי כתוסף מאומת (או ביטול האימות של כל הגרסאות), ותיקון
  * ההצהרה על תוכן תורני שנכתב בבינה מלאכותית. נשמר מיד (PUT /api/admin/plugins/<id>/verification).
  * קובץ חדש (עדכון של המפתח) אינו מאומת עד שמאמתים אותו כאן או באישור העדכון.
  *
@@ -38,7 +38,7 @@ export default function PluginVerificationSection({ plugin, busy, onSave }) {
                 </>
               ) : earlierVersions.length > 0 ? (
                 <>הקובץ הנוכחי לא אומת. אומתו בעבר: <bdi dir="ltr">{earlierVersions.join(', ')}</bdi>.</>
-              ) : 'לא אומת. מוצג למשתמשים עם ההודעה הקבועה של התוספים העצמאיים.'}
+              ) : 'לא אומת. מוצג למשתמשים עם ההודעה הקבועה של ההרחבות.'}
             </p>
           </div>
         </div>
@@ -50,7 +50,7 @@ export default function PluginVerificationSection({ plugin, busy, onSave }) {
           disabled={busy}
           className="self-start"
         >
-          {verified ? 'בטל את האימות' : 'אמת כהרחבה לאוצריא'}
+          {verified ? 'בטל את האימות' : 'אמת כתוסף'}
         </Button>
         {earlierVersions.length > 0 && (
           <Button
