@@ -13,9 +13,15 @@ export const listPlugins = (status) => requestJson(`/api/admin/plugins?status=${
 export const listCategories = () => requestJson('/api/admin/plugin-categories', { fallback: 'לא הצלחנו לטעון את הקטגוריות.' })
 
 /** אישור; לתוסף חדש — גם שיבוץ לקטגוריות והוספה לנבחרים (בשרת, יחד עם האישור) */
-export const approvePlugin = (id, { categoryIds = [], addToFeatured = false } = {}) => requestJson(plugin(id), {
+/** verifyNewVersion — באישור עדכון של תוסף מאומת: גם הקובץ החדש מאומת */
+export const approvePlugin = (id, { categoryIds = [], addToFeatured = false, verifyNewVersion = false } = {}) => requestJson(plugin(id), {
   method: 'PATCH',
-  body: { action: 'approve', ...(categoryIds.length > 0 ? { categoryIds } : {}), ...(addToFeatured ? { addToFeatured: true } : {}) },
+  body: {
+    action: 'approve',
+    ...(categoryIds.length > 0 ? { categoryIds } : {}),
+    ...(addToFeatured ? { addToFeatured: true } : {}),
+    ...(verifyNewVersion ? { verifyNewVersion: true } : {}),
+  },
   fallback: 'לא הצלחנו לאשר את התוסף.',
   timeoutMs: 120000,
 })
