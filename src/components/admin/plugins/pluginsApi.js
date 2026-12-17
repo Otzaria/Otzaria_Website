@@ -49,6 +49,13 @@ export const deleteVersion = (id, version) => requestJson(`${plugin(id)}/version
 /** טופס העריכה (PluginEditModal) — הנתונים שלו */
 export const loadEditData = (id) => requestJson(`${plugin(id)}/edit`, { fallback: 'לא הצלחנו לפתוח את העריכה.' })
 
+/** מדור החנות וסימני האמון: { isVerified?, aiTorahContent? } (src/lib/pluginSections.js) */
+export const setPluginMarks = (id, marks) => requestJson(`${plugin(id)}/verification`, {
+  method: 'PUT',
+  body: marks,
+  fallback: 'isVerified' in marks ? 'לא הצלחנו לעדכן את האימות.' : 'לא הצלחנו לעדכן את הסימון.',
+})
+
 export const loadRatings = (id) => requestJson(`${plugin(id)}/ratings`, { fallback: 'לא הצלחנו לטעון את הדירוגים.' })
 
 /** @param {'hide' | 'unhide'} action */
