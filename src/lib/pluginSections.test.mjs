@@ -18,7 +18,6 @@ import {
   presentDotKinds,
   readPluginSectionParam,
   readYesNoFormValue,
-  trustMarksChanged,
   withPluginMarks,
   withPluginSection
 } from './pluginSections.js'
@@ -73,43 +72,37 @@ test('כלל הנקודה: מאומת גובר; אדום רק לתוכן תור�
   assert.deepEqual(presentDotKinds([{}]), [])
 })
 
-test('בדיקת העדכונים: כל רשומה (גם hasUpdate:false) מקבלת את שני השדות', () => {
+test('בדיקת העדכונים: כל רשומה (גם hasUpdate:false) — הסימנים ואסימון הגרסה המותקנת; עדכון — גם של היעד', () => {
   const plugins = [
     { _id: id('a'), isVerified: true, aiTorahContent: false },
-    { _id: id('b'), aiTorahContent: true }
+    { _id: id('b'), aiTorahContent: true },
+    { _id: id('c') }
+  ]
+  const requests = [
+    { uid: 'org.a', installedVersion: '1.0.0' },
+    { uid: 'org.b', installedVersion: '3.0.0' },
+    { uid: 'org.c', installedVersion: '0.5.0' }
   ]
   const updates = [
     { uid: 'org.a', id: 'a', hasUpdate: true, version: '2.0.0' },
     { uid: 'org.b', id: 'b', hasUpdate: false, incompatible: { latestVersion: '3.0.0' } },
     { uid: 'org.c', id: 'c', hasUpdate: false, requiresServiceCheck: true }
   ]
-  const tokenFor = (plugin) => `token-${plugin._id.toString()}`
-  assert.deepEqual(withPluginMarks(updates, plugins, tokenFor), [
-    { uid: 'org.a', id: 'a', hasUpdate: true, version: '2.0.0', isVerified: true, aiTorahContent: false, trustToken: 'token-a' },
-    { uid: 'org.b', id: 'b', hasUpdate: false, incompatible: { latestVersion: '3.0.0' }, isVerified: false, aiTorahContent: true, trustToken: 'token-b' },
-    { uid: 'org.c', id: 'c', hasUpdate: false, requiresServiceCheck: true, isVerified: false, aiTorahContent: false, trustToken: null }
+  const tokenFor = (plugin, version) => `token-${plugin._id.toString()}@${version}`
+  assert.deepEqual(withPluginMarks(updates, plugins, requests, tokenFor), [
+    { uid: 'org.a', id: 'a', hasUpdate: true, version: '2.0.0', isVerified: true, aiTorahContent: false, trustToken: 'token-a@1.0.0', targetTrustToken: 'token-a@2.0.0' },
+    { uid: 'org.b', id: 'b', hasUpdate: false, incompatible: { latestVersion: '3.0.0' }, isVerified: false, aiTorahContent: true, trustToken: 'token-b@3.0.0' },
+    { uid: 'org.c', id: 'c', hasUpdate: false, requiresServiceCheck: true, isVerified: false, aiTorahContent: false, trustToken: 'token-c@0.5.0' }
   ])
-  assert.equal(withPluginMarks(updates, plugins)[0].trustToken, null)
+  const withoutKey = withPluginMarks(updates, plugins, requests)
+  assert.equal(withoutKey[0].trustToken, null)
+  assert.equal(withoutKey[0].targetTrustToken, null)
 })
 
-test('trustMarksChanged: רק שינוי בפועל של אחד הסימנים', () => {
-  assert.equal(trustMarksChanged({ isVerified: false }, { isVerified: true }), true)
-  assert.equal(trustMarksChanged({ isVerified: true }, { isVerified: true, verifiedAt: new Date() }), false)
-  assert.equal(trustMarksChanged({}, { aiTorahContent: false }), false)
-  assert.equal(trustMarksChanged({}, { aiTorahContent: true }), true)
-})
-
-test('עדכון של מנהל: בוליאניים בלבד; אימות רושם מתי ומי, וביטול מנקה', () => {
-  const now = new Date('2026-12-17T10:00:00Z')
-  assert.deepEqual(parsePluginMarksUpdate({ isVerified: true }, { userId: 'admin1', now }), {
-    set: { isVerified: true, verifiedAt: now, verifiedBy: 'admin1' }
-  })
-  assert.deepEqual(parsePluginMarksUpdate({ isVerified: false }, { userId: 'admin1', now }), {
-    set: { isVerified: false, verifiedAt: null, verifiedBy: null }
-  })
-  // קביעה של מנהל נעולה מפני עריכת המפתח (aiTorahContentSetByAdmin)
-  assert.deepEqual(parsePluginMarksUpdate({ aiTorahContent: true }, { userId: 'admin1', now }), {
-    set: { aiTorahContent: true, aiTorahContentSetByAdmin: true }
+test('עדכון של מנהל: בוליאניים בלבד', () => {
+  assert.deepEqual(parsePluginMarksUpdate({ isVerified: true }), { marks: { isVerified: true } })
+  assert.deepEqual(parsePluginMarksUpdate({ isVerified: false, aiTorahContent: true, other: 1 }), {
+    marks: { isVerified: false, aiTorahContent: true }
   })
   assert.ok(parsePluginMarksUpdate({ isVerified: 'true' }).error)
   assert.ok(parsePluginMarksUpdate({ aiTorahContent: 1 }).error)

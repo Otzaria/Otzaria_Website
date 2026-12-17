@@ -34,9 +34,11 @@ import ServicePluginReview from '@/models/ServicePluginReview'
 import { ACTIVE_STATUSES } from '@/lib/servicePlugins/policy'
 import { deleteReviewFiles } from '@/lib/servicePlugins/storage'
 import { isServicePlugin, serviceBlockedBody } from '@/lib/servicePlugins/existingPaths'
+import { carryVerification, deriveIsVerified, settleTrustMarks, trustMarksState } from '@/lib/pluginVerifiedArtifacts'
 
 // PATCH /api/admin/plugins/[id]  body: { action: 'approve' | 'unapprove' | 'suspend' | 'resume' }
 // באישור נתמך גם categoryIds אופציונלי — שיבוץ התוסף לקטגוריות החנות מיד עם האישור.
+// verifyNewVersion: true — באישור עדכון של תוסף מאומת, גם הקובץ החדש מאומת. בלעדיו הקובץ החדש אינו מאומת.
 // suspend/resume: השהיית התוסף מהחנות והחזרתו (ראו src/lib/pluginVisibility.js).
 // (פעולות pin/unpin בוטלו ב-31/07/2026 — הוחלפו ב"תוספים נבחרים" ב-store-settings.)
 export async function PATCH(request, { params }) {
@@ -108,6 +110,9 @@ export async function PATCH(request, { params }) {
         const pending = plugin.pendingUpdate
         const pluginId = plugin._id.toString()
         const pluginDir = await ensurePluginDir(pluginId)
+        const trustBefore = trustMarksState(plugin)
+        const trustMarksUpdatedAt = plugin.trustMarksUpdatedAt ?? null
+        const wasVerified = deriveIsVerified(plugin)
 
         // עליית גרסה ממש → מארכבים את הגרסה החיה היוצאת להיסטוריה לפני הדריסה.
         // עדכון באותה גרסה (תיקון ללא שינוי מספר) דורס ואינו נשמר בהיסטוריה.
@@ -188,12 +193,20 @@ export async function PATCH(request, { params }) {
           plugin.screenshots = pending.screenshots || []
         }
 
+        const now = new Date()
+        if (body.verifyNewVersion === true) {
+          carryVerification(plugin, { wasVerified, userId: session.user.id, now })
+        }
+        Object.assign(plugin, settleTrustMarks(trustBefore, plugin, now))
+        // אימות מקביל (verification route) בין הקריאה לשמירה — 409 במקום iat שאינו עולה
+        plugin.$where = { ...plugin.$where, trustMarksUpdatedAt }
+
         plugin.pendingUpdate = null
         plugin.pendingChangeSummary = []
         plugin.submissionType = 'new'
         plugin.isApproved = true
         plugin.approvedBy = session.user.id
-        plugin.approvedAt = new Date()
+        plugin.approvedAt = now
         await plugin.save()
         await deletePendingPluginDir(pluginId).catch(() => {})
 

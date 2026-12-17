@@ -33,6 +33,7 @@ import { sendPluginReportNoticeIfNeeded } from '@/lib/systemMessages'
 import { isServicePlugin, serviceBlockedBody, serviceManageUrl } from '@/lib/servicePlugins/existingPaths'
 import { getServicePluginConfig } from '@/lib/servicePlugins/config'
 import { readYesNoFormValue } from '@/lib/pluginSections'
+import { settleTrustMarks, trustMarksState } from '@/lib/pluginVerifiedArtifacts'
 import {
   MAX_IMAGE_BYTES,
   MAX_PLUGIN_BYTES,
@@ -559,6 +560,9 @@ export async function PUT(request, { params }, { asOwner = false } = {}) {
 
     let pendingApproval = false
     let message = 'השינויים נשמרו בהצלחה.'
+    // סימני האמון לפני העריכה: קובץ או גרסה חדשים אינם מאומתים (src/lib/pluginVerifiedArtifacts.js)
+    const trustBefore = trustMarksState(plugin)
+    plugin.$where.trustMarksUpdatedAt = plugin.trustMarksUpdatedAt ?? null
 
     {
       // עדכון חי של תוסף שכבר פומבי + עליית גרסה ממש → מארכבים את הגרסה היוצאת
@@ -610,9 +614,12 @@ export async function PUT(request, { params }, { asOwner = false } = {}) {
       // ערך שמנהל קבע נעול מפני המפתח. isVerified אינו נקרא מהטופס: עריכה לא קובעת ולא מאפסת אותו.
       const aiTorahContent = readYesNoFormValue(formData.get('aiTorahContent'))
       if (aiTorahContent !== null && (isAdmin || !plugin.aiTorahContentSetByAdmin)) {
-        if (aiTorahContent !== (plugin.aiTorahContent === true)) plugin.trustMarksUpdatedAt = new Date()
         plugin.aiTorahContent = aiTorahContent
         if (isAdmin) plugin.aiTorahContentSetByAdmin = true
+      }
+      Object.assign(plugin, settleTrustMarks(trustBefore, plugin))
+      if (trustBefore.isVerified && !plugin.isVerified) {
+        message += '\n(התוסף כבר אינו מסומן כמאומת: הגרסה החדשה תאומת רק אחרי בדיקה של צוות אוצריא.)'
       }
       plugin.pendingUpdate = null
       plugin.pendingChangeSummary = []
