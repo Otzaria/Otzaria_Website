@@ -146,6 +146,8 @@ export default function PluginEditModal({ plugin, endpoint, onClose, onSuccess }
     homepage: plugin.homepage || ''
   })
 
+  // המרה לתוסף שירות (חד-כיוונית): התיבה מוצגת רק כשהתכונה דלוקה בשרת (serviceEnabled מ-GET העריכה)
+  const [requiresService, setRequiresService] = useState(false)
   const [pluginFile, setPluginFile] = useState(null)
   const [imageFile, setImageFile] = useState(null)
   const [screenshotFiles, setScreenshotFiles] = useState([])
@@ -314,6 +316,7 @@ export default function PluginEditModal({ plugin, endpoint, onClose, onSuccess }
       data.append('requiresNetwork', formData.requiresNetwork ? 'true' : 'false')
       data.append('tags', JSON.stringify(normalizeTagList(formData.tags)))
       data.append('homepage', formData.homepage)
+      if (plugin.serviceEnabled && requiresService) data.append('requiresService', 'true')
 
       if (pluginFile) {
         data.append('pluginFile', pluginFile)
@@ -339,6 +342,11 @@ export default function PluginEditModal({ plugin, endpoint, onClose, onSuccess }
         throw new Error(result.error || 'שגיאה בעדכון התוסף')
       }
 
+      // הפך לתוסף שירות — ממשיכים לדף הגשת השירות (מקור, מתקינים, פרטי זיהוי והסרה), כמו אחרי העלאה חדשה
+      if (result.serviceSubmissionUrl === `/plugins/${plugin._id}/service`) {
+        window.location.assign(result.serviceSubmissionUrl)
+        return
+      }
       onSuccess?.(result)
     } catch (error) {
       // דיאלוג מודאלי חוסם — לא נעלם עד שלוחצים אישור, כדי שניתן יהיה לקרוא הודעות שגיאה ארוכות
@@ -431,6 +439,15 @@ export default function PluginEditModal({ plugin, endpoint, onClose, onSuccess }
               </div>
             </>
           )}
+          {plugin.serviceEnabled && (
+            <CheckboxField
+              id="edit-requires-service"
+              checked={requiresService}
+              onChange={setRequiresService}
+              label="דורש שירות חיצוני"
+              description="השמירה ממירה את התוסף לתוסף שירות ומסתירה אותו מהחנות עד לפרסום אחרי בדיקה. רק מעלה התוסף יכול להגיש את הקבצים בדף השירות. את קובץ התוסף מגישים בדף השירות (לא בחלון זה), ולתוסף שכבר פורסם נדרשת שם גרסה גבוהה יותר. ההמרה קבועה, ואחריה זמינות להורדה רק גרסאות שעברו בדיקת שירות."
+            />
+          )}
           <FormField id="edit-description" label="תיאור מלא" required>
             <textarea
               value={formData.description}
@@ -463,6 +480,7 @@ export default function PluginEditModal({ plugin, endpoint, onClose, onSuccess }
               <>
                 {plugin.pluginFileName && <p>קובץ נוכחי: <bdi dir="ltr">{plugin.pluginFileName}</bdi></p>}
                 {isAdmin && <p>למנהל, החלפת הקובץ אינה משנה אוטומטית את השדות הידניים. ניתן לשמור על אותה גרסה אך לא לשנמך, והמזהה (id) ב-manifest.json חייב להישאר זהה.</p>}
+                {requiresService && <p>בהמרה לתוסף שירות אין להעלות קובץ כאן; הוא מוגש בדף השירות.</p>}
                 {!isAdmin && <p>אם מעלים קובץ חדש, הגרסה תזוהה אוטומטית מ-manifest.json ועליה להיות גבוהה מהגרסה הנוכחית ({originalVersion}). המזהה (id) חייב להישאר זהה.</p>}
               </>
             }

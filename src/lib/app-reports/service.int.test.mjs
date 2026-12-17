@@ -104,6 +104,85 @@ test('דיווח ידני: issue נוצר עם תוויות ומרקרים, בל
   assert.equal(await loadReportFile(body.reportId, 'other', readFile), null);
 });
 
+test('GitHub איטי: התשובה חוזרת אחרי תקרת ההמתנה עם issuePending, והפרסום ממשיך ברקע בלי issue כפול', { timeout: 10000 }, async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const body = manual();
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const slowFetch = async (...args) => { entered.resolve(); await release.promise; return gh.fetch(...args); };
+  let doc;
+  try {
+    // GitHub לא ישוחרר עד לקבלת התשובה: אין תלות במהירות המכונה או בחלון צר של מילישניות.
+    const res = await post(body, { deps: { fetchImpl: slowFetch, publishWaitMs: 50 } });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.issuePending, true);
+    assert.equal(res.body.issueNumber, null);
+    await entered.promise;
+    const retry = await post(body);
+    assert.equal(retry.body.duplicate, true);
+    assert.equal(retry.body.issuePending, true);
+    assert.equal((await runAppReportsSync(syncDeps())).pending.attempted, 0);
+    assert.equal(gh.issues.size, 0);
+  } finally {
+    release.resolve();
+    for (let i = 0; i < 100; i++) {
+      doc = await AppReport.findOne({ reportId: body.reportId }).lean();
+      if (!doc.issuePending) break;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+  }
+  assert.equal(doc.issuePending, false);
+  assert.equal(doc.issueNumber, 100);
+  assert.equal(gh.calls.filter((c) => c.method === 'POST' && c.path.endsWith('/issues')).length, 1);
+
+  const again = await post(body);
+  assert.equal(again.body.duplicate, true);
+  assert.equal(again.body.issueNumber, 100);
+});
+
+test('תקרת הפרסום: כשל בקריאה חוזרת מהמסד אינו מבטל אישור של דיווח שכבר נשמר', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const body = manual();
+  const release = Promise.withResolvers();
+  const originalFindOne = AppReport.findOne.bind(AppReport);
+  const readback = t.mock.method(AppReport, 'findOne', (...args) => {
+    const query = originalFindOne(...args);
+    const lean = query.lean.bind(query);
+    query.lean = (...options) => {
+      // קריאות הקליטה (exists) והמוצר נשארות מול Mongo אמיתי. רק קריאת
+      // המסמך המלא אחרי תחילת הפרסום נכשלת, למשל כשחיבור למסד אבד.
+      if (args[0]?.reportId === body.reportId && !query.projection()) {
+        return Promise.reject(new Error('receipt readback unavailable'));
+      }
+      return lean(...options);
+    };
+    return query;
+  });
+  let res;
+  try {
+    res = await post(body, { deps: {
+      publishWaitMs: 50,
+      fetchImpl: async (...args) => { await release.promise; return gh.fetch(...args); },
+    } });
+  } finally {
+    readback.mock.restore();
+    release.resolve();
+  }
+  // ממתינים לסיום הפרסום גם כשהבדיקה נכשלת, כדי שלא יכתוב למסד של הבדיקה הבאה.
+  let saved;
+  for (let i = 0; i < 100; i++) {
+    saved = await AppReport.findOne({ reportId: body.reportId }).lean();
+    if (!saved.issuePending) break;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.equal(saved.issuePending, false);
+  assert.equal(saved.issueNumber, 100);
+  assert.equal(res.status, 200);
+  assert.equal(res.body.issuePending, true);
+  assert.equal(res.body.issueNumber, null);
+  assert.equal(gh.issues.size, 1);
+});
+
 test('idempotency: אותו reportId ותוכן זהה → duplicate בלי קריאות GitHub; תוכן שונה → 409', async (t) => {
   if (db.skip) return t.skip(db.skip);
   const body = manual();
@@ -261,7 +340,9 @@ test('issue שנסגר ואז נמחק: 404/410 לפני או אחרי cron → 
         if (syncBeforeReport) {
           await runAppReportsSync(deps);
           const old = await AppReport.findOne({ reportId: a.body.reportId }).lean();
-          assert.equal(old.issueStateReason, null);
+          // 404/410 בסנכרון אינו "נסגר" (ייתכן שהועבר לריפו בלי גישה): המצב נשמר, ומסומן לבדיקה
+          assert.equal(old.issueStateReason, 'completed');
+          assert.equal(old.issueLocationStatus, 'needs-reconcile');
         }
         const b = await post(crash({ appVersion: '0.9.98+99802', description: 'אחרי מחיקת ה-issue' }), { deps: { fetchImpl } });
         assert.equal(b.status, 200);
@@ -416,7 +497,7 @@ test('תור הממתינים לפי מועד הניסיון האחרון — ד
 
 test('סגירה: מייל פעם אחת לכל מדווח עם מייל שלא הוסר; פתיחה מחדש מאפסת', async (t) => {
   if (db.skip) return t.skip(db.skip);
-  const a = await post(crash({ trigger: 'crash_prompt', reporterEmail: 'one@example.com' }));
+  const a = await post(crash({ trigger: 'crash_prompt', reporterEmail: 'one@example.com', description: 'קרס כשפתחתי ספר' }));
   await post(crash({ trigger: 'crash_prompt', reporterEmail: 'ONE@example.com', description: 'שוב' }));
   await post(crash());
   const d = await post(crash({ trigger: 'crash_prompt', reporterEmail: 'gone@example.com', description: 'שלישי' }));
@@ -432,8 +513,11 @@ test('סגירה: מייל פעם אחת לכל מדווח עם מייל שלא 
   assert.equal(s1.states.notified, 1);
   assert.deepEqual(mails.map((m) => m.to), ['one@example.com']);
   assert.equal(mails[0].reasonKind, 'not_planned');
+  assert.equal(mails[0].reportDescription, 'קרס כשפתחתי ספר');
   assert.equal(mails[0].issueUrl, `https://github.com/Otzaria/otzaria/issues/${a.body.issueNumber}`);
   assert.match(mails[0].unsubscribeUrl, /^https:\/\/otzaria\.org\/api\/app-reports\/unsubscribe\?token=/);
+  // בלי APP_REPORTS_REPLY_DOMAIN אין כתובת ייעודית: המייל חוזר למענה הכללי, כמו בפנייה
+  assert.equal(mails[0].replyTo, null);
   const closedDoc = await AppReport.findOne({ reportId: a.body.reportId }).lean();
   assert.equal(closedDoc.issueState, 'closed');
   assert.equal(closedDoc.issueStateReason, 'not_planned');
@@ -544,6 +628,7 @@ test('יצירת קשר: 404 לדיווח חסר, 422 בלי מייל, שליח�
   const doc = await AppReport.findOne({ reportId: withMail.body.reportId }).lean();
   assert.ok(doc.issueUrl);
   assert.equal(sent[0].issueUrl, doc.issueUrl);
+  assert.equal(sent[0].reportDescription, 'לחצתי ולא קרה כלום');
   assert.equal(doc.contactLog.length, 1);
   assert.equal(doc.contactLog[0].byName, 'מפתח');
   assert.equal(doc.contactLog[0].subject, 'שאלה');
@@ -621,7 +706,10 @@ test('הסרה ממייל: כתובת שמורה עם סימוני כיוון ו
   assert.equal(await flags(clean.body.reportId), true);
 });
 
-const replyConfig = { ...config, replyDomain: 'reply.otzaria.org', inboundSecret: 'inbound-secret' };
+const replyConfig = getAppReportsConfig({
+  DICTA_LIBRARY_GITHUB_TOKEN: 'test-token', NEXTAUTH_SECRET: 'unsub-secret',
+  APP_REPORTS_REPLY_DOMAIN: ' Reply.Otzaria.Org ', APP_REPORTS_INBOUND_SECRET: 'inbound-secret',
+});
 const user = () => ({ id: String(new mongoose.Types.ObjectId()), name: 'מפתח' });
 
 /** פנייה למדווח עם כתובת reply+; מחזיר את הכתובת שנשלחה במייל */
@@ -725,6 +813,65 @@ test('תשובה במייל: GitHub נכשל → נשמרת כממתינה, וה
   doc = await AppReport.findOne({ reportId: rep.body.reportId }).lean();
   assert.equal(doc.contactLog.at(-1).issueComment, 'posted');
   assert.equal(gh.comments.length, 1);
+});
+
+test('מייל סגירה: עם כתובת המענה של הדיווח, ותשובה אליו מתפרסמת ב-issue הסגור ולא בתיבה הכללית', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const rep = await post(manual());
+  // עוד לא נשלחה פנייה: הטוקן נוצר במייל הסגירה עצמו
+  assert.equal((await AppReport.findOne({ reportId: rep.body.reportId }).lean()).replyToken, undefined);
+  gh.setState(rep.body.issueNumber, 'closed', 'not_planned');
+  await runAppReportsSync({ ...syncDeps(), config: replyConfig });
+  assert.equal(mails.length, 1);
+  const { replyToken } = await AppReport.findOne({ reportId: rep.body.reportId }).lean();
+  assert.equal(mails[0].replyTo, `reply+${replyToken}@reply.otzaria.org`);
+  // פנייה מדף הדיווח (לפני הסגירה או אחריה) משתמשת באותה כתובת
+  assert.equal(await contactWithReply(rep.body.reportId), mails[0].replyTo);
+
+  const r = await ingestInboundReply(inbound(mails[0].replyTo, { subject: 'Re: עדכון על הדיווח שלך: החיפוש לא עובד' }), inboundDeps());
+  assert.deepEqual(r, { status: 200, body: { ok: true, status: 'stored', reportId: rep.body.reportId } });
+  const comment = gh.comments.at(-1);
+  assert.equal(comment.issue, rep.body.issueNumber);
+  assert.ok(comment.body.includes('> זה קורה רק בפתיחה הראשונה.'));
+  assert.equal((await AppReport.findOne({ reportId: rep.body.reportId }).lean()).contactLog.at(-1).issueComment, 'posted');
+});
+
+test('מייל סגירה: דיווח שהבדיקה לא פתחה (held) לא מקבל כתובת מענה; דיווח פתוח של אותו מדווח כן', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const a = await post(crash({ trigger: 'crash_prompt', reporterEmail: 'one@example.com' }));
+  const b = await post(crash({ trigger: 'crash_prompt', reporterEmail: 'one@example.com', description: 'שוב' }));
+  assert.equal(b.body.issueNumber, a.body.issueNumber);
+  // תשובה לדיווח "לא נפתח" מפעילה בדיקה חוזרת ולא מתפרסמת (ingestInboundReply), ולכן הוא לא נבחר
+  await AppReport.updateOne({ reportId: a.body.reportId }, { $set: { triage: { state: 'held' } } });
+  gh.setState(a.body.issueNumber, 'closed', 'completed');
+  await runAppReportsSync({ ...syncDeps(), config: replyConfig });
+  assert.equal(mails.length, 1);
+  assert.equal(mails[0].replyTo, `reply+${(await AppReport.findOne({ reportId: b.body.reportId }).lean()).replyToken}@reply.otzaria.org`);
+  assert.equal((await AppReport.findOne({ reportId: a.body.reportId }).lean()).replyToken, undefined);
+
+  // רק דיווח "לא נפתח": המענה הכללי, כמו קודם
+  const c = await post(manual({ reporterEmail: 'held@example.com' }));
+  await AppReport.updateOne({ reportId: c.body.reportId }, { $set: { triage: { state: 'held' } } });
+  gh.setState(c.body.issueNumber, 'closed', 'completed');
+  await runAppReportsSync({ ...syncDeps(), config: replyConfig });
+  assert.deepEqual(mails.slice(1).map((m) => [m.to, m.replyTo]), [['held@example.com', null]]);
+  assert.equal((await AppReport.findOne({ reportId: c.body.reportId }).lean()).replyToken, undefined);
+});
+
+test('מייל סגירה שומר על המענה הכללי כשחסר סוד לקליטה או כשהדומיין אינו תקין', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  for (const env of [
+    { APP_REPORTS_REPLY_DOMAIN: 'reply.otzaria.org' },
+    { APP_REPORTS_REPLY_DOMAIN: 'https://reply.otzaria.org', APP_REPORTS_INBOUND_SECRET: 'inbound-secret' },
+  ]) {
+    const rep = await post(manual({ title: 'דיווח ' + mails.length }));
+    gh.setState(rep.body.issueNumber, 'closed', 'completed');
+    const cfg = getAppReportsConfig({ DICTA_LIBRARY_GITHUB_TOKEN: 'test-token', ...env });
+    await runAppReportsSync({ ...syncDeps(), config: cfg });
+    assert.equal(mails.at(-1).issueNumber, rep.body.issueNumber);
+    assert.equal(mails.at(-1).replyTo, null);
+    assert.equal((await AppReport.findOne({ reportId: rep.body.reportId }).lean()).replyToken, undefined);
+  }
 });
 
 const replyPng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 5, 5]);

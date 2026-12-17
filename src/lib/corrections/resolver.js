@@ -6,10 +6,11 @@ import { splitSourceLines } from './source-text.js';
 import { computeNewLine } from './payload.js';
 import { extractLineContext, DEFAULT_DIFF_CONTEXT_LINES } from './unified-diff.js';
 import { reachesOtzariaInbox } from './report-email.js';
-import { lineIndex as indexLines, locateEdit, canon, rawCanon, LOCATE } from './locate-edit.js';
+import { lineIndex as indexLines, locateEdit, locateLimits, canon, rawCanon, canonTokens, LOCATE } from './locate-edit.js';
 import { rawPartHeld, editState, lineEdit } from './absorption.js';
 import { rebaseLineChange } from './rebase-change.js';
 import { isDistinctiveLine } from './already-applied.js';
+import { hasNoteBodies, splitNoteBodies } from './inline-notes.js';
 
 const LIB_PREFIX = 'אוצריא/';
 const BOOKS_SEGMENT = 'ספרים/אוצריא';
@@ -156,6 +157,9 @@ async function findByBookName(gitSource, fb, commitSha) {
   return null;
 }
 
+// מגבלות חישוב מפורשות (limits של resolveSource) → תקרת תאי היישור במיזוג; בלעדיהן — ברירת המחדל של rebase-change.js
+const mergeOpts = (limits) => (limits ? { maxCells: locateLimits(limits).maxCells } : {});
+
 const normalizeLoose =(s) => s.normalize('NFC').replace(/\s+/g, ' ').trim();
 
 function findCandidates(lines, original, selection, limit = 5) {
@@ -173,9 +177,13 @@ function findCandidates(lines, original, selection, limit = 5) {
  * התאמת שורת הדיווח בתוכן הקובץ.
  * @returns {{status:string, lineIndex:(number|null), currentLine:(string|null), match:string, candidates:Array}}
  */
-export function matchLine(content, { originalLine, lineIndex, newLine, originalSelection }) {
-  const { bom, lines } = splitSourceLines(content);
-  const texts = lines.map((l) => l.text);
+export function matchLine(content, args) {
+  const parsed = splitSourceLines(content);
+  const texts = parsed.lines.map((l) => l.text);
+  return matchExactLines(parsed, texts, args);
+}
+
+function matchExactLines({ bom, lines }, texts, { originalLine, lineIndex, newLine, originalSelection, limits = null }, evidenceTexts = texts) {
   // שורה 0 ב-DB עשויה לכלול את ה-BOM; ההשוואה נעשית בלעדיו.
   const orig = bom && originalLine.startsWith('\ufeff') ? originalLine.slice(1) : originalLine;
   const target = typeof newLine === 'string' && bom && newLine.startsWith('\ufeff') ? newLine.slice(1) : newLine;
@@ -186,13 +194,13 @@ export function matchLine(content, { originalLine, lineIndex, newLine, originalS
     if (typeof target === 'string' && cur === target) {
       // כמה פעמים כל שורה מופיעה בקובץ: שגיאה שזזה (שורות נוספו לפניה) או שורה שחוזרת (כותרת סעיף)
       // נראות כאן בדיוק כמו תיקון שהוחל — הסגירה האוטומטית בודקת זאת (already-applied.js).
-      const occurrences = { original: texts.filter((t) => t === orig).length, proposed: texts.filter((t) => t === target).length };
+      const occurrences = { original: countLines(evidenceTexts, orig), proposed: countLines(evidenceTexts, target) };
       // הפסקה המדווחת עצמה (locate-edit.js — הכלל של "נקלט"): זוהתה בקובץ, ובכל עותקיה במקום העריכה ההצעה ולא
       // המקור. נבדק כאן כי רק כאן יש את הקובץ כולו; already-applied.js דורש fixed באזור שכולל את המקום המדווח.
-      const loc = locateEdit({ original: orig, proposed: target, current: indexLines(texts) });
+      const loc = locateEdit({ original: orig, proposed: target, current: indexLines(evidenceTexts), limits });
       // האיתור מנורמל (בלי תגיות) ומזהה את הפסקה בלבד. rawHeld — יש בקובץ עותק שבו המילה תוקנה ושינוי התגיות שאושר
       // לא (absorption.js, אותו כלל כמו במפרסם וב"נקלט"): שורה זהה להצעה במקום המדווח אינה מכסה עליו.
-      const located = { status: loc.status, reason: loc.reason, lines: loc.lines, rawHeld: rawPartHeld({ originalLine: orig, newLine: target }, texts) };
+      const located = { status: loc.status, reason: loc.reason, lines: loc.lines, rawHeld: rawPartHeld({ originalLine: orig, newLine: target }, evidenceTexts, null, mergeOpts(limits)) };
       return { status: 'already_applied', lineIndex, currentLine: cur, match: 'none', candidates: [], originalLine: orig, newLine: target, occurrences, located };
     }
   }
@@ -220,6 +228,21 @@ export function matchLine(content, { originalLine, lineIndex, newLine, originalS
 const BOM_CHAR = '﻿';
 const countLines = (texts, line) => texts.reduce((n, t) => (t === line ? n + 1 : n), 0);
 
+function projectNotes(texts, originalLine, newLine) {
+  if (typeof newLine !== 'string') return null;
+  for (const reportLine of [originalLine, newLine]) {
+    if (hasNoteBodies(reportLine) && splitNoteBodies(reportLine)?.bodies.length !== 0) return null;
+  }
+  const notes = new Map();
+  for (const [i, line] of texts.entries()) {
+    if (!line.includes('footnote')) continue;
+    const part = splitNoteBodies(line);
+    if (part?.bodies.length) notes.set(i, part);
+  }
+  if (!notes.size) return null;
+  return { notes, texts: texts.map((t, i) => notes.get(i)?.text ?? t) };
+}
+
 /**
  * התאמה שמתעלמת מתגיות ומתכונות תגיות (class="footnote-marker" ועוד), כשההתאמה המדויקת נכשלה. ספק = null (ידני), וכל
  * תוצאה מותנית בייחוד: שורה אחת בלבד בקובץ שהמקור המנורמל שלה זהה, ושורת הדיווח ארוכה מספיק (לא כותרת).
@@ -232,13 +255,48 @@ const countLines = (texts, line) => texts.reduce((n, t) => (t === line ? n + 1 :
 export function matchLineLoose(content, { originalLine, newLine }) {
   if (typeof originalLine !== 'string' || typeof newLine !== 'string') return null;
   const { bom, lines } = splitSourceLines(content);
-  const texts = lines.map((l) => l.text);
   const orig = bom && originalLine.startsWith(BOM_CHAR) ? originalLine.slice(1) : originalLine;
   const target = bom && newLine.startsWith(BOM_CHAR) ? newLine.slice(1) : newLine;
-  if (!isDistinctiveLine(orig) || target === orig || /[\r\n]/.test(target)) return null;
+  const texts = lines.map((l) => l.text);
+  return matchLooseLines(texts, orig, target, projectNotes(texts, orig, target));
+}
+
+const looseBase = (orig, target) => ({ originalLine: orig, newLine: target, candidates: [], match: 'unique_normalized', matchBasis: 'tags' });
+
+function matchLooseLines(texts, orig, target, projection, limits = null) {
+  if (typeof target !== 'string' || !isDistinctiveLine(orig) || target === orig || /[\r\n]/.test(target)) return null;
+  if (!projection) return matchLooseIn(texts, orig, target, null, limits);
+  const stripped = projection.texts;
+  const exact = stripped.indexOf(orig);
+  let match;
+  if (exact >= 0 && projection.notes.has(exact)) {
+    // גם תאום בעיצוב אחר הוא אותו טקסט מבחינת המדווח.
+    const key = canon(orig);
+    if (stripped.some((text, i) => i !== exact && canon(text) === key)) return null;
+    match = { ...looseBase(orig, target), status: 'relocated', lineIndex: exact, rebasedNewLine: target };
+  } else {
+    match = matchLooseIn(stripped, orig, target, projection.notes, limits);
+  }
+  if (!match) return null;
+  const part = projection.notes.get(match.lineIndex);
+  if (!part) return match;
+
+  const cur = texts[match.lineIndex];
+  if (match.status === 'already_applied') {
+    return isDistinctiveLine(part.text) ? { ...match, currentLine: cur } : null;
+  }
+  const merged = rebaseLineChange(orig, target, cur, mergeOpts(limits));
+  if (!merged.clean || merged.conflicts !== 0 || merged.applied < 1) return null;
+  const after = splitNoteBodies(merged.line);
+  if (!after || after.text !== match.rebasedNewLine || after.bodies.length !== part.bodies.length) return null;
+  if (after.bodies.some((body, i) => body !== part.bodies[i] || after.markers[i] !== part.markers[i])) return null;
+  return { ...match, currentLine: cur, rebasedNewLine: merged.line };
+}
+
+function matchLooseIn(texts, orig, target, notes = null, limits = null) {
   const index = indexLines(texts);
-  const loc = locateEdit({ original: orig, proposed: target, current: index });
-  const base = { originalLine: orig, newLine: target, candidates: [], match: 'unique_normalized', matchBasis: 'tags' };
+  const loc = locateEdit({ original: orig, proposed: target, current: index, limits });
+  const base = looseBase(orig, target);
 
   if (loc.status === LOCATE.FIXED) {
     const [from, to] = loc.lines ?? [null, null];
@@ -246,7 +304,7 @@ export function matchLineLoose(content, { originalLine, newLine }) {
     const cur = texts[from];
     // שורה זהה להצעה (גם אם זזה) היא עניינו של הכלל המדויק (matchLine/isExactlyApplied) — כאן רק שורה בתגיות אחרות.
     // העריכה נבדקת בנרמול בלי תגיות (כמו האיתור); שינוי התגיות של ההצעה עצמה נבדק בנפרד (rawPartHeld).
-    if (cur === target || editState(canon(cur), lineEdit(canon(orig), canon(target))) !== 'applied' || rawPartHeld({ originalLine: orig, newLine: target }, texts)) return null;
+    if ((cur === target && !notes?.has(from)) || editState(canon(cur), lineEdit(canon(orig), canon(target))) !== 'applied' || rawPartHeld({ originalLine: orig, newLine: target }, texts, null, mergeOpts(limits))) return null;
     return {
       ...base, status: 'already_applied', lineIndex: from, currentLine: cur, match: 'none', editApplied: true,
       occurrences: { original: countLines(texts, orig), proposed: countLines(texts, target) },
@@ -261,11 +319,83 @@ export function matchLineLoose(content, { originalLine, newLine }) {
   if (loc.lines?.[0] !== at || loc.lines?.[1] !== at || cur === orig || /[\r\n]/.test(cur)) return null;
   // הבדל ברווחים בלבד אינו שינוי תגיות — נשאר ידני כמו קודם (matchLine: unique_normalized)
   if (rawCanon(cur) === rawCanon(orig)) return null;
-  const merged = rebaseLineChange(orig, target, cur);
+  const merged = rebaseLineChange(orig, target, cur, mergeOpts(limits));
   if (!merged.clean || merged.conflicts !== 0 || merged.applied < 1 || merged.line === cur || /[\r\n]/.test(merged.line)) return null;
   // הטקסט (בלי תגיות) של השורה אחרי השינוי חייב להיות בדיוק מה שהמשתמש הציע
   if (canon(merged.line) !== canon(target)) return null;
   return { ...base, status: 'relocated', lineIndex: at, currentLine: cur, rebasedNewLine: merged.line };
+}
+
+// ---- שורה שנערכה מאז שהמדווח קרא אותה (תיקונים אחרים באותה פסקה) ----
+/**
+ * ספי הכלל (rebased): דמיון האסימונים (Dice) של השורה לשורת הדיווח, הפער מהשורה הדומה הבאה בקובץ, והמרחק המרבי מהמקום
+ * המדווח. שורה שאינה בטווח האורכים [½, 1½] משורת הדיווח אינה נבדקת (אינה יכולה לעבור את הסף).
+ */
+export const REBASE_RULE = Object.freeze({ minSim: 0.9, margin: 0.25, maxDistance: 200 });
+
+export function tokenDice(a, b) {
+  if (!a.length && !b.length) return 1;
+  const m = new Map();
+  for (const t of a) m.set(t, (m.get(t) || 0) + 1);
+  let c = 0;
+  for (const t of b) {
+    const n = m.get(t);
+    if (n) {
+      c += 1;
+      m.set(t, n - 1);
+    }
+  }
+  return (2 * c) / (a.length + b.length);
+}
+
+/**
+ * הפסקה המדווחת נמצאת בקובץ, אבל מילים אחרות בה תוקנו מאז שהמדווח קרא אותה (בדרך כלל דיווח אחר על אותה שורה שכבר פורסם):
+ * השורה המדויקת אינה בקובץ, והעריכה של המדווח עדיין לא הוחלה. כמו בתגיות (matchLooseIn), השינוי מוחל על השורה *הנוכחית*
+ * (rebaseLineChange), ולעולם לא דורס את התיקונים האחרים. כל ספק = null (ידני, כמו קודם). מותנה בכל אלה:
+ *  1. שורת הדיווח ייחודית (isDistinctiveLine), אינה בקובץ כלשונה, וההצעה שונה ממנה ובלי שבירת שורה.
+ *  2. הטעות בהקשרה (lineEdit: עד 12 תווים מכל צד) נמצאת בשורה אחת בלבד בקובץ, ובה בלבד (editState 'original');
+ *     והתיקון בהקשרו אינו בשום שורה (אחרת אולי הפסקה הועתקה/תוקנה במקום אחר).
+ *  3. השורה הזו דומה לשורת הדיווח (Dice ≥ minSim), כל שורה אחרת בקובץ רחוקה ממנה בפער ≥ margin, והיא במרחק ≤ maxDistance
+ *     מהמקום המדווח (כשהוא ידוע).
+ *  4. השורה שונה משורת הדיווח בטקסט (לא רק ברווחים או בתגיות — אלה נשארים כמו קודם: ידני / matchLooseIn).
+ *  5. המיזוג נקי: בלי התנגשויות, בלי "כבר מתוקן", לפחות שינוי אחד; והתוצאה היא בדיוק העריכה של המדווח (editState 'applied',
+ *     ואותו הפרש אורך).
+ * התוצאה: relocated עם matchBasis 'rebased' ו-rebasedNewLine — השורה שתיכתב. השירות מקבל את השורה הנוכחית, ומחיל בעצמו את
+ * אותו מיזוג (אישור ששורתו שונה → ידני, service_modified_proposal). אישור כזה מתפרסם תמיד כ-PR (worker.js).
+ */
+export function matchRebasedLines(texts, orig, target, lineIndex = null, limits = null) {
+  if (typeof target !== 'string' || target === orig || /[\r\n]/.test(target) || !isDistinctiveLine(orig)) return null;
+  if (texts.includes(orig)) return null;
+  const edit = lineEdit(orig, target);
+  if (!edit.removed && !edit.inserted) return null;
+  let at = -1;
+  for (let i = 0; i < texts.length; i++) {
+    const st = editState(texts[i], edit);
+    if (st === 'applied' || st === 'both') return null;
+    if (st === 'original') {
+      if (at !== -1) return null;
+      at = i;
+    }
+  }
+  if (at === -1) return null;
+  if (Number.isSafeInteger(lineIndex) && lineIndex >= 0 && Math.abs(at - lineIndex) > REBASE_RULE.maxDistance) return null;
+  const cur = texts[at];
+  if (/[\r\n]/.test(cur) || canon(cur) === canon(orig)) return null;
+  const own = canonTokens(orig);
+  const sim = tokenDice(own, canonTokens(cur));
+  if (sim < REBASE_RULE.minSim) return null;
+  const [lo, hi] = [orig.length * 0.5, orig.length * 1.5];
+  for (let i = 0; i < texts.length; i++) {
+    if (i === at || texts[i].length < lo || texts[i].length > hi) continue;
+    if (tokenDice(own, canonTokens(texts[i])) > sim - REBASE_RULE.margin) return null;
+  }
+  const merged = rebaseLineChange(orig, target, cur, mergeOpts(limits));
+  if (!merged.clean || merged.conflicts !== 0 || merged.skipped !== 0 || merged.applied < 1 || merged.line === cur || /[\r\n]/.test(merged.line)) return null;
+  if (editState(merged.line, edit) !== 'applied' || merged.line.length - cur.length !== target.length - orig.length) return null;
+  return {
+    originalLine: orig, newLine: target, candidates: [], match: 'unique_normalized', matchBasis: 'rebased',
+    status: 'relocated', lineIndex: at, currentLine: cur, rebasedNewLine: merged.line,
+  };
 }
 
 /** סטטוסים שמהם מותר לבנות חבילת שינוי. */
@@ -279,9 +409,11 @@ export const USABLE_STATUSES = new Set(['exact', 'relocated']);
  * @param {{repo:string, ref:string}} args.source
  * @param {{path:string, lineIndex:number}} [args.override]  בחירה ידנית של מתנדב
  * @param {number} [args.contextLines]  שורות הקשר ל-diff (רק כשהשורה אותרה בוודאות)
+ * @param {object|null} [args.limits]  מגבלות חישוב גדולות יותר (locateLimits) — רק מסקריפט בתהליך נפרד (relocate-backlog.js);
+ *   האתר וה-worker לעולם אינם מעבירים אותן. אותם כללי הכרעה בדיוק, ופחות "לא אותר" בשורות ארוכות ובקבצים צפופים
  * @param {boolean} [args.nameFallback]  גיבוי לפי שם הקובץ/הספר כשאין נתיב או שהתיישן (ברירת מחדל: כן)
  */
-export async function resolveSource({ report, revision, gitSource, source, override = null, contextLines = DEFAULT_DIFF_CONTEXT_LINES, nameFallback: useNameFallback = true }) {
+export async function resolveSource({ report, revision, gitSource, source, override = null, contextLines = DEFAULT_DIFF_CONTEXT_LINES, nameFallback: useNameFallback = true, limits = null }) {
   const base = { repo: source.repo, ref: source.ref, commitSha: null, path: null, blobSha: null, lineIndex: null, currentLine: null, match: 'none', candidates: [] };
   const folder = report.sourceHint?.sourceFolder || report.sourceFolder;
   if (!revision || typeof revision.originalLine !== 'string') return { ...base, status: 'no_proposal', reason: 'free_text' };
@@ -344,21 +476,34 @@ export async function resolveSource({ report, revision, gitSource, source, overr
   if (file.lossy) return { ...withHead, path: file.path, blobSha: file.blobSha, status: 'manual_only', reason: 'non_utf8_source' };
   const lineIndex = override ? override.lineIndex : report.location?.lineIndex ?? null;
   const newLine = computeNewLine(revision) ?? revision.newLine ?? null;
-  let m = matchLine(file.content, {
-    originalLine: override?.expectedLine ?? revision.originalLine,
-    lineIndex,
-    newLine,
-    originalSelection: revision.originalSelection,
-  });
+  const parsed = splitSourceLines(file.content);
+  const texts = parsed.lines.map((l) => l.text);
+  const orig = override?.expectedLine ?? revision.originalLine;
+  const projection = !override && file.content.includes('footnote') ? projectNotes(texts, orig, newLine) : null;
+  let m = matchExactLines(parsed, texts, { originalLine: orig, lineIndex, newLine, originalSelection: revision.originalSelection, limits }, projection?.texts);
+  if (projection && USABLE_STATUSES.has(m.status)) {
+    // ההתאמה המדויקת יכולה לבחור עותק רגיל בשורה אחרת, כשהמקור האמיתי כולל גוף שהמסד השמיט.
+    const key = canon(m.originalLine);
+    for (const [i, part] of projection.notes) {
+      if (i !== m.lineIndex && canon(part.text) === key) {
+        m = { status: 'ambiguous', lineIndex: null, currentLine: null, match: 'ambiguous', candidates: [] };
+        break;
+      }
+    }
+  }
   // קובץ שאותר לפי שם (לא לפי נתיב שנשלח): גם התאמה מדויקת חייבת להיות המופע היחיד של השורה בקובץ
-  if (pathMatch === 'name_fallback' && USABLE_STATUSES.has(m.status) && countLines(splitSourceLines(file.content).lines.map((l) => l.text), m.originalLine ?? revision.originalLine) > 1) {
+  if (pathMatch === 'name_fallback' && USABLE_STATUSES.has(m.status) && countLines(texts, m.originalLine ?? revision.originalLine) > 1) {
     m = { ...m, status: 'ambiguous', lineIndex: null, currentLine: null, match: 'ambiguous', candidates: [] };
   }
   // התאמה מדויקת נכשלה: התאמה שמתעלמת מתגיות (רק בייחוד מלא; ללא override — מתנדב שבחר שורה אחראי עליה)
-  let loose = null;
   if (!override && (m.status === 'source_changed' || m.status === 'selection_not_found')) {
-    loose = matchLineLoose(file.content, { originalLine: revision.originalLine, newLine });
-    if (loose) m = loose;
+    const sourceText = parsed.bom && orig.startsWith(BOM_CHAR) ? orig.slice(1) : orig;
+    const targetText = parsed.bom && typeof newLine === 'string' && newLine.startsWith(BOM_CHAR) ? newLine.slice(1) : newLine;
+    m = matchLooseLines(texts, sourceText, targetText, projection, limits) ?? m;
+    // עדיין לא אותר: אולי השורה נערכה במקום אחר בה מאז (תיקונים אחרים) — רק בלי הערות שוליים מפוצלות (projection)
+    if ((m.status === 'source_changed' || m.status === 'selection_not_found') && !projection && pathMatch !== 'name_fallback') {
+      m = matchRebasedLines(texts, sourceText, targetText, lineIndex, limits) ?? m;
+    }
   }
   return {
     ...withHead,
@@ -378,6 +523,6 @@ export async function resolveSource({ report, revision, gitSource, source, overr
     rebasedNewLine: m.rebasedNewLine ?? null,
     editApplied: m.editApplied ?? false,
     resolvedBy: override ? 'volunteer' : 'auto',
-    context: USABLE_STATUSES.has(m.status) ? extractLineContext(splitSourceLines(file.content), m.lineIndex, contextLines) : null,
+    context: USABLE_STATUSES.has(m.status) ? extractLineContext(parsed, m.lineIndex, contextLines) : null,
   };
 }

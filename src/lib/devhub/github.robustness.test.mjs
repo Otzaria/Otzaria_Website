@@ -103,7 +103,8 @@ test('describeGithubError: הודעה בעברית לכל סוג; זמן האי�
   assert.match(rl.description, /12:05/)
   assert.match(describeGithubError(githubErrorInfo(new DevhubGithubError('x', 503, { kind: 'unavailable' }))).title, /אינו זמין/)
   assert.match(describeGithubError(githubErrorInfo(new DevhubGithubError('x', 0, { kind: 'unavailable', timeout: true }))).description, /לא ענה בזמן/)
-  assert.match(describeGithubError(githubErrorInfo(new DevhubGithubError('x', 401, { kind: 'auth' }))).description, /GITHUB_DEVHUB_TOKEN/)
+  assert.match(describeGithubError(githubErrorInfo(new DevhubGithubError('x', 401, { kind: 'auth' }))).description, /פנו|לפנות למנהל האתר/)
+  assert.doesNotMatch(describeGithubError(githubErrorInfo(new DevhubGithubError('x', 401, { kind: 'auth' }))).description, /GITHUB_DEVHUB_TOKEN/)
   assert.match(describeGithubError(githubErrorInfo(new Error('boom'))).title, /נכשלה/)
   // רק שדות בטוחים עוברים ללקוח — לא ההודעה הגולמית
   assert.deepEqual(Object.keys(githubErrorInfo(new DevhubGithubError('secret path', 500, { kind: 'unavailable' }))).sort(), ['kind', 'resetAt', 'timeout'])
@@ -111,7 +112,7 @@ test('describeGithubError: הודעה בעברית לכל סוג; זמן האי�
 
 
 test('response body timeouts and malformed successful JSON retry instead of caching empty data', async () => {
-  for (const failure of ['timeout', 'json']) {
+  for (const failure of ['timeout', 'json', 'empty', 'null']) {
     let calls = 0
     const gh = createDevhubGithub({ token: 't', sleep: noSleep, fetchImpl: async () => ({
       status: 200, ok: true, headers: { get: () => null },
@@ -119,7 +120,7 @@ test('response body timeouts and malformed successful JSON retry instead of cach
         calls += 1
         if (calls === 1) {
           if (failure === 'timeout') throw Object.assign(new Error('body timeout'), { name: 'TimeoutError' })
-          return '<html>upstream error</html>'
+          return failure === 'empty' ? '' : failure === 'null' ? 'null' : '<html>upstream error</html>'
         }
         return JSON.stringify({ ok: true })
       },

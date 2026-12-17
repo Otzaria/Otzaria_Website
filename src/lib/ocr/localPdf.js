@@ -1,4 +1,4 @@
-// ייצוא PDF הקלט של עבודת OCR מקומית מתמונות העמודים הקיימות, עם pageMap ו-sha256.
+// ייצוא PDF הקלט של עבודת OCR מקומית מהמקור השמור כשיש מיפוי תקף, אחרת מתמונות האתר.
 // Uploads/storage are supplied by the live installation, not bundled build assets.
 //
 // - JPEG מוטמע כמו שהוא (embedJpg → DCTDecode על הבייטים המקוריים), בלי דחיסה מחדש.
@@ -19,6 +19,8 @@ import { jobInputBuildLimiter, JOB_INPUT_BUILD_WAIT_MS } from './localLimiters.j
 import fs from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { PDFDocument } from 'pdf-lib';
+import sharp from 'sharp';
+import { bookSourcePdfPath, sourcePdfPageFor } from '../bookSourcePdf.js';
 import { resolveImageFsPath } from './images.js';
 import { writeJobFileDurable, JOB_ID_RE } from './localStorage.js';
 import {
@@ -80,7 +82,7 @@ export async function buildJobInput(args) {
   return jobInputBuildLimiter.run(() => buildJobInputUnlimited(args), { timeoutMs: JOB_INPUT_BUILD_WAIT_MS });
 }
 
-async function buildJobInputUnlimited({ jobId, pages, limits = readLocalLimits(), env = process.env }) {
+async function buildJobInputUnlimited({ jobId, pages, book = null, limits = readLocalLimits(), env = process.env }) {
   if (typeof jobId !== 'string' || !JOB_ID_RE.test(jobId)) throw new Error('invalid_job_id');
   if (!Array.isArray(pages) || pages.length === 0) throw new LocalInputError('no_pages');
 
@@ -94,6 +96,25 @@ async function buildJobInputUnlimited({ jobId, pages, limits = readLocalLimits()
   // updateMetadata:false — בלי CreationDate/ModDate/Creator אוטומטיים (פלט דטרמיניסטי)
   const pdfDoc = await PDFDocument.create({ updateMetadata: false });
   pdfDoc.setProducer('Otzaria');
+
+  // Read and hash the same bytes that are parsed, so a replacement during preparation
+  // cannot pair a verified source hash with another PDF's pages.
+  let sourceDoc = null;
+  if (pages.some(page => sourcePdfPageFor(book, page))) {
+    try {
+      const sourcePath = bookSourcePdfPath(book._id, env);
+      const stat = await fs.stat(sourcePath);
+      if (!stat.isFile() || stat.size > limits.maxBytes) throw new RangeError('original PDF exceeds input limit');
+      const source = await fs.readFile(sourcePath);
+      if (source.byteLength > limits.maxBytes) throw new RangeError('original PDF exceeds input limit');
+      if (createHash('sha256').update(source).digest('hex') === book.sourcePdf.sha256) {
+        sourceDoc = await PDFDocument.load(source, { updateMetadata: false });
+        if (sourceDoc.getPageCount() !== book.sourcePdf.pages) sourceDoc = null;
+      }
+    } catch (error) {
+      console.warn(`[ocr-input] original PDF unavailable: ${error?.code || error?.name || 'unknown'}`);
+    }
+  }
 
   const unsupported = [];
   const broken = [];
@@ -109,7 +130,23 @@ async function buildJobInputUnlimited({ jobId, pages, limits = readLocalLimits()
       continue;
     }
     const imageSha256 = createHash('sha256').update(buf).digest('hex');
-    withHashes.push({ _id: p._id, pageNumber: p.pageNumber, updatedAt: p.updatedAt, imageSha256 });
+    const entry = { _id: p._id, pageNumber: p.pageNumber, updatedAt: p.updatedAt, imageSha256 };
+    withHashes.push(entry);
+    const sourceNumber = sourceDoc && sourcePdfPageFor(book, p);
+    if (sourceNumber) {
+      const meta = await sharp(buf).metadata();
+      const sourcePage = sourceDoc.getPage(sourceNumber - 1);
+      const box = sourcePage.getCropBox();
+      const quarterTurn = Math.abs(sourcePage.getRotation().angle % 180) === 90;
+      const sourceRatio = quarterTurn ? box.height / box.width : box.width / box.height;
+      const displayRatio = meta.width / meta.height;
+      if (Math.abs(sourceRatio / displayRatio - 1) < 0.02) {
+        const [copy] = await pdfDoc.copyPages(sourceDoc, [sourceNumber - 1]);
+        pdfDoc.addPage(copy);
+        entry.displayImageSize = [meta.width, meta.height];
+        continue;
+      }
+    }
 
     const kind = sniffImageKind(buf);
     if (kind !== 'jpg' && kind !== 'png') {
@@ -136,7 +173,10 @@ async function buildJobInputUnlimited({ jobId, pages, limits = readLocalLimits()
   if (unsupported.length) throw new LocalInputError('unsupported_image', { pageNumbers: unsupported });
   if (broken.length) throw new LocalInputError('missing_image', { pageNumbers: broken });
 
-  const pageMap = buildPageMap(withHashes);
+  const pageMap = buildPageMap(withHashes).map((entry, i) => ({
+    ...entry,
+    ...(withHashes[i].displayImageSize ? { displayImageSize: withHashes[i].displayImageSize } : {}),
+  }));
   if (pdfDoc.getPageCount() !== pageMap.length) throw new Error('page_count_mismatch');
 
   const pdfBytes = await pdfDoc.save({ useObjectStreams: false, addDefaultPage: false });

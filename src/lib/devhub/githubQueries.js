@@ -64,6 +64,20 @@ const REPO_PRS_QUERY = `query($owner:String!,$name:String!,$cursor:String){repos
  defaultBranchRef{name}
  pullRequests(states:OPEN,first:50,after:$cursor,orderBy:{field:UPDATED_AT,direction:DESC}){pageInfo{hasNextPage endCursor} nodes{${PR_FIELDS}}}}}`
 
+/** Filter nested issue references per viewer without changing shared cached GitHub objects.
+ * The caller must authorize the source PR before invoking this helper.
+ */
+export async function filterPrClosingReferences(pr, { org, access } = {}) {
+  const sourceRepo = pr.repository?.name
+  const refs = pr.closingIssuesReferences?.nodes || []
+  const allowed = await Promise.all(refs.map(async (ref) => {
+    const repo = ref.repository
+    if (!org || !repo?.name || repo.owner?.login?.toLowerCase() !== org.toLowerCase()) return false
+    return repo.name.toLowerCase() === sourceRepo?.toLowerCase() || Boolean(access && await access.canSee(repo.name))
+  }))
+  return { ...pr, closingIssuesReferences: { nodes: refs.filter((_, i) => allowed[i]) } }
+}
+
 /** כל ה-PR הפתוחים של מאגר אחד (עד 100), כשורות מסווגות */
 export async function fetchRepoPrs(github, org, name, { now = Date.now(), access } = {}) {
   const prs = []
@@ -81,17 +95,10 @@ export async function fetchRepoPrs(github, org, name, { now = Date.now(), access
     if (page === MAX_PR_PAGES) truncated = true
   }
   const heads = new Map(prs.map((pr) => [`${name}:${pr.headRefName}`, pr.number]))
-  // Nested closing references can point into private repositories even when the PR is public.
-  // Filter per viewer after the shared raw GitHub cache; never mutate its objects.
-  const rows = await Promise.all(prs.map(async (pr) => {
-    const refs = pr.closingIssuesReferences?.nodes || []
-    const allowed = await Promise.all(refs.map(async (ref) => {
-      const repo = ref.repository
-      if (!repo?.name || repo.owner?.login?.toLowerCase() !== org.toLowerCase()) return false
-      return repo.name.toLowerCase() === name.toLowerCase() || Boolean(access && await access.canSee(repo.name))
-    }))
-    return toPrRow({ ...pr, repository: pr.repository || { name }, closingIssuesReferences: { nodes: refs.filter((_, i) => allowed[i]) } }, { defaultBranch, heads, now })
-  }))
+  const rows = await Promise.all(prs.map(async (pr) => toPrRow(
+    await filterPrClosingReferences({ ...pr, repository: pr.repository || { name } }, { org, access }),
+    { defaultBranch, heads, now }
+  )))
   return { rows, truncated }
 }
 

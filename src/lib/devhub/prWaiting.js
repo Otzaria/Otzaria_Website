@@ -32,7 +32,7 @@ export function classify(pr) {
   const pending = ctx.filter((c) => (c.status && c.status !== 'COMPLETED') || c.state === 'PENDING').map((c) => c.name || c.context)
   const skipped = ctx.filter((c) => c.conclusion === 'SKIPPED').map((c) => c.name)
   // The rollup covers checks beyond the first page; a partial list cannot prove all checks ran.
-  if (roll?.state === 'FAILURE' && !failed.length) failed.push('בדיקה נוספת ב-GitHub')
+  if (FAILED.has(roll?.state) && !failed.length) failed.push('בדיקה נוספת ב-GitHub')
   const ci = failed.length ? 'failing' : pending.length || roll?.state === 'PENDING' ? 'pending'
     : roll?.contexts?.pageInfo?.hasNextPage ? 'unknown' : !ctx.length ? 'none' : 'passing'
   // "CI result" שדולג = הבדיקות האמיתיות לא רצו (חסרה תווית השער), לא "עבר"

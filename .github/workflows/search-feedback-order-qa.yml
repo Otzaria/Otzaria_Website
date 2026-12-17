@@ -1,0 +1,39 @@
+name: Search feedback order contract
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/search-feedback-order-qa.yml'
+      - 'src/lib/search-feedback/**'
+      - 'docs/SEARCH_FEEDBACK_ORDER.md'
+      - 'docs/SEARCH_FEEDBACK_HEADING_RANGE.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: search-feedback-order-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out the reviewed commit
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Set up Node 24
+        uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '24'
+
+      - name: Validate the v1 order and heading-range contracts with the legacy client fixture
+        run: >-
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test
+          src/lib/search-feedback/validation-order.test.mjs
+          src/lib/search-feedback/validation-heading-range.test.mjs

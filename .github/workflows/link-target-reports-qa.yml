@@ -1,0 +1,73 @@
+name: Link target reports QA
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/link-target-reports-qa.yml'
+      - 'src/lib/corrections/**'
+      - 'src/lib/errorReportLogic*'
+      - 'src/models/ErrorReport.js'
+      - 'src/app/api/reportingerrors/**'
+      - 'docs/text-corrections/**'
+      - 'package.json'
+      - 'package-lock.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: link-target-reports-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contract-and-intake:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CI: 'true'
+      MONGOMS_VERSION: '7.0.24'
+      REQUIRE_MONGODB_TESTS: '1'
+      MONGOMS_DOWNLOAD_DIR: ${{ github.workspace }}/.cache/qa-mongodb
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --legacy-peer-deps --no-audit --no-fund
+      - name: Verify contract, durable intake, routing and text workflow isolation
+        run: |
+          set -euo pipefail
+          mkdir -p build/link-target-qa
+          git rev-parse HEAD > build/link-target-qa/reviewed-head.txt
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \
+            --test-concurrency=1 --test-reporter=tap \
+            src/lib/corrections/*.test.mjs \
+            2>&1 | tee build/link-target-qa/corrections.tap
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          text = Path('build/link-target-qa/corrections.tap').read_text()
+          for label in ('fail', 'cancelled', 'skipped', 'todo'):
+              counts = re.findall(r'^# ' + label + r' (\d+)$', text, re.MULTILINE)
+              assert counts and all(int(count) == 0 for count in counts), (label, counts)
+          assert any(int(count) > 0 for count in re.findall(r'^# tests (\d+)$', text, re.MULTILINE)), 'No tests ran'
+          PY
+      - name: Verify existing mail presentation and recipients
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          npx vitest run src/lib/errorReportLogic.test.js \
+            2>&1 | tee build/link-target-qa/email.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: link-target-reports-qa-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/link-target-qa/
+          if-no-files-found: warn
+          retention-days: 14

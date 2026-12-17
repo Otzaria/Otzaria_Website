@@ -264,7 +264,8 @@ rm -rf "$BUILD_DIR/.next"
 mkdir -p "$BUILD_DIR/.next"
 if [[ -d "$CACHE_HOLD/cache" ]]; then mv "$CACHE_HOLD/cache" "$BUILD_DIR/.next/cache"; fi
 rmdir "$CACHE_HOLD"
-rm -f "$BUILD_DIR/public/version.json" "$BUILD_DIR/public/export-editor/dicta-editor-offline.html"
+rm -f "$BUILD_DIR/public/version.json" "$BUILD_DIR/public/export-editor/dicta-editor-offline.html" \
+  "$BUILD_DIR/public/export-editor/dicta-editor-offline.json"
 
 # The migration build reads the legacy production env; later builds read the
 # shared env files. Mutable data is never linked into the build workspace.
@@ -280,6 +281,9 @@ done
 cd "$BUILD_DIR"
 npm ci --legacy-peer-deps --prefer-offline --no-audit --no-fund
 npm install "github:Otzaria/otzaria-plugin-validator#$VALIDATOR_REF" --legacy-peer-deps --no-save --prefer-offline --no-audit --no-fund
+# מספר הגרסה של העורך האופליין עולה רק כשהקוד שלו משתנה, ולכן המצב שלו חייב לשרוד בין
+# פריסות (scripts/offline-editor-version.cjs). otzaria-shared אינו נמחק ואינו מוחלף בפריסה.
+export OFFLINE_EDITOR_VERSION_STATE="$SHARED_DIR/offline-editor-version.json"
 npm run build
 test -s .next/prerender-manifest.json
 test -s .next/BUILD_ID

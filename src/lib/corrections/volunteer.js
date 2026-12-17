@@ -148,6 +148,7 @@ function publicReport(r, liveSource = null) {
     libraryVersion: r.libraryVersion,
     location: r.location || null,
     client: r.client || null,
+    ...(r.reportKind === 'link_target' ? { linkContext: r.linkContext, proposedTarget: r.proposedTarget } : {}),
     state: r.state,
     generation: r.workflowGeneration ?? 0,
     currentRevision: r.currentRevision || 0,
@@ -173,7 +174,7 @@ export async function getReportDetail({ user, id, config, deps, contextLines }) 
   const rev = currentRevisionOf(r);
   let source = null;
   let sourceError = null;
-  if (rev && r.state === 'open') {
+  if (rev && r.state === 'open' && r.reportKind !== 'link_target') {
     try {
       source = await resolveSource({
         report: r, revision: rev, gitSource: gitSourceFor(config, deps, config.sourceHeadTtlMs), source: config.source, override: overrideFor(rev),
@@ -206,7 +207,7 @@ export async function claimReport({ user, id, config, now = new Date() }) {
   if (!isId(id)) return err(404, 'not_found');
   const lease = new Date(now.getTime() + config.manual.claimMinutes * 60_000);
   const base = {
-    _id: id, state: 'open',
+    _id: id, state: 'open', reportKind: { $ne: 'link_target' },
     $or: [{ 'manual.status': { $ne: 'claimed' } }, { 'manual.leaseExpiresAt': { $lte: now } }, { 'manual.assignee': user._id }],
   };
   const claimSet = {
@@ -236,7 +237,7 @@ export async function claimReport({ user, id, config, now = new Date() }) {
 export async function releaseReport({ user, id, generation, now = new Date() }) {
   if (!canHandleCorrections(user)) return err(403, 'Forbidden');
   if (!isId(id)) return err(404, 'not_found');
-  const filter = { _id: id, workflowGeneration: generation, state: 'open', 'manual.status': 'claimed' };
+  const filter = { _id: id, workflowGeneration: generation, state: 'open', reportKind: { $ne: 'link_target' }, 'manual.status': 'claimed' };
   if (!canManageCorrections(user)) filter['manual.assignee'] = user._id;
   const updated = await ErrorReport.findOneAndUpdate(filter, { $set: { ...manualQueueSet('volunteer_released', now), 'manual.status': 'released' }, $inc: { workflowGeneration: 1 } }, { returnDocument: 'after' }).lean();
   if (!updated) return err(409, 'stale_view');
@@ -250,7 +251,7 @@ export async function reassignReport({ user, id, generation, targetUserId, confi
   const target = await User.findById(targetUserId).select('name role roles isCorrectionsVolunteer').lean();
   if (!target || !canHandleCorrections(target)) return err(400, 'target_not_authorized');
   // אישור שממתין לפרסום/בפרסום לא משויך מחדש — אחרת הוא מתפרסם בזמן שמטפל עובד עליו.
-  const filter = { _id: id, workflowGeneration: generation, state: 'open', 'publish.status': { $nin: ['ready', 'in_progress', 'unknown_needs_reconcile', 'pr_opened'] } };
+  const filter = { _id: id, workflowGeneration: generation, state: 'open', reportKind: { $ne: 'link_target' }, 'publish.status': { $nin: ['ready', 'in_progress', 'unknown_needs_reconcile', 'pr_opened'] } };
   if (!canManageCorrections(user)) Object.assign(filter, { 'manual.status': 'claimed', 'manual.assignee': user._id });
   const lease = new Date(now.getTime() + config.manual.claimMinutes * 60_000);
   const updated = await ErrorReport.findOneAndUpdate(filter, {
@@ -336,6 +337,7 @@ async function loadForAction({ user, id, generation, revision, now }) {
   if (!isId(id) || !Number.isSafeInteger(generation)) return { error: err(400, 'invalid_request') };
   const r = await ErrorReport.findById(id).lean();
   if (!r) return { error: err(404, 'not_found') };
+  if (r.reportKind === 'link_target') return { error: err(409, 'link_target_requires_registry_review') };
   if (r.state !== 'open') return { error: err(409, 'final_state') };
   if (r.workflowGeneration !== generation) return { error: err(409, 'stale_view') };
   if (!holdsClaim(r, user, now)) return { error: err(409, 'claim_required') };
@@ -397,6 +399,7 @@ export async function rejectApprovedReport({ user, id, generation, reason, confi
   if (typeof reason !== 'string' || reason.trim().length < 3) return err(400, 'reason_required');
   const r = await ErrorReport.findById(id).lean();
   if (!r) return err(404, 'not_found');
+  if (r.reportKind === 'link_target') return err(409, 'link_target_requires_registry_review');
   if (r.state !== 'open') return err(409, 'final_state');
   if (r.workflowGeneration !== generation) return err(409, 'stale_view');
   const pub = r.publish?.status;
@@ -462,8 +465,9 @@ const REOPENABLE_STATES = ['closed_rejected', 'closed_manual', 'closed_already_f
 export async function reopenReport({ user, id, generation, now = new Date() }) {
   if (!canHandleCorrections(user)) return err(403, 'Forbidden');
   if (!isId(id) || !Number.isSafeInteger(generation)) return err(400, 'invalid_request');
-  const r = await ErrorReport.findById(id).select('state workflowGeneration').lean();
+  const r = await ErrorReport.findById(id).select('state workflowGeneration reportKind').lean();
   if (!r) return err(404, 'not_found');
+  if (r.reportKind === 'link_target') return err(409, 'link_target_requires_registry_review');
   if (!REOPENABLE_STATES.includes(r.state)) return err(409, 'not_reopenable');
   const updated = await ErrorReport.findOneAndUpdate(
     { _id: id, workflowGeneration: generation, state: { $in: REOPENABLE_STATES } },
@@ -504,6 +508,9 @@ export async function checkSourcePath({ user, id, path, config, deps }) {
   if (!canHandleCorrections(user)) return err(403, 'Forbidden');
   if (!isId(id)) return err(404, 'not_found');
   if (!isAllowedRepoPath(path)) return err(400, 'path_not_allowed');
+  const r = await ErrorReport.findById(id).select('reportKind').lean();
+  if (!r) return err(404, 'not_found');
+  if (r.reportKind === 'link_target') return err(409, 'link_target_requires_registry_review');
   try {
     const git = gitSourceFor(config, deps);
     const head = await git.getHead();
@@ -521,8 +528,9 @@ export async function previewSourceChoice({ user, id, path, lineIndex, config, d
   if (!canHandleCorrections(user)) return err(403, 'Forbidden');
   if (!isId(id)) return err(404, 'not_found');
   if (!isAllowedRepoPath(path) || !Number.isSafeInteger(lineIndex) || lineIndex < 0) return err(400, 'path_not_allowed');
-  const r = await ErrorReport.findById(id).select('_id workflowGeneration state').lean();
+  const r = await ErrorReport.findById(id).select('_id workflowGeneration state reportKind').lean();
   if (!r) return err(404, 'not_found');
+  if (r.reportKind === 'link_target') return err(409, 'link_target_requires_registry_review');
   if (r.state !== 'open') return err(409, 'final_state');
   try {
     const git = gitSourceFor(config, deps);

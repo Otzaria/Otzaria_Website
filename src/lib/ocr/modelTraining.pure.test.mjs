@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { trainingRequest, trainingResultProblem } from './modelTraining.pure.js';
+import { trainingAlignmentFailures, trainingRequest, trainingResultProblem } from './modelTraining.pure.js';
 import { validateResult } from './localResultValidate.js';
 import { toEnvelope } from './localEnvelope.js';
 import { parseJobFileName, fileDecision } from './localCleanup.pure.js';
@@ -51,4 +51,17 @@ test('failed training metadata cannot supply an arbitrary link to the admin scre
   const { trainingReleaseLink } = await import('./modelTraining.pure.js');
   assert.equal(trainingReleaseLink({ repo: 'owner/models', tag: 'x', url: 'javascript:bad' }), null);
   assert.deepEqual(trainingReleaseLink(release), { url: release.url, tag: release.tag });
+});
+
+
+test('only selected pages and bounded numeric alignment diagnostics are exposed', () => {
+  const rejected = { pageNumber: 3, reason: 'low_coverage', coveredWords: 5, totalWords: 12, trainingLines: 2 };
+  const diagnostics = [
+    { ...rejected, pageNumber: 2, coveredWords: 15 },
+    { ...rejected, unrelated: 'transcript' },
+    { ...rejected, pageNumber: 4, reason: 'unexpected' },
+    { ...rejected, pageNumber: 6 },
+  ];
+  assert.deepEqual(trainingAlignmentFailures(diagnostics, req.pageNumbers), [rejected]);
+  assert.deepEqual(trainingAlignmentFailures(null, req.pageNumbers), []);
 });

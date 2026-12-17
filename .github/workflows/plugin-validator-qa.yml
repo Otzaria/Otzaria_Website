@@ -1,0 +1,30 @@
+name: Plugin validator compatibility
+
+on:
+  pull_request:
+    paths:
+      - 'package.json'
+      - 'package-lock.json'
+      - 'src/lib/pluginValidation*'
+      - 'src/lib/pluginValidator*'
+      - 'src/lib/pluginSdkSpecPackage.test.mjs'
+      - 'scripts/check-plugin-validator.cjs'
+      - '.github/workflows/plugin-validator-qa.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compatibility:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --legacy-peer-deps
+      - run: npm run test:plugin-compatibility
+      - name: בדיקות שדות הפרסום ותאימות ההעלאה
+        run: npx vitest run src/lib/pluginEditLogic.test.js src/lib/pluginSubmission.test.js src/app/api/plugins/upload/service.test.ts src/app/api/admin/plugins/\[id\]/edit/service.test.ts

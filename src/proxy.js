@@ -1,4 +1,5 @@
 import { withAuth } from 'next-auth/middleware';
+import { getToken } from 'next-auth/jwt';
 import { NextResponse } from 'next/server';
 import { adminRouteDecision } from '@/lib/adminRouteAccess';
 import { shabbatGate } from '@/lib/shabbat-cache';
@@ -15,6 +16,9 @@ const isActionsPath = (path) => path === ACTIONS_PATH || path.startsWith(`${ACTI
 // מפתח-גישה של תוכנת-הספר לנתיבי הניהול של הגהת-העמודים (טהור, בלי מסד)
 import { proxyLetsBearerThrough } from '@/lib/pageProof/tokenRules';
 import { proxyLetsBearerThrough as tzuratLetsBearerThrough } from '@/lib/tzuratHadaf/tokenRules';
+// צורת הדף מוסתרת ממי שאינו מנהל המודול — 404 (ראו למטה)
+import { isTzuratHiddenPath } from '@/lib/tzuratHadaf/visibility';
+import { hasTzuratAdminAccess } from '@/lib/roles';
 
 // ===== חסימת שבת/יום טוב בצד שרת =====
 // הלוגיקה הועברה מסקריפט צד-לקוח (Shabbat-blocker.js):
@@ -178,9 +182,19 @@ export default async function proxy(req, event) {
     return isApi ? blockResponseJson(retry) : blockResponse(retry);
   }
 
-  // The disabled hub must return the same 404 for guests and signed-in viewers.
-  // Check before withAuth, which otherwise redirects guests before invoking its handler.
+  // Check before withAuth: it otherwise redirects guests before invoking its handler.
+  // Rewriting to an absent route returns a real 404 before the library's Suspense boundary starts streaming.
   if ((isDevhubPath(path) && !isDevhubEnabled()) || (isActionsPath(path) && !isActionsEnabled())) return NextResponse.rewrite(new URL('/developers-hub-disabled', req.url));
+
+  // צורת הדף: גם אורח מקבל 404 ולא הפניה להתחברות, כדי שלא יידע שהאזור קיים.
+  if (isTzuratHiddenPath(path)) {
+    const token = await getToken({ req });
+    if (!hasTzuratAdminAccess(token)) {
+      return isApi
+        ? NextResponse.json({ error: 'Not found' }, { status: 404 })
+        : NextResponse.rewrite(new URL('/tzurat-hadaf-hidden', req.url));
+    }
+  }
 
   // העברה ללוגיקת ההרשאות הקיימת.
   return authProxy(req, event);

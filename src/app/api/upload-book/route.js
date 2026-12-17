@@ -10,7 +10,7 @@ import { getClientIp } from '@/lib/client-ip';
 import { saveFileToGridFS } from '@/lib/gridfs-service';
 import { z } from 'zod';
 import { unauthorized, badRequest, forbidden, apiError, serverError } from '@/lib/apiResponse';
-import { isAdmin } from '@/lib/roles';
+import { hasAnyAdminAccess, isAdmin } from '@/lib/roles';
 
 // סכמת אימות להעלאת קבצים
 const uploadFileSchema = z.object({
@@ -86,12 +86,12 @@ export async function POST(request) {
         const session = await getServerSession(authOptions);
         if (!session) return unauthorized();
 
-        // 2. Rate Limiting - מגבלה של 20 העלאות לשעה למשתמש רגיל — IP אמין
-        const ip = getClientIp(request);
-        const isAllowed = checkRateLimit(ip, 'user_upload', 20, 'hour');
-
-        if (!isAllowed) {
-            return apiError(429, 'יותר מדי העלאות. נסה שוב מאוחר יותר.');
+        // 2. מגבלה של 20 העלאות לשעה לפי IP אמין; חשבונות ניהול פטורים.
+        if (!hasAnyAdminAccess(session.user)) {
+            const ip = getClientIp(request);
+            if (!checkRateLimit(ip, 'user_upload', 20, 'hour')) {
+                return apiError(429, 'יותר מדי העלאות. נסה שוב מאוחר יותר.');
+            }
         }
 
         const formData = await request.formData();

@@ -16,6 +16,7 @@ export const EVENT_TYPES = Object.freeze(['search', 'results_shown', 'open', 'dw
 const RETRIEVAL_MODES = ['hybrid', 'semanticOnly', 'lexicalOnly'];
 const EXECUTED_MODES = ['disabled', ...RETRIEVAL_MODES];
 const LEXICAL_MODES = ['exact', 'fuzzy'];
+const SEARCH_ORDERS = ['relevance', 'catalogue', 'generation'];
 const GROUPINGS = ['sameSection', 'identicalText'];
 const RESULT_SOURCES = ['lexical', 'semantic', 'both'];
 const PASSAGE_SOURCES = ['line', 'snippet'];
@@ -238,6 +239,7 @@ function validateSearchPayload(e, f) {
     params: {
       retrievalMode: oneOf(p.retrievalMode, RETRIEVAL_MODES, pf('retrievalMode')),
       lexicalMode: oneOf(p.lexicalMode, LEXICAL_MODES, pf('lexicalMode')),
+      ...(p.order === undefined ? {} : { order: oneOf(p.order, SEARCH_ORDERS, pf('order')) }),
       fuzzyMaxDistance: int(opt(p.fuzzyMaxDistance), pf('fuzzyMaxDistance'), { max: 10, nullable: true }),
       grouping: p.grouping == null ? null : oneOf(p.grouping, GROUPINGS, pf('grouping')),
       matchNikud: bool(p.matchNikud, pf('matchNikud')),
@@ -245,6 +247,9 @@ function validateSearchPayload(e, f) {
       scope: {
         facets: facets.map((x, i) => string(x, pf(`scope.facets[${i}]`), 1000)),
         allLibrary: bool(scope.allLibrary, pf('scope.allLibrary')),
+        ...(scope.headingRangeFiltered === undefined ? {} : {
+          headingRangeFiltered: bool(scope.headingRangeFiltered, pf('scope.headingRangeFiltered')),
+        }),
       },
       pageSize: int(p.pageSize, pf('pageSize'), { min: 1, max: 1000 }),
       ranking: rankingOptions(p.ranking, pf('ranking')),

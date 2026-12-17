@@ -11,6 +11,7 @@ import {
 import {
   adminReportShape, editorReportShape, myReportShape, parseAdminListQuery, countsFromRows, REPORTS_PER_HOUR, MY_REPORTS_LIMIT,
 } from './shapes.js'
+import { listReportBookOptions } from './bookOptions.js'
 
 const HOUR = 60 * 60 * 1000
 const PAGE_TEXT_FIELDS = 'status imagePath content rightColumn leftColumn claimedBy'
@@ -137,29 +138,30 @@ export async function listAdminPageReports(params) {
   const scope = {}
   if (book) {
     const bookDoc = await findBook(book)
-    if (!bookDoc) {
-      return { ok: true, reports: [], counts: countsFromRows([]), total: 0, hasMore: false }
-    }
-    scope.book = bookDoc._id
+    if (bookDoc) scope.book = bookDoc._id
+    // Deleted books retain their reports and their historical selector entry.
+    else scope.bookPath = book
   }
   if (page !== null) scope.pageNumber = page
 
   const filter = { ...scope, kind }
   if (status !== 'all') filter.status = status
 
-  const [rows, total, countRows] = await Promise.all([
+  const [rows, total, countRows, books] = await Promise.all([
     PageReport.find(filter).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit).lean(),
     PageReport.countDocuments(filter),
     PageReport.aggregate([
       { $match: { ...scope, kind: { $in: [...REPORT_KINDS] } } },
       { $group: { _id: { kind: '$kind', status: '$status' }, count: { $sum: 1 } } },
     ]),
+    listReportBookOptions(),
   ])
   const pages = await pagesById([...new Set(rows.map((r) => String(r.page)))])
   return {
     ok: true,
     reports: rows.map((r) => adminReportShape(r, pages.get(String(r.page)) || null)),
     counts: countsFromRows(countRows),
+    books,
     total,
     hasMore: skip + rows.length < total,
   }

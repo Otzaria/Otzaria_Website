@@ -181,6 +181,7 @@ export function pageResultRecord(job, entry, page, sha, doc, now) {
     imageSha256: typeof entry.imageSha256 === 'string' ? entry.imageSha256 : null,
     textSha256: hasTextField ? textSha256Hex(page.text) : null,
     hasText: hasTextField && page.text.trim() !== '',
+    ...(Array.isArray(entry.displayImageSize) ? { displayImageSize: entry.displayImageSize } : {}),
     receivedAt: now,
     metadataJson: metadata.json,
     warnings,

@@ -9,7 +9,7 @@ export const APPROVAL_SCOPE = ['none', 'technical_only', 'technical_and_content'
 export const MANUAL_STATUS = ['none', 'queued', 'claimed', 'released'];
 export const PUBLISH_STATUS = ['not_ready', 'ready', 'in_progress', 'unknown_needs_reconcile', 'pr_opened', 'committed', 'failed', 'skipped_already_fixed'];
 export const INCLUSION_STATUS = ['unknown', 'merged_to_main', 'included_in_release'];
-// email_only: המייל אינו מגיע לתיבת אוצריא (reachesOtzariaInbox) — נשמר ונשלח כמו תמיד, בלי עיבוד.
+// email_only: נשמר ונשלח במייל, בלי עיבוד במסלול תיקוני הטקסט; כולל דיווחי יעד קישור לצוות אוצריא.
 export const REPORT_STATE = ['open', 'email_only', 'closed_published', 'closed_already_fixed', 'closed_rejected', 'closed_manual'];
 export const JOB_TYPES = ['verify', 'publish'];
 export const JOB_STATUS = ['pending', 'leased', 'done', 'failed', 'cancelled'];
@@ -47,10 +47,12 @@ export const HANDOFF_REASON_LABELS = {
   structural_change: 'שינוי מבני',
   source_changed_after_approval: 'המקור השתנה אחרי האישור',
   publish_failed: 'הפרסום נכשל',
+  large_file_manual_apply: 'הקובץ גדול מדי לפרסום אוטומטי — מנהל הספרייה מחיל אותו ידנית',
   pr_closed_not_absorbed: 'ה-PR נסגר בלי מיזוג והתיקון לא נקלט ב-main',
   source_changed_after_pr_close: 'המקור השתנה אחרי סגירת ה-PR',
   pr_rejected_by_maintainer: 'מנהל הספרייה סימן את ה-PR כלא נקלט',
   pr_closed_unverified: 'ה-PR נסגר ולא ניתן היה לבדוק את main עד תום ההמתנה',
+  pr_conflict_unhealable: 'ה-PR מתנגש עם main ואי אפשר להחיל את התיקון מחדש בוודאות',
   worker_error: 'תקלה פנימית חוזרת בעיבוד האוטומטי',
   volunteer_released: 'שוחרר ע"י מתנדב',
   claim_expired: 'תוקף השיוך פג',
@@ -96,6 +98,23 @@ export const EVIDENCE_KIND_LABELS = {
   lexical: 'מילון ולשון',
   llm: 'מודל שפה',
 }
+// תפקיד הראיה (evidence[].role); copy_of:<קבוצה> — לפי הקידומת
+export const EVIDENCE_ROLE_LABELS = {
+  same_work_witness: 'עד מאותו חיבור',
+  quotation: 'ציטוט בחיבור אחר',
+  copy_of: 'עותק של אותו נוסח (נספר כמקור אחד)',
+  weak_lexical: 'ראיה מילונית חלשה',
+}
+/** תווית לתפקיד ראיה; תפקיד חסר או לא מוכר → null (בלי תווית). */
+export function evidenceRoleLabel(role) {
+  if (typeof role !== 'string' || !role) return null
+  if (role.startsWith('copy_of:')) return EVIDENCE_ROLE_LABELS.copy_of
+  return Object.prototype.hasOwnProperty.call(EVIDENCE_ROLE_LABELS, role) && role !== 'copy_of' ? EVIDENCE_ROLE_LABELS[role] : null
+}
+export const TRIAL_RULE_LABEL = 'כלל בניסיון — PR'
+// אישור שבו השירות השמיט סימן ?/! שהמדווח הוסיף להצעה (verify-protocol.js, isAddedMarkDrop)
+export const MARK_DROPPED_LABEL = 'הושמט סימן שהמדווח הוסיף'
+export const MARK_DROPPED_NOTE = 'השירות אישר את תיקון המילה והשמיט סימן (? או !) שהמדווח הוסיף; מתפרסמת השורה בלי הסימן.'
 export const EVIDENCE_SUPPORTS_LABELS = {
   fix: 'תומך בתיקון',
   original: 'תומך בנוסח הקיים',

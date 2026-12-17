@@ -392,10 +392,11 @@ export function createRepoClient({ repo, token = null, fetchImpl = fetch, timeou
     async createRef(branch, sha) {
       await call(`/git/refs`, { method: "POST", body: { ref: `refs/heads/${branch}`, sha } });
     },
-    async listCommits({ sha, path, perPage = 30, page = null }) {
+    async listCommits({ sha, path, perPage = 30, page = null, since = null }) {
       const q = new URLSearchParams({ sha, per_page: String(perPage) });
       if (path) q.set("path", path);
       if (page) q.set("page", String(page));
+      if (since) q.set("since", new Date(since).toISOString());
       const list = await call(`/commits?${q.toString()}`);
       return (list || []).map((c) => ({ sha: c.sha, message: c.commit?.message || "" }));
     },
@@ -414,7 +415,17 @@ export function createRepoClient({ repo, token = null, fetchImpl = fetch, timeou
       return {
         number: pr.number, url: pr.html_url, state: pr.state, merged: Boolean(pr.merged), mergeCommitSha: pr.merge_commit_sha || null, body: pr.body || '',
         closedAt: pr.closed_at || null, labels: (pr.labels || []).map((l) => l?.name).filter(Boolean),
+        // ענף ה-PR וה-sha שבראשו; mergeable/rebaseable: null כל עוד GitHub מחשב (תיקוני הטקסט: pr-heal.js)
+        headRef: pr.head?.ref ?? null, headSha: pr.head?.sha ?? null, createdAt: pr.created_at || null,
+        mergeable: typeof pr.mergeable === 'boolean' ? pr.mergeable : null, rebaseable: typeof pr.rebaseable === 'boolean' ? pr.rebaseable : null,
+        mergeableState: pr.mergeable_state || null,
       };
+    },
+    /** ה-PR שעודכנו לאחרונה (פתוחים וסגורים) — קריאה אחת שמגלה מיזוגים וסגירות בלי לקרוא כל PR. */
+    async listRecentPulls(perPage = 100) {
+      const q = new URLSearchParams({ state: 'all', sort: 'updated', direction: 'desc', per_page: String(perPage) });
+      const list = await call(`/pulls?${q.toString()}`);
+      return (list || []).map((pr) => ({ number: pr.number, state: pr.state, merged: Boolean(pr.merged_at), headSha: pr.head?.sha ?? null }));
     },
     /** הערות ה-PR/issue לפי הסדר (עד 500). */
     async listIssueComments(number) {

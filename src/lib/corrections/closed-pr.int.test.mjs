@@ -688,6 +688,51 @@ test('migration --revert: דיווח שהיה "נלקח" (לקיחה שפגה) �
   assert.deepEqual([y.manual.status, String(y.manual.assignee)], ['claimed', String(users.a._id)]);
 });
 
+test('migration --include-awaiting: ממתין לקליטה שנקלט נסגר; ממתין שלא נקלט — בלי כתיבה (נשאר למעקב ה-PR); ביטול ההרצה מחזיר להמתנה', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const ids = {};
+  for (const [k, i] of [['absorbed', 0], ['waiting', 1], ['queued', 2]]) {
+    ids[k] = await ingest(`aw-${k}`, i);
+    await approved(ids[k]);
+  }
+  for (const k of ['absorbed', 'waiting']) gh.closePull((await load(ids[k])).publish.prNumber, { comment: 'נקלט בקומיט מקומי' });
+  await work(at(2));
+  for (const k of ['absorbed', 'waiting']) assert.equal((await load(ids[k])).publish.prClosedAt.getTime(), at(2).getTime(), `${k}: ממתין`);
+  await legacyClosed(ids.queued, at(2));
+  // התיקונים הגיעו ל-main אחרי הבדיקה האחרונה של מעקב ה-PR (בייצור: הבדיקה הרגילה "צפופה" מדי והמעקב לא הכריע)
+  pushFixes([0, 2]);
+  const before = Object.fromEntries(await Promise.all(Object.entries(ids).map(async ([k, id]) => [k, await load(id)])));
+
+  const plain = await migrateClosedPullReports({ config: CONFIG, deps: { githubFetch: gh.fetch }, now: at(3) });
+  assert.equal(plain.candidates, 1, 'בלי הדגל — רק התור הידני');
+  const rows = [];
+  const dry = await migrateClosedPullReports({ config: CONFIG, deps: { githubFetch: gh.fetch }, now: at(3), rows, includeAwaiting: true });
+  assert.equal(dry.candidates, 3);
+  assert.deepEqual(dry.actions, { close_absorbed: 2, await: 1 });
+  assert.equal(dry.skipped.awaitingLeftToWorker, 1);
+  assert.equal(rows.find((x) => x.id === ids.waiting).written, 'left_to_worker');
+
+  const res = await migrateClosedPullReports({ config: CONFIG, deps: { githubFetch: gh.fetch }, apply: true, now: at(3), includeAwaiting: true, runId: 'closed-prs-aw' });
+  assert.deepEqual(res.written, { close_absorbed: 2 });
+  for (const k of ['absorbed', 'queued']) {
+    const x = await load(ids[k]);
+    assert.deepEqual([x.state, x.publish.status, x.publish.absorbed, x.closeReason, x.manual.status], ['closed_published', 'committed', true, 'pr_absorbed', 'none'], k);
+  }
+  const w = await load(ids.waiting);
+  assert.equal(w.workflowGeneration, before.waiting.workflowGeneration, 'ממתין שלא נקלט — בלי כתיבה');
+  assert.deepEqual([w.publish.status, w.publish.prClosedAt.getTime()], ['pr_opened', at(2).getTime()]);
+
+  // ביטול ההרצה בלבד: הממתין חוזר להמתנה (אותו מועד סגירה ואותה תוצאת בדיקה), והתור הידני — לתור
+  const undo = await revertClosedPullMigration({ apply: true, runId: 'closed-prs-aw' });
+  assert.equal(undo.reverted, 2);
+  const a = await load(ids.absorbed);
+  assert.deepEqual([a.state, a.publish.status, a.manual.status, a.publish.absorbed], ['open', 'pr_opened', 'none', undefined]);
+  assert.equal(a.publish.prClosedAt.getTime(), at(2).getTime());
+  assert.deepEqual(a.publish.absorptionCheck, before.absorbed.publish.absorptionCheck);
+  const q = await load(ids.queued);
+  assert.deepEqual([q.state, q.publish.status, q.manual.status, q.manual.handoffReason], ['open', 'failed', 'queued', 'publish_failed']);
+});
+
 test('migration: לקיחה בין הקריאה לכתיבה — הכתיבה נכשלת (גם בלי שינוי generation)', async (t) => {
   if (db.skip) return t.skip(db.skip);
   const id = await ingest('mig-race', 0);

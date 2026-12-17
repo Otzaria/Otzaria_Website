@@ -67,7 +67,9 @@ const ErrorReportSchema = new mongoose.Schema({
 
   // ---- מערכת תיקוני הטקסט (כל השדות אופציונליים; דיווח ישן = free_text) ----
   schemaVersion: { type: Number, default: 1 },
-  reportKind: { type: String, enum: ['free_text', 'text_correction'], default: 'free_text' },
+  reportKind: { type: String, enum: ['free_text', 'text_correction', 'link_target'], default: 'free_text' },
+  linkContext: { type: mongoose.Schema.Types.Mixed, default: undefined },
+  proposedTarget: { type: String, default: undefined },
   contentDigest: { type: String, default: null },
   location: {
     type: { lineIndex: Number, bookId: Number, libraryBuildId: String, heRef: String, _id: false },
@@ -99,11 +101,15 @@ const ErrorReportSchema = new mongoose.Schema({
     completedAt: Date,
     // ראיות השירות (evidence[], חוזה B): להצגה למתנדבים בלבד
     evidence: {
-      type: [{ kind: String, source: String, edition: String, ref: String, page: String, snippet: String, supports: String, score: Number, assetId: String, _id: false }],
+      type: [{ kind: String, source: String, edition: String, ref: String, page: String, snippet: String, supports: String, score: Number, assetId: String, role: String, _id: false }],
       default: undefined,
     },
     // הסבר אוטומטי של מודל שפה (volunteer_explanation): להצגה למתנדבים בלבד, אינו משפיע על ההחלטה
     volunteerExplanation: { type: { text: String, model: String, note: String, _id: false }, default: undefined },
+    // כלל בניסיון שהכריע אישור (trial_rule): הפרסום של האישור הזה רק ב-PR, בלי קשר למצב הפרסום הכללי
+    trialRule: { type: String, default: undefined },
+    // השירות השמיט באישור סימן ?/! שהמדווח הוסיף; מתפרסמת שורת השירות — לתצוגה בלבד
+    markDropped: { type: Boolean, default: undefined },
     // המשימה הפעילה (worker.js): מזהה המשימה, ה-fence של התפיסה הנוכחית ותוקף ה-lease שלה (לעולם לא מאוחר מזה
     // שבמשימה). כל כתיבת החלטה מותנית בו — fence זהה ו-lease בתוקף ברגע הכתיבה; ביטול, השהיה, מתנדב או מעבר לידני
     // מנקים אותו באותו עדכון אטומי.
@@ -145,6 +151,14 @@ const ErrorReportSchema = new mongoose.Schema({
     absorptionDeadline: Date,
     absorptionCheck: { type: mongoose.Schema.Types.Mixed, default: undefined },
     prCloseComment: { type: mongoose.Schema.Types.Mixed, default: undefined },
+    // הראיה האחרונה מקומיט (commit-evidence.js) — כשלא אומתה, כדי לא לחשב שוב על אותו main.
+    commitEvidence: { type: mongoose.Schema.Types.Mixed, default: undefined },
+    // ה-PR נבנה מחדש על main (pr-heal.js): הבסיס החדש (sha של main ושל הקובץ, השורה שנכתבה) ומספר הבניות.
+    rebuilt: { type: mongoose.Schema.Types.Mixed, default: undefined },
+    // מתי נקבע לראשונה שאי אפשר לבנות את ה-PR מחדש בוודאות (בתום healGraceSeconds — ידני).
+    unhealableSince: Date,
+    // המתנה מכוונת ({reason, at, by}): האוטומציה אינה בונה מחדש, אינה סוגרת ואינה מעבירה לידני עד שהסימון מוסר.
+    hold: { type: mongoose.Schema.Types.Mixed, default: undefined },
     updatedAt: Date,
   },
   inclusion: {

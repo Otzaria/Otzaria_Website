@@ -28,7 +28,7 @@ async function currentLayouts(bookId, pageIds) {
   const refs = pages.filter(page => page.lastOcrJobId && typeof page.lastOcrResultSha256 === 'string');
   const records = refs.length ? await OcrPageResult.find({ $or: refs.map(page => ({
     page: page._id, job: page.lastOcrJobId, resultSha256: page.lastOcrResultSha256,
-  })) }).select('page job resultSha256 pipelineVersion receivedAt imageSha256 layoutStatus layoutVersion layoutJson').lean() : [];
+  })) }).select('page job resultSha256 pipelineVersion receivedAt imageSha256 displayImageSize layoutStatus layoutVersion layoutJson').lean() : [];
   const byPage = new Map(records.map(record => [String(record.page), record]));
   for (const page of pages) {
     const id = String(page._id);

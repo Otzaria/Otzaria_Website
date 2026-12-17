@@ -431,6 +431,27 @@ export const SPONSOR_COMPANIES = [
     logo: '/sponsors/kesher.svg',
     width: 380,
     height: 240
+  },
+  {
+    name: 'ClickAndGo',
+    url: 'https://clickgodev.com/',
+    logo: '/sponsors/clickandgo.webp',
+    width: 400,
+    height: 400
+  },
+  {
+    name: 'GitHub',
+    url: 'https://github.com/',
+    logo: '/sponsors/github.svg',
+    width: 240,
+    height: 240
+  },
+  {
+    name: 'Claude',
+    url: 'https://claude.ai/',
+    logo: '/sponsors/claude.svg',
+    width: 240,
+    height: 240
   }
 ]
 
@@ -478,7 +499,8 @@ export const DEVELOPERS = [
   { name: 'shlomo', url: 'https://github.com/DeveShlomo' },
   { name: 'mosh-dvd', url: 'https://github.com/mosh-dvd' },
   { name: 'NHLOCAL', url: 'https://github.com/NHLOCAL/Shamor-Zachor', description: "מפתח 'שמור וזכור'" },
-  { name: 'michaelush', url: 'https://github.com/mmichaelush' }
+  { name: 'michaelush', url: 'https://github.com/mmichaelush' },
+  { name: 'ClickAndGo', url: 'https://github.com/ClickAndGoScript' }
 ]
 
 // ── ספריית אוצריא: מקור הספרים ──────────────────────────────────────────────

@@ -52,7 +52,9 @@ export function buildLiveVersionEntry(plugin) {
 export function buildVersionEntries(plugin) {
   const pluginId = plugin._id.toString()
 
-  const archived = (plugin.versions || []).map((v) => ({
+  const history = plugin.versions || []
+  const downloadable = plugin.hasService === true ? history.filter((v) => v.reviewId) : history
+  const archived = downloadable.map((v) => ({
     version: v.version,
     status: v.status,
     compatibleWith: v.compatibleWith || '',

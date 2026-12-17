@@ -1,0 +1,73 @@
+/** Captured link evidence is reviewed by a maintainer; it never authorizes a text edit. */
+export const LINK_TARGET_KIND = 'link_target';
+
+const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const closed = (value, keys) => object(value) && Object.keys(value).every((key) => keys.includes(key));
+const optionalString = (value, max) => value == null || (typeof value === 'string' && value.length <= max);
+const nonblank = (value, max) => typeof value === 'string' && value.trim().length > 0 && value.length <= max;
+const optionalId = (value) => value == null || Number.isSafeInteger(value);
+const offset = (value) => Number.isSafeInteger(value) && value >= 0;
+const fail = (error, status = 400) => ({ ok: false, status, error });
+
+function book(value, source) {
+  const fields = source
+    ? ['id', 'title', 'source', 'categoryId', 'versionTitle', 'fileType', 'filePath', 'externalLibraryId']
+    : ['id', 'title', 'path', 'source', 'categoryId', 'fileType'];
+  return closed(value, fields) && nonblank(value.title, 500)
+    && optionalId(value.id) && optionalId(value.categoryId)
+    && optionalString(value.source, 200) && optionalString(value.fileType, 100)
+    && (source
+      ? optionalString(value.versionTitle, 1000) && optionalString(value.filePath, 2000)
+        && optionalString(value.externalLibraryId, 200)
+      : nonblank(value.path, 2000));
+}
+
+function lines(value, target) {
+  return closed(value, target ? ['first', 'last', 'heRef', 'heRefEnd'] : ['first', 'last'])
+    && Number.isSafeInteger(value.first) && value.first >= 1
+    && Number.isSafeInteger(value.last) && value.last >= value.first
+    && (!target || (optionalString(value.heRef, 2000) && optionalString(value.heRefEnd, 2000)));
+}
+
+function span(value, requiredStart = false) {
+  if (requiredStart && !offset(value.start)) return false;
+  if (value.start == null) return value.end == null;
+  return offset(value.start) && (value.end == null || (offset(value.end) && value.end >= value.start));
+}
+
+function anchor(value, source, coordinateSpace) {
+  const keys = ['start', 'end', 'unit', 'coordinate_space'];
+  if (source) keys.push('label', 'offsetsAreRaw', 'spans');
+  if (!closed(value, keys) || value.unit !== 'utf16_code_units' || !span(value)) return false;
+  if (!source) return value.coordinate_space === coordinateSpace;
+  if (typeof value.offsetsAreRaw !== 'boolean' || !optionalString(value.label, 2000)) return false;
+  if (value.coordinate_space !== (value.offsetsAreRaw ? 'raw_text' : 'visible_text_with_notes')) return false;
+  return Array.isArray(value.spans) && value.spans.length <= 256 && value.spans.every((item) =>
+    closed(item, ['start', 'end', 'label']) && span(item, true) && optionalString(item.label, 2000));
+}
+
+/** Preserve exact evidence, including UTF-16 positions and the distinction between raw and visible text. */
+export function validateLinkTarget(raw) {
+  if (typeof raw.proposed_target === 'string' && raw.proposed_target.length > 2000) return fail('proposed_target_too_long', 413);
+  if (!nonblank(raw.proposed_target, 2000)) return fail('proposed_target_required');
+  const c = raw.link_context;
+  if (!closed(c, [
+    'version', 'line_index_base', 'sourceBook', 'sourceLines', 'sourceReference', 'sourceText',
+    'readerReference', 'linkedText', 'targetBook', 'targetLines', 'connectionType',
+    'anchor', 'targetAnchor', 'legacySpan', 'selectedAnchorIndex',
+  ]) || c.version !== 1 || c.line_index_base !== 1) return fail('invalid_link_context');
+  if (!book(c.sourceBook, true) || !book(c.targetBook, false)) return fail('invalid_link_book');
+  if (!lines(c.sourceLines, false) || !lines(c.targetLines, true)) return fail('invalid_link_lines');
+  if (!nonblank(c.connectionType, 100) || !optionalString(c.linkedText, 20_000)
+    || !optionalString(c.sourceReference, 2000) || !optionalString(c.readerReference, 2000)) return fail('invalid_link_reference');
+  if (typeof c.sourceText === 'string' && c.sourceText.length > 100_000) return fail('link_source_text_too_long', 413);
+  if (!optionalString(c.sourceText, 100_000)) return fail('invalid_link_source_text');
+  if (!anchor(c.anchor, true) || !anchor(c.targetAnchor, false, 'visible_text_with_notes')
+    || !anchor(c.legacySpan, false, 'raw_text')) return fail('invalid_link_anchor');
+  if (c.selectedAnchorIndex != null && (!offset(c.selectedAnchorIndex) || c.selectedAnchorIndex >= c.anchor.spans.length)) {
+    return fail('invalid_selected_link_anchor');
+  }
+  if (raw.location?.line_index != null && raw.location.line_index !== c.sourceLines.first - 1) return fail('link_location_mismatch');
+  if (raw.location?.book_id != null && c.sourceBook.id != null && raw.location.book_id !== c.sourceBook.id) return fail('link_location_mismatch');
+  return { ok: true, linkContext: c, proposedTarget: raw.proposed_target };
+}

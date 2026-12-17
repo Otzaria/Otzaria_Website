@@ -228,3 +228,32 @@ test('a token with trailing whitespace from .env (e.g. CRLF) is sent trimmed, li
     else process.env.DICTA_LIBRARY_GITHUB_TOKEN = saved
   }
 })
+
+test('a dump with AliasRules keeps its rules through a PR, and rule changes are listed and applied', async () => {
+  const rules = [
+    "INSERT INTO AliasRules(id,kind,pattern,replacement) VALUES(1,'phrase','תוספות','תוס');\n",
+    "INSERT INTO AliasRules(id,kind,pattern,replacement) VALUES(3,'section','ברכות','ברכ');\n",
+  ].join('')
+  const withRules = DUMP.replace('COMMIT;\n', rules + 'COMMIT;\n')
+  gh = new FakeGitHub({ repo: ACRONYMS_REPO, branch: 'master', files: { [ACRONYMS_PATH]: withRules } })
+  client = createRepoClient({ repo: ACRONYMS_REPO, token: 't', fetchImpl: gh.fetch })
+
+  const alias = await publishChangeSet(client, { id: 'r1', ops: [{ type: 'add', book: 'ברכות', alias: 'ברכ' }] })
+  assert.ok(gh.readFile(alias.branch, ACRONYMS_PATH).endsWith('VALUES(2,2,2);\n' + rules + 'COMMIT;\n'))
+
+  const ops = [{ type: 'rule-add', kind: 'phrase', pattern: 'שוע', replacement: 'שולחן ערוך' }, { type: 'rule-remove', kind: 'section', pattern: 'ברכות', replacement: 'ברכ' }]
+  const res = await publishChangeSet(client, { id: 'r2', ops })
+  const pr = gh.pulls[res.prNumber - 1]
+  assert.match(pr.title, /כינויים מהאתר: 2 שינויים בכללים$/)
+  assert.ok(pr.body.includes('- [x] ➕ כלל חדש (צירוף בכתיב מקוצר): `שוע` ← `שולחן ערוך` <!-- op:0 -->'))
+  assert.deepEqual(parseDump(gh.readFile(res.branch, ACRONYMS_PATH)).rules, new Map([
+    [1, { kind: 'phrase', pattern: 'תוספות', replacement: 'תוס' }],
+    [4, { kind: 'phrase', pattern: 'שוע', replacement: 'שולחן ערוך' }],
+  ]))
+
+  pr.body = pr.body.replace('- [x] ➕ כלל חדש', '- [ ] ➕ כלל חדש')
+  const rebuilt = await refreshChangeSet(client, { ...res, id: 'r2', ops }, await loadForkState(client))
+  assert.equal(rebuilt.status, 'rebuilt')
+  assert.deepEqual(rebuilt.excluded, [0])
+  assert.deepEqual([...parseDump(gh.readFile(res.branch, ACRONYMS_PATH)).rules.keys()], [1])
+})

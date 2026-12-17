@@ -148,11 +148,13 @@ describe('proxy — מפתח-גישה של צורת הדף (tht_)', () => {
   })
 
   it('ניהול המפתחות, שאר הניהול והמתנדב — הפניה להתחברות; ppt_ אינו פותח את צורת הדף ולהפך', async () => {
-    for (const path of ['/api/admin/tzurat-hadaf/tokens', '/api/admin/tzurat-hadaf/tokens/64b7f0c2a1b2c3d4e5f60001', '/api/tzurat-hadaf/fast', '/api/admin/page-proof', '/library/admin/tzurat-hadaf']) {
+    for (const path of ['/api/admin/tzurat-hadaf/tokens', '/api/admin/tzurat-hadaf/tokens/64b7f0c2a1b2c3d4e5f60001', '/api/admin/page-proof', '/library/admin/tzurat-hadaf']) {
       expect(toLogin(await call(path, `Bearer ${THT}`)), path).toBe(true)
     }
     expect(toLogin(await call('/api/admin/tzurat-hadaf/stats', `Bearer ${TOKEN}`))).toBe(true)
     expect(toLogin(await call('/api/admin/tzurat-hadaf/stats'))).toBe(true)
+    // אזור המתנדב מוסתר: גם מפתח tht_ מקבל 404, לא הפניה להתחברות
+    expect(await call('/api/tzurat-hadaf/fast', `Bearer ${THT}`)).toHaveProperty('status', 404)
   })
 })
 
@@ -230,13 +232,13 @@ describe('proxy — אזור המפתחים כבוי (DEVELOPER_HUB_ENABLED)', (
 
   it('כבוי — גם אורח מקבל את נתיב ה-404 ולא הפניה להתחברות', async () => {
     delete process.env.DEVELOPER_HUB_ENABLED
-    for (const path of ['/library/developers', '/library/developers/tasks']) {
+    for (const path of ['/library/developers', '/library/developers/repos', '/library/developers/tasks']) {
       const res = await call(path)
       expect(res.headers.get('x-middleware-rewrite')).toMatch(/\/developers-hub-disabled$/)
       expect(res.headers.get('location')).toBeNull()
     }
     process.env.DEVELOPER_HUB_ENABLED = '1'
-    expect(toLogin(await call('/library/developers/tasks'))).toBe(true)
+    expect(toLogin(await call('/library/developers/repos'))).toBe(true)
   })
 
   it('דלוק — עובר כרגיל; נתיב שרק מתחיל באותן אותיות אינו מושפע', async () => {

@@ -16,7 +16,7 @@ on:
       - 'src/models/Book.js'
       - 'public/library/books/offline-worker.js'
       - 'scripts/test-book-offline.cjs'
-      - 'scripts/patch-plugin-validator.cjs'
+      - 'src/lib/pluginValidatorScanner.test.mjs'
       - 'next.config.ts'
       - 'package.json'
       - 'package-lock.json'
@@ -65,6 +65,10 @@ jobs:
             src/app/api/page-content \
             'src/app/library/books/[path]/[pageNumber]/page.offline.test.jsx' \
             'src/app/library/books/[path]/[pageNumber]/page.refresh.test.jsx' \
+            'src/app/library/books/[path]/example/page.test.jsx' \
+            src/components/editor/TextEditor.editing.test.jsx \
+            src/components/editor/v2/RichTextArea.test.jsx \
+            src/components/editor/v2/DisplaySettingsSheet.test.jsx \
             src/components/editor/v2/editorStatusText.test.js \
             --reporter=default --reporter=json --outputFile.json=build/book-offline-qa/tests.json \
             2>&1 | tee build/book-offline-qa/tests.log
@@ -85,11 +89,10 @@ jobs:
             src/app/api/page-content 'src/app/library/books/[path]/[pageNumber]/page.jsx' \
             'src/app/library/books/[path]/[pageNumber]/page.refresh.test.jsx'
           node node_modules/typescript/bin/tsc --noEmit
-      - name: Prepare production validator and Chromium
+      - name: Prepare Chromium with the locked validator
         run: |
           set -euo pipefail
-          # The deployed build refreshes the moving v1 tag; keep repository manifests unchanged.
-          npm install 'github:Otzaria/otzaria-plugin-validator#v1' --legacy-peer-deps --no-save
+          # בדיקת PR משתמשת בקומיט שננעל עמו, גם לפני קידום תגית v1.
           git diff --exit-code -- package.json package-lock.json
           npm install --prefix "$RUNNER_TEMP/book-offline-browser" --no-save --package-lock=false playwright@1.62.1
           node "$RUNNER_TEMP/book-offline-browser/node_modules/playwright/cli.js" install --with-deps chromium

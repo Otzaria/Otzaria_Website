@@ -1,8 +1,8 @@
 import otzariaValidator from 'otzaria-plugin-validator'
 import { extractZipFiles, readPluginZipDirectory, parsePluginManifest } from './pluginArchive.js'
 
-// otzaria-plugin-validator מותקן מתגית נעה (#v1), ו-node_modules מקומי לא מתעדכן
-// מעצמו. התקנה ישנה (למשל 1.14, שבה main הוא ה-Action עצמו ואינו מייצא דבר)
+// node_modules מקומי אינו מתעדכן כש-package-lock.json משתנה. התקנה ישנה
+// (למשל 1.14, שבה main הוא ה-Action עצמו ואינו מייצא דבר)
 // נכשלה עד כה ב-TypeError סתום בשימוש הראשון. הבדיקה זולה ובלי I/O, ונכשלת רק
 // כשייצוא שהחנות צורכת באמת חסר — כשהחבילה תקינה אין לה שום השפעה.
 export function assertPluginValidatorExports(validator, names) {
@@ -10,7 +10,7 @@ export function assertPluginValidatorExports(validator, names) {
   if (missing.length === 0) return
   throw new Error(
     `otzaria-plugin-validator המותקן אינו תואם: חסרים הייצואים ${missing.join(', ')}. ` +
-    'כנראה התקנה ישנה מהגרסה הנעולה ב-package-lock.json (התגית #v1 נעה). ' +
+    'כנראה התקנה ישנה מהגרסה הנעולה ב-package-lock.json. ' +
     'לתיקון: npm ci — ולהשוואת הגרסאות: npm run check:plugin-validator. ' +
     '(Installed otzaria-plugin-validator is stale or incompatible; run `npm ci`.)'
   )
@@ -19,23 +19,14 @@ export function assertPluginValidatorExports(validator, names) {
 assertPluginValidatorExports(otzariaValidator, [
   'buildManifest', 'validateManifestFields', 'validateStartupWhenConditions',
   'analyzeApiUsage', 'checkDesignCompliance', 'isCodeLikeFile', 'isStyleLikeFile',
+  'validateNetwork', 'analyzePlatforms', 'stripCommentsForScan',
 ])
 
 const {
   buildManifest, validateManifestFields, validateStartupWhenConditions,
   analyzeApiUsage, checkDesignCompliance, isCodeLikeFile, isStyleLikeFile,
+  validateNetwork, analyzePlatforms, stripCommentsForScan,
 } = otzariaValidator
-
-// hosts חשופים (ללא סכימה) שמותרים ב-network.allowlist: localhost, ::1 ו-
-// 127.0.0.0 עד 127.0.0.255 בכתיבה עשרונית קנונית (127.1 ו-127.0.0.01 אינם —
-// אוצריא רואה אותם כאינטרנט). שיקוף של isLoopbackHost ב-
-// lib/plugins/models/plugin_network_allowlist.dart.
-const LOOPBACK_ALLOWLIST_NAMES = new Set(['localhost', '::1'])
-const IPV4_LOOPBACK_RE = /^127\.0\.0\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/
-const isLoopbackAllowlistHost = (host) => {
-  const normalized = host.trim().toLowerCase()
-  return LOOPBACK_ALLOWLIST_NAMES.has(normalized) || IPV4_LOOPBACK_RE.test(normalized)
-}
 
 // כללי המניפסט שהחנות חוסמת עליהם. שאר הכללים ב-MANIFEST_RULES (id, version,
 // stability, databaseSources, toolTab.iconName) נאכפים ב-CI של התוסף ובאריזה
@@ -46,6 +37,7 @@ const STORE_MANIFEST_RULES = [
   'description',
   'toolTabTitle',
   'permissions',
+  'platforms',
 ]
 
 // --- Public entry point ------------------------------------------------------
@@ -56,11 +48,11 @@ const STORE_MANIFEST_RULES = [
  * שלוש רמות ממצא:
  *   errors    — פוסל.
  *   warnings  — פוסל גם הוא (מדיניות החנות: לא מאחסנים תוסף שאינו תואם ל-SDK).
- *   advisories — המלצת ניקיון בלבד. אינו פוסל, כי אין בו אי-תאימות: המצב
- *               שהוא מתאר תקין ועובד, ורק אפשר לנסח אותו יפה יותר.
+ *   advisories — מידע והמלצות שאינם פוסלים: הרשאות בסיס או הסקה סטטית של
+ *                זמינות לפי פלטפורמה, שאינה מוכיחה תקלה בזמן ריצה.
  *
  * @param {Buffer} buffer - the plugin file as Buffer
- * @returns {Promise<{errors: string[], warnings: string[], advisories: string[], spec: {source: string, fetchedAt: string}}>}
+ * @returns {{errors: string[], warnings: string[], advisories: string[], platforms: object|null, spec: {source: string, fetchedAt: string}}}
  */
 export function validatePluginArchiveCore(buffer, spec) {
   const errors = []
@@ -71,6 +63,7 @@ export function validatePluginArchiveCore(buffer, spec) {
     errors,
     warnings,
     advisories,
+    platforms: null,
     design: { compliant: false, violations: [] },
     spec: { source: spec.source, fetchedAt: spec.fetchedAt }
   })
@@ -125,27 +118,9 @@ export function validatePluginArchiveCore(buffer, spec) {
     rules: STORE_MANIFEST_RULES,
   }))
 
-  // network.allowlist - אם הוכרז network.enabled=true או הרשאת network.access, חובה allowlist
-  const networkRequested =
-    manifest.network?.enabled === true ||
-    declaredSet.has('network.access')
-  if (networkRequested) {
-    const allowlist = manifest.network?.allowlist
-    if (!Array.isArray(allowlist) || allowlist.length === 0) {
-      errors.push('network.access דורש manifest.network.allowlist עם רשימת כתובות מפורשת (ללא wildcards)')
-    } else {
-      for (const url of allowlist) {
-        // host מקומי חשוף הוא ערך שאוצריא עצמה מקבלת (isLoopbackHost ב-
-        // plugin_network_allowlist.dart) — דחייה כאן הייתה פוסלת תוסף שמותקן בפועל.
-        if (typeof url === 'string' && isLoopbackAllowlistHost(url)) continue
-        if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) {
-          errors.push(`כתובת לא תקינה ב-network.allowlist: ${JSON.stringify(url)} (חובה http(s) URL מלא, או host מקומי כמו 127.0.0.1)`)
-        } else if (url.includes('*')) {
-          errors.push(`network.allowlist אינו תומך ב-wildcard: ${url}`)
-        }
-      }
-    }
-  }
+  // כללי היעדים וההרשאות משותפים ל-CI ולאפליקציה. מדיניות החנות נשמרת:
+  // גם warnings חוסמים פרסום, לרבות allowlist חסרה או לא תקינה.
+  validateNetwork({ manifest: normalized, declared: declaredSet, errors, warnings })
 
   // Existence checks use ZIP metadata, never a second inflation of every asset.
   const entrypoint = (manifest.entrypoint || '').toString()
@@ -174,6 +149,15 @@ export function validatePluginArchiveCore(buffer, spec) {
   for (const finding of usage.methodVersionErrors) errors.push(finding.message)
   for (const finding of usage.missingEventPermissions) warnings.push(finding.message)
 
+  // זו הסקה סטטית של זמינות API, שאינה בודקת זרימת קוד או חלופות. היא אינה
+  // בסיס לחסימה או לסינון בחנות; רק הצהרת platforms מפורשת מתארת כוונת תמיכה.
+  const platforms = analyzePlatforms({
+    manifest: normalized, files, apiUsage: usage.apiUsage, stripComments: stripCommentsForScan,
+  })
+  for (const finding of platforms.mismatches) advisories.push(finding.message)
+  if (platforms.suggestion) advisories.push(platforms.suggestion.message)
+  for (const finding of platforms.notes) advisories.push(finding.message)
+
   // ---- Design compliance ----
   let design = { compliant: false, violations: [] }
   try {
@@ -186,6 +170,7 @@ export function validatePluginArchiveCore(buffer, spec) {
     errors,
     warnings,
     advisories,
+    platforms,
     design,
     usedApiMethods: [...usage.apiUsage.keys()],
     spec: { source: spec.source, fetchedAt: spec.fetchedAt }

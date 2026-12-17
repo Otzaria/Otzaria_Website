@@ -11,7 +11,7 @@ import { computeContentHash, computeSignatureHash } from './hashes.js';
 import { redactEmails } from './redact.js';
 import { buildIssueTitle, buildIssueBody, buildMergeComment, issueLabels } from './issue-text.js';
 import { planPublication, parseAppVersion, compareAppVersions, isGenericHangSignature, isShortRunnerHangSignature } from './merge.js';
-import { planClosureNotifications, closureKind, CLOSURE_TEXT_HE, pickClosingComment, CLOSING_COMMENT_MAX_CHARS } from './state-change.js';
+import { planClosureNotifications, closureKind, closureReplyReport, CLOSURE_TEXT_HE, pickClosingComment, CLOSING_COMMENT_MAX_CHARS } from './state-change.js';
 import { createUnsubscribeToken, verifyUnsubscribeToken, buildUnsubscribeUrl } from './unsubscribe.js';
 import { getAppReportsConfig } from './config.js';
 import { verifyGithubSignature } from './webhook.js';
@@ -344,6 +344,17 @@ test('מיילי סגירה: כתובת שמורה עם סימוני כיוון 
   const wrapped = `${String.fromCodePoint(0x202b)}x@y.com${String.fromCodePoint(0x202c)}`;
   const plan = planClosureNotifications([{ reportId: 'a', reporterEmail: wrapped }, { reportId: 'b', reporterEmail: 'x@y.com' }]);
   assert.deepEqual(plan.map((g) => [g.email, g.reports.map((r) => r.reportId)]), [['x@y.com', ['a', 'b']]]);
+});
+
+test('מייל סגירה: התשובה אליו הולכת לדיווח הראשון שנפתח כרגיל, לא לדיווח שעוד בבדיקה או שלא נפתח', () => {
+  const r = (reportId, state) => ({ reportId, ...(state === undefined ? {} : { triage: { state } }) });
+  assert.equal(closureReplyReport([r('a'), r('b')]).reportId, 'a');
+  // דיווח ישן (לפני הבדיקה האוטומטית) ודיווחים שהבדיקה פתחה, או שנפתחו אחרי deadline / בכפייה
+  for (const state of [null, 'opened', 'timeout', 'forced']) assert.equal(closureReplyReport([r('a', state)]).reportId, 'a');
+  assert.equal(closureReplyReport([r('held', 'held'), r('pending', 'pending'), r('c', 'opened')]).reportId, 'c');
+  assert.equal(closureReplyReport([r('held', 'held'), r('pending', 'pending')]), null);
+  assert.equal(closureReplyReport([]), null);
+  assert.equal(closureReplyReport(undefined), null);
 });
 
 test('תגובת הסגירה: האחרונה של מי שסגר, בחלון שלפני הסגירה, בלי הערות HTML', () => {

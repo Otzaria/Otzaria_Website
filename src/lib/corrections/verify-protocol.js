@@ -70,6 +70,9 @@ export function buildVerifyRequest({ report, revision, requestId, requestedScope
 
 export const MAX_EVIDENCE = 24;
 const EVIDENCE_SUPPORTS = new Set(['fix', 'original', 'neither']);
+export const EVIDENCE_ROLES = Object.freeze(['same_work_witness', 'quotation', 'weak_lexical']);
+export const COPY_OF_PREFIX = 'copy_of:';
+export const MAX_COPY_GROUP = 40;
 const clipText = (v, n) => (typeof v === 'string' ? v.slice(0, n) : typeof v === 'number' && Number.isFinite(v) ? String(v).slice(0, n) : null);
 
 /**
@@ -86,11 +89,82 @@ export function sanitizeEvidence(list) {
       page: clipText(e.page, 40), snippet: clipText(e.snippet, 400), supports: EVIDENCE_SUPPORTS.has(e.supports) ? e.supports : null,
       score: typeof e.score === 'number' && Number.isFinite(e.score) ? e.score : null, assetId: clipText(e.assetId, 128),
     };
+    // התפקיד נוסף רק כשהוא מוכר: ראיה בלי role נשמרת בדיוק כמו קודם
+    const role = sanitizeEvidenceRole(e.role);
+    if (role) item.role = role;
     if (!item.kind && !item.snippet) continue;
     out.push(item);
     if (out.length >= MAX_EVIDENCE) break;
   }
   return out;
+}
+
+/**
+ * תפקיד הראיה (evidence[].role) להצגה בלבד: אחד הערכים המוכרים, או `copy_of:<קבוצה>` עם קבוצה לא ריקה עד 40 תווים
+ * (בלי תווי בקרה). כל דבר אחר → null. אינו משפיע על ההחלטה או הניתוב.
+ */
+export function sanitizeEvidenceRole(v) {
+  if (typeof v !== 'string') return null;
+  if (EVIDENCE_ROLES.includes(v)) return v;
+  if (!v.startsWith(COPY_OF_PREFIX)) return null;
+  const group = cleanLine(v.slice(COPY_OF_PREFIX.length), MAX_COPY_GROUP);
+  return group ? `${COPY_OF_PREFIX}${group}` : null;
+}
+
+const TRIAL_RULE_RE = /^[a-z][a-z0-9_]{0,63}$/;
+/**
+ * הכלל שבניסיון שהכריע את האישור (`trial_rule`): מזהה פשוט באותיות לטיניות קטנות, ספרות וקו תחתון, עד 64 תווים.
+ * רק בהחלטת approved; אחרת, או ערך פגום → null. כשקיים — הפרסום של אותו דיווח רק ב-PR (worker.js), בלי קשר למצב הכללי.
+ */
+export function sanitizeTrialRule(v, decision) {
+  if (decision !== 'approved' || typeof v !== 'string') return null;
+  const t = v.trim();
+  return TRIAL_RULE_RE.test(t) ? t : null;
+}
+
+// סימנים שמדווח מוסיף לעתים להצעה ("ומיהו?"), והשירות רשאי להשמיט כשהוא מאשר רק את תיקון המילה
+export const DROPPABLE_MARKS = Object.freeze(['?', '!']);
+// תקרת תאים לחישוב LCS על האמצע שאחרי קיצוץ התחילית והסיפא המשותפות; מעבר לה — לא מתקבל (נכשל סגור)
+const MARK_DROP_MAX_CELLS = 16_000_000;
+
+// אורך תת-הסדרה המשותפת הארוכה ביותר; null כשהאמצע גדול מהתקרה
+function lcsLength(a, b) {
+  let pre = 0;
+  while (pre < a.length && pre < b.length && a[pre] === b[pre]) pre++;
+  let suf = 0;
+  while (suf < a.length - pre && suf < b.length - pre && a[a.length - 1 - suf] === b[b.length - 1 - suf]) suf++;
+  const x = a.slice(pre, a.length - suf);
+  const y = b.slice(pre, b.length - suf);
+  if (x.length * y.length > MARK_DROP_MAX_CELLS) return null;
+  let row = new Array(y.length + 1).fill(0);
+  for (let i = 1; i <= x.length; i++) {
+    const next = new Array(y.length + 1).fill(0);
+    for (let j = 1; j <= y.length; j++) next[j] = x[i - 1] === y[j - 1] ? row[j - 1] + 1 : Math.max(row[j], next[j - 1]);
+    row = next;
+  }
+  return pre + suf + row[y.length];
+}
+
+/**
+ * האם שורת השירות היא ההצעה, בלי סימן אחד או יותר מ-`?`/`!` שהמדווח הוסיף — וזה ההבדל היחיד.
+ * - serviceLine מתקבלת מ-proposedLine במחיקת תווים בלבד, וכל תו שנמחק הוא `?` או `!` (שאר התווים — זהים בבתים, כולל רווחים);
+ * - שום סימן שהיה בשורה המקורית אינו נמחק: LCS(מקורית, שירות) == LCS(מקורית, הצעה), כלומר כל מה שההצעה שמרה מהמקורית
+ *   נשמר גם בשורת השירות — סימן מקורי שנמחק מקטין אותו;
+ * - שורת השירות שונה מההצעה וגם מהמקורית (נשאר תיקון ממשי).
+ * קלט לא מחרוזתי, או שורה ארוכה מדי לחישוב — false.
+ */
+export function isAddedMarkDrop({ originalLine, proposedLine, serviceLine }) {
+  if (typeof originalLine !== 'string' || typeof proposedLine !== 'string' || typeof serviceLine !== 'string') return false;
+  if (serviceLine === proposedLine || serviceLine === originalLine || serviceLine.length >= proposedLine.length) return false;
+  let j = 0;
+  for (let i = 0; i < proposedLine.length; i++) {
+    if (j < serviceLine.length && proposedLine[i] === serviceLine[j]) j++;
+    else if (!DROPPABLE_MARKS.includes(proposedLine[i])) return false;
+  }
+  if (j !== serviceLine.length) return false;
+  const kept = lcsLength(originalLine, proposedLine);
+  const keptAfter = lcsLength(originalLine, serviceLine);
+  return kept !== null && keptAfter !== null && kept === keptAfter;
 }
 
 export const MAX_EXPLANATION_TEXT = 600;
@@ -202,16 +276,40 @@ export function validateVerifyResponse(body, { request, currentGeneration, siteA
       candidates,
       evidence: sanitizeEvidence(body.evidence),
       volunteerExplanation: sanitizeVolunteerExplanation(body.volunteer_explanation),
+      trialRule: sanitizeTrialRule(body.trial_rule, body.decision),
       workflowGeneration: body.workflow_generation,
     },
   };
 }
 
+const TAG_SPLIT_RE = /(<[^<>]*>)/;
+/**
+ * השורה שתתפרסם שומרת על התגיות של הספרייה: אותן תגיות בדיוק (כולל תכונות), באותו סדר ובאותו מקום — רק טקסט שבין תגיות
+ * משתנה. שני קטעי טקסט סמוכים ששניהם השתנו → false: כך נראית גם תגית שזזה ממקומה, ואין כאן ניחוש. ספק → false (מתנדב).
+ */
+export function keepsLibraryTags(currentLine, newLine) {
+  if (typeof currentLine !== 'string' || typeof newLine !== 'string' || currentLine === newLine) return false;
+  const a = currentLine.split(TAG_SPLIT_RE);
+  const b = newLine.split(TAG_SPLIT_RE);
+  if (a.length !== b.length) return false;
+  let changedBefore = false; // קטע הטקסט הקודם (בלי לספור קטעים ריקים בין תגיות צמודות) השתנה
+  for (let i = 0; i < a.length; i++) {
+    const tag = i % 2 === 1;
+    if (a[i] !== b[i]) {
+      if (tag || changedBefore) return false;
+      changedBefore = true;
+    } else if (!tag && a[i].trim() !== '') changedBefore = false;
+  }
+  return true;
+}
+
 /**
  * ניתוב לאחר תשובה תקינה (§3.5). פונקציה טהורה; ההחלה בפועל מותנית-גרסה במקום אחר.
- * ctx: { requestedScope, siteAuthority, autoPublish, autoRejectAllowed, sentNewLine, sentPath, sentLineIndex,
- *        manualActive, finalState, localAlreadyFixedVerified, inexactMatch }
- * @returns {{route:'publish'|'manual'|'close_already_fixed'|'close_rejected', handoffReason?:string, serviceRevision?:boolean}}
+ * ctx: { requestedScope, siteAuthority, autoPublish, autoRejectAllowed, sentNewLine, sentOriginalLine, sentPath, sentLineIndex,
+ *        manualActive, finalState, localAlreadyFixedVerified, inexactMatch, tagsKept }
+ * inexactMatch: השורה אותרה בתגיות אחרות מאלה שבדיווח; האישור מתפרסם (תמיד כ-PR, packagePublishMode) רק כש-tagsKept.
+ * markDropped: אישור שבו השירות השמיט סימן ?/! שהמדווח הוסיף (isAddedMarkDrop) — מתפרסמת שורת השירות.
+ * @returns {{route:'publish'|'manual'|'close_already_fixed'|'close_rejected', handoffReason?:string, serviceRevision?:boolean, markDropped?:boolean}}
  */
 export function routeVerifyDecision(value, ctx) {
   if (ctx.finalState) return { route: 'manual', handoffReason: 'final_state' };
@@ -221,14 +319,24 @@ export function routeVerifyDecision(value, ctx) {
   switch (value.decision) {
     case 'approved': {
       const c = value.change;
-      const differs = c.newLine !== ctx.sentNewLine || c.path !== ctx.sentPath || c.lineIndex !== ctx.sentLineIndex
+      const otherTarget = c.path !== ctx.sentPath || c.lineIndex !== ctx.sentLineIndex
         || c.baseBlobSha !== ctx.sentBlobSha || (c.repo !== null && c.repo !== ctx.sentRepo);
-      if (differs) return { route: 'manual', handoffReason: 'service_modified_proposal', serviceRevision: c.newLine !== ctx.sentNewLine };
-      if (value.approvalScope !== AUTHORITY.FULL) return { route: 'manual', handoffReason: 'needs_content_review' };
-      // שורה שאותרה לפי התוכן בלבד (תגיות שונות מהשורה שדווחה): האישור האוטומטי אינו חל — הראיות מגיעות למתנדב
-      if (ctx.inexactMatch === true) return { route: 'manual', handoffReason: 'inexact_match_review' };
+      const lineDiffers = c.newLine !== ctx.sentNewLine;
+      const modified = { route: 'manual', handoffReason: 'service_modified_proposal', serviceRevision: lineDiffers };
+      if (otherTarget) return modified;
+      // השירות השמיט רק סימן ?/! שהמדווח הוסיף: מתקבל רק בכלל בניסיון (ולכן תמיד PR — packagePublishMode), על אותה שורה
+      // מקורית שנשלחה, ורק כשהאישור היה מתפרסם בלאו הכי; בכל מקרה אחר — כמו היום, הצעת השירות עוברת למתנדב.
+      const markDropped = lineDiffers && typeof value.trialRule === 'string' && value.trialRule !== ''
+        && typeof ctx.sentOriginalLine === 'string' && c.originalLine === ctx.sentOriginalLine
+        && isAddedMarkDrop({ originalLine: ctx.sentOriginalLine, proposedLine: ctx.sentNewLine, serviceLine: c.newLine });
+      if (lineDiffers && !markDropped) return modified;
+      if (value.approvalScope !== AUTHORITY.FULL) return markDropped ? modified : { route: 'manual', handoffReason: 'needs_content_review' };
+      // שורה שאותרה לפי התוכן בלבד (תגיות שונות מהשורה שדווחה): האישור חל רק כשהשורה שתתפרסם שומרת על תגיות הספרייה
+      // (keepsLibraryTags) ועל אותה שורה שנשלחה; אחרת — מתנדב
+      if (ctx.inexactMatch === true && !(ctx.tagsKept === true && c.originalLine === ctx.sentOriginalLine)) return markDropped ? modified : { route: 'manual', handoffReason: 'inexact_match_review' };
       const allowed = ctx.siteAuthority === AUTHORITY.FULL && ctx.autoPublish === true && ctx.requestedScope === AUTHORITY.FULL;
-      return allowed ? { route: 'publish' } : { route: 'manual', handoffReason: 'auto_publish_not_permitted' };
+      if (!allowed) return markDropped ? modified : { route: 'manual', handoffReason: 'auto_publish_not_permitted' };
+      return markDropped ? { route: 'publish', markDropped: true } : { route: 'publish' };
     }
     case 'already_fixed':
       return ctx.localAlreadyFixedVerified ? { route: 'close_already_fixed' } : { route: 'manual', handoffReason: 'already_fixed_unverified' };

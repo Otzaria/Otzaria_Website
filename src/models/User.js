@@ -65,6 +65,13 @@ const UserSchema = new mongoose.Schema({
 
   // צורת הדף (docs/tzurat-hadaf/CONTRACT.md): המתנדב סיים את התרגול של המסלול המהיר
   tzuratPracticeDone: { type: Boolean, default: false },
+
+  // חשבון GitHub מקושר (אופציונלי, src/lib/githubLink.js): זהות משנית בלבד — לא דרך התחברות
+  // ולא מעניק הרשאות. githubId הוא המזהה המספרי היציב (login יכול להשתנות); ייחודי ו-sparse,
+  // ולכן ניתוק חייב להיות $unset ולא null. אין ברירת מחדל בכוונה.
+  githubId: { type: Number, unique: true, sparse: true },
+  githubLogin: { type: String },
+  githubLinkedAt: { type: Date },
 }, { timestamps: true });
 
 const User = mongoose.models.User || mongoose.model('User', UserSchema);

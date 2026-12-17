@@ -3,9 +3,14 @@ const path = require('path');
 const Babel = require('@babel/core');
 const presetReact = require('@babel/preset-react');
 const presetTypescript = require('@babel/preset-typescript');
+const { MANIFEST_FILE_NAME, buildManifest, contentHash, resolveVersion } = require('./offline-editor-version.cjs');
 
 const ROOT_DIR = process.cwd();
 const OUTPUT_PATH = path.join(ROOT_DIR, 'public', 'export-editor', 'dicta-editor-offline.html');
+const MANIFEST_PATH = path.join(path.dirname(OUTPUT_PATH), MANIFEST_FILE_NAME);
+// בפריסה: קובץ קבוע ב-otzaria-shared (scripts/deploy-web.sh). בבנייה מקומית: בשורש הריפו.
+const VERSION_STATE_PATH = process.env.OFFLINE_EDITOR_VERSION_STATE ||
+  path.join(ROOT_DIR, '.offline-editor-version.json');
 
 // הסדר משמעותי: קובץ שמצהיר על שם חייב להופיע לפני מי שמשתמש בו (ראה
 // createRenameCollisionsPlugin — הראשון שומר על השם).
@@ -973,6 +978,10 @@ async function buildOfflineEditor() {
 
   const moduleLoader = buildModuleLoader(runtimeModules);
   const inlineScript = [moduleLoader, bundledComponents, appCode].map(escapeScriptTag).join('\n\n');
+  // הגרסה נקבעת לפי הקוד בלבד (ראו scripts/offline-editor-version.cjs), ולכן מוטמעת
+  // בכותרת אחרי חישוב הטביעה ולא בתוך הסקריפט.
+  const versionState = await resolveVersion(VERSION_STATE_PATH, contentHash(inlineScript));
+  console.log(`[offline-editor] Version ${versionState.version} (released ${versionState.releasedAt})`);
   const inlineCss = [
     materialSymbolsCss,
     cssBundle,
@@ -984,7 +993,8 @@ async function buildOfflineEditor() {
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>עורך אופליין - אוצריא</title>
+    <meta name="otzaria-offline-editor-version" content="${versionState.version}" />
+    <title>עורך אופליין - אוצריא (גרסה ${versionState.version})</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%93%9A%3C/text%3E%3C/svg%3E" />
     <style>${inlineCss}</style>
   </head>
@@ -996,6 +1006,7 @@ async function buildOfflineEditor() {
 
   await fs.mkdir(path.dirname(OUTPUT_PATH), { recursive: true });
   await fs.writeFile(OUTPUT_PATH, html, 'utf8');
+  await fs.writeFile(MANIFEST_PATH, `${JSON.stringify(buildManifest(versionState), null, 2)}\n`, 'utf8');
 }
 
 module.exports = { buildBundledComponents, buildAppSource, validateBundleReferences };

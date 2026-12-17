@@ -29,7 +29,6 @@ export const MAIN_NAV_LINKS = [
       { href: '/library/acronyms', label: 'הוסף כינויים וראשי תיבות', icon: 'short_text' },
       { href: '/library/info', label: 'הוסף מידע על ספרים', icon: 'info' },
       { href: '/library/page-proof', label: 'הגהה לאימון המודלים', icon: 'fact_check' },
-      { href: '/library/tzurat-hadaf', label: 'צורת הדף — השוואה לדפוס', icon: 'auto_stories' },
       { href: '/library', label: 'דרכים נוספות לסיוע', more: true }
     ]
   },
@@ -48,6 +47,7 @@ export const FOOTER_QUICK_LINKS = [
   { href: '/', label: 'אוצריא - תוכנה', icon: 'link' },
   { href: '/library', label: 'הספרייה', icon: 'link' },
   { href: '/library/users', label: 'משתמשים', icon: 'link' },
+  { href: '/updates', label: 'עדכונים במייל', icon: 'mail' },
   { href: '/library/dashboard', label: 'האזור האישי', icon: 'link' }
 ]
 

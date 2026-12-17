@@ -264,7 +264,8 @@ async function prepare(job, lease, req) {
       const messageHe = ownerId ? 'לא נמצאו עמודים מתאימים שעוד לא סומנו כהושלמו' : noPagesMessage(mode, range);
       throw new LocalInputError('no_pages', { messageHe });
     }
-    input = await buildJobInput({ jobId, pages: selected });
+    const sourceBook = await Book.findById(job.book).select('folderPath sourcePdf').lean();
+    input = await buildJobInput({ jobId, pages: selected, book: sourceBook });
   } catch (err) {
     if (isPermanentInputError(err)) {
       // קלט פגום קבוע — ניסיון חוזר לא יעזור. סוגרים את העבודה ומשחררים את הספר.

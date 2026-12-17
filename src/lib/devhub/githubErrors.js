@@ -39,7 +39,7 @@ export function describeGithubError(info, section = '') {
     case 'auth':
       return {
         title: `${prefix}החיבור ל-GitHub נדחה`,
-        description: 'הטוקן של השרת (GITHUB_DEVHUB_TOKEN) אינו תקין או שפג תוקפו. יש לפנות למנהל האתר.',
+        description: 'החיבור של האתר ל-GitHub אינו תקין כרגע. יש לפנות למנהל האתר.',
       }
     default:
       return { title: `${prefix}הטעינה מ-GitHub נכשלה`, description: 'נסו שוב בעוד דקה.' }

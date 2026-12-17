@@ -119,6 +119,9 @@ export function createDevhubGithub({
       // A successful HTML/truncated response is not an empty GitHub result and must not be cached.
       if (res.ok) throw new DevhubGithubError('GitHub returned invalid JSON', res.status, { kind: 'unavailable' })
     }
+    if (res.ok && res.status !== 204 && data == null) {
+      throw new DevhubGithubError('GitHub returned an empty response', res.status, { kind: 'unavailable' })
+    }
     const remaining = intHeader(res, 'x-ratelimit-remaining')
     if (remaining != null) rate.remaining = remaining
     const limit = intHeader(res, 'x-ratelimit-limit')

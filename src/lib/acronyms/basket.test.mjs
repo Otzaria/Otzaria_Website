@@ -1,7 +1,7 @@
 /** בדיקות סל השינויים בדף הכינויים. הרצה: npm test */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { addToBasket, basketOps, bookView, filterBooks, removeFromBasket, unmergedAliases } from './basket.js'
+import { addToBasket, basketOps, bookView, derivedChips, filterBooks, removeFromBasket, unmergedAliases } from './basket.js'
 
 const B = 'ברכות'
 
@@ -90,4 +90,23 @@ test('search also finds books by aliases waiting in the basket or in an open PR'
   assert.deepEqual(filterBooks(books, 'קודש', extra).map((b) => b.title), ['שבת'])
   assert.deepEqual(filterBooks(books, 'ערוב', extra).map((b) => b.title), ['עירובין'])
   assert.deepEqual(filterBooks(books, 'קודש').map((b) => b.title), [])
+})
+
+test('rule ops: adding and removing the same rule cancel out, repeats are ignored, and they reach the server as is', () => {
+  const rule = { kind: 'phrase', pattern: 'תוספות', replacement: 'תוס' }
+  let basket = addToBasket([], { type: 'rule-add', ...rule, id: 9 })
+  assert.deepEqual(addToBasket(basket, { type: 'rule-add', ...rule }), basket)
+  assert.deepEqual(basketOps(basket), [{ type: 'rule-add', ...rule }])
+  assert.deepEqual(addToBasket(basket, { type: 'rule-remove', ...rule }), [])
+  basket = addToBasket([{ type: 'add', book: B, alias: 'ברכ' }], { type: 'rule-remove', kind: 'novellae_prefix', pattern: 'חידושי' })
+  assert.deepEqual(basket[1], { type: 'rule-remove', kind: 'novellae_prefix', pattern: 'חידושי', replacement: '' })
+  assert.deepEqual(bookView([], basket, B).map((c) => c.text), ['ברכ'])
+  assert.deepEqual([...unmergedAliases(basket, []).keys()], [B])
+})
+
+test('derivedChips: rule-derived aliases after the basket, without the ones that are already literal', () => {
+  const d = (alias, form = alias) => ({ alias, form, ids: [1] })
+  const { chips, covered } = derivedChips([d('תוס על ברכות', 'תוס ברכות'), d('ישן')], [d('תוס על ברכות', 'תוס ברכות'), d('חדש')], ["תוס' ברכות"])
+  assert.deepEqual(chips.map((c) => [c.alias, c.state]), [['חדש', 'added'], ['ישן', 'removed']])
+  assert.deepEqual([...covered], ["תוס' ברכות"])
 })

@@ -34,6 +34,11 @@ const EVENT_LABELS = {
   maintainer_rejected: 'נדחה לפי החלטת מנהל הספרייה ב-PR',
   maintainer_partially_applied: 'נסגר — נקלט חלקית לפי מנהל הספרייה',
   maintainer_confirmed_absorbed: 'נסגר כפורסם — מנהל הספרייה כתב שנקלט, והתיקון בשורה ב-main',
+  maintainer_commit_verified: 'נסגר כפורסם — מנהל הספרייה כתב שנקלט, והקומיט ב-main מכיל את התיקון הזה',
+  pr_rebuilt: 'ה-PR נבנה מחדש על main העדכני (אותו תיקון, אותו PR)',
+  pr_heal_waiting: 'ה-PR מתנגש עם main ואי אפשר להחיל את התיקון מחדש בוודאות — ממתינים',
+  pr_conflict_unhealable: 'ה-PR מתנגש עם main ואי אפשר להחיל את התיקון מחדש — הועבר לטיפול ידני',
+  pr_absorbed_while_open: 'התיקון כבר נמצא ב-main (ה-PR עדיין פתוח) — נסגר כפורסם',
   republish_requested: 'נשלח לפרסום מחדש (האישור המקורי נשמר)',
   migration_reverted: 'בוטל מעבר של סקריפט תחזוקה',
 }

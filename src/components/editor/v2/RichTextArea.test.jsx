@@ -140,6 +140,34 @@ describe('RichTextArea', () => {
     expect((host.value.match(/<b>/g) || []).length).toBe((host.value.match(/<\/b>/g) || []).length)
   })
 
+  it('readOnly: הקלדה, הדבקה, גזירה וביטול לא משנים את הטקסט; Ctrl+A מסמן רק את השדה', () => {
+    const onChange = vi.fn()
+    const { container } = render(<RichTextArea readOnly value="abc<b>def</b>" onChange={onChange} />)
+    const host = container.querySelector('[data-rich-textarea]')
+    expect(host).toHaveAttribute('contenteditable', 'false')
+    expect(host).toHaveAttribute('aria-readonly', 'true')
+    host.focus()
+    host.setSelectionRange(3, 9)
+    fire(host, 'insertText', 'x')
+    fire(host, 'deleteContentBackward')
+    const clip = (type) => Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+      clipboardData: { getData: () => 'zz', setData: vi.fn() }
+    })
+    host.dispatchEvent(clip('paste'))
+    const cut = clip('cut')
+    host.dispatchEvent(cut)
+    // גזירה = העתקה בלבד: הלוח מקבל את הבחירה (עם התגים), השדה לא משתנה
+    expect(cut.clipboardData.setData).toHaveBeenCalledWith('text/plain', 'abc<b>def</b>'.slice(3, 9))
+    host.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', ctrlKey: true, bubbles: true, cancelable: true }))
+    expect(host.value).toBe('abc<b>def</b>')
+    expect(onChange).not.toHaveBeenCalled()
+
+    const selectAll = new KeyboardEvent('keydown', { key: 'a', code: 'KeyA', ctrlKey: true, bubbles: true, cancelable: true })
+    host.dispatchEvent(selectAll)
+    expect(selectAll.defaultPrevented).toBe(true)
+    expect(host.contains(document.getSelection().anchorNode)).toBe(true)
+  })
+
   it('an external value replaces the content', () => {
     const { container, rerender } = render(<RichTextArea value="a" onChange={() => {}} />)
     rerender(<RichTextArea value={'<i>b</i>'} onChange={() => {}} />)

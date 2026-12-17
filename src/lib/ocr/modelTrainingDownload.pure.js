@@ -6,6 +6,7 @@
 //   - download.json — מה יש בקובץ ומאיפה (עבודה, inputSha256, העמודים, מצב ה-layout לכל עמוד).
 // הארכיון שבדיסק והמעטפה לשירות אינם משתנים; התוספות קיימות רק בקובץ שהמנהל מוריד.
 // imports יחסיים/חבילות בלבד (נבדק ב-node:test).
+import { layoutForDisplay } from './ocrLayoutGeometry.js';
 import { strFromU8, strToU8 } from 'fflate';
 
 export const DOWNLOAD_SCHEMA_VERSION = 1;
@@ -54,7 +55,7 @@ export function layoutEntry({ pageId, record, imageSha256Now = null }) {
     pipelineVersion: record.pipelineVersion || null, receivedAt: record.receivedAt || null,
     ocrImageSha256: ocrImage, imageSha256Now,
     sameImageAsOcr: ocrImage && imageSha256Now ? ocrImage === imageSha256Now : null,
-    layout,
+    layout: layoutForDisplay(layout, record.displayImageSize),
   } };
 }
 
@@ -71,8 +72,9 @@ export function downloadEntries({ dataset, job, layouts }) {
     const l = ID_RE.test(id) ? layouts[id] : null;
     const layoutFile = l?.entry ? `${LAYOUT_DIR}${id}.json` : null;
     if (layoutFile) out[layoutFile] = strToU8(JSON.stringify(l.entry));
+    // imageSource: 'source-pdf' = רינדור מה-PDF המקורי, בגודל אחר מהתמונה שעליה חושבו קואורדינטות ה-layout
     return { pageId: id, pageNumber: p.pageNumber, image: p.image, imageSha256: p.imageSha256,
-      expectedUpdatedAt: p.expectedUpdatedAt, layout: layoutFile, layoutStatus: l?.status || 'none' };
+      imageSource: p.imageSource === 'source-pdf' ? 'source-pdf' : 'page-image', expectedUpdatedAt: p.expectedUpdatedAt, layout: layoutFile, layoutStatus: l?.status || 'none' };
   });
   out['download.json'] = strToU8(JSON.stringify({
     schemaVersion: DOWNLOAD_SCHEMA_VERSION, kind: 'corrected-pages-download',

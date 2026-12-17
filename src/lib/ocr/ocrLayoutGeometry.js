@@ -41,3 +41,16 @@ export function boxToSourceEnvelope(M, box) {
 export function wordBox(line, word) {
   return [word[0], line.bbox[1], word[1], line.bbox[3]];
 }
+
+
+// A high-resolution source PDF and the editor JPEG show the same page at different
+// sizes. Raw worker geometry stays stored unchanged. Only display output is scaled.
+export function layoutForDisplay(layout, size) {
+  if (!layout || !Array.isArray(size) || size.length !== 2 || !size.every(n => Number.isSafeInteger(n) && n > 0)) return layout;
+  const image = layout.image;
+  if (!(image?.width > 0 && image?.height > 0) || !Array.isArray(layout.toSource)) return layout;
+  const [width, height] = size;
+  const sx = width / image.width, sy = height / image.height;
+  const [a, b, c, d, e, f] = layout.toSource;
+  return { ...layout, image: { ...image, width, height }, toSource: [a * sx, b * sx, c * sx, d * sy, e * sy, f * sy] };
+}

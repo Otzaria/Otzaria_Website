@@ -3,7 +3,7 @@
  * מקור האמת לכינויים הוא הפורק; Mongo שומר רק את הסלים ואת מצב ה-PR שלהם.
  */
 import AcronymChangeSet from '../../models/AcronymChangeSet.js'
-import { listBooks } from './dump.js'
+import { listBooks, listRules } from './dump.js'
 import { applyChangeSet, summarizeChangeSet, validateChangeSet } from './changes.js'
 import { ACRONYMS_REPO, branchName, createAcronymsClient, loadForkState, openPullForBranch, publishChangeSet, refreshChangeSet } from './fork.js'
 
@@ -30,7 +30,7 @@ export async function getForkSnapshot(client = createAcronymsClient()) {
 
 function rememberSnapshot(base) {
   const prev = cache.snapshot
-  cache.snapshot = prev?.headSha === base.headSha ? { ...prev, at: Date.now() } : { at: Date.now(), headSha: base.headSha, books: listBooks(base.state) }
+  cache.snapshot = prev?.headSha === base.headSha ? { ...prev, at: Date.now() } : { at: Date.now(), headSha: base.headSha, books: listBooks(base.state), rules: listRules(base.state) }
   return cache.snapshot
 }
 

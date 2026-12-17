@@ -76,7 +76,10 @@ export default function DictaEditorCore({
   saveLabel = 'שמירה',
   // callback שמקבל את התוכן העדכני בלי לגרום לרינדור של ההורה בכל הקלדה
   // (העורך האופליין משתמש בו בכפתור ההורדה שבכותרת, שנמצא מחוץ לעורך).
-  onLatestContent = null
+  onLatestContent = null,
+  // false מסתיר את כפתור השמירה שבסרגל (Ctrl+S ממשיך לקרוא ל-onSave). העורך האופליין
+  // מסתיר אותו כי יש לו "שמור קובץ" משלו בכותרת, ושני כפתורים שעושים אותו דבר מבלבלים.
+  showSaveButton = true
 }) {
   const { showAlert } = useDialog()
 
@@ -1208,7 +1211,7 @@ export default function DictaEditorCore({
                     <span className="material-symbols-outlined text-sm absolute left-0.5 top-1/2 -translate-y-1/2 pointer-events-none text-on-surface-variant">expand_more</span>
                   </div>
                   
-                  {canEdit && !isCompleted && (
+                  {canEdit && !isCompleted && showSaveButton && (
                     <>
                       <Button
                         icon="save"
@@ -1359,14 +1362,16 @@ export default function DictaEditorCore({
                   
                   {canEdit && !isCompleted && (
                     <div className="flex gap-2 items-center mr-auto">
-                      <Button
-                        icon="save"
-                        variant={hasUnsavedChangesOuter ? "primary" : "ghost"}
-                        onClick={handleSaveClick}
-                        loading={saving}
-                        label={hasUnsavedChangesOuter ? `${saveLabel} *` : saveLabel}
-                        title={tip(saveLabel, 'save')}
-                      />
+                      {showSaveButton && (
+                        <Button
+                          icon="save"
+                          variant={hasUnsavedChangesOuter ? "primary" : "ghost"}
+                          onClick={handleSaveClick}
+                          loading={saving}
+                          label={hasUnsavedChangesOuter ? `${saveLabel} *` : saveLabel}
+                          title={tip(saveLabel, 'save')}
+                        />
+                      )}
                       {hasUnsavedChangesOuter && (
                         <span className="text-error text-sm font-medium mr-2">ישנם שינויים לא שמורים</span>
                       )}
@@ -1506,14 +1511,16 @@ export default function DictaEditorCore({
                   
                   {canEdit && !isCompleted && (
                     <div className="flex gap-2 items-center mr-auto">
-                      <Button
-                        icon="save"
-                        variant={hasUnsavedChangesOuter ? "primary" : "ghost"}
-                        onClick={handleSaveClick}
-                        loading={saving}
-                        label={hasUnsavedChangesOuter ? `${saveLabel} *` : saveLabel}
-                        title={tip(saveLabel, 'save')}
-                      />
+                      {showSaveButton && (
+                        <Button
+                          icon="save"
+                          variant={hasUnsavedChangesOuter ? "primary" : "ghost"}
+                          onClick={handleSaveClick}
+                          loading={saving}
+                          label={hasUnsavedChangesOuter ? `${saveLabel} *` : saveLabel}
+                          title={tip(saveLabel, 'save')}
+                        />
+                      )}
                       {hasUnsavedChangesOuter && (
                         <span className="text-error text-sm font-medium mr-2">ישנם שינויים לא שמורים</span>
                       )}
@@ -1525,7 +1532,7 @@ export default function DictaEditorCore({
           )}
         </div>
       </header>
-  ), [singleLineHeader, headerCompact, headerStartElement, headerEndElement, title, canEdit, enableSpellcheck, isCompleted, editMode, textAlign, fontSize, selectedFont, hasUnsavedChangesOuter, saving, saveLabel, handleToggleEditMode, handleSaveClick, tip])
+  ), [singleLineHeader, headerCompact, headerStartElement, headerEndElement, title, canEdit, enableSpellcheck, isCompleted, editMode, textAlign, fontSize, selectedFont, hasUnsavedChangesOuter, saving, saveLabel, showSaveButton, handleToggleEditMode, handleSaveClick, tip])
 
   return (
     <div className="flex flex-col h-screen bg-surface-container-low" dir="rtl">

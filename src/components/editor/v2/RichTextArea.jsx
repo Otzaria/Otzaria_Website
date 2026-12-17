@@ -47,6 +47,8 @@ export default function RichTextArea({
   tracking = null,
   paraWindow = false,
   paraFunnel = false,
+  // קריאה בלבד (עמוד הדוגמה): השדה לא ניתן לעריכה, אבל אפשר לסמן ולהעתיק ממנו
+  readOnly = false,
   'data-column': dataColumn,
   spellCheck: _spellCheck,
   rows: _rows,
@@ -56,11 +58,11 @@ export default function RichTextArea({
   const layerRef = useRef(/** @type {HTMLDivElement|null} */ (null))
   const ctlRef = useRef(/** @type {ReturnType<typeof createRichController>|null} */ (null))
   const book = paraWindow || paraFunnel ? { window: paraWindow, funnel: paraFunnel } : null
-  const propsRef = useRef({ onChange, tracking, book })
+  const propsRef = useRef({ onChange, tracking, book, readOnly })
   const column = dataColumn || 'content'
 
   useIsoLayoutEffect(() => {
-    propsRef.current = { onChange, tracking, book }
+    propsRef.current = { onChange, tracking, book, readOnly }
   })
 
   // העדפות העימוד, הגופן, הגודל או היישור אולי השתנו — הבקר משווה חתימה ומעמד מחדש רק אם צריך
@@ -120,10 +122,12 @@ export default function RichTextArea({
         data-column={dataColumn}
         data-numbers={tracking?.lineNumbers ? '' : undefined}
         data-placeholder={placeholder}
-        contentEditable
+        contentEditable={!readOnly}
         suppressContentEditableWarning
         role="textbox"
         aria-multiline="true"
+        aria-readonly={readOnly || undefined}
+        tabIndex={readOnly ? 0 : undefined}
         aria-placeholder={placeholder}
         spellCheck={false}
         autoCorrect="off"

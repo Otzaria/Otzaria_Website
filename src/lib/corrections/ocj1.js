@@ -87,7 +87,7 @@ const str = (v) => (typeof v === 'string' ? v : '');
 export function contentDigestInput(raw) {
   const loc = raw && typeof raw.location === 'object' && raw.location ? raw.location : null;
   const lineIndex = loc && Number.isSafeInteger(loc.line_index) ? loc.line_index : null;
-  const kind = raw?.report_kind === 'text_correction' ? 'text_correction' : 'free_text';
+  const kind = ['text_correction', 'link_target'].includes(raw?.report_kind) ? raw.report_kind : 'free_text';
   let correction = null;
   if (kind === 'text_correction' && raw.correction && typeof raw.correction === 'object') {
     const c = raw.correction;
@@ -112,6 +112,7 @@ export function contentDigestInput(raw) {
     file_path: str(raw?.file_path),
     library_version: str(raw?.library_version),
     correction,
+    ...(kind === 'link_target' ? { link_context: raw.link_context, proposed_target: raw.proposed_target } : {}),
   };
 }
 

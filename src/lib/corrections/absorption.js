@@ -6,7 +6,7 @@
  */
 import { splitSourceLines } from './source-text.js';
 import { LOCATE, canon, canonTokens, lineIndex, locateEdit, rawCanon } from './locate-edit.js';
-import { diffHunks, tokenize } from './rebase-change.js';
+import { diffHunks, matchPairs, tokenize } from './rebase-change.js';
 
 export const ABSORPTION = Object.freeze({ ABSORBED: 'absorbed', PENDING: 'pending', CHANGED: 'changed' });
 
@@ -136,10 +136,10 @@ const PARTIAL_MIN_WORDS = 2;
  * (ובלי בסיס: PARTIAL_MIN_WORDS מילים לפחות); מילה נפוצה לבדה הייתה "מוצאת" עותקים בכל שורה שנכתבה.
  * null — אי אפשר לחשב (שורה ענקית עם שינוי תגיות, תגית בתוך מילה, או חלון בלי מילה).
  */
-function rawWindows(originalLine, newLine, specific) {
+function rawWindows(originalLine, newLine, specific, maxCells = undefined) {
   const O = rawCanon(originalLine).match(RAW_TOKEN_RE) || [];
   const N = rawCanon(newLine).match(RAW_TOKEN_RE) || [];
-  const hunks = diffHunks(O, N);
+  const hunks = diffHunks(O, N, matchPairs(O, N, maxCells));
   if (!hunks) return tagsOf(O) === tagsOf(N) ? [] : null; // שורה ענקית: בלי שינוי בתגיות — אין מה לבדוק כאן
   const changed = hunks.filter((h) => tagsOf(O.slice(h.s, h.e)) !== tagsOf(N.slice(h.ns, h.ne)));
   if (!changed.length) return [];
@@ -335,14 +335,15 @@ function wrongCopy(st, w, fresh) {
  * @param {{originalLine:string, newLine:string}} change
  * @param {string[]} texts  הקובץ הנוכחי (שורות)
  * @param {string[]|null} [baseLines]  הקובץ בבסיס
+ * @param {{maxCells?:number}} [opts]  תקרת תאי היישור (הרצה ידנית בלבד); בלעדיה — ברירת המחדל
  */
-export function rawPartHeld(change, texts, baseLines = null) {
+export function rawPartHeld(change, texts, baseLines = null, { maxCells } = {}) {
   const hasBase = Array.isArray(baseLines);
   // ייחוד חלון חלקי: אינו מופיע בבסיס מחוץ לעותקי הפסקה (מופע בשורה שנכתבה הוא אז עותק שלה)
   const specific = hasBase
     ? (toks) => occurrencesIn(otherText(baseLines, change), toks) === 0
     : (toks, nWords) => nWords >= PARTIAL_MIN_WORDS;
-  const wins = rawWindows(change.originalLine, change.newLine, specific);
+  const wins = rawWindows(change.originalLine, change.newLine, specific, maxCells);
   if (wins === null) return true;
   if (!wins.length) return false;
   const st = tagStream(texts);

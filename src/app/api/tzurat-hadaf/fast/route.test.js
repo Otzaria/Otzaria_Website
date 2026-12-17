@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-// שער המתנדב של צורת הדף (requireTzuratSession): 401 בלי session, 403 בלי אימות, מנהל המודול עובר גם בלי אימות.
+// שער צורת הדף (requireTzuratSession): 401 בלי session, 404 לכל מי שאינו מנהל המודול (האזור מוסתר מהציבור).
 const { getServerSessionMock, findByIdMock, sampleMock, pause } = vi.hoisted(() => ({
   getServerSessionMock: vi.fn(),
   findByIdMock: vi.fn(),
@@ -43,20 +43,16 @@ describe('GET /api/tzurat-hadaf/fast', () => {
     expect(res.headers.get('cache-control')).toBe('private, no-store')
   })
 
-  it('403 למשתמש שאינו מאומת', async () => {
-    getServerSessionMock.mockResolvedValue({ user: { id: USER_ID, role: 'user', isVerified: false } })
-    const res = await GET(req())
-    expect(res.status).toBe(403)
-    expect((await res.json()).error).toBeTruthy()
+  it('404 לכל מי שאינו מנהל המודול, גם משתמש מאומת', async () => {
+    for (const role of ['user', 'admin_ocr', 'admin_books_only', 'admin_plugins']) {
+      getServerSessionMock.mockResolvedValue({ user: { id: USER_ID, role, isVerified: true } })
+      const res = await GET(req())
+      expect(res.status, role).toBe(404)
+    }
   })
 
-  it('מנהל OCR אינו מנהל המודול — 403 בלי אימות', async () => {
-    getServerSessionMock.mockResolvedValue({ user: { id: USER_ID, role: 'admin_ocr', isVerified: false } })
-    expect((await GET(req())).status).toBe(403)
-  })
-
-  it('מאומת שלא עשה תרגול — needPractice, בלי פריט', async () => {
-    getServerSessionMock.mockResolvedValue({ user: { id: USER_ID, role: 'user', isVerified: true } })
+  it('מנהל המודול שלא עשה תרגול — needPractice, בלי פריט', async () => {
+    getServerSessionMock.mockResolvedValue({ user: { id: USER_ID, role: 'admin_books', isVerified: true } })
     const res = await GET(req())
     expect(res.status).toBe(200)
     const body = await res.json()
@@ -64,10 +60,10 @@ describe('GET /api/tzurat-hadaf/fast', () => {
     expect(sampleMock).not.toHaveBeenCalled()
   })
 
-  it('kind לא תקין — 400; רש"י — לכל מתנדב', async () => {
+  it('kind לא תקין — 400; רש"י — למנהל המודול', async () => {
     getServerSessionMock.mockResolvedValue({ user: { id: USER_ID, role: 'admin_books', isVerified: false } })
     expect((await GET(req('?kind=zz'))).status).toBe(400)
-    getServerSessionMock.mockResolvedValue({ user: { id: USER_ID, role: 'user', isVerified: true } })
+    getServerSessionMock.mockResolvedValue({ user: { id: USER_ID, role: 'admin_books', isVerified: true } })
     findByIdMock.mockReturnValue({ lean: () => Promise.resolve({ tzuratPracticeDone: true }) })
     sampleMock.mockResolvedValue(null)
     const body = await (await GET(req('?kind=r'))).json()
@@ -79,7 +75,7 @@ describe('GET /api/tzurat-hadaf/fast', () => {
 it('counts statistics only when explicitly requested, not for every next question', async () => {
   const { fastStats } = await import('@/lib/tzuratHadaf/items')
   fastStats.mockClear()
-  getServerSessionMock.mockResolvedValue({ user: { id: USER_ID, role: 'user', isVerified: true } })
+  getServerSessionMock.mockResolvedValue({ user: { id: USER_ID, role: 'admin_books', isVerified: true } })
   findByIdMock.mockReturnValue({ lean: () => Promise.resolve({ tzuratPracticeDone: true }) })
   sampleMock.mockResolvedValue(null)
   expect((await (await GET(req())).json()).stats).toBe(null)
@@ -90,7 +86,7 @@ it('counts statistics only when explicitly requested, not for every next questio
 
 it('שאלות מושהות — 503, גם למנהל המודול', async () => {
   pause.on = true
-  getServerSessionMock.mockResolvedValue({ user: { id: USER_ID, role: 'user', isVerified: true } })
+  getServerSessionMock.mockResolvedValue({ user: { id: USER_ID, role: 'admin_books', isVerified: true } })
   findByIdMock.mockReturnValue({ lean: () => Promise.resolve({ tzuratPracticeDone: true }) })
   sampleMock.mockResolvedValue(null)
   const res = await GET(req())

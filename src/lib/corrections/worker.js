@@ -12,15 +12,17 @@ import { isExactlyApplied } from './already-applied.js';
 import { sendAlreadyFixedThanks } from './reporter-thanks.js';
 import { createRepoClient } from '../dicta/github-api.js';
 import { classifyVerifyFailure, computeRetry, FAILURE_CLASS } from './classify.js';
-import { buildVerifyRequest, validateVerifyResponse, routeVerifyDecision } from './verify-protocol.js';
+import { buildVerifyRequest, validateVerifyResponse, routeVerifyDecision, keepsLibraryTags } from './verify-protocol.js';
 import { callVerifyService } from './verify-client.js';
 import { resolveSource, USABLE_STATUSES, matchLine } from './resolver.js';
 import { createGitSource, getSharedSourceCache } from './git-source.js';
 import { computeNewLine } from './payload.js';
 import { computeChangeDigest } from './ocj1.js';
+import { MARK_DROPPED_NOTE } from './states.js';
 import { publishChange, reconcilePublish, PublishConflict } from './publisher.js';
 import { createAbsorptionChecker, processClosedPull, onClosedPullError, expireAwaitingReports } from './closed-pr.js';
-import { newId, logEvent, WORKER_ACTOR, currentRevisionOf, manualQueueSet } from './store.js';
+import { openPullConflict, healOpenPull } from './pr-heal.js';
+import { newId, logEvent, WORKER_ACTOR, currentRevisionOf, manualQueueSet, alreadyAppliedUpdate } from './store.js';
 
 const RESOLVE_HANDOFF = {
   not_found: 'source_not_found',
@@ -331,7 +333,7 @@ export function verifyDeadline(config, now) {
 export async function dispatchVerifyOutbox({ config, now, limit = 50 }) {
   if (!config.verify.enabled) return 0;
   let created = 0;
-  const reports = await ErrorReport.find({ 'dispatch.verify': true, state: 'open' }).limit(limit).lean();
+  const reports = await ErrorReport.find({ 'dispatch.verify': true, state: 'open', reportKind: { $ne: 'link_target' } }).limit(limit).lean();
   for (const r of reports) created += await dispatchVerifyFor(r, config, now);
   return created;
 }
@@ -376,7 +378,7 @@ async function dispatchVerifyFor(r, config, now) {
 export async function dispatchOutbox({ config, now, limit = 50 }) {
   let created = await dispatchVerifyOutbox({ config, now, limit });
   if (config.publish.mode !== 'disabled') {
-    const reports = await ErrorReport.find({ 'dispatch.publish': true, state: 'open' }).limit(limit).lean();
+    const reports = await ErrorReport.find({ 'dispatch.publish': true, state: 'open', reportKind: { $ne: 'link_target' } }).limit(limit).lean();
     for (const r of reports) {
       const gen = r.workflowGeneration;
       const key = `publish:${r._id}`;
@@ -525,11 +527,18 @@ async function verifyLocallyAlreadyFixed({ source, rev }, config, deps) {
 }
 
 /** משימה שכבר אינה תואמת לדיווח: נסגר, ה-generation או הבקשה התחלפו, או שמתנדב לקח אותו. */
-export const isStaleVerifyJob = (job, report) => !report || report.state !== 'open' || report.workflowGeneration !== job.generation
+export const isStaleVerifyJob = (job, report) => !report || report.reportKind === 'link_target' || report.state !== 'open' || report.workflowGeneration !== job.generation
   || report.verification?.requestId !== job.requestId || report.manual?.status === 'claimed';
 
 // המקור שאותר באותו generation (נשמר בהכנה) — אותו מקור שממנו נבנתה הבקשה שנשלחה.
 const cachedSource = (report) => (report.resolvedSource && report.resolvedSource.generation === report.workflowGeneration ? report.resolvedSource : null);
+
+/** הקובץ של מקור שאותר מראש עדיין באותו תוכן (blob) בראש הענף. */
+async function sameBlobAtHead(source, git) {
+  const head = await git.getHead();
+  const f = await git.getFile(source.path, head.commitSha);
+  return Boolean(f) && !f.lossy && f.blobSha === source.blobSha;
+}
 
 const requestFor = ({ report, rev, source }, job, config) => buildVerifyRequest({
   report, revision: rev, requestId: job.requestId, requestedScope: report.verification?.requestedScope || config.verify.requestedScope, source,
@@ -542,20 +551,7 @@ const requestFor = ({ report, rev, source }, job, config) => buildVerifyRequest(
 async function closeAlreadyApplied({ job, report, rev, source, now, deps }) {
   const res = await ErrorReport.updateOne(
     { _id: report._id, workflowGeneration: report.workflowGeneration, state: 'open', 'manual.status': { $ne: 'claimed' }, ...heldBy(job, leaseNow(deps, now)) },
-    {
-      $set: {
-        state: 'closed_already_fixed', status: 'resolved', 'publish.status': 'skipped_already_fixed', closedAt: now, resolvedAt: now,
-        closeReason: 'source_already_applied', 'manual.status': 'none', 'verification.status': 'not_requested', 'dispatch.verify': false, assignedTo: null,
-        'verification.activeJob': null,
-      },
-      $inc: { workflowGeneration: 1 },
-      $push: {
-        decisions: {
-          decisionId: newId('dec'), source: 'system', decision: 'already_fixed', reasonCode: 'already_applied',
-          message: 'השורה במקור כבר זהה לשורה המוצעת', revision: rev.revision, generation: report.workflowGeneration, at: now,
-        },
-      },
-    },
+    alreadyAppliedUpdate({ revision: rev.revision, generation: report.workflowGeneration, now }),
   );
   await finishJob(job, 'done', 'resolve_already_applied');
   // המייל רק אחרי שהכתיבה המותנית אכן התאימה ושינתה את הדיווח (modifiedCount === 1).
@@ -618,10 +614,14 @@ export async function prepareVerify(job, { config, deps, now }) {
   // הסגירה וההעברה לידני נעשות רק לפי מקור שאותר זה עתה, ומקור כזה לעולם אינו נשלח לשירות כ"מוכן".
   let source = cachedSource(report);
   if (source && !USABLE_STATUSES.has(source.status)) source = null;
-  if (!source) {
+  if (!source || source.prelocated === true) {
     try {
-      source = await resolveSource({
-        report, revision: rev, gitSource: sourceGit(config, deps), source: config.source, contextLines: config.diffContextLines,
+      const git = sourceGit(config, deps);
+      // מקור שאותר מראש בתהליך נפרד במגבלות גדולות (relocate-backlog.js): כאן האיתור היה נכשל במגבלות האתר, ולכן הוא
+      // נשלח כמו שהוא — אבל רק כל עוד הקובץ בראש הענף הוא אותו blob. קובץ שהשתנה (או נעלם) → איתור רגיל מחדש.
+      if (source && !(await sameBlobAtHead(source, git))) source = null;
+      source ??= await resolveSource({
+        report, revision: rev, gitSource: git, source: config.source, contextLines: config.diffContextLines,
         override: rev.targetPath ? { path: rev.targetPath, lineIndex: rev.targetLineIndex, expectedLine: rev.originalLine } : null,
       });
     } catch (err) {
@@ -633,6 +633,8 @@ export async function prepareVerify(job, { config, deps, now }) {
       }
       return { ready: false, result: await failPermanently({ job, report, reason: 'source_not_found', now, deps }) };
     }
+  }
+  if (source !== cachedSource(report)) {
     budgetLeft();
     // המקור שייך לתפיסה ששולחת אותו: הכתיבה מותנית בסימון של אותה תפיסה (fence). תפיסה ישנה שהתעכבה כאן אחרי שתפיסה
     // חדשה כבר נקשרה (ואולי איתרה ושלחה מקור אחר) אינה דורסת אותו — היא אינה נמסרת, וההשוואה של התוצאה החדשה
@@ -772,12 +774,16 @@ async function applyServiceDecision({ job, report, rev, source, value, authority
     siteAuthority: config.verify.authority,
     autoPublish: config.autoPublish,
     autoRejectAllowed: config.verify.autoRejectAllowed,
-    sentNewLine, sentPath: source.path, sentLineIndex: source.lineIndex, sentBlobSha: source.blobSha, sentRepo: config.source.repo,
+    sentNewLine, sentOriginalLine: source.currentLine, sentPath: source.path, sentLineIndex: source.lineIndex, sentBlobSha: source.blobSha, sentRepo: config.source.repo,
     manualActive: false, finalState: false, localAlreadyFixedVerified, inexactMatch: source.matchBasis === 'tags',
+    tagsKept: source.matchBasis === 'tags' && value.decision === 'approved' && keepsLibraryTags(source.currentLine, value.change?.newLine),
   });
+  const markDropped = route.markDropped === true;
+  // השירות השמיט סימן ?/! שהמדווח הוסיף: הערה קצרה בהיסטוריית ההחלטות (הרשומה של הדיווח); הטקסט שמתפרסם הוא שורת השירות
+  const decisionMessage = markDropped ? [MARK_DROPPED_NOTE, value.message].filter(Boolean).join('\n') : value.message;
   const decisionEntry = {
     decisionId: value.decisionId, source: 'service', decision: value.decision, scope: value.approvalScope, reasonCode: value.reasonCode,
-    message: value.message, revision: rev.revision, generation: report.workflowGeneration, at: now,
+    message: decisionMessage, revision: rev.revision, generation: report.workflowGeneration, at: now,
   };
   // תנאי ההחזקה (heldBy) נוסף רק ברגע הכתיבה, אחרי הצעדים האיטיים (אימות מקומי, יצירת החבילה): השעון נקרא ממש לפני
   // הכתיבה האטומית — lease שפג בינתיים אינו מכריע, גם בלי תפיסה מתחרה.
@@ -793,6 +799,10 @@ async function applyServiceDecision({ job, report, rev, source, value, authority
     'verification.evidence': value.evidence ?? [],
     // הסבר אוטומטי (volunteer_explanation): תצוגה בלבד; null מנקה הסבר של בדיקה קודמת
     'verification.volunteerExplanation': value.volunteerExplanation ?? null,
+    // כלל בניסיון (trial_rule) שהכריע את האישור — לתצוגה; null מנקה כלל של בדיקה קודמת
+    'verification.trialRule': value.trialRule ?? null,
+    // הסימן שהמדווח הוסיף (?/!) הושמט באישור — לתצוגה; false מנקה סימון של בדיקה קודמת
+    'verification.markDropped': markDropped,
   };
   let update;
   let changeId = null;
@@ -805,6 +815,8 @@ async function applyServiceDecision({ job, report, rev, source, value, authority
       path: c.path, baseCommitSha: c.baseCommitSha, baseBlobSha: c.baseBlobSha, lineIndex: c.lineIndex, originalLine: c.originalLine,
       newLine: c.newLine, changeDigest: computeChangeDigest({ path: c.path, base_blob_sha: c.baseBlobSha, line_index: c.lineIndex, original_line: c.originalLine, new_line: c.newLine }),
       createdBy: 'service', serviceChangeId: c.changeId,
+      // אישור של כלל בניסיון, או של שורה שלא אותרה כלשונה (packagePublishMode): החבילה מתפרסמת רק ב-PR, גם כשמצב הפרסום הכללי direct (processPublishJob)
+      publishMode: packagePublishMode(value, source), trialRule: value.trialRule ?? null, markDropped,
     });
     update = {
       $set: {
@@ -861,6 +873,7 @@ async function applyServiceDecision({ job, report, rev, source, value, authority
   }
   await logEvent(report._id, 'service_decision', { kind: 'service' }, report.workflowGeneration + 1, {
     decision: value.decision, scope: value.approvalScope, reasonCode: value.reasonCode, route: route.route, handoff: route.handoffReason ?? null, authorityExceeded, changeId,
+    trialRule: value.trialRule ?? null, markDropped,
   });
   await finishJob(job, 'done', route.route);
   // "כבר תוקן" שאומת מקומית אחרי החלטת השירות — אותה הודעה למדווח כמו בסגירה האוטומטית של האתר; רק אחרי שהכתיבה
@@ -894,8 +907,31 @@ async function markPublishOutcome({ report, job, attempt, outcome, config, now }
   if (job) await finishJob(job, 'done', outcome.status);
 }
 
+/**
+ * הסימון בחבילה שהשירות אישר: 'pr' לכלל בניסיון, לשורה שנערכה מאז הדיווח או שהתגיות שלה שונות (resolver.js, matchBasis
+ * 'rebased'/'tags'), ולמקור שאותר מראש במגבלות גדולות (relocate-backlog.js); אחרת null.
+ */
+const PR_ONLY_BASIS = new Set(['rebased', 'tags']);
+export function packagePublishMode(value, source) {
+  return value?.trialRule || PR_ONLY_BASIS.has(source?.matchBasis) || source?.prelocated === true ? 'pr' : null;
+}
+
+/**
+ * מצב הפרסום של חבילה: חבילה שסומנה 'pr' — תמיד PR, גם כשהמצב הכללי direct; בלי סימון — המצב הכללי. ערך אחר בחבילה →
+ * null (נכשל סגור: אין כתיבה ישירה). המצב הכללי disabled נבדק לפני כן.
+ */
+export function publishModeFor(change, config) {
+  const forced = change?.publishMode ?? null;
+  if (forced === null) return config.publish.mode;
+  return forced === 'pr' ? 'pr' : null;
+}
+
 export async function processPublishJob(job, { config, deps, now }) {
   const report = await ErrorReport.findById(job.report).lean();
+  if (report?.reportKind === 'link_target') {
+    await finishJob(job, 'cancelled', 'link_target_requires_registry_review');
+    return 'superseded';
+  }
   // כל ניסיון שהתחיל ולא תועד (גם לחבילה קודמת) נבדק מול GitHub לפני כתיבה נוספת.
   const pendingAttempt = await PublishAttempt.findOne({ report: job.report, status: { $in: ['started', 'unknown'] } }).sort({ createdAt: -1 }).lean();
   const stale = !report || report.state !== 'open' || report.workflowGeneration !== job.generation
@@ -925,7 +961,14 @@ export async function processPublishJob(job, { config, deps, now }) {
   );
   if (held.matchedCount !== 1) return 'lease_lost';
   const client = publishClient(config, deps);
-  const target = { branch: config.publish.branch, mode: config.publish.mode, maxRefRetries: config.publish.maxRefRetries };
+  const mode = publishModeFor(change, config);
+  if (!mode) {
+    // ערך לא מוכר בחבילה: לעולם לא נופלים לכתיבה ישירה — הדיווח עובר לידני
+    await ErrorReport.updateOne({ _id: report._id }, { $set: { 'publish.status': 'failed', 'publish.lastError': 'invalid_change_publish_mode', 'publish.updatedAt': now, ...manualQueueSet('publish_failed', now) } });
+    await finishJob(job, 'failed', 'invalid_change_publish_mode');
+    return 'failed';
+  }
+  const target = { branch: config.publish.branch, mode, maxRefRetries: config.publish.maxRefRetries };
   const authority = report.approval?.authority;
 
   if (pendingAttempt) {
@@ -1006,7 +1049,9 @@ async function handlePublishConflict({ job, report, change, attemptId, err, now 
       $inc: { workflowGeneration: 1 },
     });
   } else {
-    await ErrorReport.updateOne({ _id: report._id }, { $set: { 'publish.status': 'failed', 'publish.lastError': err.reason, 'publish.updatedAt': now, ...manualQueueSet('publish_failed', now) } });
+    // קובץ גדול מדי ל-API: האישור נשמר, ומנהל הספרייה מחיל את השינוי בעותק מקומי (לא עבודה למתנדב)
+    const reason = err.reason === 'large_file' ? 'large_file_manual_apply' : 'publish_failed';
+    await ErrorReport.updateOne({ _id: report._id }, { $set: { 'publish.status': 'failed', 'publish.lastError': err.reason, 'publish.updatedAt': now, ...manualQueueSet(reason, now) } });
   }
   await logEvent(report._id, 'publish_conflict', WORKER_ACTOR, report.workflowGeneration, { reason: err.reason, changeId: change.changeId, attemptId });
   await finishJob(job, 'failed', `conflict:${err.reason}`);
@@ -1014,22 +1059,38 @@ async function handlePublishConflict({ job, report, change, attemptId, err, now 
 }
 
 /**
- * מעקב PR: מוזג → committed; נסגר בלי מיזוג → בדיקת קליטה ב-main (closed-pr.js); בסיס השתנה → סימון.
+ * מעקב PR: מוזג → committed; נסגר בלי מיזוג → בדיקת קליטה ב-main (closed-pr.js); פתוח ומתנגש (הבסיס השתנה) → בנייה מחדש
+ * על main (pr-heal.js), או סגירה כ"נקלט" כשהתיקון כבר שם, או המתנה ואז ידני.
  * מנהל הספרייה מחיל PRs בקומיט מקומי וסוגר אותם, ולכן ב-PR שנסגר הקובע הוא main.
+ * סדר הבדיקה: קודם PR שהשתנו לאחרונה ב-GitHub ונסגרו/מוזגו (קריאה אחת לרשימה), כדי שמיזוגים לא ימתינו לתורם; אחר כך
+ * הפתוחים והממתינים לקליטה, הוותיקים בבדיקה קודם (limit לכל אחד).
  */
-export async function trackOpenPulls({ config, deps, now, limit = 10 }) {
+export async function trackOpenPulls({ config, deps, now, limit = 20 }) {
   // הפרסום כבוי: בלי GitHub — אבל דיווח שה-PR שלו נסגר עדיין עובר לידני בתום ההמתנה.
   if (config.publish.mode === 'disabled') return expireAwaitingReports({ config, now, actor: WORKER_ACTOR });
   const tracked = { 'publish.status': 'pr_opened', state: 'open' };
+  if (!(await ErrorReport.exists(tracked))) return 0;
+  const client = publishClient(config, deps);
+  // PR שנסגרו או מוזגו לאחרונה: נבדקים ראשונים בכל אצווה (כשל ברשימה אינו מכשיל — הסדר הרגיל ממשיך)
+  const recentDone = await client.listRecentPulls(100).then((list) => list.filter((p) => p.state === 'closed').map((p) => p.number)).catch(() => []);
   // PR שנסגרו וממתינים לקליטה נבדקים בתור משלהם, כדי שלא ידחקו את ה-PR הפתוחים (ולהפך).
+  const seen = new Set();
   const reports = [
+    ...(recentDone.length ? await ErrorReport.find({ ...tracked, 'publish.prNumber': { $in: recentDone }, 'publish.prClosedAt': null }).limit(50).lean() : []),
     ...await ErrorReport.find({ ...tracked, 'publish.prClosedAt': null }).sort({ 'publish.updatedAt': 1 }).limit(limit).lean(),
     ...await ErrorReport.find({ ...tracked, 'publish.prClosedAt': { $ne: null } }).sort({ 'publish.updatedAt': 1 }).limit(limit).lean(),
-  ];
+  ].filter((r) => !seen.has(String(r._id)) && seen.add(String(r._id)));
   if (!reports.length) return 0;
-  const client = publishClient(config, deps);
   // הקשר לאצווה: main נקרא רק כשיש PR שנסגר ופעם אחת; כל PR והערות הסגירה שלו — פעם אחת (ל-PR מרוכז יש עשרות דיווחים).
   const ctx = { checker: null, client, config, now, actor: WORKER_ACTOR, comments: new Map() };
+  const getChecker = () => (ctx.checker ??= createAbsorptionChecker({ config, deps }));
+  const git = createGitSource({ client, ref: config.publish.branch, cache: getSharedSourceCache(config.cacheBytes) });
+  let headPromise = null;
+  const mainHead = () => (headPromise ??= git.getHead().catch((err) => {
+    headPromise = null;
+    throw err;
+  }));
+  const healCtx = { client, git, getChecker, config, now, actor: WORKER_ACTOR };
   const pulls = new Map();
   const getPull = (n) => {
     // PR שאינו קיים עוד (404) נבדק כמו PR שנסגר: התוכן ב-main הוא הקובע.
@@ -1049,24 +1110,34 @@ export async function trackOpenPulls({ config, deps, now, limit = 10 }) {
         await logEvent(r._id, 'pr_merged', WORKER_ACTOR, r.workflowGeneration, { prNumber: pr.number });
         changed += 1;
       } else if (pr.state === 'closed') {
-        ctx.checker ??= createAbsorptionChecker({ config, deps });
+        // בהמתנה מכוונת (publish.hold): ה-PR נסגר בידי מנהל הספרייה, וההכרעה על הדיווח שלו — בלי אוטומציה
+        if (r.publish?.hold) continue;
+        ctx.checker = getChecker();
         if (await processClosedPull(r, pr, ctx)) changed += 1;
       } else {
         // PR פתוח (או שנפתח מחדש אחרי סגירה) → המעקב הרגיל (prClosedAt מתאפס). GitHub כבר אישר שה-PR פתוח, ולכן
         // כשל בבדיקת המקור הנוספת (סימון "הבסיס השתנה") אינו מעביר לידני: הסימון הקודם נשאר והשגיאה נרשמת.
         const set = { 'publish.prClosedAt': null, 'publish.updatedAt': now };
+        let healed = null;
         try {
           const change = await ChangePackage.findOne({ changeId: r.publish.changeId }).lean();
           if (change) {
-            const git = createGitSource({ client, ref: config.publish.branch, cache: getSharedSourceCache(config.cacheBytes) });
-            const head = await git.getHead();
+            const head = await mainHead();
             const f = await git.getFile(change.path, head.commitSha);
-            const m = f ? matchLine(f.content, { originalLine: change.originalLine, lineIndex: change.lineIndex, newLine: change.newLine }) : null;
-            const conflict = !m || (m.status !== 'exact' && m.status !== 'already_applied') || m.lineIndex !== change.lineIndex;
-            set['publish.conflictReason'] = conflict ? 'base_changed_while_pr_open' : null;
+            const st = openPullConflict(r, pr, change, f);
+            set['publish.conflictReason'] = st.conflict ? 'base_changed_while_pr_open' : null;
+            // מתנגש וה-PR נפתח אצלנו (לא נפתח מחדש אחרי סגירה): בנייה מחדש על main
+            if (st.conflict && f && !r.publish.prClosedAt) {
+              healed = await healOpenPull({ r, pr, change, file: f, head, ctx: healCtx });
+              if (healed.action === 'foreign_head') set['publish.lastError'] = 'pr_head_moved';
+            }
           }
         } catch (err) {
           set['publish.lastError'] = `pr_source_check_failed:${err.status || 'net'}`;
+        }
+        if (healed?.handled) {
+          if (healed.action !== 'raced') changed += 1;
+          continue;
         }
         // מותנה במצב שנקרא: אצווה ישנה אינה מאפסת את prClosedAt בדיווח שכבר עבר לידני או נסגר בינתיים.
         await ErrorReport.updateOne({ _id: r._id, state: 'open', 'publish.status': 'pr_opened', 'publish.prClosedAt': r.publish.prClosedAt ?? null }, { $set: set });
@@ -1075,7 +1146,7 @@ export async function trackOpenPulls({ config, deps, now, limit = 10 }) {
       await ErrorReport.updateOne({ _id: r._id }, { $set: { 'publish.lastError': `pr_track_failed:${err.status || 'net'}`, 'publish.updatedAt': now } });
       // PR סגור (או ממתין) שבדיקתו נכשלת — גם שוב ושוב — יוצא מההמתנה בתום הזמן, בלי תלות ב-GitHub. PR ש-GitHub
       // החזיר פתוח (או ממוזג) אינו נכנס לכאן גם כשהדיווח עדיין מסומן כממתין: הוא אינו סגור.
-      if (pr ? pr.state === 'closed' && !pr.merged : Boolean(r.publish.prClosedAt)) {
+      if (!r.publish?.hold && (pr ? pr.state === 'closed' && !pr.merged : Boolean(r.publish.prClosedAt))) {
         const res = await onClosedPullError(r, { now, config, actor: WORKER_ACTOR }).catch(() => null);
         if (res === 'handoff' || (res === 'awaiting' && !r.publish.prClosedAt)) changed += 1;
       }

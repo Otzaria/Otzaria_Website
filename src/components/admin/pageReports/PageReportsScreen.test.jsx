@@ -108,6 +108,26 @@ describe('דיווחים על עמודים — תצוגה', () => {
     expect(await screen.findByText('אין טעויות שממתינות')).toBeInTheDocument()
   })
 
+  test('בורר הספר כולל ספרים מחוץ לעמוד ושם מהשרת מתעדכן ברענון בלי להידרס בדיווח הישן', async () => {
+    const user = userEvent.setup()
+    const payload = (name) => ({ success: true, reports: [errorReport()], counts: COUNTS, total: 1,
+      books: [{ bookPath: 'bereshit-raba', bookName: name }, { bookPath: 'off-page', bookName: 'ספר מחוץ לעמוד' }] })
+    list = () => json(payload('שם קודם'))
+    renderAt('/library/admin/page-reports')
+    await screen.findByRole('list', { name: 'טעויות בספר המודפס' })
+    await user.click(screen.getByRole('button', { name: /^ספר/ }))
+    expect(screen.getByRole('option', { name: 'ספר מחוץ לעמוד' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'שם קודם' })).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    list = () => json(payload('שם עדכני'))
+    await user.click(screen.getByRole('button', { name: 'עוד פעולות' }))
+    await user.click(screen.getByRole('menuitem', { name: 'רענן' }))
+    await waitFor(() => expect(gets()).toHaveLength(2))
+    await user.click(screen.getByRole('button', { name: /^ספר/ }))
+    expect(await screen.findByRole('option', { name: 'שם עדכני' })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'שם קודם' })).not.toBeInTheDocument()
+  })
+
   test('403 — "אין לך הרשאה"', async () => {
     list = () => json({ success: false, error: 'אין הרשאה' }, { status: 403 })
     renderAt('/library/admin/page-reports')

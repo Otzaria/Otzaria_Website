@@ -6,8 +6,11 @@ import IconTile from '@/components/ui/IconTile'
 import Loader from '@/components/ui/Loader'
 import { cx } from '@/components/ui/cx'
 
-/** טופס התרומה של נדרים פלוס — הכתובת והגובה כמו שהיו בדף (ה-CSP ב-next.config מתיר את matara.pro) */
-export const NEDARIM_WIDGET_SRC = 'https://www.matara.pro/nedarimplus/online/?mosad=7019807'
+import { NEDARIM_WIDGET_SRC } from '@/lib/donationUrl'
+
+// Re-export for existing widget consumers and tests.
+export { NEDARIM_WIDGET_SRC } from '@/lib/donationUrl'
+
 export const NEDARIM_WIDGET_HEIGHT = '1700px'
 
 /** אחרי כמה זמן מסירים את מחוון הטעינה גם אם אירוע load לא הגיע (חסימה, רשת איטית) */

@@ -3,25 +3,34 @@
  * הערת השירות, ובדיקת ההחלטה שהוא מחזיר. בלי תלות ב-service.js, שמייבא מכאן.
  */
 import AppReport from '../../models/AppReport.js';
-import { isCrashReport, isHangReport } from './issue-text.js';
+import { GITHUB_BODY_LIMIT, buildLinkedReportComment, canAppendTriage, isCrashReport, isHangReport } from './issue-text.js';
 import { resolveGithubToken } from '../github/botToken.js';
-import { DEFAULT_PRODUCT, productFilter, productOf } from './products.js';
+import { DEFAULT_PRODUCT, isProductKey, productOf } from './products.js';
+import { IssueMovedError } from './github.js';
+import { locationFilter, relocateIfMoved, repoOf } from './transfer.js';
+import { githubForRepo, locationOf } from './issue-location.js';
 
 const DISPATCH_TIMEOUT_MS = 5000;
 export const MAX_TRIAGE_RUNS = 5;
 
 export const TRIAGE_VERDICTS = Object.freeze([
   'fixed', 'fix_pending', 'duplicate', 'external', 'no_info', 'ask_reporter', 'needs_human', 'needs_instrumentation',
+  // יש החלטה מתועדת של הצוות (linkIssue הוא ה-issue שבו נכתבה)
+  'decided',
 ]);
 const CONFIDENCE = ['high', 'medium', 'low'];
 const MAX_SUMMARY = 20000;
 const MAX_QUESTIONS = 5;
 const MAX_QUESTION = 500;
+const MAX_LABELS = 3;
+// תגיות תחום שהשירות מוסיף ל-issue שנפתח
+const LABEL = /^(area:[a-z][a-z-]{1,30}|search|PDF)$/;
+const MAX_REPORTER_MESSAGE = 3000;
 
-/** רק תקיעות וקריסות של אוצריא, ורק כשהשירות מוגדר. */
+/** דיווחי אוצריא כשהשירות מוגדר: תקיעות וקריסות, ועם APP_REPORTS_TRIAGE_MANUAL גם דיווחים ידניים. */
 export function needsTriage(report, config) {
   return Boolean(config?.triageSecret) && productOf(report) === DEFAULT_PRODUCT
-    && (isHangReport(report) || isCrashReport(report));
+    && (Boolean(config.triageManual) || isHangReport(report) || isCrashReport(report));
 }
 
 /** מצב "ממתין לבדיקה" חדש: הפרסום מחכה עד ההחלטה או עד deadline. */
@@ -70,7 +79,7 @@ const linkMarker = (reportId, runs) => `<!-- app-report-triage-link: ${reportId}
 const VERDICT_HE = {
   fixed: 'תוקן ב-dev', fix_pending: 'תיקון ב-PR פתוח', duplicate: 'כפול', external: 'סיבה חיצונית',
   no_info: 'אין מידע לפעול לפיו', ask_reporter: 'נדרש מידע מהמדווח', needs_human: 'דורש בדיקה',
-  needs_instrumentation: 'צריך להוסיף מידע לדוחות',
+  needs_instrumentation: 'צריך להוסיף מידע לדוחות', decided: 'הוחלט בעבר',
 };
 const CONFIDENCE_HE = { high: 'גבוהה', medium: 'בינונית', low: 'נמוכה' };
 
@@ -90,7 +99,7 @@ export function triageComment(reportId, t) {
 export async function isSharedTriageIssue(doc) {
   return doc.triage?.state === 'forced' || Boolean(doc.mergedIntoExisting)
     || Boolean(await AppReport.exists({
-      ...productFilter(productOf(doc)), issueNumber: doc.issueNumber, reportId: { $ne: doc.reportId },
+      ...locationFilter(repoOf(doc), doc.issueNumber), reportId: { $ne: doc.reportId },
     }));
 }
 
@@ -111,23 +120,67 @@ export async function runTriageFollowUp(reportId, github, deps) {
   ).lean();
   if (!doc) return 'skipped';
   const f = doc.triage.followUp;
+  // ה-issue במיקומו הנוכחי: אותו מספר בריפו אחר (או בריפו של מוצר, כשה-issue הועבר אל מחוץ לו) הוא issue אחר
+  const loc = locationOf(doc);
+  const client = github?.repo?.toLowerCase() === loc.repo.toLowerCase() ? github : githubForRepo(deps, loc.repo);
   try {
-    const comments = f.summaryPosted ? [] : await github.listComments(doc.issueNumber);
+    if (!client) throw new Error('GitHub client unavailable');
+    const comments = f.summaryPosted ? [] : await client.listComments(loc.number);
     const marker = doc.triage.commentOnLink ? linkMarker(reportId, doc.triage.runs) : reportMarker(reportId);
     if (!f.summaryPosted && !comments.some((c) => c.body.includes(marker))) {
-      await github.createComment(doc.issueNumber, triageComment(reportId, doc.triage));
+      const decoded = triageComment(reportId, doc.triage);
+      // צירוף בלי פתיחה: הדיווח עצמו לא פורסם ב-issue. מפרסמים אותו פעם אחת, עם הפענוח כשאפשר
+      const reportText = doc.triage.commentOnLink && !comments.some((c) => c.body.includes(`<!-- app-report: ${reportId} -->`))
+        ? buildLinkedReportComment(doc) : null;
+      if (reportText && canAppendTriage(doc, { withTitle: true }) && reportText.length + decoded.length + 2 <= GITHUB_BODY_LIMIT) {
+        await client.createComment(loc.number, `${reportText}\n\n${decoded}`);
+      } else {
+        if (reportText) await client.createComment(loc.number, reportText);
+        await client.createComment(loc.number, decoded);
+      }
     }
-    if (f.assign) await github.addAssignees(doc.issueNumber, [deps.config.triageAssignee]);
+    // שיוך רק לתקיעות וקריסות: דיווח ידני נשאר בלי שיוך
+    if (f.assign && (isHangReport(doc) || isCrashReport(doc))) await client.addAssignees(loc.number, [deps.config.triageAssignee]);
+    // דחייה מפורשת של שם/הרשאה היא סופית. כשל זמני או 301 חייבים להגיע למסלול ההשלמה וההעברה.
+    let labelError = null;
+    if (f.labels?.length) await client.addLabels(loc.number, f.labels).catch((err) => {
+      const message = String(err?.message || err);
+      const invalid = err?.status === 422 && !/abuse|spam|rate.?limit/i.test(message);
+      const forbidden = err?.status === 403 && /resource not accessible|permission|not permitted/i.test(message);
+      if (!invalid && !forbidden) throw err;
+      labelError = `תגיות: ${message.slice(0, 200)}`;
+    });
     // בודקים שוב בזמן הביצוע: דיווח נוסף יכול להצטרף בין ההחלטה לניסיון החוזר ב-cron.
+    let notClosed = null;
     if (f.close && !await isSharedTriageIssue(doc)) {
-      if (f.close === 'duplicate' && f.duplicateOf) await github.closeAsDuplicate(doc.issueNumber, f.duplicateOf);
-      else if (f.close === 'completed' || f.close === 'not_planned') await github.closeIssue(doc.issueNumber, f.close);
+      if (f.close === 'duplicate' && f.duplicateOf) {
+        // מספר הכפילות נקבע בריפו שבו נקבע (duplicateOfRepo), לא בהכרח בריפו שבו ה-issue נמצא עכשיו.
+        // סגירה ככפילות אינה מקשרת לכפילות ממאגר אחר (github.js), ולכן אחרי העברה לא סוגרים: ההחלטה נשמרת
+        // בדיווח ובתגובה ב-issue, והסגירה נשארת למתחזק. ניסיון חוזר לא יועיל, ולכן ההמשך מסומן כהושלם עם הערה.
+        const duplicateRepo = f.duplicateOfRepo || loc.repo;
+        if (duplicateRepo.toLowerCase() !== loc.repo.toLowerCase()) {
+          notClosed = `הכפילות ${duplicateRepo}#${f.duplicateOf} בריפו אחר מה-issue (${loc.repo}): לא נסגר`;
+        } else {
+          try {
+            await client.closeAsDuplicate(loc.number, f.duplicateOf);
+          } catch (err) {
+            // הכפילות עצמה הועברה לריפו אחר: אותה הסיבה
+            if (!(err instanceof IssueMovedError) || err.from?.number !== f.duplicateOf || err.from.number === loc.number) throw err;
+            notClosed = `הכפילות ${duplicateRepo}#${f.duplicateOf} הועברה אל ${err.moved.repo}#${err.moved.number}: לא נסגר`;
+          }
+        }
+      } else if (f.close === 'completed' || f.close === 'not_planned') await client.closeIssue(loc.number, f.close);
     }
-    await AppReport.updateOne({ reportId }, { $set: { 'triage.followUp.status': 'done', 'triage.followUp.error': null } });
+    await AppReport.updateOne({ reportId }, { $set: { 'triage.followUp.status': 'done', 'triage.followUp.error': notClosed || labelError } });
     return 'done';
   } catch (err) {
     console.error(`App report ${reportId}: triage follow-up failed:`, err?.message);
     await AppReport.updateOne({ reportId }, { $set: { 'triage.followUp.status': 'pending', 'triage.followUp.error': String(err?.message || err).slice(0, 500) } });
+    // ה-issue הועבר ועוד לא נקלט (או הועבר שוב): מעבירים את הדיווחים ומנסים פעם אחת במיקום החדש. הכתיבה שנכשלה לא בוצעה.
+    if (err?.status === 301 && client && !deps.relocationRetried) {
+      const moved = await relocateIfMoved(client, loc, { now, source: 'triage' }).catch(() => null);
+      if (moved) return runTriageFollowUp(reportId, null, { ...deps, relocationRetried: true });
+    }
     return 'failed';
   }
 }
@@ -138,7 +191,8 @@ export async function runTriageFollowUp(reportId, github, deps) {
  */
 export function validateTriageDecision(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return fail('body', 'object expected');
-  const { action, verdict, confidence, summary, questions = [], linkIssue = null, commentOnLink = false, awaitingReply = false, note = '', runs = null } = raw;
+  const { action, verdict, confidence, summary, questions = [], linkIssue = null, commentOnLink = false, awaitingReply = false, note = '', runs = null,
+    labels = [], reporterMessage = '' } = raw;
   if (runs !== null && !(Number.isSafeInteger(runs) && runs > 0)) return fail('runs', 'positive integer');
   if (action !== 'open' && action !== 'hold') return fail('action', 'open|hold');
   if (!TRIAGE_VERDICTS.includes(verdict)) return fail('verdict', 'unknown');
@@ -155,18 +209,27 @@ export function validateTriageDecision(raw) {
   if (typeof note !== 'string' || note.length > 500) return fail('note', 'up to 500 chars');
   if (action === 'open' && (linkIssue !== null || awaitingReply)) return fail('action', 'linkIssue/awaitingReply only with hold');
   if (awaitingReply && !questions.length) return fail('awaitingReply', 'requires questions');
+  if (!Array.isArray(labels) || labels.length > MAX_LABELS || !labels.every((l) => typeof l === 'string' && LABEL.test(l))) {
+    return fail('labels', `up to ${MAX_LABELS} area labels`);
+  }
+  if (typeof reporterMessage !== 'string' || reporterMessage.length > MAX_REPORTER_MESSAGE) return fail('reporterMessage', `up to ${MAX_REPORTER_MESSAGE} chars`);
+  if (reporterMessage.trim() && (action !== 'hold' || awaitingReply)) return fail('reporterMessage', 'only with hold, without awaitingReply');
   return {
     ok: true,
-    value: { action, verdict, confidence, summary: summary.trim(), questions: questions.map((q) => q.trim()), linkIssue, commentOnLink, awaitingReply, note: note.trim(), runs },
+    value: {
+      action, verdict, confidence, summary: summary.trim(), questions: questions.map((q) => q.trim()), linkIssue, commentOnLink, awaitingReply,
+      note: note.trim(), runs, labels: [...new Set(labels)], reporterMessage: reporterMessage.trim(),
+    },
   };
 }
 
-/** מייל השאלות למדווח, בלשון פשוטה. */
-export function triageQuestionsMail(questions) {
+/** מייל השאלות למדווח, בלשון פשוטה; note: הסבר על דיווח שלא נפתח, לפני השאלות. */
+export function triageQuestionsMail(questions, note = '') {
   return {
     subject: 'שאלה קצרה על הדיווח ששלחת',
     message: [
       'שלום,',
+      ...(note ? [note] : []),
       'תודה על הדיווח. כדי שנוכל לטפל בבעיה, נשמח לתשובה על השאלות הבאות:',
       ...questions.map((q, i) => `${i + 1}. ${q}`),
       'אפשר פשוט להשיב למייל הזה.',
@@ -174,11 +237,29 @@ export function triageQuestionsMail(questions) {
   };
 }
 
+/** הסבר למדווח למה הדיווח לא נפתח (מהשירות, בלשון פשוטה); תשובה מפעילה בדיקה חוזרת. */
+export function triageMessageMail(message) {
+  return { subject: 'עדכון על הדיווח ששלחת', message: ['שלום,', message].join('\n\n') };
+}
+
 // קישור לכפילות שנשמר בדיווח שלא נפתח; בבדיקה חוזרת הוא מתבטל, וההחלטה החדשה קובעת מחדש
+// (המוצר מוחזר ל-unlinkedFields: הוא השתנה אם הכפילות הועברה לריפו של מוצר אחר)
 export const UNLINKED = Object.freeze({
   issueNumber: null, issueUrl: null, issueState: null, issueStateReason: null, issueClosedAt: null,
   mergedIntoExisting: false, suppressedAfterClose: false, notifiedClosedAt: null,
+  // מיקום ה-issue הקודם (transfer.js): issue חדש או שיוך חדש הם תמיד בריפו של המוצר
+  issueRepo: null, issueNodeId: null, issueLocationStatus: null, issueLocationError: null,
 });
+
+/**
+ * ניתוק מ-issue (בדיקה חוזרת, פתיחה בכל זאת, שאלות שלא נשלחו): המיקום מתאפס, והמוצר חוזר למוצר ששלח את הדיווח.
+ * `product` עוקב אחרי הריפו של ה-issue המקושר (transfer.js); בלי החזרה, issue חדש היה נפתח בריפו שאליו הועברה הכפילות.
+ * ההיסטוריה (locationHistory) נשארת.
+ */
+export function unlinkedFields(doc) {
+  const origin = doc?.locationHistory?.[0]?.product;
+  return isProductKey(origin) ? { ...UNLINKED, product: origin } : UNLINKED;
+}
 
 /**
  * בדיקה חוזרת של דיווח שלא נפתח (המדווח השיב). ממתין שוב לפרסום, כך שגם אם השירות לא יענה — ייפתח.
@@ -201,7 +282,7 @@ export function heldRepliesAfterLastQuestion(contactLog, beforeDate = null) {
 export async function requestRetriage(reportId, deps, { requireAwaitingReply = false } = {}) {
   const now = deps.now || new Date();
   const filter = { reportId, 'triage.state': 'held', ...(requireAwaitingReply ? { 'triage.awaitingReply': true } : {}) };
-  const doc = await AppReport.findOne(filter).select('triage').lean();
+  const doc = await AppReport.findOne(filter).select('triage product locationHistory').lean();
   if (!doc) return false;
   const runs = (doc.triage.runs || 0) + 1;
   const next = pendingTriage(now, deps.config, runs);
@@ -209,7 +290,7 @@ export async function requestRetriage(reportId, deps, { requireAwaitingReply = f
   if (runs > MAX_TRIAGE_RUNS) Object.assign(next, { state: 'opened', deadline: now, decidedAt: now, followUp: null });
   const upd = await AppReport.updateOne(
     { ...filter, 'triage.decidedAt': doc.triage.decidedAt },
-    { $set: { ...UNLINKED, issuePending: true, issueError: null, triage: { ...doc.triage, ...next } } },
+    { $set: { ...unlinkedFields(doc), issuePending: true, issueError: null, triage: { ...doc.triage, ...next } } },
   );
   if (!upd.modifiedCount) return false;
   if (runs <= MAX_TRIAGE_RUNS) dispatchTriage(reportId, deps);

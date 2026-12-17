@@ -137,6 +137,16 @@ async function approve(plugin, body) {
 }
 
 describe('יצירת טיוטה', () => {
+  it('הגשת שירות ראשונה אחרי המרה שומרת על רצף הגרסאות של תוסף ותיק', async () => {
+    const plugin = await makePlugin({ version: '1.4', serviceState: { lastRegularVersion: '1.4' } })
+    for (const pluginVersion of ['1.0.0', '1.4.0']) {
+      expect(await createDraft({ plugin: await loadPlugin(plugin._id), user: owner, body: serviceBody({ pluginVersion }) }))
+        .toMatchObject({ ok: false, code: 'validation_failed' })
+    }
+    await approve(plugin, serviceBody({ pluginVersion: '1.4.1' }))
+    expect(await loadPlugin(plugin._id)).toMatchObject({ version: '1.4.1', isApproved: true })
+  })
+
   it('בעלים בלבד, תוסף שירות בלבד, ולידציה בעברית', async () => {
     const plugin = await makePlugin()
     expect(await createDraft({ plugin: await loadPlugin(plugin._id), user: other, body: serviceBody() })).toMatchObject({ ok: false, status: 403 })

@@ -36,3 +36,19 @@ export function trainingReleaseLink(release) {
     || release.url !== `https://github.com/${release.repo}/releases/tag/${release.tag}`) return null;
   return { url: release.url, tag: release.tag };
 }
+
+const ALIGNMENT_REASONS = new Set(['low_coverage', 'no_source_lines', 'invalid_size', 'insufficient_script_lines']);
+
+export function trainingAlignmentFailures(alignment, pageNumbers) {
+  if (!Array.isArray(alignment) || !Array.isArray(pageNumbers)) return [];
+  const failures = [];
+  for (const pageNumber of pageNumbers) {
+    const item = alignment.find(row => row?.pageNumber === pageNumber && ALIGNMENT_REASONS.has(row.reason));
+    if (!item) continue;
+    const { reason, coveredWords, totalWords, trainingLines } = item;
+    const count = n => Number.isSafeInteger(n) && n >= 0;
+    if (!count(coveredWords) || !count(totalWords) || coveredWords > totalWords || !count(trainingLines)) continue;
+    failures.push({ pageNumber, reason, coveredWords, totalWords, trainingLines });
+  }
+  return failures;
+}

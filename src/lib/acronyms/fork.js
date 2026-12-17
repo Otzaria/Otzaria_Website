@@ -64,7 +64,9 @@ export async function resolveSignoff(client, token = envToken()) {
 }
 
 function titleFor(changeSet, summary) {
-  const what = `${summary.counts.add + summary.counts.remove + summary.counts.rename} שינויים ב-${summary.books} ספרים`
+  const aliases = summary.counts.add + summary.counts.remove + summary.counts.rename
+  const rules = summary.counts.rules ? `${summary.counts.rules} שינויים בכללים` : ''
+  const what = rules && !aliases ? rules : `${aliases} שינויים ב-${summary.books} ספרים${rules ? ` ו-${rules}` : ''}`
   return changeSet.label ? `כינויים מהאתר (${changeSet.label}): ${what}` : `כינויים מהאתר: ${what}`
 }
 

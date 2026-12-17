@@ -44,3 +44,44 @@ test('a spelling without quotes can still be edited to include them', () => {
   expect(p.onError).not.toHaveBeenCalled()
   expect(p.onOp).toHaveBeenCalledWith({ type: 'rename', book: 'תוספתא נדרים', from: 'רמבם הלכות שבת', to: 'רמב״ם הלכות שבת' })
 })
+
+const RULE = { id: 1, kind: 'phrase', pattern: 'תוספתא', replacement: 'תוספ' }
+const ruleProps = (aliases) => ({
+  ...props(aliases),
+  rules: {
+    master: [{ alias: 'תוספ נדרים', form: 'תוספ נדרים', ids: [1] }],
+    effective: [{ alias: 'תוספ נדרים', form: 'תוספ נדרים', ids: [1] }],
+    owners: new Map([['תוספ נדרים', ['תוספתא נדרים']], ['תוספ שבת', ['תוספתא שבת']]]),
+    rulesById: new Map([[1, RULE]]),
+  },
+})
+
+test('rule-derived aliases are shown read-only, with the rule on tap', () => {
+  render(<BookAliasesCard {...ruleProps([])} />)
+  const chip = screen.getByRole('button', { name: 'תוספ נדרים' })
+  expect(chip.getAttribute('title')).toContain('תוספתא ← תוספ')
+  expect(screen.queryAllByLabelText('עריכה')).toHaveLength(0)
+  fireEvent.click(chip)
+  expect(screen.getByRole('status').textContent).toContain('צירוף בכתיב מקוצר: תוספתא ← תוספ')
+})
+
+test('a literal alias that a rule already derives is warned about, not blocked', () => {
+  const p = ruleProps([])
+  render(<BookAliasesCard {...p} />)
+  fireEvent.change(screen.getByPlaceholderText('כינוי או ר״ת חדש'), { target: { value: 'תוספ׳ נדרים' } })
+  fireEvent.click(screen.getByText('לסל'))
+  expect(p.onOp).not.toHaveBeenCalled()
+  const [alias, warnings, apply] = p.onConflict.mock.calls[0]
+  expect(alias).toBe('תוספ׳ נדרים')
+  expect(warnings.map((w) => w.title)).toEqual(['הכינוי כבר נגזר מכלל כללי'])
+  apply()
+  expect(p.onOp).toHaveBeenCalledWith({ type: 'add', book: 'תוספתא נדרים', alias: 'תוספ׳ נדרים' })
+})
+
+test('an alias that a rule derives for another book is warned about', () => {
+  const p = ruleProps([])
+  render(<BookAliasesCard {...p} />)
+  fireEvent.change(screen.getByPlaceholderText('כינוי או ר״ת חדש'), { target: { value: 'תוספ שבת' } })
+  fireEvent.click(screen.getByText('לסל'))
+  expect(p.onConflict.mock.calls[0][1][0].message).toContain('שכלל כללי גוזר לספר "תוספתא שבת"')
+})

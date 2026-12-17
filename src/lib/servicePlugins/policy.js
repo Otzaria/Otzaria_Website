@@ -1,6 +1,7 @@
 // מדיניות תוספי השירות: קבועים, ולידציה, digest ומכונת המצבים.
 // טהור לחלוטין (node built-ins בלבד) — המתווך (workers/service-plugin-broker) מייבא אותו בנתיב יחסי.
 import { createHash } from 'node:crypto'
+import { compareVersions as compareStoreVersions } from '../semverCompare.js'
 
 export const POLICY_VERSION = 2
 
@@ -204,7 +205,7 @@ const lower = (s) => String(s).toLowerCase()
 /**
  * ולידציה ונרמול של בקשת הגשה (מבנה הבקשה במדריך המפתח).
  * @param {object} body
- * @param {{pluginUid?:string, currentPluginVersion?:string|null, currentServiceVersion?:string|null,
+ * @param {{pluginUid?:string, lastRegularVersion?:string|null, currentPluginVersion?:string|null, currentServiceVersion?:string|null,
  *   currentServiceRange?:object|null, hasApprovedService?:boolean, publishedPluginVersions?:string[],
  *   publishedServiceVersions?:string[]}} ctx
  * @returns {{ok:true, value:object}|{ok:false, errors:string[]}}
@@ -221,6 +222,8 @@ export function validateDraftRequest(body, ctx = {}) {
   const pluginVersion = body.pluginVersion
   if (!parseVersion(pluginVersion)) {
     errors.push('גרסת התוסף חייבת להיות בפורמט X.Y.Z')
+  } else if (ctx.lastRegularVersion && compareStoreVersions(pluginVersion, ctx.lastRegularVersion) <= 0) {
+    errors.push(`גרסת התוסף חייבת להיות גבוהה מהגרסה שפורסמה בחנות לפני ההמרה (${ctx.lastRegularVersion})`)
   } else if (publishedPlugin.has(pluginVersion)) {
     errors.push(`גרסת התוסף ${pluginVersion} כבר פורסמה בעבר; אין שימוש חוזר במספר גרסה`)
   } else if (parseVersion(ctx.currentPluginVersion) && compareVersions(pluginVersion, ctx.currentPluginVersion) <= 0) {

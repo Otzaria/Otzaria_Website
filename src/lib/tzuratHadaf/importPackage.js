@@ -154,7 +154,7 @@ async function placeImage(ctx, slug, rec, side) {
   return (await exists(imageFsPath(rel))) ? rel : null;
 }
 
-async function importPage(ctx, rec) {
+export async function importPage(ctx, rec) {
   const { manifest } = ctx;
   const scanPath = await placeImage(ctx, manifest.slug, rec, 'scan');
   if (!scanPath) throw new ImportError(`${rec.dafKey}: תמונת הסריקה חסרה בחבילה`);
@@ -179,6 +179,17 @@ async function importPage(ctx, rec) {
       return;
     }
   }
+  // חבילה ללא צילום באותה בנייה מעדכנת נתונים בלי למחוק את הצילום הקיים.
+  // התנאי במסד מונע שימור צילום של בנייה אחרת גם אם העמוד התעדכן אחרי findOne.
+  if (!rec.ours) {
+    const sameBuildFields = { ...fields, buildId: manifest.buildId };
+    delete sameBuildFields.ours;
+    const r = await TzuratPage.updateOne({ ...key, buildId: manifest.buildId }, { $set: sameBuildFields });
+    if (r.matchedCount) {
+      ctx.summary.pages.updated++;
+      return;
+    }
+  }
   // סבב חדש: העמוד השתנה (changed) ובבנייה אחרת. המסנן על buildId — הרצה חוזרת לא מעלה סבב פעמיים
   if (rec.changed && prev && prev.buildId !== manifest.buildId && prev.status !== 'closed') {
     const r = await TzuratPage.updateOne(
@@ -196,7 +207,20 @@ async function importPage(ctx, rec) {
       return;
     }
   }
-  await TzuratPage.updateOne(key, { $set: { ...fields, buildId: manifest.buildId } });
+  if (!rec.ours) {
+    // ייבוא מקביל אחר עשוי להתקין צילום של אותה בנייה אחרי שהעדכון המותנה החטיא,
+    // ולכן ההחלטה אם לשמר את הצילום מתקבלת בכתיבה הסופית עצמה.
+    // עדכוני pipeline אינם עוברים cast של Mongoose: כל השדות מגיעים מחבילה מאומתת, ו-$literal
+    // שומר על טקסט וערכי מודל כנתונים. שדות undefined מושמטים, כמו ב-$set הרגיל, כדי לא לדרוס ב-null.
+    const literalFields = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined).map(([k, v]) => [k, { $literal: v }]));
+    await TzuratPage.updateOne(key, [{ $set: {
+      ...literalFields,
+      buildId: { $literal: manifest.buildId },
+      ours: { $cond: [{ $eq: ['$buildId', { $literal: manifest.buildId }] }, '$ours', null] },
+    } }], { updatePipeline: true });
+  } else {
+    await TzuratPage.updateOne(key, { $set: { ...fields, buildId: manifest.buildId } });
+  }
   ctx.summary.pages.updated++;
 }
 

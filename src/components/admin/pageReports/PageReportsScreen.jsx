@@ -32,8 +32,13 @@ const TITLE_ID = 'page-reports-title'
 const LIST_ID = 'page-reports-list'
 const EMPTY = { reports: [], counts: normalizeCounts(null), total: 0, hasMore: false, books: new Map(), loaded: false }
 
-// תשובה חדשה מחליפה את הקודמת; הספרים שכבר נראו נשמרים (לבורר — השרת לא מחזיר רשימת ספרים)
-const merge = (previous, loaded) => ({ ...loaded, books: bookOptions(previous.books, loaded.reports).seen, loaded: true })
+// The server's complete book snapshot replaces old labels; report snapshots must
+// not overwrite current book names. Older servers without books retain the fallback.
+const merge = (previous, loaded) => ({
+  ...loaded,
+  books: bookOptions(Array.isArray(loaded.books) ? bookOptions(new Map(), loaded.books).seen : previous.books, loaded.reports).seen,
+  loaded: true,
+})
 
 /**
  * "דיווחים על עמודים" (/library/admin/page-reports): מה שמתנדבים שלחו מעורך העמוד —

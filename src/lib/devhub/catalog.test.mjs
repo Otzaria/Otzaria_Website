@@ -3,7 +3,7 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { filterRepos, sortRepos, facetOptions, filterTerms, termGroups, labelSearchUrl, repoDisplayName } from './catalog.js'
 
 const readJson = (name) => JSON.parse(readFileSync(new URL(`../../data/developers/${name}`, import.meta.url), 'utf8'))
@@ -90,7 +90,15 @@ test('נתונים: המילון ומסלול ההצטרפות שלמים; קי�
   assert.equal(ids.size, steps.length)
   for (const s of steps) {
     assert.ok(s.title && Array.isArray(s.body) && s.body.length, s.id)
-    for (const l of s.links || []) assert.ok(l.href.startsWith('/library/developers'), l.href)
+    for (const l of s.links || []) {
+      if (l.href.startsWith('/')) {
+        const pathname = new URL(l.href, 'https://otzaria.org').pathname
+        assert.ok(pathname.startsWith('/library/developers'), l.href)
+        assert.ok(existsSync(new URL(`../../app${pathname}/page.jsx`, import.meta.url)), `Missing standalone page: ${l.href}`)
+      } else {
+        assert.equal(new URL(l.href).origin, 'https://github.com')
+      }
+    }
   }
   const text = JSON.stringify(steps)
   assert.ok(text.includes('Fixes #'), 'הסבר על קישור PR ל-issue')

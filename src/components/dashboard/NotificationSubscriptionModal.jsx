@@ -1,5 +1,6 @@
 'use client'
 import Loader from '@/components/ui/Loader'
+import Link from 'next/link'
 
 /**
  * NotificationSubscriptionModal - מודל הצגת סטטוס הרשמה להתראות על ספרים חדשים
@@ -70,6 +71,9 @@ export default function NotificationSubscriptionModal({ onClose, toggleSubscript
               </>
             )}
           </button>
+          <Link href="/updates" prefetch={false} className="block text-sm text-primary underline">
+            הרשמה לעדכוני תוכנה, ספרייה ותוספים
+          </Link>
         </div>
       </div>
     </div>
