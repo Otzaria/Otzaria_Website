@@ -77,4 +77,23 @@ describe("PATCH /api/plugins/[id]/suspend", () => {
     expect(plugin.save).not.toHaveBeenCalled();
     expect(revalidateTagMock).not.toHaveBeenCalled();
   });
+
+  it("השהיה והחזרה בידי המעלה: iat עולה ממש בכל אחת, והשמירה מותנית ב-iat הקודם", async () => {
+    const t0 = new Date("2026-12-01T00:00:00Z");
+    const plugin: Record<string, unknown> = {
+      _id: "p1", authorId: { toString: () => "owner-1" }, isApproved: true, isSuspended: false, isHidden: false,
+      trustMarksUpdatedAt: t0, save: vi.fn().mockResolvedValue(undefined),
+    };
+    findByIdMock.mockResolvedValue(plugin);
+    const ctx = { params: Promise.resolve({ id: "p1" }) };
+
+    expect((await PATCH(makeRequest({ action: "suspend" }), ctx)).status).toBe(200);
+    expect((plugin.$where as Record<string, unknown>).trustMarksUpdatedAt).toBe(t0);
+    const afterSuspend = plugin.trustMarksUpdatedAt as Date;
+    expect(afterSuspend.getTime()).toBeGreaterThan(t0.getTime());
+
+    expect((await PATCH(makeRequest({ action: "resume" }), ctx)).status).toBe(200);
+    expect((plugin.$where as Record<string, unknown>).trustMarksUpdatedAt).toBe(afterSuspend);
+    expect((plugin.trustMarksUpdatedAt as Date).getTime()).toBeGreaterThan(afterSuspend.getTime());
+  });
 });

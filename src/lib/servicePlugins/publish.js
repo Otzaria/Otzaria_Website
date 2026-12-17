@@ -156,7 +156,7 @@ export async function publishReview(review, { now = new Date() } = {}) {
     const fields = pluginFieldsOf(review, plugin, now)
     const set = {
       ...fields,
-      ...trustMarksFor(plugin, fields, now),
+      ...trustMarksFor(plugin, { ...fields, isApproved: true }, now),
       isApproved: true,
       versions: nextVersions(plugin, review.pluginVersion, now),
       'serviceState.activeReviewId': null,
