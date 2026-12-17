@@ -26,6 +26,7 @@ export const UPLOAD_FIELD_IDS: Record<UploadFieldKey, string> = {
   imageFile: 'upload-image-file',
   screenshots: 'upload-screenshots',
   description: 'upload-description',
+  aiTorahContent: 'upload-ai-torah-content',
   reportsConsent: 'upload-reports-consent'
 }
 
@@ -55,6 +56,8 @@ export function useUploadPluginForm({ serviceEnabled = false }: { serviceEnabled
   const [loading, setLoading] = useState(false)
   const [reportsConsent, setReportsConsentState] = useState(false)
   const [requiresService, setRequiresService] = useState(false)
+  // שאלת חובה בלי ברירת מחדל — null עד שהמפתח עונה
+  const [aiTorahContent, setAiTorahContentState] = useState<boolean | null>(null)
   const [formData, setFormData] = useState<UploadFormFields>(EMPTY_UPLOAD_FORM)
 
   const [pluginFile, setPluginFile] = useState<File | null>(null)
@@ -91,6 +94,11 @@ export function useUploadPluginForm({ serviceEnabled = false }: { serviceEnabled
   }
 
   const setTags = (tags: string[]) => handleChange('tags', tags)
+
+  const setAiTorahContent = (value: boolean) => {
+    setAiTorahContentState(value)
+    setFieldError('aiTorahContent', null)
+  }
 
   // עיבוד קובץ תוסף (משותף ל-input ול-drop)
   const processPluginFile = async (file: File, resetInput: () => void) => {
@@ -228,7 +236,8 @@ export function useUploadPluginForm({ serviceEnabled = false }: { serviceEnabled
         formData,
         hasPluginFile: Boolean(pluginFile),
         screenshotCount: screenshotFiles.length,
-        reportsConsent
+        reportsConsent,
+        aiTorahContent
       })
       if (invalid) {
         if (invalid.field) {
@@ -243,7 +252,8 @@ export function useUploadPluginForm({ serviceEnabled = false }: { serviceEnabled
         pluginFile: pluginFile as File,
         imageFile,
         screenshotFiles,
-        requiresService: serviceEnabled && requiresService
+        requiresService: serviceEnabled && requiresService,
+        aiTorahContent
       })
 
       // שליחה לשרת
@@ -284,6 +294,8 @@ export function useUploadPluginForm({ serviceEnabled = false }: { serviceEnabled
     serviceEnabled,
     requiresService,
     setRequiresService,
+    aiTorahContent,
+    setAiTorahContent,
     setTags,
     pluginFile,
     handlePluginFile,

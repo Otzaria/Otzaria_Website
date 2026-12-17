@@ -60,8 +60,11 @@ describe('PluginEditModal (עמוד התוסף + /library/admin/plugins)', () =>
     expect(url).toBe('/api/plugins/p1/edit')
     expect(init.method).toBe('PUT')
     expect([...new Set([...(init.body as FormData).keys()])]).toEqual([
-      'name', 'shortDescription', 'description', 'version', 'status', 'author', 'compatibleWith', 'requiresNetwork', 'tags', 'homepage'
+      'name', 'shortDescription', 'description', 'version', 'status', 'author', 'compatibleWith', 'requiresNetwork', 'tags', 'homepage',
+      'aiTorahContent'
     ])
+    // הערך הנוכחי (שדה ישן בלי ערך = "לא"); isVerified לעולם אינו נשלח מהטופס
+    expect((init.body as FormData).get('aiTorahContent')).toBe('false')
     resolveFetch({ ok: true, json: () => Promise.resolve({ message: 'נשמר' }) })
     await waitFor(() => expect(onSuccess).toHaveBeenCalledWith({ message: 'נשמר' }))
   })

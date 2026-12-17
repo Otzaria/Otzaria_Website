@@ -32,6 +32,7 @@ import { validatePluginArchive, OTZARIA_DESIGN_TAG } from '@/lib/pluginValidatio
 import { sendPluginReportNoticeIfNeeded } from '@/lib/systemMessages'
 import { isServicePlugin, serviceBlockedBody, serviceManageUrl } from '@/lib/servicePlugins/existingPaths'
 import { getServicePluginConfig } from '@/lib/servicePlugins/config'
+import { readYesNoFormValue } from '@/lib/pluginSections'
 import {
   MAX_IMAGE_BYTES,
   MAX_PLUGIN_BYTES,
@@ -603,6 +604,10 @@ export async function PUT(request, { params }, { asOwner = false } = {}) {
       }
       plugin.image = nextPluginData.image || { ext: null, contentType: null }
       plugin.screenshots = nextPluginData.screenshots
+      // הצהרת התוכן התורני מבינה מלאכותית — רק כשנשלחה (ה-Action של הוולידטור אינו שולח אותה).
+      // isVerified אינו נקרא מהטופס: עריכה, גם של המפתח, לא קובעת ולא מאפסת אותו.
+      const aiTorahContent = readYesNoFormValue(formData.get('aiTorahContent'))
+      if (aiTorahContent !== null) plugin.aiTorahContent = aiTorahContent
       plugin.pendingUpdate = null
       plugin.pendingChangeSummary = []
       // מנהל שעורך ישירות לא מחליף את המעלה המקורי

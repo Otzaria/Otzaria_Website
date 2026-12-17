@@ -36,6 +36,7 @@ import {
   pluginFileSha256
 } from '@/lib/pluginStorage'
 import { unauthorized, badRequest, serverError, apiError } from '@/lib/apiResponse'
+import { readYesNoFormValue } from '@/lib/pluginSections'
 
 const PLUGIN_FILE_EXT = '.otzplugin'
 // slug באנגלית בלבד - אותיות קטנות, ספרות ומקפים. לא מתחיל/מסתיים במקף.
@@ -272,6 +273,9 @@ export async function POST(request) {
           homepage: homepageFromManifest,
           isApproved: false,
           hasService,
+          // שאלת חובה בטופס באתר; ה-Action של הוולידטור אינו שולח אותה (false — מנהל יכול לתקן).
+          // isVerified אינו נקרא מהבקשה: רק מנהל קובע אותו.
+          aiTorahContent: readYesNoFormValue(formData.get('aiTorahContent')) === true,
           submissionType: 'new',
           lastSubmittedBy: session.user.id,
           lastSubmittedAt: new Date()
