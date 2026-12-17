@@ -4,7 +4,6 @@ import { checkSameOrigin } from '../corrections/http.js'
 import { requireAccess } from '@/lib/apiResponse'
 import { shabbatGate } from '@/lib/shabbat-cache'
 import { shabbatRetry } from '@/lib/shabbat-retry'
-import { scheduledOutage, outageJsonResponse } from '@/lib/scheduledOutage'
 import { getServicePluginConfig } from './config.js'
 import { LIMITS } from './policy.js'
 import { authorizeWorker } from './workerAuth.js'
@@ -74,9 +73,6 @@ export const tooManyRequests = () => json({ error: 'יותר מדי בקשות. 
  * אותה החלטה ואותה תשובת JSON כמו ב-src/proxy.js (Retry-After ו-retryAt עד סוף חלון המנוחה). null = מותר.
  */
 export async function shabbatBlock() {
-  // גם ההשבתה המתוזמנת (scheduledOutage.js) — הנתיב הזה מוחרג מה-proxy
-  const outage = scheduledOutage()
-  if (outage) return outageJsonResponse(outage)
   if (!(await shabbatGate.isAssurBemlacha())) return null
   const retry = shabbatRetry(new Date())
   return Response.json(
