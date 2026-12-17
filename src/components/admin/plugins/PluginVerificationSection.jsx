@@ -8,9 +8,9 @@ import { TrustDotGlyph } from '@/components/plugins/sections/PluginTrustDot'
 import { PLUGIN_SECTION_TEXTS, pluginDot } from '@/lib/pluginSections'
 
 /**
- * "מדור בחנות" במגירת התוסף: אימות התוסף כהרחבה לאוצריא (או ביטולו), ותיקון ההצהרה על תוכן תורני
- * שנכתב בבינה מלאכותית. נשמר מיד (PUT /api/admin/plugins/<id>/verification). עריכה של המפתח אינה
- * משנה את האימות — רק פעולה כאן.
+ * "מדור בחנות" במגירת התוסף: אימות הקובץ הנוכחי כהרחבה לאוצריא (או ביטול האימות של כל הגרסאות), ותיקון
+ * ההצהרה על תוכן תורני שנכתב בבינה מלאכותית. נשמר מיד (PUT /api/admin/plugins/<id>/verification).
+ * קובץ חדש (עדכון של המפתח) אינו מאומת עד שמאמתים אותו כאן או באישור העדכון.
  *
  * @param {{ plugin: any, busy: boolean, onSave: (plugin: any, marks: { isVerified?: boolean, aiTorahContent?: boolean }) => Promise<boolean> }} props
  */
@@ -18,6 +18,8 @@ export default function PluginVerificationSection({ plugin, busy, onSave }) {
   const headingId = useId()
   const verified = plugin.isVerified === true
   const dot = pluginDot(plugin)
+  // גרסאות שאומתו בעבר, כשהקובץ הנוכחי לא אומת — אפשר לאמת גם אותו או לבטל את כולן
+  const earlierVersions = verified ? [] : [...new Set((plugin.verifiedArtifacts || []).map((a) => a.version))]
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
@@ -34,6 +36,8 @@ export default function PluginVerificationSection({ plugin, busy, onSave }) {
                   {plugin.verifiedAt && <> · <RelativeTime date={plugin.verifiedAt} /></>}
                   {plugin.verifiedBy?.name && <> · <bdi>{plugin.verifiedBy.name}</bdi></>}
                 </>
+              ) : earlierVersions.length > 0 ? (
+                <>הקובץ הנוכחי לא אומת. אומתו בעבר: <bdi dir="ltr">{earlierVersions.join(', ')}</bdi>.</>
               ) : 'לא אומת. מוצג למשתמשים עם ההודעה הקבועה של התוספים העצמאיים.'}
             </p>
           </div>
@@ -48,6 +52,18 @@ export default function PluginVerificationSection({ plugin, busy, onSave }) {
         >
           {verified ? 'בטל את האימות' : 'אמת כהרחבה לאוצריא'}
         </Button>
+        {earlierVersions.length > 0 && (
+          <Button
+            variant="text"
+            size="sm"
+            icon="undo"
+            onClick={() => onSave(plugin, { isVerified: false })}
+            disabled={busy}
+            className="self-start"
+          >
+            בטל את האימות של הגרסאות הקודמות
+          </Button>
+        )}
       </div>
       <Switch
         checked={plugin.aiTorahContent === true}

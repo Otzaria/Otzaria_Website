@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { createElement, useCallback, useEffect, useMemo, useRef } from 'react'
 import { submissionKind } from '@/lib/adminPlugins/pluginsQuery'
 import {
   approveUpdateConfirm, approvedMessage, bulkResultText, deleteForeverConfirm, deleteVersionConfirm, displayName, quoted, rejectConfirm,
@@ -13,6 +13,7 @@ import { useBusyIds } from '@/components/admin/list/useBusyIds'
 import { errorToast } from '@/components/admin/list/adminRequest'
 import { refreshAdminBadgeCounts } from '@/components/admin/shell/useAdminBadgeCounts'
 import * as api from './pluginsApi'
+import VerifyNewVersionField from './VerifyNewVersionField'
 
 /**
  * הפעולות על תוספים — אחת לכל המסך (שורה, מגירה ופעולות מרובות). כל פעולה:
@@ -90,8 +91,15 @@ export function usePluginActions({ data, toast, confirm, openApprove, openEdit, 
       openApprove(plugin)
       return
     }
-    if (!(await confirm(approveUpdateConfirm(plugin)))) return
-    await performApprove(plugin)
+    // תוסף מאומת שהעדכון מחליף את קובצו: הקובץ החדש מאומת רק אם המנהל מסמן זאת במפורש
+    const options = approveUpdateConfirm(plugin)
+    const carry = { verifyNewVersion: false }
+    if (plugin.isVerified === true && plugin.pendingUpdate.assetSources?.pluginFile === 'pending') {
+      options.body = createElement('div', { className: 'flex flex-col gap-3' }, options.body,
+        createElement(VerifyNewVersionField, { onChange: (checked) => { carry.verifyNewVersion = checked } }))
+    }
+    if (!(await confirm(options))) return
+    await performApprove(plugin, carry.verifyNewVersion ? { verifyNewVersion: true } : undefined)
   }, [openApprove, confirm, performApprove])
 
   const reject = useCallback(async (plugin) => {
@@ -239,6 +247,7 @@ export function usePluginActions({ data, toast, confirm, openApprove, openEdit, 
       const res = await track([plugin._id], () => api.setPluginMarks(plugin._id, marks))
       const patch = {
         isVerified: res.isVerified, verifiedAt: res.verifiedAt, verifiedBy: res.verifiedBy, aiTorahContent: res.aiTorahContent,
+        verifiedArtifacts: res.verifiedArtifacts,
       }
       const apply = (list) => list.map((p) => (p._id === plugin._id ? { ...p, ...patch } : p))
       setApproved(apply)

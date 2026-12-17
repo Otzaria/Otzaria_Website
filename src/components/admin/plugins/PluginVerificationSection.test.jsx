@@ -33,4 +33,15 @@ describe('PluginVerificationSection', () => {
     expect(screen.getByRole('button', { name: 'אמת כהרחבה לאוצריא' })).toBeDisabled()
     expect(screen.getByRole('switch')).toBeDisabled()
   })
+
+  test('הקובץ הנוכחי לא אומת אבל גרסאות קודמות כן: מציג אותן ומאפשר לבטל את כולן', () => {
+    const onSave = vi.fn()
+    const plugin = { _id: 'p1', isVerified: false, aiTorahContent: false, verifiedArtifacts: [{ version: '1.0.0', sha256: 'a' }] }
+    render(<PluginVerificationSection plugin={plugin} busy={false} onSave={onSave} />)
+    expect(screen.getByText(/הקובץ הנוכחי לא אומת/)).toHaveTextContent('1.0.0')
+    fireEvent.click(screen.getByRole('button', { name: 'בטל את האימות של הגרסאות הקודמות' }))
+    expect(onSave).toHaveBeenLastCalledWith(plugin, { isVerified: false })
+    fireEvent.click(screen.getByRole('button', { name: 'אמת כהרחבה לאוצריא' }))
+    expect(onSave).toHaveBeenLastCalledWith(plugin, { isVerified: true })
+  })
 })
