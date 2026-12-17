@@ -73,7 +73,8 @@ export async function getTriageMaterial(reportId) {
     description: doc.description || '', stepsToReproduce: doc.stepsToReproduce || '', appVersion: doc.appVersion,
     platform: doc.platform, osVersion: doc.osVersion, arch: doc.arch, signature: doc.signature || null,
     createdAt: doc.createdAt, canContact: Boolean(doc.reporterEmail && !doc.unsubscribed),
-    triage: { state: t.state ?? null, runs: t.runs || 1, lateDecidedAt: t.lateDecidedAt ?? null },
+    // בבדיקה חוזרת: ה-issue שהסבב הקודם צירף אליו, כדי שירידה בוודאות לא תפתח issue כפול
+    triage: { state: t.state ?? null, runs: t.runs || 1, lateDecidedAt: t.lateDecidedAt ?? null, linkedIssue: t.linkedIssue ?? null },
     issueNumber: t.state === 'held' ? null : doc.issueNumber ?? null,
     issueRepo: t.state === 'held' || !doc.issueNumber ? null : repoOf(doc),
     // fromReporter: false = תשובה מכתובת אחרת; השירות רואה אותה, אבל היא לא מתפרסמת
