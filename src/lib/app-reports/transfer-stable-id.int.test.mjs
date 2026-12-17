@@ -17,6 +17,7 @@ import { handleGithubWebhook } from './webhook.js';
 import { requestRetriage } from './triage.js';
 import { forcePublishReport, getTriageMaterial, getTriageStatus, listTriageQueue } from './triage-decision.js';
 import { cleanupClosedReportPayloads, PAYLOAD_RETENTION_MS } from './retention.js';
+import { createTestClock } from './testing/test-clock.js';
 import { relocateIssue } from './transfer.js';
 import { buildReplyAddress } from './inbound.js';
 import { issueBadge } from '../adminAppReportsScreen/appReportsTerms.js';
@@ -623,7 +624,7 @@ test('ניקוי צרופות: issue סגור שהועבר לריפו שאינו
   if (db.skip) return t.skip(db.skip);
   const a = await post(manual());
   const moved = await transfer(OTZ_REPO, 100, OTHER_REPO);
-  const now = new Date();
+  const now = createTestClock().now();
   const closedAt = oldClose(now);
   closeAt(OTHER_REPO, moved.number, 'completed', { closedAt });
   await AppReport.updateOne({ reportId: a.reportId }, { $set: { issueState: 'closed', issueStateReason: 'completed', issueClosedAt: closedAt } });
@@ -648,7 +649,7 @@ test('ניקוי צרופות: issue שהועבר לריפו שאינו ממופ
   if (db.skip) return t.skip(db.skip);
   const a = await post(manual());
   const moved = await transfer(OTZ_REPO, 100, OTHER_REPO);
-  const now = new Date();
+  const now = createTestClock().now();
   await AppReport.updateOne({ reportId: a.reportId }, { $set: { issueState: 'closed', issueStateReason: 'completed', issueClosedAt: oldClose(now) } });
   let deleted = 0;
 
@@ -666,7 +667,7 @@ test('ניקוי צרופות: מיקום ישן במסד (בלי webhook) של 
   if (db.skip) return t.skip(db.skip);
   const a = await post(manual());
   const moved = hub.transfer(OTZ_REPO, 100, OTHER_REPO);
-  const now = new Date();
+  const now = createTestClock().now();
   await AppReport.updateOne({ reportId: a.reportId }, { $set: { issueState: 'closed', issueStateReason: 'completed', issueClosedAt: oldClose(now) } });
   let deleted = 0;
 

@@ -17,6 +17,7 @@ import { createGithubClient } from './github.js';
 import { requestRetriage, runTriageFollowUp } from './triage.js';
 import { applyTriageDecision } from './triage-decision.js';
 import { cleanupClosedReportPayloads, PAYLOAD_RETENTION_MS } from './retention.js';
+import { createTestClock } from './testing/test-clock.js';
 import { handleIssueStateChange } from './state-change.js';
 import { handleIssueFetchError } from './transfer.js';
 
@@ -457,7 +458,7 @@ test('תשובת מדווח שממתינה לפרסום עוברת עם הדיו
 test('העברה בזמן אימות ניקוי מבטלת סגירה ישנה גם כשמספר ה-issue ביעד זהה', async (t) => {
   if (db.skip) return t.skip(db.skip);
   const a = await post(manual());
-  const now = new Date();
+  const now = createTestClock().now();
   const closedAt = new Date(now.getTime() - PAYLOAD_RETENTION_MS - 1000);
   hub.repo(OTZ_REPO).setState(a.issueNumber, 'closed', 'completed', { closedAt });
   await AppReport.updateOne({ reportId: a.reportId }, { $set: { issueState: 'closed', issueClosedAt: closedAt, issueCheckedAt: null } });
