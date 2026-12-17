@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { RULE_KINDS, RULE_KIND_INFO, describeRule, normalizeRuleText, previewRuleOp, ruleProblem, sameRule } from '@/lib/acronyms/aliasRules'
+import { APP_ONLY_KINDS, RULE_KINDS, RULE_KIND_INFO, describeRule, normalizeRuleText, previewRuleOp, ruleProblem, sameRule } from '@/lib/acronyms/aliasRules'
 import { isRuleOp } from '@/lib/acronyms/changes'
 
 const PREVIEW_LIMIT = 200
@@ -16,7 +16,9 @@ function RulePreview({ preview, room, onConfirm, onCancel }) {
         {op.type === 'rule-add' ? 'הוספת' : 'מחיקת'} הכלל "{describeRule(op)}" ({RULE_KIND_INFO[op.kind]?.label || op.kind})
       </div>
       <div className="text-on-surface/80 mb-2">
-        {diff.length === 0 ? 'לא ישתנה אף כינוי נגזר.' : `${gained} ספרים יקבלו כינויים נגזרים, ו-${lost} יאבדו כינויים נגזרים.`}
+        {APP_ONLY_KINDS.has(op.kind)
+          ? 'התוכנה מחילה את הכלל לפי הקטגוריות שבספרייה, ולכן אי אפשר להציג כאן את הכינויים שישתנו.'
+          : diff.length === 0 ? 'לא ישתנה אף כינוי נגזר.' : `${gained} ספרים יקבלו כינויים נגזרים, ו-${lost} יאבדו כינויים נגזרים.`}
       </div>
       {diff.length > 0 && (
         <div className="max-h-64 overflow-y-auto border rounded-lg divide-y bg-white">
@@ -152,7 +154,7 @@ export default function AliasRulesPanel({ rules, catalog, basket, pending, room,
                       <span className="text-xs text-on-surface/60">(בסל)</span>
                     ) : (
                       <span className="text-xs text-on-surface/60" title="מספר הספרים שהכלל תורם להם כינוי">
-                        {catalog.ready ? `${catalog.perRule.get(rule.id) || 0} ספרים` : '…'}
+                        {APP_ONLY_KINDS.has(rule.kind) ? 'בתוכנה' : catalog.ready ? `${catalog.perRule.get(rule.id) || 0} ספרים` : '…'}
                       </span>
                     )}
                     {removing || adding ? (

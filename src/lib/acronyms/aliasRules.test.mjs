@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { parseDump, listRules } from './dump.js'
 import {
-  MAX_VARIANTS, applyRuleOps, booksPerRule, comparisonForm, compileRules, deriveCatalog, deriveWithSources, derivedAliases,
+  APP_ONLY_KINDS, MAX_VARIANTS, RULE_KINDS, RULE_KIND_INFO, applyRuleOps, booksPerRule, comparisonForm, compileRules, deriveCatalog, deriveWithSources, derivedAliases,
   derivedOwners, literalAliasWarnings, prepareBooks, previewRuleOp, ruleForm, ruleProblem,
 } from './aliasRules.js'
 
@@ -50,6 +50,14 @@ test('after_al applies only right after "על", and an empty replacement only wh
   assert.deepEqual(derivedAliases('כסף משנה על משנה תורה הלכות שבת', rules), ['כסף משנה על שבת', 'כסף משנה על רמבם שבת'])
   assert.deepEqual(derivedAliases('משנה תורה הלכות שבת', rules), [])
   assert.deepEqual(derivedAliases('פירוש על משנה תורה הלכות', rules), ['פירוש על רמבם'])
+})
+
+test('category rules are known but applied only in the app', () => {
+  assert.ok(RULE_KINDS.includes('category') && APP_ONLY_KINDS.has('category'))
+  assert.ok(RULE_KIND_INFO.category.label)
+  const rules = compileRules(rows(['category', 'משנה', 'משניות']))
+  assert.equal(rules.size, 0)
+  assert.deepEqual(deriveWithSources('משנה ברכות', rules), [])
 })
 
 test('unknown kinds are ignored', () => {
@@ -100,6 +108,8 @@ test('rule validation follows validate-db.sh', () => {
   assert.match(ruleProblem({ kind: 'phrase', pattern: 'תוס\'', replacement: 'ת' }), /אותיות/)
   assert.match(ruleProblem({ kind: 'phrase', pattern: 'תוספות', replacement: '' }), /חובה/)
   assert.match(ruleProblem({ kind: 'section', pattern: 'ברכות', replacement: 'ברכות' }), /זהה/)
+  assert.equal(ruleProblem({ kind: 'category', pattern: 'תלמוד בבלי', replacement: 'תלמוד בבלי' }), null)
+  assert.match(ruleProblem({ kind: 'category', pattern: 'משנה', replacement: '' }), /חובה/)
   assert.match(ruleProblem({ kind: 'novellae_prefix', pattern: 'חידושי הר', replacement: '' }), /מילה אחת/)
   assert.match(ruleProblem({ kind: 'phrase', pattern: '', replacement: 'א' }), /יש להזין/)
 })
