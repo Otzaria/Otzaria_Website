@@ -35,7 +35,7 @@ export function sanitizeUserText(text, options) {
  * הסימונים שההשמטה משאירה (<user>, <phone>...) הם תג בודד שאינו פותח הקשר, ולכן אינם נספרים.
  */
 export function canAppendTriage(report, { isMerge = false, withTitle = false } = {}) {
-  return ['description', 'appVersion', 'osVersion', 'arch', ...(isMerge ? [] : ['stepsToReproduce']), ...(withTitle ? ['title'] : [])]
+  return ['description', 'appVersion', 'libraryVersion', 'osVersion', 'arch', ...(isMerge ? [] : ['stepsToReproduce']), ...(withTitle ? ['title'] : [])]
     .every((field) => !/<|`{3}|~{3}/.test(sanitizeUserText(report[field]).replace(REDACTION_PLACEHOLDER_RE, '')));
 }
 
@@ -81,6 +81,11 @@ export function buildMarkers(report) {
   return lines.join('\n');
 }
 
+/** שורת גרסת הספרייה, רק כשהיא ידועה: דיווחים ישנים בלעדיה לא מקבלים שורה ריקה. */
+function libraryVersionRows(report) {
+  return report.libraryVersion ? [`| גרסת ספרייה | ${tableCell(report.libraryVersion, { versionField: true })} |`] : [];
+}
+
 function osCell(report) {
   const extra = [tableCell(report.osVersion, { versionField: true }), report.arch ? `(${tableCell(report.arch)})` : ''].filter(Boolean).join(' ');
   const platform = tableCell(report.platform);
@@ -110,6 +115,7 @@ export function buildIssueBody(report, { previousIssueNumber = null } = {}) {
     '|---|---|',
     `| סוג | ${TYPE_LABELS_HE[report.type] || report.type} |`,
     `| גרסה | ${tableCell(report.appVersion, { versionField: true })} |`,
+    ...libraryVersionRows(report),
     `| מערכת הפעלה | ${osCell(report)} |`,
     `| מקור | ${triggerLabel(report)} |`,
   ].join('\n'));
@@ -132,6 +138,7 @@ export function buildMergeComment(report) {
     '| פרט | ערך |',
     '|---|---|',
     `| גרסה | ${tableCell(report.appVersion, { versionField: true })} |`,
+    ...libraryVersionRows(report),
     `| מערכת הפעלה | ${osCell(report)} |`,
     `| מקור | ${triggerLabel(report)} |`,
   ].join('\n'));
@@ -157,6 +164,7 @@ export function buildLinkedReportComment(report) {
     '|---|---|',
     `| סוג | ${TYPE_LABELS_HE[report.type] || report.type} |`,
     `| גרסה | ${tableCell(report.appVersion, { versionField: true })} |`,
+    ...libraryVersionRows(report),
     `| מערכת הפעלה | ${osCell(report)} |`,
     `| מקור | ${triggerLabel(report)} |`,
   ].join('\n'));
