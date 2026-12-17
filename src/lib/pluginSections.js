@@ -25,8 +25,8 @@ export const PLUGIN_DOT_LABELS = {
 export const AI_TORAH_CONTENT_QUESTION =
   "האם התוסף כולל תוכן תורני (מקורות, פירושים, הלכות, מפות וכד') שנכתב או נוצר בעזרת בינה מלאכותית?"
 
-/** שדות המודל שנדרשים לחישוב הסימנים — לשאילתות עם select מפורש */
-export const PLUGIN_MARK_SELECT = 'isVerified aiTorahContent'
+/** שדות המודל שנדרשים לסימנים ולאסימון האמון — לשאילתות עם select מפורש */
+export const PLUGIN_MARK_SELECT = 'pluginUid isVerified aiTorahContent trustMarksUpdatedAt verifiedAt createdAt'
 
 /** ערך הפרמטר section → מדור מוכר, או null (חסר או לא מוכר) */
 export function parsePluginSection(value) {
@@ -86,10 +86,20 @@ export function pluginDot(plugin) {
 /**
  * הוספת הסימנים לכל רשומה בתשובת /api/plugins/updates (גם hasUpdate:false), לפי id.
  * plugins — המסמכים שמהם נבנו הרשומות (צריכים לכלול את PLUGIN_MARK_SELECT).
+ * tokenFor — אסימון האמון של מסמך (pluginTrustToken בשרת); בלעדיו trustToken: null.
  */
-export function withPluginMarks(updates, plugins) {
-  const marks = new Map((plugins || []).map((plugin) => [plugin._id.toString(), pluginMarkFields(plugin)]))
-  return updates.map((entry) => ({ ...entry, ...(marks.get(entry.id) || pluginMarkFields(null)) }))
+export function withPluginMarks(updates, plugins, tokenFor = () => null) {
+  const marks = new Map((plugins || []).map((plugin) => [
+    plugin._id.toString(),
+    { ...pluginMarkFields(plugin), trustToken: tokenFor(plugin) }
+  ]))
+  return updates.map((entry) => ({ ...entry, ...(marks.get(entry.id) || { ...pluginMarkFields(null), trustToken: null }) }))
+}
+
+/** האם עדכון הסימנים משנה אותם בפועל (ואז מתעדכן trustMarksUpdatedAt — ה-iat של האסימון) */
+export function trustMarksChanged(current, set) {
+  return ('isVerified' in set && set.isVerified !== (current?.isVerified === true)) ||
+    ('aiTorahContent' in set && set.aiTorahContent !== (current?.aiTorahContent === true))
 }
 
 /** קישור לדף בחנות במדור נתון — המדור ברירת המחדל לא נכתב בכתובת */

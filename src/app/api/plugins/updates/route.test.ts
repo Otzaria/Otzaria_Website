@@ -46,5 +46,7 @@ describe("GET /api/plugins/updates — סימני המדור", () => {
       ["org.a", true, true, false],
       ["org.b", false, false, true],
     ]);
+    // בלי PLUGIN_TRUST_SIGNING_KEY בסביבת הבדיקה — השדה קיים וערכו null
+    expect(updates.map((u: Record<string, unknown>) => u.trustToken)).toEqual([null, null]);
   });
 });

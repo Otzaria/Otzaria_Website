@@ -4,6 +4,7 @@ import { isServiceInEffect } from './servicePlugins/existingPaths.js'
 import { ratingFieldsForPublic } from './pluginRating'
 import { TAG_MAX_COUNT, TAG_MAX_LENGTH, normalizeTagList } from './pluginTags.js'
 import { pluginMarkFields } from './pluginSections.js'
+import { pluginTrustToken } from './pluginTrustToken.js'
 
 export const PLUGIN_LIMITS = {
   // שם התוסף מוצג בראש לשונית התוסף ב"כלים" — מעבר ל-14 תווים גולש מהכרטיסייה.
@@ -188,6 +189,8 @@ export function formatPluginForPublic(plugin, options = {}) {
     hasServiceSubmission: plugin.hasService === true,
     // מדור החנות וסימני האמון (src/lib/pluginSections.js) — תמיד בוליאניים
     ...pluginMarkFields(plugin),
+    // אותם סימנים, חתומים — למחשבים בלי רשת (null כשאין מפתח חתימה)
+    trustToken: pluginTrustToken(plugin),
     authorId: plugin.authorId?.toString?.() || plugin.authorId || null,
     name: source.name,
     slug: plugin.slug,

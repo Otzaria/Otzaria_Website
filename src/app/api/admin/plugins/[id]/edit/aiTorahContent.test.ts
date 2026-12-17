@@ -58,6 +58,13 @@ describe("aiTorahContent בעריכה", () => {
     expect(plugin.aiTorahContent).toBe(false);
     expect(plugin.aiTorahContentSetByAdmin).toBe(false);
     expect(plugin.isVerified).toBe(false);
+    expect(plugin.trustMarksUpdatedAt).toBeInstanceOf(Date);
+  });
+
+  it("אותה תשובה — trustMarksUpdatedAt לא משתנה (אסימון האמון נשאר זהה)", async () => {
+    plugin.trustMarksUpdatedAt = null;
+    await ownerPUT(editRequest("true"), context);
+    expect(plugin.trustMarksUpdatedAt).toBeNull();
   });
 
   it("המפתח אינו יכול לבטל ערך שמנהל קבע; טופס העריכה מקבל אותו נעול", async () => {
@@ -66,6 +73,7 @@ describe("aiTorahContent בעריכה", () => {
     const res = await ownerPUT(editRequest("false"), context);
     expect(res.status).toBe(200);
     expect(plugin.aiTorahContent).toBe(true);
+    expect(plugin.trustMarksUpdatedAt).toBeUndefined();
     expect(plugin.save).toHaveBeenCalled();
   });
 

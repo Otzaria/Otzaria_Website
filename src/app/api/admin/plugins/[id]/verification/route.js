@@ -8,7 +8,7 @@ import { invalidatePluginSearchIndex } from '@/lib/pluginSearchIndex'
 import { CACHE_TAGS, revalidateNow } from '@/lib/cacheTags'
 import { hasPluginsAccess } from '@/lib/roles'
 import { requireAccess, badRequest, notFound, serverError } from '@/lib/apiResponse'
-import { parsePluginMarksUpdate } from '@/lib/pluginSections'
+import { parsePluginMarksUpdate, trustMarksChanged } from '@/lib/pluginSections'
 
 // PUT /api/admin/plugins/[id]/verification  body: { isVerified?: boolean, aiTorahContent?: boolean }
 // "הרחבה לאוצריא" (אימות ואישור של צוות אוצריא) ותיקון הצהרת התוכן התורני מבינה מלאכותית.
@@ -32,6 +32,10 @@ export async function PUT(request, { params }) {
     if (error) return badRequest(error)
 
     await dbConnect()
+    const current = await Plugin.findById(id).select('isVerified aiTorahContent').lean()
+    if (!current) return notFound('Plugin not found')
+    // ה-iat של אסימון האמון — רק כשהסימנים השתנו בפועל
+    if (trustMarksChanged(current, set)) set.trustMarksUpdatedAt = new Date()
     const plugin = await Plugin.findOneAndUpdate({ _id: id }, { $set: set }, { new: true })
       .select('_id name isVerified verifiedAt verifiedBy aiTorahContent')
       .populate('verifiedBy', 'name')

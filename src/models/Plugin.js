@@ -89,6 +89,8 @@ const PluginSchema = new mongoose.Schema(
     aiTorahContent: { type: Boolean, default: false },
     // מנהל קבע את aiTorahContent — מכאן עריכה של המפתח אינה משנה אותו (אחרת הנקודה האדומה הייתה בידיו)
     aiTorahContentSetByAdmin: { type: Boolean, default: false },
+    // מתי השתנו isVerified/aiTorahContent בפועל — ה-iat של אסימון האמון (src/lib/pluginTrustToken.js)
+    trustMarksUpdatedAt: { type: Date, default: null },
 
     // מידע על ההגשה האחרונה ועדכונים ממתינים
     submissionType: {

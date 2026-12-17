@@ -276,6 +276,7 @@ export async function POST(request) {
           // שאלת חובה בטופס באתר; ה-Action של הוולידטור אינו שולח אותה (false — מנהל יכול לתקן).
           // isVerified אינו נקרא מהבקשה: רק מנהל קובע אותו.
           aiTorahContent: readYesNoFormValue(formData.get('aiTorahContent')) === true,
+          trustMarksUpdatedAt: new Date(),
           submissionType: 'new',
           lastSubmittedBy: session.user.id,
           lastSubmittedAt: new Date()
