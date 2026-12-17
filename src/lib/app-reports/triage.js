@@ -24,7 +24,7 @@ const MAX_QUESTIONS = 5;
 const MAX_QUESTION = 500;
 const MAX_LABELS = 3;
 // תגיות תחום שהשירות מוסיף ל-issue שנפתח
-const LABEL = /^(area:[a-z][a-z-]{1,30}|search|PDF)$/;
+const LABEL = /^(area:[a-z][a-z-]{1,30}|search|PDF|linker)$/;
 const MAX_REPORTER_MESSAGE = 3000;
 
 /** דיווחי אוצריא כשהשירות מוגדר: תקיעות וקריסות, ועם APP_REPORTS_TRIAGE_MANUAL גם דיווחים ידניים. */
@@ -140,7 +140,11 @@ export async function runTriageFollowUp(reportId, github, deps) {
       }
     }
     // שיוך רק לתקיעות וקריסות: דיווח ידני נשאר בלי שיוך
-    if (f.assign && (isHangReport(doc) || isCrashReport(doc))) await client.addAssignees(loc.number, [deps.config.triageAssignee]);
+    const assignees = f.assign ? [
+      ...(isHangReport(doc) || isCrashReport(doc) ? [deps.config.triageAssignee] : []),
+      ...(f.labels || []).map((l) => deps.config.triageLabelAssignees?.[l]).filter(Boolean),
+    ] : [];
+    if (assignees.length) await client.addAssignees(loc.number, [...new Set(assignees)]);
     // דחייה מפורשת של שם/הרשאה היא סופית. כשל זמני או 301 חייבים להגיע למסלול ההשלמה וההעברה.
     let labelError = null;
     if (f.labels?.length) await client.addLabels(loc.number, f.labels).catch((err) => {

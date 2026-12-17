@@ -936,6 +936,19 @@ test('דיווח ידני: נבדק רק עם APP_REPORTS_TRIAGE_MANUAL; open מ
   assert.deepEqual(issue.assignees, []);
 });
 
+test('דיווח ידני עם התגית linker: משויך לאחראי על הקישורים', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const withManual = { ...config, triageManual: true, triageLabelAssignees: { linker: 'linker-owner' } };
+  const { body } = await post(report({ type: 'suggestion', trigger: 'manual', description: 'חסר קישור למפרש', signature: null }), { config: withManual });
+  const r = await applyTriageDecision(body.reportId, decision({
+    action: 'open', verdict: 'needs_human', confidence: 'medium', labels: ['linker', 'area:reader'],
+  }), deps({ config: withManual }));
+  assert.equal(r.status, 200);
+  const issue = gh.issues.get(r.body.issueNumber);
+  assert.ok(issue.labels.includes('linker'));
+  assert.deepEqual(issue.assignees, ['linker-owner']);
+});
+
 test('decided: לא נפתח, מקושר להחלטה, ההסבר נשלח למדווח בלי מייל סגירה נוסף; תשובה מפעילה בדיקה חוזרת', async (t) => {
   if (db.skip) return t.skip(db.skip);
   // מדווח אחר: מייל הסגירה שלו על ההחלטה הקודמת לא שייך לבדיקה
