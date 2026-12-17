@@ -610,6 +610,7 @@ export async function PUT(request, { params }, { asOwner = false } = {}) {
       // ערך שמנהל קבע נעול מפני המפתח. isVerified אינו נקרא מהטופס: עריכה לא קובעת ולא מאפסת אותו.
       const aiTorahContent = readYesNoFormValue(formData.get('aiTorahContent'))
       if (aiTorahContent !== null && (isAdmin || !plugin.aiTorahContentSetByAdmin)) {
+        if (aiTorahContent !== (plugin.aiTorahContent === true)) plugin.trustMarksUpdatedAt = new Date()
         plugin.aiTorahContent = aiTorahContent
         if (isAdmin) plugin.aiTorahContentSetByAdmin = true
       }

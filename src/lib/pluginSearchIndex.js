@@ -20,7 +20,9 @@ const SELECT_FIELDS = [
   'pluginFileName', 'pluginFileExt', 'pluginFileSize', 'pluginFileSha256', 'image', 'screenshots',
   'originalDate', 'fileUpdatedAt', 'downloadCount', 'versions', 'updatedAt', 'createdAt',
   'ratingCount', 'ratingAvg', 'ratingVerifiedCount', 'ratingBreakdown', 'ratingScore',
-  'hasService', 'isVerified', 'aiTorahContent'
+  'hasService', 'isVerified', 'aiTorahContent',
+  // אסימון האמון (formatPluginForPublic)
+  'pluginUid', 'verifiedAt', 'trustMarksUpdatedAt'
 ].join(' ')
 
 let cache = { index: null, docs: new Map(), builtAt: 0 }

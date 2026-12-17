@@ -18,6 +18,7 @@ import {
   presentDotKinds,
   readPluginSectionParam,
   readYesNoFormValue,
+  trustMarksChanged,
   withPluginMarks,
   withPluginSection
 } from './pluginSections.js'
@@ -82,11 +83,20 @@ test('בדיקת העדכונים: כל רשומה (גם hasUpdate:false) מקב
     { uid: 'org.b', id: 'b', hasUpdate: false, incompatible: { latestVersion: '3.0.0' } },
     { uid: 'org.c', id: 'c', hasUpdate: false, requiresServiceCheck: true }
   ]
-  assert.deepEqual(withPluginMarks(updates, plugins), [
-    { uid: 'org.a', id: 'a', hasUpdate: true, version: '2.0.0', isVerified: true, aiTorahContent: false },
-    { uid: 'org.b', id: 'b', hasUpdate: false, incompatible: { latestVersion: '3.0.0' }, isVerified: false, aiTorahContent: true },
-    { uid: 'org.c', id: 'c', hasUpdate: false, requiresServiceCheck: true, isVerified: false, aiTorahContent: false }
+  const tokenFor = (plugin) => `token-${plugin._id.toString()}`
+  assert.deepEqual(withPluginMarks(updates, plugins, tokenFor), [
+    { uid: 'org.a', id: 'a', hasUpdate: true, version: '2.0.0', isVerified: true, aiTorahContent: false, trustToken: 'token-a' },
+    { uid: 'org.b', id: 'b', hasUpdate: false, incompatible: { latestVersion: '3.0.0' }, isVerified: false, aiTorahContent: true, trustToken: 'token-b' },
+    { uid: 'org.c', id: 'c', hasUpdate: false, requiresServiceCheck: true, isVerified: false, aiTorahContent: false, trustToken: null }
   ])
+  assert.equal(withPluginMarks(updates, plugins)[0].trustToken, null)
+})
+
+test('trustMarksChanged: רק שינוי בפועל של אחד הסימנים', () => {
+  assert.equal(trustMarksChanged({ isVerified: false }, { isVerified: true }), true)
+  assert.equal(trustMarksChanged({ isVerified: true }, { isVerified: true, verifiedAt: new Date() }), false)
+  assert.equal(trustMarksChanged({}, { aiTorahContent: false }), false)
+  assert.equal(trustMarksChanged({}, { aiTorahContent: true }), true)
 })
 
 test('עדכון של מנהל: בוליאניים בלבד; אימות רושם מתי ומי, וביטול מנקה', () => {
