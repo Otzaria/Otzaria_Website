@@ -45,12 +45,12 @@ export default async function DevelopersTasksPage() {
   const names = repoHebrewNames(catalog.repos)
   const maintainers = maintainersByRepo(catalog.repos)
   const org = ctx.config.org
-  // שתי הקריאות (משימות למתחילים, רשימת המשימות הכללית) אינן תלויות זו בזו — רצות במקביל (§44), והכשל של האחת לא מפיל את השנייה
-  const newcomerPromise = loadNewcomerTasks({ data: newcomerData, maintainersByRepo: maintainers, github: ctx.configured ? ctx.github : null, access: ctx.configured ? ctx.access : null, org })
-  const openTasksPromise = ctx.configured
-    ? fetchOpenTasks({ github: ctx.github, access: ctx.access, org, repoAreas: repoAreas(catalog.repos) }).then((value) => ({ value }), (error) => ({ error }))
-    : Promise.resolve(null)
-  const [newcomer, settled] = await Promise.all([newcomerPromise, openTasksPromise])
+  // שתי הקריאות (משימות למתחילים, רשימת המשימות הכללית) רצות ברצף ולא במקביל: אחרי מגבלת קצב של GitHub אסור לשלוח בקשות נוספות עד האיפוס,
+  // ובמקביל שתיהן יוצאות לפני שהראשונה מלמדת את הלקוח על המגבלה (הבדיקה "ובלי בקשות נוספות עד האיפוס"). הכשל של האחת עדיין לא מפיל את השנייה.
+  const newcomer = await loadNewcomerTasks({ data: newcomerData, maintainersByRepo: maintainers, github: ctx.configured ? ctx.github : null, access: ctx.configured ? ctx.access : null, org })
+  const settled = ctx.configured
+    ? await fetchOpenTasks({ github: ctx.github, access: ctx.access, org, repoAreas: repoAreas(catalog.repos) }).then((value) => ({ value }), (error) => ({ error }))
+    : null
   let result = null
   let loadError = null
   if (settled?.error) {
