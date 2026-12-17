@@ -1,7 +1,7 @@
 // לוגיקה טהורה של חלון "אפשרויות הורדה" לתוסף שירות: מבנה GET /api/service-plugins/<id>, זיהוי
 // השירות המקומי (classifyDetection) ובחירת מערכת. טסט: serviceDownloadLogic.test.ts.
 import { isServiceOs, SERVICE_OS_IDS, type ServiceOs } from './servicePlatforms'
-import { isValidVersion, versionInRange, type ServiceRange } from './serviceVersion'
+import { compareVersions, isValidVersion, versionInRange, type ServiceRange } from './serviceVersion'
 
 export interface ServicePlatformFile {
   os: string
@@ -34,7 +34,11 @@ export interface PublicServiceInfo {
   previous: ServiceRelease | null
 }
 
-export type DetectionStatus = 'compatible' | 'incompatible' | 'unknown'
+/**
+ * compatible — בטווח ובגרסה העדכנית (או חדשה ממנה); outdated — בטווח, כלומר התוסף עובד איתו, אבל
+ * פורסמה גרסת שירות חדשה יותר; incompatible — מחוץ לטווח; unknown — לא הצלחנו לזהות.
+ */
+export type DetectionStatus = 'compatible' | 'outdated' | 'incompatible' | 'unknown'
 
 export interface DetectionResult {
   status: DetectionStatus
@@ -48,12 +52,21 @@ export const DETECTION_MAX_BYTES = 4096
 const UNKNOWN: DetectionResult = { status: 'unknown', version: null }
 
 /**
- * תשובת /.well-known/otzaria-service → תואם / לא תואם / לא ידוע. כל תשובה שאינה בדיוק לפי החוזה
- * (פרוטוקול אחר, serviceId של שירות אחר, גרסה לא תקינה) — "לא ידוע", לעולם לא "לא מותקן".
+ * תשובת /.well-known/otzaria-service → תואם / מיושן / לא תואם / לא ידוע. כל תשובה שאינה בדיוק לפי
+ * החוזה (פרוטוקול אחר, serviceId של שירות אחר, גרסה לא תקינה) — "לא ידוע", לעולם לא "לא מותקן".
+ *
+ * latest — גרסת השירות העדכנית שפורסמה (current.serviceVersion). "תואם" לבדו אינו "מעודכן": בלי
+ * ההבחנה הזו שירות ישן שעדיין בטווח נחשב מעודכן, החלון הסתיר את המתקין, וההתקנה הישירה של התוסף
+ * (שכבר מותקן באותה גרסה) הסתיימה ב"כבר מותקן" — והשירות לא התעדכן לעולם.
  */
 export function classifyDetection(
   response: unknown,
-  { serviceId, range, protocolVersion = 1 }: { serviceId: string; range: ServiceRange | null | undefined; protocolVersion?: number }
+  { serviceId, range, latest = null, protocolVersion = 1 }: {
+    serviceId: string
+    range: ServiceRange | null | undefined
+    latest?: string | null
+    protocolVersion?: number
+  }
 ): DetectionResult {
   if (!response || typeof response !== 'object' || Array.isArray(response)) return UNKNOWN
   const body = response as Record<string, unknown>
@@ -61,12 +74,15 @@ export function classifyDetection(
   if (typeof body.serviceId !== 'string' || body.serviceId !== serviceId) return UNKNOWN
   if (!isValidVersion(body.serviceVersion)) return UNKNOWN
   const version = body.serviceVersion
-  return { status: versionInRange(version, range) ? 'compatible' : 'incompatible', version }
+  if (!versionInRange(version, range)) return { status: 'incompatible', version }
+  const vsLatest = isValidVersion(latest) ? compareVersions(version, latest) : null
+  return { status: vsLatest === -1 ? 'outdated' : 'compatible', version }
 }
 
-/** כמה תשובות (פורט לכל מערכת) → אחת: תואם גובר, אחריו לא-תואם, אחרת לא ידוע */
+/** כמה תשובות (פורט לכל מערכת) → אחת: תואם גובר, אחריו מיושן, אחריו לא-תואם, אחרת לא ידוע */
 export function mergeDetections(results: DetectionResult[]): DetectionResult {
   return results.find((r) => r.status === 'compatible')
+    ?? results.find((r) => r.status === 'outdated')
     ?? results.find((r) => r.status === 'incompatible')
     ?? UNKNOWN
 }
@@ -109,6 +125,7 @@ export function initialOsChoice(visitorPlatform: string | null, supported: Servi
 
 /**
  * מה מציעים לפי מצב הזיהוי: תואם — רק התוסף; לא תואם — המתקין (הוא כולל את התוסף);
+ * מיושן — המתקין (עדכון השירות, מומלץ) וגם התוסף לבדו (עובד עם השירות הקיים);
  * לא ידוע / עדיין בודקים — שניהם, כדי שכשל זיהוי לעולם לא יחסום הורדה ידנית.
  */
 export function offeredDownloads(status: DetectionStatus | 'checking'): { installer: boolean; plugin: boolean } {

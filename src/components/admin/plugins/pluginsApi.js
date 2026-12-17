@@ -31,6 +31,13 @@ export const pluginAction = (id, action) => requestJson(plugin(id), {
   }[action],
 })
 
+/** סימון התוסף כמוחלף בתוסף אחר (מזהה או קישור לדף שלו), או ביטול הסימון (null) */
+export const setPluginSuccessor = (id, successor) => requestJson(`${plugin(id)}/successor`, {
+  method: 'PUT',
+  body: { successor },
+  fallback: successor === null ? 'לא הצלחנו לבטל את סימון ההחלפה.' : 'לא הצלחנו לסמן את התוסף כמוחלף.',
+})
+
 /** דחייה (הגשה / עדכון) ומחיקה לצמיתות — אותה נקודת קצה (DELETE) */
 export const deletePlugin = (id, fallback) => requestJson(plugin(id), { method: 'DELETE', fallback, timeoutMs: 60000 })
 

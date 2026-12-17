@@ -9,6 +9,7 @@ import RelativeTime from '@/components/ui/RelativeTime'
 import { reviewSource, submissionKind, submittedAt } from '@/lib/adminPlugins/pluginsQuery'
 import { downloadsText, fileSizeText, ratingText, rejectNote, stabilityBadge, storeState } from '@/lib/adminPlugins/pluginTerms'
 import { downloadHref, startDownload, storeMenuItems } from './pluginRowActions'
+import PluginSuccessorSection from './PluginSuccessorSection'
 
 const DT = 'text-label-md text-on-surface-variant'
 const DD = 'min-w-0 text-body-md text-on-surface [overflow-wrap:anywhere]'
@@ -235,6 +236,7 @@ export default function PluginOverviewPane({ plugin, mode, actions, busy, onAssi
             <Button variant="tonal" size="sm" icon="open_in_new" href={`/plugins/${plugin._id}`} fullWidth>פתח בחנות</Button>
             <ActionList label={`פעולות על ${plugin.name}`} items={mainItems} />
           </section>
+          {actions.setSuccessor && <PluginSuccessorSection plugin={plugin} busy={busy} onSave={actions.setSuccessor} />}
           <section aria-labelledby={ids.danger} className="flex flex-col gap-2">
             <h3 id={ids.danger} className="sr-only">מחיקה</h3>
             <ActionList label="מחיקה" items={dangerItems} />

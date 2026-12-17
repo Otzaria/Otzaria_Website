@@ -7,8 +7,8 @@ import { SERVICE_WARNING_TEXT } from '@/components/plugins/service/ServiceWarnin
 import type { Plugin } from './types'
 
 /**
- * הודעות מצב מעל כותרת התוסף: צפייה בגרסה ישנה (warning), תוסף מושהה (error) — הנוסח הקיים — ותוסף
- * שדורש שירות חיצוני (warning, האזהרה הקבועה של המפרט).
+ * הודעות מצב מעל כותרת התוסף: תוסף שהוחלף ברשומה אחרת (warning, עם מעבר למחליף), צפייה בגרסה ישנה
+ * (warning), תוסף מושהה (error) — הנוסח הקיים — ותוסף שדורש שירות חיצוני (warning, האזהרה הקבועה של המפרט).
  * role="note": מידע משלים שאינו התראה דחופה. הצבע — משטח המצב (container) מהפלטה, כך שגם בערכה
  * הכהה הוא נשאר קריא; המשמעות תמיד בכותרת הטקסטואלית.
  */
@@ -46,14 +46,32 @@ function Banner({ tone, icon, title, children, action }: {
 }
 
 export default function PluginStateBanners({ plugin, canEdit, suspendedByAdmin, className }: {
-  plugin: Pick<Plugin, 'id' | 'version' | 'latestVersion' | 'isHistoricalVersion' | 'isSuspended' | 'hasService'>
+  plugin: Pick<Plugin, 'id' | 'version' | 'latestVersion' | 'isHistoricalVersion' | 'isSuspended' | 'hasService' | 'supersededBy'>
   canEdit: boolean
   suspendedByAdmin: boolean
   className?: string
 }) {
-  if (!plugin.isHistoricalVersion && !plugin.isSuspended && !plugin.hasService) return null
+  const successor = plugin.supersededBy
+  if (!successor && !plugin.isHistoricalVersion && !plugin.isSuspended && !plugin.hasService) return null
   return (
     <div className={cx('flex flex-col gap-3', className)}>
+      {successor && (
+        <Banner
+          tone="warning"
+          icon="upgrade"
+          title="התוסף הוחלף בגרסה חדשה"
+          action={
+            <Button href={successor.storeUrl} variant="filled" size="sm" icon="upgrade">
+              עבור לתוסף החדש
+            </Button>
+          }
+        >
+          הדף הזה שייך לרשומה ישנה של התוסף, והיא אינה מתעדכנת עוד. הגרסה העדכנית
+          {' '}— <bdi>{successor.name}</bdi> — מתפרסמת בדף נפרד, וממנו מתקינים ומעדכנים (כולל רכיבים נלווים כמו שירות מקומי).
+          {' '}מי שהתקין את הגרסה הישנה צריך להתקין את החדשה מהדף שלה.
+        </Banner>
+      )}
+
       {plugin.isHistoricalVersion && (
         <Banner
           tone="warning"

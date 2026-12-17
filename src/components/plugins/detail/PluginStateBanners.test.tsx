@@ -10,6 +10,21 @@ describe('PluginStateBanners', () => {
     expect(container).toBeEmptyDOMElement()
   })
 
+  it('רשומה שהוחלפה: הודעה עם שם המחליף ומעבר לדף שלו', () => {
+    render(
+      <PluginStateBanners
+        plugin={{ ...live, supersededBy: { id: 'p2', uid: 'com.x.new', name: 'חיפוש בדיבור', storeUrl: '/plugins/p2' } }}
+        canEdit={false}
+        suspendedByAdmin={false}
+      />
+    )
+    const note = screen.getByRole('note')
+    expect(note).toHaveAttribute('data-tone', 'warning')
+    expect(note).toHaveTextContent('התוסף הוחלף בגרסה חדשה')
+    expect(note).toHaveTextContent('חיפוש בדיבור')
+    expect(screen.getByRole('link', { name: /עבור לתוסף החדש/ })).toHaveAttribute('href', '/plugins/p2')
+  })
+
   it('גרסה ישנה: הודעה עם הגרסה העדכנית וקישור אליה', () => {
     render(
       <PluginStateBanners

@@ -57,4 +57,6 @@ export interface Plugin {
   versions?: PluginVersionEntry[]
   // תוסף שפועל מול שירות מקומי (מתקין נפרד) — אזהרה, הוראות הסרה וחלון "אפשרויות הורדה"
   hasService?: boolean
+  /** הרשומה הוחלפה בתוסף אחר בחנות (Plugin.supersededBy) — הדף מפנה אליו במקום להציע התקנה */
+  supersededBy?: { id: string; uid: string | null; name: string; storeUrl: string } | null
 }

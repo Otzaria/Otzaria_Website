@@ -204,6 +204,21 @@ export function usePluginActions({ data, toast, confirm, openApprove, openEdit, 
     }
   }, [confirm, track, setApproved, setPending, toast, fail])
 
+  // סימון "הוחלף בתוסף אחר" / ביטולו. מחזירה האם הצליח (כדי שהטופס יתנקה רק אז).
+  const setSuccessor = useCallback(async (plugin, successor) => {
+    try {
+      const res = await track([plugin._id], () => api.setPluginSuccessor(plugin._id, successor))
+      const supersededBy = res?.supersededBy?.id ?? null
+      setApproved((list) => list.map((p) => (p._id === plugin._id ? { ...p, supersededBy } : p)))
+      toast.show({ message: res?.message || (supersededBy ? 'התוסף סומן כמוחלף' : 'סימון ההחלפה בוטל') })
+      refresh()
+      return true
+    } catch (error) {
+      fail(error, successor === null ? 'לא הצלחנו לבטל את סימון ההחלפה.' : 'לא הצלחנו לסמן את התוסף כמוחלף.')
+      return false
+    }
+  }, [track, setApproved, toast, refresh, fail])
+
   const edit = useCallback(async (plugin) => {
     try {
       const result = await track([plugin._id], () => api.loadEditData(plugin._id))
@@ -219,10 +234,10 @@ export function usePluginActions({ data, toast, confirm, openApprove, openEdit, 
   }, [track, toast, openEdit, fail])
 
   const actions = useMemo(() => ({
-    approve, performApprove, reject, unapprove, deleteForever, deleteVersion, edit, assign,
+    approve, performApprove, reject, unapprove, deleteForever, deleteVersion, edit, assign, setSuccessor,
     suspend: (list, options) => setSuspended(list, 'suspend', options),
     resume: (list, options) => setSuspended(list, 'resume', options),
-  }), [approve, performApprove, reject, unapprove, deleteForever, deleteVersion, edit, assign, setSuspended])
+  }), [approve, performApprove, reject, unapprove, deleteForever, deleteVersion, edit, assign, setSuccessor, setSuspended])
 
   return { actions, busy, bulkProgress, stopping, stopBulk }
 }

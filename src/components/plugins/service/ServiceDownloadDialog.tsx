@@ -74,7 +74,8 @@ function PluginFileActions({ plugin, href, primary, canInstall, installState, on
 
 /**
  * "אפשרויות הורדה" של תוסף שירות. הנתונים (GET /api/service-plugins/<id>) והזיהוי המקומי נטענים
- * רק כשהחלון נפתח — לא בטעינת הקטלוג. תואם → רק התוסף; לא תואם → המתקין; לא ידוע → שניהם.
+ * רק כשהחלון נפתח — לא בטעינת הקטלוג. תואם → רק התוסף; לא תואם → המתקין; מיושן (בטווח, אבל ישן
+ * מהגרסה העדכנית) → עדכון השירות וגם התוסף; לא ידוע → שניהם.
  */
 export default function ServiceDownloadDialog({ plugin, installState, onInstall, canInstall, onClose }: {
   plugin: ServiceDownloadPlugin
@@ -122,7 +123,8 @@ export default function ServiceDownloadDialog({ plugin, installState, onInstall,
     enabled: Boolean(current),
     ports: detectionPorts(platforms, visitorServiceOs),
     serviceId: info?.detection?.serviceId ?? info?.pluginUid ?? '',
-    range: current?.serviceRange ?? null
+    range: current?.serviceRange ?? null,
+    latest: current?.serviceVersion ?? null
   })
   const otherOs = Boolean(selectedOs && visitorPlatform && selectedOs !== visitorPlatform)
   // זיהוי במחשב הזה אינו רלוונטי להורדה למחשב אחר
@@ -159,11 +161,13 @@ export default function ServiceDownloadDialog({ plugin, installState, onInstall,
             {' '}התוסף עובד עם השירות בגרסה <Ltr>{formatRange(current.serviceRange)}</Ltr>
           </p>
 
-          <ServiceDetectionStatus detection={detection} range={current.serviceRange} otherOs={otherOs} />
+          <ServiceDetectionStatus detection={detection} range={current.serviceRange} latest={current.serviceVersion} otherOs={otherOs} />
 
           {offered.installer && (
             <section aria-labelledby={installerHeadingId} className="flex flex-col gap-3">
-              <h3 id={installerHeadingId} className="text-title-sm text-on-surface">התקנת השירות (כולל התוסף)</h3>
+              <h3 id={installerHeadingId} className="text-title-sm text-on-surface">
+                {effective.status === 'outdated' ? 'עדכון השירות (כולל התוסף)' : 'התקנת השירות (כולל התוסף)'}
+              </h3>
               <ServiceOsPicker
                 supported={supported}
                 selected={selectedOs}

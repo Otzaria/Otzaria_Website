@@ -3,7 +3,7 @@ import dbConnect from '@/lib/db'
 import Plugin from '@/models/Plugin'
 import { getStoreSettings } from '@/models/StoreSettings'
 import { formatPluginForPublic } from '@/lib/pluginSubmission'
-import { PUBLIC_PLUGIN_FILTER } from '@/lib/pluginStore'
+import { getListedPluginFilter } from '@/lib/pluginStore'
 import { compareByRating } from '@/lib/pluginRating'
 import {
   readAppVersionParam,
@@ -36,7 +36,7 @@ export async function GET(request) {
       return NextResponse.json({ error: invalidAppVersionMessage() }, { status: 400 })
     }
 
-    const query = { ...PUBLIC_PLUGIN_FILTER }
+    const query = { ...await getListedPluginFilter() }
     if (tag && tag !== 'all') query.tags = tag
     if (status && status !== 'all') query.status = status
     if (search) query.$text = { $search: search }

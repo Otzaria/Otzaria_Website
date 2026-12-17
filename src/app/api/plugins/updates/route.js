@@ -11,6 +11,7 @@ import { parseUpdateRequestList, resolvePluginUpdates, MAX_UPDATE_REQUESTS } fro
 //   → בדיקת עדכונים ב-batch עבור אפליקציית אוצריא: לכל תוסף מותקן (מזוהה לפי
 //     pluginUid מה-manifest) האם קיימת גרסה תואמת חדשה יותר, וקישור הורדה
 //     מוצמד-גרסה. uid שאינו בחנות (או מוסתר/מושהה) מושמט מהתשובה בשקט.
+//     רשומה שהוחלפה בתוסף אחר (Plugin.supersededBy) — מקבלת בנוסף supersededBy: { id, uid, name, storeUrl }.
 //
 // נתיב ציבורי שאפליקציות קוראות לו מחזורית — מוגבל-קצב ועד 100 תוספים לבקשה.
 export async function GET(request) {
@@ -42,10 +43,17 @@ export async function GET(request) {
       pluginUid: { $in: requests.map((r) => r.uid) },
       ...PUBLIC_PLUGIN_FILTER
     })
-      .select('pluginUid version status compatibleWith maxAppVersion requiresNetwork pluginFileExt pluginFileSize pluginFileSha256 versions updatedAt hasService')
+      .select('pluginUid version status compatibleWith maxAppVersion requiresNetwork pluginFileExt pluginFileSize pluginFileSha256 versions updatedAt hasService supersededBy')
       .lean()
 
-    const updates = resolvePluginUpdates(plugins, requests, appVersion)
+    // רשומות שהוחלפו בתוסף אחר (uid חדש) — פרטי המחליף הציבורי מצורפים לתשובה (supersededBy)
+    const successorIds = [...new Set(plugins.filter((p) => p.supersededBy).map((p) => String(p.supersededBy)))]
+    const successors = successorIds.length === 0
+      ? new Map()
+      : new Map((await Plugin.find({ _id: { $in: successorIds }, ...PUBLIC_PLUGIN_FILTER, supersededBy: null }).select('name pluginUid').lean())
+        .map((doc) => [String(doc._id), doc]))
+
+    const updates = resolvePluginUpdates(plugins, requests, appVersion, successors)
     return NextResponse.json(
       { appVersion, updates },
       // TTL קצר: פשרה מכוונת — השהיית תוסף עלולה להתעכב עד כדי כך בהעלמות מהתשובה

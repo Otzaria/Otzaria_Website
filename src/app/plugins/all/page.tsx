@@ -16,7 +16,7 @@ import PluginModel from '@/models/Plugin'
 import { getStoreSettings } from '@/models/StoreSettings'
 import { formatPluginForPublic } from '@/lib/pluginSubmission'
 import { toPluginCardData } from '@/lib/pluginCardData'
-import { PUBLIC_PLUGIN_FILTER } from '@/lib/pluginStore'
+import { getListedPluginFilter } from '@/lib/pluginStore'
 import { CACHE_TAGS, REVALIDATE_SECONDS } from '@/lib/cacheTags'
 import AllPluginsClient from './AllPluginsClient'
 import type { PluginCardData } from '@/components/plugins/types'
@@ -30,7 +30,7 @@ async function loadAllPluginsUncached(): Promise<PluginCardData[]> {
   await dbConnect()
 
   const [plugins, settings] = await Promise.all([
-    PluginModel.find(PUBLIC_PLUGIN_FILTER)
+    PluginModel.find(await getListedPluginFilter())
       .sort({ createdAt: -1 })
       .select('-__v -pendingUpdate -pendingChangeSummary')
       .lean(),

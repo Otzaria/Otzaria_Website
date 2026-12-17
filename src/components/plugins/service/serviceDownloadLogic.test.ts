@@ -24,6 +24,19 @@ describe('classifyDetection', () => {
       .toBe('incompatible')
   })
 
+  it('בטווח אבל ישן מהגרסה העדכנית — מיושן; שווה או חדש ממנה — תואם', () => {
+    const withLatest = { ...expected, latest: '1.5.0' }
+    const answer = (serviceVersion: string) => ({ protocolVersion: 1, serviceId: 'org.example.svc', serviceVersion })
+    expect(classifyDetection(answer('1.2.0'), withLatest)).toEqual({ status: 'outdated', version: '1.2.0' })
+    expect(classifyDetection(answer('1.5.0'), withLatest)).toEqual({ status: 'compatible', version: '1.5.0' })
+    expect(classifyDetection(answer('1.6.0'), withLatest)).toEqual({ status: 'compatible', version: '1.6.0' })
+    // מחוץ לטווח נשאר "לא תואם" גם כשהוא ישן מהעדכנית
+    expect(classifyDetection(answer('0.9.0'), withLatest)).toEqual({ status: 'incompatible', version: '0.9.0' })
+    // בלי גרסה עדכנית תקינה — אין "מיושן"
+    expect(classifyDetection(answer('1.2.0'), { ...expected, latest: 'x' }).status).toBe('compatible')
+    expect(classifyDetection(answer('1.2.0'), { ...expected, latest: null }).status).toBe('compatible')
+  })
+
   it('ללא תקרה — כל גרסה מהמינימום', () => {
     expect(classifyDetection(
       { protocolVersion: 1, serviceId: 'org.example.svc', serviceVersion: '9.0.0' },
@@ -79,12 +92,15 @@ describe('בחירת מערכת ופורטים', () => {
     const unknown = { status: 'unknown' as const, version: null }
     expect(mergeDetections([unknown, { status: 'incompatible', version: '2.0.0' }]).status).toBe('incompatible')
     expect(mergeDetections([{ status: 'incompatible', version: '2.0.0' }, { status: 'compatible', version: '1.0.0' }]).status).toBe('compatible')
+    expect(mergeDetections([{ status: 'incompatible', version: '2.0.0' }, { status: 'outdated', version: '1.0.0' }]).status).toBe('outdated')
+    expect(mergeDetections([{ status: 'outdated', version: '1.0.0' }, { status: 'compatible', version: '1.1.0' }]).status).toBe('compatible')
     expect(mergeDetections([])).toEqual(unknown)
   })
 
   it('offeredDownloads — תואם: רק תוסף; לא תואם: מתקין; לא ידוע ובדיקה: שניהם', () => {
     expect(offeredDownloads('compatible')).toEqual({ installer: false, plugin: true })
     expect(offeredDownloads('incompatible')).toEqual({ installer: true, plugin: false })
+    expect(offeredDownloads('outdated')).toEqual({ installer: true, plugin: true })
     expect(offeredDownloads('unknown')).toEqual({ installer: true, plugin: true })
     expect(offeredDownloads('checking')).toEqual({ installer: true, plugin: true })
   })
