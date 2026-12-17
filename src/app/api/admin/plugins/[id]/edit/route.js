@@ -617,10 +617,6 @@ export async function PUT(request, { params }, { asOwner = false } = {}) {
         plugin.aiTorahContent = aiTorahContent
         if (isAdmin) plugin.aiTorahContentSetByAdmin = true
       }
-      Object.assign(plugin, settleTrustMarks(trustBefore, plugin))
-      if (trustBefore.isVerified && !plugin.isVerified) {
-        message += '\n(התוסף כבר אינו מסומן כמאומת: הגרסה החדשה תאומת רק אחרי בדיקה של צוות אוצריא.)'
-      }
       plugin.pendingUpdate = null
       plugin.pendingChangeSummary = []
       // מנהל שעורך ישירות לא מחליף את המעלה המקורי
@@ -660,6 +656,12 @@ export async function PUT(request, { params }, { asOwner = false } = {}) {
         plugin.approvedBy = null
         plugin.approvedAt = null
       }
+    }
+
+    // אחרי כל השינויים, כולל המרה לתוסף שירות שמוציאה את התוסף מהחנות
+    Object.assign(plugin, settleTrustMarks(trustBefore, plugin))
+    if (trustBefore.isVerified && !plugin.isVerified) {
+      message += '\n(התוסף כבר אינו מסומן כמאומת: הגרסה החדשה תאומת רק אחרי בדיקה של צוות אוצריא.)'
     }
 
     await plugin.save()

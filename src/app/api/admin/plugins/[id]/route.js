@@ -70,6 +70,10 @@ export async function PATCH(request, { params }) {
     plugin.$where = SUSPEND_ACTIONS.includes(action)
       ? { isApproved: true }
       : { hasService: { $ne: true } }
+    // סימני האמון לפני הפעולה: השהיה, אישור וביטול אישור משנים את הנראות בבדיקת העדכונים (iat עולה),
+    // ועדכון שמחליף קובץ אינו מאומת. השמירה מותנית ב-iat הקודם — שינוי מקביל מקבל 409.
+    const trustBefore = trustMarksState(plugin)
+    plugin.$where.trustMarksUpdatedAt = plugin.trustMarksUpdatedAt ?? null
 
     // השהיה/החזרה — מסלול קצר ונפרד מזרימת האישור
     if (SUSPEND_ACTIONS.includes(action)) {
@@ -78,6 +82,7 @@ export async function PATCH(request, { params }) {
         return badRequest(suspendError)
       }
       applySuspension(plugin, action, { userId: session.user.id, isAdmin: true })
+      Object.assign(plugin, settleTrustMarks(trustBefore, plugin))
       await plugin.save()
       invalidatePluginSearchIndex()
       revalidateNow(CACHE_TAGS.PLUGINS_PUBLIC)
@@ -110,8 +115,6 @@ export async function PATCH(request, { params }) {
         const pending = plugin.pendingUpdate
         const pluginId = plugin._id.toString()
         const pluginDir = await ensurePluginDir(pluginId)
-        const trustBefore = trustMarksState(plugin)
-        const trustMarksUpdatedAt = plugin.trustMarksUpdatedAt ?? null
         const wasVerified = deriveIsVerified(plugin)
 
         // עליית גרסה ממש → מארכבים את הגרסה החיה היוצאת להיסטוריה לפני הדריסה.
@@ -197,9 +200,6 @@ export async function PATCH(request, { params }) {
         if (body.verifyNewVersion === true) {
           carryVerification(plugin, { wasVerified, userId: session.user.id, now })
         }
-        Object.assign(plugin, settleTrustMarks(trustBefore, plugin, now))
-        // אימות מקביל (verification route) בין הקריאה לשמירה — 409 במקום iat שאינו עולה
-        plugin.$where = { ...plugin.$where, trustMarksUpdatedAt }
 
         plugin.pendingUpdate = null
         plugin.pendingChangeSummary = []
@@ -207,6 +207,7 @@ export async function PATCH(request, { params }) {
         plugin.isApproved = true
         plugin.approvedBy = session.user.id
         plugin.approvedAt = now
+        Object.assign(plugin, settleTrustMarks(trustBefore, plugin, now))
         await plugin.save()
         await deletePendingPluginDir(pluginId).catch(() => {})
 
@@ -214,6 +215,8 @@ export async function PATCH(request, { params }) {
         approvalEmailData.version = plugin.version
         approvalEmailData.status = plugin.status
       } else {
+        plugin.isApproved = true
+        Object.assign(plugin, settleTrustMarks(trustBefore, plugin))
         await plugin.approve(session.user.id)
       }
 
@@ -253,6 +256,7 @@ export async function PATCH(request, { params }) {
       plugin.isApproved = false
       plugin.approvedBy = null
       plugin.approvedAt = null
+      Object.assign(plugin, settleTrustMarks(trustBefore, plugin))
       // מכוון: ביטול אישור אינו מסיר מקטגוריות ומהנבחרים — השיבוץ נשמר לקראת
       // אישור מחדש (ציבורית התוסף ממילא מסונן כל עוד אינו מאושר).
       await plugin.save()

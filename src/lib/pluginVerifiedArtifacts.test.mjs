@@ -10,10 +10,12 @@ import {
   carryVerification,
   currentArtifact,
   deriveIsVerified,
+  isPubliclyListed,
   nextTrustMarksUpdatedAt,
   planTrustMarksUpdate,
   settleTrustMarks,
-  trustMarksState
+  trustMarksState,
+  trustTokenIat
 } from './pluginVerifiedArtifacts.js'
 
 const SHA_A = 'a'.repeat(64)
@@ -52,15 +54,42 @@ test('isVerified נגזר מהתוצר הנוכחי בלבד: גרסה אחרת 
 })
 
 test('iat עולה ממש: גם לשני שינויים באותה שנייה, וגם כששעון השרת מאחור', () => {
-  const first = nextTrustMarksUpdatedAt(plugin(), NOW)
+  const first = nextTrustMarksUpdatedAt(trustTokenIat(plugin()), NOW)
   assert.equal(sec(first), Math.floor(sec(NOW)))
-  const second = nextTrustMarksUpdatedAt(plugin({ trustMarksUpdatedAt: first }), NOW)
+  const second = nextTrustMarksUpdatedAt(trustTokenIat(plugin({ trustMarksUpdatedAt: first })), NOW)
   assert.equal(sec(second), sec(first) + 1)
-  const third = nextTrustMarksUpdatedAt(plugin({ trustMarksUpdatedAt: second }), NOW)
+  const third = nextTrustMarksUpdatedAt(trustTokenIat(plugin({ trustMarksUpdatedAt: second })), NOW)
   assert.equal(sec(third), sec(first) + 2)
   // מסמך ישן בלי trustMarksUpdatedAt — מעל createdAt (ה-iat שכבר נחתם)
   const future = new Date('2030-01-01T00:00:00Z')
-  assert.equal(sec(nextTrustMarksUpdatedAt({ createdAt: future }, NOW)), sec(future) + 1)
+  assert.equal(sec(nextTrustMarksUpdatedAt(trustTokenIat({ createdAt: future }), NOW)), sec(future) + 1)
+})
+
+test('ביטול במסמך ישן בלי trustMarksUpdatedAt: הרצפה היא ה-iat שלפני הביטול (verifiedAt), גם כשהשעון מאחור', () => {
+  // האסימון הירוק נחתם עם iat=verifiedAt; הביטול מאפס את verifiedAt, ולכן הרצפה נלקחת מלפניו
+  const verifiedAt = new Date('2030-06-01T00:00:00Z')
+  const legacy = plugin({
+    trustMarksUpdatedAt: null, createdAt: new Date('2026-01-01T00:00:00Z'), verifiedAt,
+    isVerified: true, verifiedArtifacts: [{ version: '2.0.0', sha256: SHA_B }]
+  })
+  const { set } = planTrustMarksUpdate(legacy, { isVerified: false }, { now: NOW })
+  assert.equal(set.verifiedAt, null)
+  assert.equal(sec(set.trustMarksUpdatedAt), sec(verifiedAt) + 1)
+})
+
+test('נראות בבדיקת העדכונים: השהיה, החזרה, אישור וביטול אישור מעלים iat; שינוי שאינו נוגע בנראות — לא', () => {
+  const live = plugin({ isApproved: true, isHidden: false, isSuspended: false })
+  assert.equal(isPubliclyListed(live), true)
+  const before = trustMarksState(live)
+  for (const change of [{ isSuspended: true }, { isApproved: false }, { isHidden: true }]) {
+    const settled = settleTrustMarks(before, { ...live, ...change }, NOW)
+    assert.ok(sec(settled.trustMarksUpdatedAt) > sec(T0), JSON.stringify(change))
+  }
+  const suspended = { ...live, isSuspended: true }
+  const resumed = settleTrustMarks(trustMarksState(suspended), { ...suspended, isSuspended: false }, NOW)
+  assert.ok(sec(resumed.trustMarksUpdatedAt) > sec(T0))
+  // מושהה ואז מבוטל אישורו — עדיין לא ברשימה, אין שינוי
+  assert.deepEqual(settleTrustMarks(trustMarksState(suspended), { ...suspended, isApproved: false }, NOW), { isVerified: false })
 })
 
 test('אימות: מוסיף את התוצר הנוכחי, מאמת, ו-iat עולה; שוב — אין שינוי', () => {

@@ -47,10 +47,18 @@ export function trustTokenIat(plugin) {
   return Number.isFinite(ms) ? Math.floor(ms / 1000) : 0
 }
 
-/** iat עולה ממש: max(עכשיו, הקודם + 1) בשניות — גם לשני שינויים באותה שנייה */
-export function nextTrustMarksUpdatedAt(plugin, now = new Date()) {
-  const seconds = Math.max(Math.floor(now.getTime() / 1000), trustTokenIat(plugin) + 1)
+/**
+ * iat עולה ממש: max(עכשיו, הקודם + 1) בשניות — גם לשני שינויים באותה שנייה.
+ * previousIat — trustTokenIat של המסמך לפני השינוי (אחריו verifiedAt עשוי להתאפס ולהוריד את הרצפה).
+ */
+export function nextTrustMarksUpdatedAt(previousIat, now = new Date()) {
+  const seconds = Math.max(Math.floor(now.getTime() / 1000), previousIat + 1)
   return new Date(seconds * 1000)
+}
+
+/** האם התוסף מופיע בתשובות הציבוריות ובבדיקת העדכונים (PUBLIC_PLUGIN_FILTER) */
+export function isPubliclyListed(plugin) {
+  return plugin?.isApproved === true && plugin?.isHidden !== true && plugin?.isSuspended !== true
 }
 
 function artifactsKey(list) {
@@ -62,21 +70,25 @@ export function trustMarksState(plugin) {
   return {
     isVerified: plugin?.isVerified === true,
     aiTorahContent: plugin?.aiTorahContent === true,
-    artifacts: artifactsKey(plugin?.verifiedArtifacts)
+    artifacts: artifactsKey(plugin?.verifiedArtifacts),
+    // יציאה מבדיקת העדכונים או חזרה אליה (השהיה, אישור) — האפליקציה מקבלת אז רק אסימון חדש ממש
+    listed: isPubliclyListed(plugin),
+    iat: trustTokenIat(plugin)
   }
 }
 
 /**
- * אחרי שינוי בתוסף (קובץ, גרסה, רשימת המאומתים או ההצהרה): isVerified הנגזר, ו-trustMarksUpdatedAt
- * חדש אם משהו מהם השתנה ביחס ל-before (trustMarksState שנלקח לפני השינוי). להחלה ב-$set או על המסמך.
+ * אחרי שינוי בתוסף (קובץ, גרסה, רשימת המאומתים, ההצהרה או הנראות בחנות): isVerified הנגזר, ו-
+ * trustMarksUpdatedAt חדש אם משהו מהם השתנה ביחס ל-before (trustMarksState שנלקח לפני השינוי).
  */
 export function settleTrustMarks(before, plugin, now = new Date()) {
   const isVerified = deriveIsVerified(plugin)
   const after = { ...trustMarksState(plugin), isVerified }
   const changed = before.isVerified !== after.isVerified ||
     before.aiTorahContent !== after.aiTorahContent ||
-    before.artifacts !== after.artifacts
-  return changed ? { isVerified, trustMarksUpdatedAt: nextTrustMarksUpdatedAt(plugin, now) } : { isVerified }
+    before.artifacts !== after.artifacts ||
+    before.listed !== after.listed
+  return changed ? { isVerified, trustMarksUpdatedAt: nextTrustMarksUpdatedAt(before.iat, now) } : { isVerified }
 }
 
 /** רשומה חדשה ל-verifiedArtifacts */

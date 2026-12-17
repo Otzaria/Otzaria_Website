@@ -1,5 +1,6 @@
 // @vitest-environment node
 // אישור עדכון ממתין של תוסף מאומת: הקובץ החדש מאומת רק אם המנהל סימן "לאמת גם את הגרסה החדשה".
+// והשהיה, החזרה, אישור וביטול אישור — מעלים את ה-iat של אסימוני האמון (יציאה מבדיקת העדכונים וחזרה אליה).
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const SHA_OLD = "a".repeat(64);
@@ -94,6 +95,39 @@ describe("אישור עדכון של תוסף מאומת", () => {
     await approve({ verifyNewVersion: true });
     expect(plugin.isVerified).toBe(false);
     expect(plugin.verifiedArtifacts).toEqual([]);
+    expect(plugin.trustMarksUpdatedAt).toBe(T0);
+  });
+});
+
+describe("נראות בבדיקת העדכונים בפעולות המנהל — iat עולה ממש", () => {
+  const later = (value: unknown) => (value as Date).getTime();
+
+  beforeEach(() => {
+    Object.assign(plugin, { pendingUpdate: null, approve: vi.fn().mockResolvedValue(undefined), isSuspended: false, isHidden: false });
+  });
+
+  it("השהיה ואז החזרה: כל אחת מעלה את ה-iat, והשמירה מותנית בקודם", async () => {
+    expect((await approve({ action: "suspend" })).status).toBe(200);
+    expect((plugin.$where as Record<string, unknown>).trustMarksUpdatedAt).toBe(T0);
+    const afterSuspend = plugin.trustMarksUpdatedAt;
+    expect(later(afterSuspend)).toBeGreaterThan(T0.getTime());
+    expect((await approve({ action: "resume" })).status).toBe(200);
+    expect(later(plugin.trustMarksUpdatedAt)).toBeGreaterThan(later(afterSuspend));
+  });
+
+  it("ביטול אישור ואז אישור מחדש: כל אחד מעלה את ה-iat", async () => {
+    expect((await approve({ action: "unapprove" })).status).toBe(200);
+    expect(plugin.isApproved).toBe(false);
+    const afterUnapprove = plugin.trustMarksUpdatedAt;
+    expect(later(afterUnapprove)).toBeGreaterThan(T0.getTime());
+    expect((await approve()).status).toBe(200);
+    expect(plugin.approve).toHaveBeenCalled();
+    expect(later(plugin.trustMarksUpdatedAt)).toBeGreaterThan(later(afterUnapprove));
+  });
+
+  it("ביטול אישור של תוסף מושהה (ממילא לא בחנות) — ה-iat לא זז", async () => {
+    plugin.isSuspended = true;
+    await approve({ action: "unapprove" });
     expect(plugin.trustMarksUpdatedAt).toBe(T0);
   });
 });

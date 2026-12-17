@@ -159,6 +159,17 @@ describe("edit routes for a service plugin", () => {
     expect(m.saveFile).not.toHaveBeenCalled();
   });
 
+  it("converting an approved plugin removes it from the store, so trustMarksUpdatedAt rises strictly", async () => {
+    const t0 = new Date("2026-12-01T00:00:00Z");
+    Object.assign(plugin, { hasService: false, pluginUid: "org.plugin", trustMarksUpdatedAt: t0 });
+    vi.stubEnv("SERVICE_PLUGINS_ENABLED", "true");
+    (plugin.save as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
+    expect((await ownerPUT(editRequest(), context)).status).toBe(200);
+    expect(plugin.isApproved).toBe(false);
+    expect((plugin.trustMarksUpdatedAt as Date).getTime()).toBeGreaterThan(t0.getTime());
+    expect(plugin.$where).toMatchObject({ trustMarksUpdatedAt: t0 });
+  });
+
   it("keeps the regular plugin available when its original manifest cannot identify it", async () => {
     Object.assign(plugin, { hasService: false, pluginUid: null });
     m.manifest.mockResolvedValue({});

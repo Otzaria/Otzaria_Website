@@ -427,6 +427,8 @@ describe('פרסום, עדכון תוסף, חזרה לאחור וניקוי', ()
     const plugin = await makePlugin()
     const s1 = await approve(plugin, serviceBody())
     const sha1 = s1.pluginAsset.sha256
+    // הפרסום הראשון מכניס את התוסף לחנות — ה-iat נקבע
+    expect((await loadPlugin(plugin._id)).trustMarksUpdatedAt).toBeInstanceOf(Date)
     const t0 = new Date('2026-01-01T00:00:00Z')
     await Plugin.updateOne({ _id: plugin._id }, {
       $set: { verifiedArtifacts: [{ version: '1.0.0', sha256: sha1 }], isVerified: true, trustMarksUpdatedAt: t0 },
