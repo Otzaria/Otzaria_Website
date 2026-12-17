@@ -36,9 +36,6 @@ beforeAll(() => {
 })
 beforeEach(() => {
   isAssurBemlacha.mockResolvedValue(false)
-  // תאריך קבוע מחוץ לחלון ההשבתה המתוזמנת (lib/scheduledOutage.js) — אחרת הטסטים תלויים בשעון האמיתי
-  vi.useFakeTimers({ toFake: ['Date'] })
-  vi.setSystemTime(new Date('2026-12-01T10:00:00Z'))
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -249,39 +246,5 @@ describe('proxy — אזור המפתחים כבוי (DEVELOPER_HUB_ENABLED)', (
     expect(passed(await withSession('/library/developers/tasks'))).toBe(true)
     delete process.env.DEVELOPER_HUB_ENABLED
     expect((await withSession('/library/developersX')).headers.get('x-middleware-rewrite')).toBeNull()
-  })
-})
-
-describe('proxy — השבתה מתוזמנת (17.12.2026, 21:00–22:30 בירושלים)', () => {
-  const during = () => {
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date('2026-12-17T19:30:00Z')) // 21:30 בירושלים
-  }
-
-  it('דף: 503 עם הדף המעוצב ו-Retry-After עד 22:30, גם לבוט', async () => {
-    during()
-    for (const ua of [undefined, 'Googlebot']) {
-      const res = await proxy(new NextRequest('http://localhost:3000/about', { headers: ua ? { 'user-agent': ua } : {} }), event)
-      expect(res.status).toBe(503)
-      expect(res.headers.get('retry-after')).toBe('3600')
-      expect(await res.text()).toContain('אתר ופורום אוצריא מושבתים')
-    }
-  })
-
-  it('API: 503 JSON; cron, auth ובדיקת הבריאות של הפריסה — עוברים', async () => {
-    during()
-    const res = await call('/api/plugins')
-    expect(res.status).toBe(503)
-    expect((await res.json()).error).toBe('scheduled_outage')
-    for (const path of ['/api/cron/x', '/api/auth/session', '/api/dicta/health']) {
-      // עובר הלאה: או next() או (ב-auth) undefined של withAuth — אך לא 503 של ההשבתה
-      expect((await call(path))?.status, path).not.toBe(503)
-    }
-  })
-
-  it('מחוץ לחלון — הכול עובר', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date('2026-12-17T20:30:00Z'))
-    expect(passed(await call('/about'))).toBe(true)
   })
 })

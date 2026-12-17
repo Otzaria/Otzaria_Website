@@ -173,9 +173,8 @@ export default async function proxy(req, event) {
   const apiExempt =
     isApi && SHABBAT_API_EXEMPT.some((p) => path === p || path.startsWith(p + '/'));
 
-  // השבתה מתוזמנת: לכולם, גם לבוטים (503 + Retry-After — מנועי חיפוש מבינים שזה זמני); מוחרגים cron ו-auth,
-  // וכן בדיקת הבריאות של הפריסה (scripts/deploy-web.sh קורא ל-/api/dicta/health; 503 שם מבטל את הפריסה ומחזיר גרסה ישנה).
-  const outage = !apiExempt && path !== '/api/dicta/health' && scheduledOutage();
+  // השבתה מתוזמנת: לכולם, גם לבוטים (503 + Retry-After — מנועי חיפוש מבינים שזה זמני); רק cron ו-auth מוחרגים.
+  const outage = !apiExempt && scheduledOutage();
   if (outage) {
     return isApi
       ? outageJsonResponse(outage)
