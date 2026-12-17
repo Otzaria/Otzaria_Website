@@ -1064,7 +1064,7 @@ test('הסבר בלי שאלות: מייל עדכון עם כתובת מענה',
   const { body } = await post(report());
   const r = await applyTriageDecision(body.reportId, decision({ verdict: 'external', reporterMessage: 'הבעיה נובעת מהמחשב.' }), deps());
   assert.equal(r.body.questionsSent, true);
-  assert.deepEqual([contactMails.length, contactMails[0].subject], [1, 'עדכון על הדיווח ששלחת']);
+  assert.deepEqual([contactMails.length, contactMails[0].subject], [1, 'עדכון על הדיווח ששלחת: התוכנה לא הגיבה']);
   assert.match(contactMails[0].message, /הבעיה נובעת מהמחשב\./);
   assert.match(contactMails[0].replyTo, /^reply\+/);
 });
@@ -1103,7 +1103,7 @@ for (const [verdict, failMail] of [
     assert.equal(contactMails.length, 1);
     assert.match(contactMails[0].message, /הסבר על החלטת הצוות\./);
     if (questions.length) assert.match(contactMails[0].message, /יש מידע נוסף\?/);
-    else assert.equal(contactMails[0].subject, 'עדכון על הדיווח ששלחת');
+    else assert.equal(contactMails[0].subject, 'עדכון על הדיווח ששלחת: התוכנה לא הגיבה');
     assert.equal(mails.filter((m) => m.to === 'reporter@example.com').length, 0);
     assert.equal(gh.comments.length, 0);
   });

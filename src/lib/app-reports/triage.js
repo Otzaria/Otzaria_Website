@@ -223,10 +223,23 @@ export function validateTriageDecision(raw) {
   };
 }
 
+const MAX_SUBJECT_TITLE = 80;
+
+/**
+ * נושא עם כותרת הדיווח: נושא זהה לכמה דיווחים מאחד אותם בשרשור אחד ב-Gmail,
+ * ותשובה בשרשור הולכת לכתובת המענה של המייל האחרון — של דיווח אחר.
+ */
+export function reportMailSubject(base, title) {
+  const clean = String(title ?? '').replace(/\s+/g, ' ').trim();
+  if (!clean) return base;
+  const short = clean.length > MAX_SUBJECT_TITLE ? `${clean.slice(0, MAX_SUBJECT_TITLE - 1).trimEnd()}…` : clean;
+  return `${base}: ${short}`;
+}
+
 /** מייל השאלות למדווח, בלשון פשוטה; note: הסבר על דיווח שלא נפתח, לפני השאלות. */
-export function triageQuestionsMail(questions, note = '') {
+export function triageQuestionsMail(questions, note = '', title = '') {
   return {
-    subject: 'שאלה קצרה על הדיווח ששלחת',
+    subject: reportMailSubject('שאלה קצרה על הדיווח ששלחת', title),
     message: [
       'שלום,',
       ...(note ? [note] : []),
@@ -238,8 +251,8 @@ export function triageQuestionsMail(questions, note = '') {
 }
 
 /** הסבר למדווח למה הדיווח לא נפתח (מהשירות, בלשון פשוטה); תשובה מפעילה בדיקה חוזרת. */
-export function triageMessageMail(message) {
-  return { subject: 'עדכון על הדיווח ששלחת', message: ['שלום,', message].join('\n\n') };
+export function triageMessageMail(message, title = '') {
+  return { subject: reportMailSubject('עדכון על הדיווח ששלחת', title), message: ['שלום,', message].join('\n\n') };
 }
 
 // קישור לכפילות שנשמר בדיווח שלא נפתח; בבדיקה חוזרת הוא מתבטל, וההחלטה החדשה קובעת מחדש
