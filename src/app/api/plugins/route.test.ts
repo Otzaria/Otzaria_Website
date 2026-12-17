@@ -60,15 +60,22 @@ describe("GET /api/plugins — section", () => {
       .toEqual([["a", true, true], ["b", false, false]]);
   });
 
-  it("trustToken בכל תוסף: null בלי מפתח חתימה, אסימון חתום כשהמפתח מוגדר (ובלי pluginUid — null)", async () => {
-    m.docs = [doc("a", { pluginUid: "org.a", isVerified: true }), doc("b")];
-    expect((await (await get()).json()).map((p: { trustToken: unknown }) => p.trustToken)).toEqual([null, null]);
+  it("trustToken של התוצר הנוכחי: null בלי מפתח חתימה, pluginUid או טביעה; מאומת רק כשהקובץ הנוכחי אומת", async () => {
+    const sha = "a".repeat(64);
+    m.docs = [
+      doc("a", { pluginUid: "org.a", pluginFileSha256: sha, isVerified: true, verifiedArtifacts: [{ version: "1.0.0", sha256: sha }] }),
+      doc("b"),
+      doc("c", { pluginUid: "org.c", pluginFileSha256: "c".repeat(64), verifiedArtifacts: [{ version: "1.0.0", sha256: sha }] }),
+    ];
+    expect((await (await get()).json()).map((p: { trustToken: unknown }) => p.trustToken)).toEqual([null, null, null]);
     vi.stubEnv("PLUGIN_TRUST_SIGNING_KEY", "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=");
     try {
-      const [a, b] = await (await get()).json();
-      const payload = JSON.parse(Buffer.from(a.trustToken.split(".")[0], "base64url").toString());
-      expect(payload).toEqual({ v: 1, uid: "org.a", isVerified: true, aiTorahContent: false, iat: 1767225600 });
+      const [a, b, c] = await (await get()).json();
+      const decode = (token: string) => JSON.parse(Buffer.from(token.split(".")[0], "base64url").toString());
+      expect(decode(a.trustToken)).toEqual({ v: 2, uid: "org.a", version: "1.0.0", sha256: sha, isVerified: true, aiTorahContent: false, iat: 1767225600 });
       expect(b.trustToken).toBeNull();
+      // אותה גרסה, קובץ אחר — לא מאומת
+      expect(decode(c.trustToken).isVerified).toBe(false);
     } finally {
       vi.unstubAllEnvs();
     }

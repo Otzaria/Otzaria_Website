@@ -1,5 +1,5 @@
 // @vitest-environment node
-// אימות "הרחבה לאוצריא" וסימון התוכן התורני מבינה מלאכותית — רק מנהלי תוספים.
+// אימות "הרחבה לאוצריא" (התוצר הנוכחי: גרסה + SHA-256) וסימון התוכן התורני מבינה מלאכותית — רק מנהלי תוספים.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const m = vi.hoisted(() => ({
@@ -32,12 +32,20 @@ function mockUpdated(doc: Record<string, unknown> | null) {
 }
 
 function mockCurrent(doc: Record<string, unknown> | null) {
-  m.findById.mockReturnValue({ select: () => ({ lean: async () => doc }) });
+  const query = { select: () => query, populate: () => query, lean: async () => doc };
+  m.findById.mockReturnValue(query);
 }
+
+const SHA = "a".repeat(64);
+const T0 = new Date("2026-12-01T00:00:00Z");
+const live = (extra: Record<string, unknown> = {}) => ({
+  _id: ID, name: "מילון", version: "2.0.0", pluginFileSha256: SHA, verifiedArtifacts: [], isVerified: false,
+  aiTorahContent: false, trustMarksUpdatedAt: T0, ...extra,
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockCurrent({ isVerified: false, aiTorahContent: false });
+  mockCurrent(live());
   m.session.mockResolvedValue({ user: { id: "admin-1", role: "admin_plugins" } });
 });
 
@@ -57,34 +65,61 @@ describe("PUT /api/admin/plugins/[id]/verification", () => {
     expect(m.revalidateTag).not.toHaveBeenCalled();
   });
 
-  it("מנהל תוספים מאמת: נרשמים מתי ומי, והחנות מתרעננת מיד", async () => {
+  it("מנהל תוספים מאמת את התוצר הנוכחי: נרשמים מתי ומי, iat עולה, והחנות מתרעננת מיד", async () => {
     mockUpdated({ _id: ID, name: "מילון", isVerified: true, verifiedAt: new Date("2026-12-17T10:00:00Z"), verifiedBy: { _id: "admin-1", name: "מנהל" }, aiTorahContent: false });
     const res = await put({ isVerified: true });
     expect(res.status).toBe(200);
     const [filter, update] = m.findOneAndUpdate.mock.calls[0];
-    expect(filter).toEqual({ _id: ID });
+    // מותנה בקובץ ובמצב הסימנים שעליהם חושב השינוי
+    expect(filter).toEqual({ _id: ID, version: "2.0.0", pluginFileSha256: SHA, trustMarksUpdatedAt: T0 });
     expect(update.$set).toMatchObject({ isVerified: true, verifiedBy: "admin-1" });
-    expect(update.$set.verifiedAt).toBeInstanceOf(Date);
-    // הסימן השתנה — ה-iat של אסימון האמון מתעדכן
-    expect(update.$set.trustMarksUpdatedAt).toBeInstanceOf(Date);
+    expect(update.$set.verifiedArtifacts).toEqual([{ version: "2.0.0", sha256: SHA, verifiedAt: expect.any(Date), verifiedBy: "admin-1" }]);
+    expect(update.$set.trustMarksUpdatedAt.getTime()).toBeGreaterThan(T0.getTime());
     const body = await res.json();
     expect(body).toMatchObject({ success: true, isVerified: true, aiTorahContent: false, verifiedBy: { _id: "admin-1", name: "מנהל" } });
     expect(m.revalidateTag).toHaveBeenCalledWith(CACHE_TAGS.PLUGINS_PUBLIC, { expire: 0 });
     expect(m.invalidateIndex).toHaveBeenCalled();
   });
 
-  it("ביטול אימות ותיקון ההצהרה — רק השדות שנשלחו", async () => {
-    mockUpdated({ _id: ID, name: "מילון", isVerified: false, verifiedAt: null, verifiedBy: null, aiTorahContent: true, aiTorahContentSetByAdmin: true });
-    mockCurrent({ isVerified: true, aiTorahContent: false });
+  it("409 כשלקובץ הנוכחי אין טביעת SHA-256, ובלי כתיבה", async () => {
+    mockCurrent(live({ pluginFileSha256: null }));
+    const res = await put({ isVerified: true });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(/SHA-256/);
+    expect(m.findOneAndUpdate).not.toHaveBeenCalled();
+  });
+
+  it("409 כשהתוסף השתנה בין הקריאה לכתיבה (קובץ הוחלף או סימנים עודכנו)", async () => {
+    mockUpdated(null);
+    expect((await put({ isVerified: true })).status).toBe(409);
+    expect(m.revalidateTag).not.toHaveBeenCalled();
+  });
+
+  it("ביטול: כל הגרסאות שאומתו יוצאות מהרשימה; תיקון ההצהרה — רק השדות שנשלחו", async () => {
+    mockUpdated({ _id: ID, name: "מילון", isVerified: false, verifiedAt: null, verifiedBy: null, aiTorahContent: true });
+    mockCurrent(live({
+      isVerified: true, verifiedArtifacts: [{ version: "1.0.0", sha256: "b".repeat(64) }, { version: "2.0.0", sha256: SHA }],
+    }));
     await put({ isVerified: false, aiTorahContent: true });
     expect(m.findOneAndUpdate.mock.calls[0][1].$set).toEqual({
-      isVerified: false, verifiedAt: null, verifiedBy: null, aiTorahContent: true, aiTorahContentSetByAdmin: true, trustMarksUpdatedAt: expect.any(Date),
+      verifiedArtifacts: [], isVerified: false, verifiedAt: null, verifiedBy: null, aiTorahContent: true, aiTorahContentSetByAdmin: true,
+      trustMarksUpdatedAt: expect.any(Date),
     });
 
-    // אותו ערך — בלי עדכון trustMarksUpdatedAt (האסימון נשאר זהה)
+    // אותו ערך — רק נעילה מפני המפתח, בלי עדכון trustMarksUpdatedAt (האסימון נשאר זהה)
     m.findOneAndUpdate.mockClear();
+    mockCurrent(live());
     await put({ aiTorahContent: false });
-    expect(m.findOneAndUpdate.mock.calls[0][1].$set).toEqual({ aiTorahContent: false, aiTorahContentSetByAdmin: true });
+    expect(m.findOneAndUpdate.mock.calls[0][1].$set).toEqual({ aiTorahContentSetByAdmin: true });
+  });
+
+  it("אימות חוזר של אותו קובץ — בלי כתיבה ובלי רענון", async () => {
+    mockCurrent(live({ isVerified: true, verifiedArtifacts: [{ version: "2.0.0", sha256: SHA }], aiTorahContentSetByAdmin: true }));
+    const res = await put({ isVerified: true });
+    expect(res.status).toBe(200);
+    expect((await res.json()).isVerified).toBe(true);
+    expect(m.findOneAndUpdate).not.toHaveBeenCalled();
+    expect(m.revalidateTag).not.toHaveBeenCalled();
   });
 
   it("400 לגוף לא תקין, 404 למזהה לא תקין או לתוסף שאינו קיים", async () => {

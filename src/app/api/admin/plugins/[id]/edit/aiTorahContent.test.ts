@@ -91,4 +91,32 @@ describe("aiTorahContent בעריכה", () => {
     expect(plugin.aiTorahContent).toBe(false);
     expect(plugin.aiTorahContentSetByAdmin).toBe(true);
   });
+
+  it("עריכה בלי קובץ חדש שומרת על האימות ועל ה-iat", async () => {
+    const sha = "a".repeat(64);
+    const t0 = new Date("2026-12-01T00:00:00Z");
+    Object.assign(plugin, { pluginFileSha256: sha, verifiedArtifacts: [{ version: "1.0.0", sha256: sha }], isVerified: true, trustMarksUpdatedAt: t0 });
+    const res = await ownerPUT(editRequest(null, { description: "תיאור חדש" }), context);
+    expect(res.status).toBe(200);
+    expect(plugin.isVerified).toBe(true);
+    expect(plugin.trustMarksUpdatedAt).toBe(t0);
+  });
+
+  it("גרסה חדשה של תוסף מאומת אינה מאומתת: isVerified=false, iat עולה, והשמירה מותנית ב-iat הקודם", async () => {
+    const sha = "a".repeat(64);
+    const t0 = new Date("2026-12-01T00:00:00Z");
+    Object.assign(plugin, { pluginFileSha256: sha, verifiedArtifacts: [{ version: "1.0.0", sha256: sha }], isVerified: true, trustMarksUpdatedAt: t0 });
+    m.session.mockResolvedValue({ user: { id: "admin", role: "admin_plugins" } });
+    const form = editRequest(null, { homepage: "" });
+    const body = await form.formData();
+    body.set("version", "1.1.0");
+    const res = await adminPUT(new Request("http://localhost/edit", { method: "PUT", body }), context);
+    expect(res.status).toBe(200);
+    expect(plugin.isVerified).toBe(false);
+    expect((plugin.trustMarksUpdatedAt as Date).getTime()).toBeGreaterThan(t0.getTime());
+    expect((plugin.$where as Record<string, unknown>).trustMarksUpdatedAt).toBe(t0);
+    expect((await res.json()).message).toMatch(/כבר אינו מסומן כמאומת/);
+    // הגרסה הקודמת נשארת ברשימה — האסימון שלה עדיין מאומת
+    expect(plugin.verifiedArtifacts).toEqual([{ version: "1.0.0", sha256: sha }]);
+  });
 });

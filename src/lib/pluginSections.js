@@ -25,8 +25,9 @@ export const PLUGIN_DOT_LABELS = {
 export const AI_TORAH_CONTENT_QUESTION =
   "האם התוסף כולל תוכן תורני (מקורות, פירושים, הלכות, מפות וכד') שנכתב או נוצר בעזרת בינה מלאכותית?"
 
-/** שדות המודל שנדרשים לסימנים ולאסימון האמון — לשאילתות עם select מפורש */
-export const PLUGIN_MARK_SELECT = 'pluginUid isVerified aiTorahContent trustMarksUpdatedAt verifiedAt createdAt'
+/** שדות המודל שנדרשים לסימנים ולאסימוני האמון — לשאילתות עם select מפורש */
+export const PLUGIN_MARK_SELECT =
+  'pluginUid version pluginFileSha256 versions verifiedArtifacts isVerified aiTorahContent trustMarksUpdatedAt verifiedAt createdAt'
 
 /** ערך הפרמטר section → מדור מוכר, או null (חסר או לא מוכר) */
 export function parsePluginSection(value) {
@@ -85,21 +86,23 @@ export function pluginDot(plugin) {
 
 /**
  * הוספת הסימנים לכל רשומה בתשובת /api/plugins/updates (גם hasUpdate:false), לפי id.
- * plugins — המסמכים שמהם נבנו הרשומות (צריכים לכלול את PLUGIN_MARK_SELECT).
- * tokenFor — אסימון האמון של מסמך (pluginTrustToken בשרת); בלעדיו trustToken: null.
+ * plugins — המסמכים שמהם נבנו הרשומות (צריכים לכלול את PLUGIN_MARK_SELECT); requests — [{uid, installedVersion}].
+ * tokenFor(plugin, version) — אסימון האמון של גרסה (pluginArtifactTrustToken בשרת); בלעדיו null.
+ * trustToken — של הגרסה המותקנת (לפי installedVersion); targetTrustToken (רק ב-hasUpdate) — של הגרסה המוצעת.
  */
-export function withPluginMarks(updates, plugins, tokenFor = () => null) {
-  const marks = new Map((plugins || []).map((plugin) => [
-    plugin._id.toString(),
-    { ...pluginMarkFields(plugin), trustToken: tokenFor(plugin) }
-  ]))
-  return updates.map((entry) => ({ ...entry, ...(marks.get(entry.id) || { ...pluginMarkFields(null), trustToken: null }) }))
-}
-
-/** האם עדכון הסימנים משנה אותם בפועל (ואז מתעדכן trustMarksUpdatedAt — ה-iat של האסימון) */
-export function trustMarksChanged(current, set) {
-  return ('isVerified' in set && set.isVerified !== (current?.isVerified === true)) ||
-    ('aiTorahContent' in set && set.aiTorahContent !== (current?.aiTorahContent === true))
+export function withPluginMarks(updates, plugins, requests, tokenFor = () => null) {
+  const byId = new Map((plugins || []).map((plugin) => [plugin._id.toString(), plugin]))
+  const installed = new Map((requests || []).map((request) => [request.uid, request.installedVersion]))
+  return updates.map((entry) => {
+    const plugin = byId.get(entry.id)
+    const marked = {
+      ...entry,
+      ...pluginMarkFields(plugin),
+      trustToken: plugin ? tokenFor(plugin, installed.get(entry.uid)) : null
+    }
+    if (entry.hasUpdate === true) marked.targetTrustToken = plugin ? tokenFor(plugin, entry.version) : null
+    return marked
+  })
 }
 
 /** קישור לדף בחנות במדור נתון — המדור ברירת המחדל לא נכתב בכתובת */
@@ -111,24 +114,21 @@ export function withPluginSection(href, section) {
 
 /**
  * גוף הבקשה של מנהל לעדכון הסימנים ({ isVerified?, aiTorahContent? }, בוליאניים בלבד) →
- * { set } לפקודת $set, או { error } בעברית. userId — המנהל שמאמת; now — מועד האימות.
+ * { marks }, או { error } בעברית. ההחלה על המסמך: planTrustMarksUpdate (src/lib/pluginVerifiedArtifacts.js).
  */
-export function parsePluginMarksUpdate(body, { userId, now = new Date() } = {}) {
+export function parsePluginMarksUpdate(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return { error: 'גוף הבקשה אינו תקין.' }
-  const set = {}
+  const marks = {}
   if ('isVerified' in body) {
     if (typeof body.isVerified !== 'boolean') return { error: 'isVerified חייב להיות true או false.' }
-    set.isVerified = body.isVerified
-    set.verifiedAt = body.isVerified ? now : null
-    set.verifiedBy = body.isVerified ? userId || null : null
+    marks.isVerified = body.isVerified
   }
   if ('aiTorahContent' in body) {
     if (typeof body.aiTorahContent !== 'boolean') return { error: 'aiTorahContent חייב להיות true או false.' }
-    set.aiTorahContent = body.aiTorahContent
-    set.aiTorahContentSetByAdmin = true
+    marks.aiTorahContent = body.aiTorahContent
   }
-  if (Object.keys(set).length === 0) return { error: 'לא נשלח שינוי.' }
-  return { set }
+  if (Object.keys(marks).length === 0) return { error: 'לא נשלח שינוי.' }
+  return { marks }
 }
 
 /** ערך "כן/לא" מטופס (FormData) → בוליאני; חסר או לא מוכר → null (לא נשלח) */

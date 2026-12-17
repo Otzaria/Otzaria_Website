@@ -22,7 +22,7 @@ const SELECT_FIELDS = [
   'ratingCount', 'ratingAvg', 'ratingVerifiedCount', 'ratingBreakdown', 'ratingScore',
   'hasService', 'isVerified', 'aiTorahContent',
   // אסימון האמון (formatPluginForPublic)
-  'pluginUid', 'verifiedAt', 'trustMarksUpdatedAt'
+  'pluginUid', 'verifiedArtifacts', 'verifiedAt', 'trustMarksUpdatedAt'
 ].join(' ')
 
 let cache = { index: null, docs: new Map(), builtAt: 0 }
