@@ -33,9 +33,13 @@ map $time_iso8601 $otzaria_outage {
 
 ```nginx
         if ($otzaria_outage) {
+            rewrite ^/forum/$ /forum/outage break;
             proxy_pass <אותה כתובת upstream של האתר שמופיעה ב-location / של אותו server>;
         }
 ```
+
+שורת ה-`rewrite` חובה: בלעדיה הכניסה הראשית `/forum/` נתקעת בלולאת הפניות — האתר מסיר את הלוכסן הסופי (308 ל-`/forum`),
+ו-nginx מחזיר אותו (301 ל-`/forum/`). שאר נתיבי הפורום אינם מושפעים. (נמצא ואומת בפריסה בפועל ב-17.12.)
 
 שאר ההגדרות ב-location (`proxy_set_header` וכו') נשארות כמות שהן ויורשות גם לבלוק הזה.
 
