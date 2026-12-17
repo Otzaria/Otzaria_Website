@@ -21,6 +21,7 @@ import { cx } from '@/components/ui/cx'
 import PluginImage from '@/components/plugins/PluginImage'
 import PluginInstallActions from '@/components/plugins/PluginInstallActions'
 import PluginMeta from '@/components/plugins/PluginMeta'
+import PluginTrustDot from '@/components/plugins/sections/PluginTrustDot'
 import { highlightMatches } from '@/components/plugins/PluginSearchBox'
 import type { DirectInstallState } from '@/components/plugins/useDirectInstall'
 import type { PluginSearchResult } from '@/components/plugins/types'
@@ -51,22 +52,25 @@ export default function PluginResultRow({
       <div className="flex min-w-0 flex-1 items-start gap-4">
         <PluginImage src={plugin.image} size="md" priority={priority} />
         <div className="min-w-0 flex-1">
-          <Heading className="text-title-md text-on-surface">
-            <Link
-              href={href}
-              prefetch={false}
-              title={plugin.name}
-              // טקסט של המפתח — אולי באנגלית: dir="auto" מסדר את הסימנים (נקודה בסוף), והיישור נשאר לימין כמו העמוד
-              dir="auto"
-              className={cx(
-                'line-clamp-2 break-words text-right outline-none transition-colors group-hover:text-primary',
-                "after:absolute after:inset-0 after:rounded-(--card-radius) after:content-['']",
-                'focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-focus-ring'
-              )}
-            >
-              {highlightMatches(plugin.name, query)}
-            </Link>
-          </Heading>
+          <div className="flex items-start gap-1">
+            <Heading className="min-w-0 text-title-md text-on-surface">
+              <Link
+                href={href}
+                prefetch={false}
+                title={plugin.name}
+                // טקסט של המפתח — אולי באנגלית: dir="auto" מסדר את הסימנים (נקודה בסוף), והיישור נשאר לימין כמו העמוד
+                dir="auto"
+                className={cx(
+                  'line-clamp-2 break-words text-right outline-none transition-colors group-hover:text-primary',
+                  "after:absolute after:inset-0 after:rounded-(--card-radius) after:content-['']",
+                  'focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-focus-ring'
+                )}
+              >
+                {highlightMatches(plugin.name, query)}
+              </Link>
+            </Heading>
+            <PluginTrustDot plugin={plugin} className="mt-[calc((1lh-1.25rem)/2)] text-title-md" />
+          </div>
 
           {/* שורת מטא — אותו רכיב כמו בכרטיס */}
           <PluginMeta plugin={plugin} className="mt-1.5" />
