@@ -4,7 +4,7 @@ import { cx } from '@/components/ui/cx'
 import { INDEPENDENT_PLUGINS_NOTICE } from '@/lib/pluginSections'
 
 /**
- * ההודעה הקבועה של התוספים העצמאיים. prominent — בראש המדור (Notice במשטח info); בלי — שורה שקטה
+ * ההודעה הקבועה של ההרחבות. prominent — בראש המדור (Notice במשטח info); בלי — שורה שקטה
  * (בדף של תוסף שלא אומת). מידע קבוע, ולכן בלי role="status" שמוכרז כשהוא מופיע.
  */
 export default function IndependentPluginsNotice({ prominent = false, className }: { prominent?: boolean; className?: string }) {

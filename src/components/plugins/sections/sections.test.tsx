@@ -1,4 +1,4 @@
-// הנקודה שליד שם התוסף, המקרא, הודעת העצמאיים ופקד המדורים.
+// הנקודה שליד שם התוסף, המקרא, הודעת ההרחבות ופקד המדורים.
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, within, fireEvent } from '@testing-library/react'
 import PluginTrustDot from './PluginTrustDot'
@@ -8,7 +8,7 @@ import StoreSectionTabs from './StoreSectionTabs'
 
 const GREEN = 'אומת ואושר על ידי אוצריא'
 const RED = 'תוכן תורני שנכתב בבינה מלאכותית ולא אומת'
-const NOTICE = 'תוספים אלה אינם חלק מאוצריא: הם פותחו בידי מפתחים עצמאיים, והאחריות עליהם מוטלת על מפתחיהם. התקנת תוספים רבים עלולה לפגוע בנוחות השימוש — התקינו רק את מה שאתם צריכים.'
+const NOTICE = 'הרחבות אלה אינן חלק מאוצריא: הן פותחו בידי מפתחים עצמאיים, והאחריות עליהן מוטלת על מפתחיהן. התקנת הרחבות רבות עלולה לפגוע בנוחות השימוש — התקינו רק את מה שאתם צריכים.'
 
 describe('PluginTrustDot', () => {
   it.each([
@@ -22,7 +22,7 @@ describe('PluginTrustDot', () => {
     expect(screen.getByRole('tooltip', { hidden: true })).toHaveTextContent(label)
   })
 
-  it('תוסף עצמאי בלי תוכן תורני מבינה מלאכותית — בלי נקודה', () => {
+  it('הרחבה בלי תוכן תורני מבינה מלאכותית — בלי נקודה', () => {
     const { container } = render(<PluginTrustDot plugin={{ isVerified: false, aiTorahContent: false }} />)
     expect(container).toBeEmptyDOMElement()
   })
@@ -43,11 +43,11 @@ describe('PluginMarksLegend / PluginTrustBadge', () => {
 })
 
 describe('StoreSectionTabs', () => {
-  it('"הרחבות לאוצריא" ראשון; במאומתים שורת ההסבר, בעצמאיים ההודעה הקבועה', () => {
+  it('"תוספים" ראשון; במאומתים שורת ההסבר, בהרחבות ההודעה הקבועה', () => {
     const onChange = vi.fn()
     const { rerender } = render(<StoreSectionTabs section="verified" onChange={onChange} counts={{ verified: 3, independent: 12 }} />)
     const radios = within(screen.getByRole('radiogroup', { name: 'מדורי החנות' })).getAllByRole('radio')
-    expect(radios.map((r) => r.textContent)).toEqual(['הרחבות לאוצריא (3)', 'תוספים עצמאיים (12)'])
+    expect(radios.map((r) => r.textContent)).toEqual(['תוספים (3)', 'הרחבות (12)'])
     expect(radios[0]).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByText('תוספים שצוות אוצריא בדק ואישר.')).toBeInTheDocument()
     expect(screen.queryByText(NOTICE)).toBeNull()

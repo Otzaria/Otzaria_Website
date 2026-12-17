@@ -10,12 +10,12 @@ export const DEFAULT_PLUGIN_SECTION = 'verified'
 export const PLUGIN_SECTION_PARAM = 'section'
 
 export const PLUGIN_SECTION_TEXTS = {
-  verified: { title: 'הרחבות לאוצריא', subtitle: 'תוספים שצוות אוצריא בדק ואישר.' },
-  independent: { title: 'תוספים עצמאיים' }
+  verified: { title: 'תוספים', subtitle: 'תוספים שצוות אוצריא בדק ואישר.' },
+  independent: { title: 'הרחבות' }
 }
 
 export const INDEPENDENT_PLUGINS_NOTICE =
-  'תוספים אלה אינם חלק מאוצריא: הם פותחו בידי מפתחים עצמאיים, והאחריות עליהם מוטלת על מפתחיהם. התקנת תוספים רבים עלולה לפגוע בנוחות השימוש — התקינו רק את מה שאתם צריכים.'
+  'הרחבות אלה אינן חלק מאוצריא: הן פותחו בידי מפתחים עצמאיים, והאחריות עליהן מוטלת על מפתחיהן. התקנת הרחבות רבות עלולה לפגוע בנוחות השימוש — התקינו רק את מה שאתם צריכים.'
 
 export const PLUGIN_DOT_LABELS = {
   green: 'אומת ואושר על ידי אוצריא',

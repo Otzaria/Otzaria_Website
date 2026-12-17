@@ -40,7 +40,7 @@ const section = (over: Partial<StoreHomeSectionData> = {}): StoreHomeSectionData
 })
 
 const independent = section({
-  featured: [{ ...plugin('x'), name: 'תוסף עצמאי', aiTorahContent: true }],
+  featured: [{ ...plugin('x'), name: 'הרחבה לדוגמה', aiTorahContent: true }],
   categories: [],
   totalPublicPlugins: 4
 })
@@ -90,46 +90,46 @@ describe('PluginsStoreHomeClient', () => {
         loadError={false}
       />
     )
-    fireEvent.click(screen.getByRole('radio', { name: /תוספים עצמאיים/ }))
+    fireEvent.click(screen.getByRole('radio', { name: /הרחבות/ }))
     expect(screen.getByRole('heading', { level: 2, name: /החנות בבנייה/ })).toBeInTheDocument()
     expect(screen.getAllByRole('link', { name: /לכל התוספים/ })[0]).toHaveTextContent('(65)')
   })
 
-  it('שני מדורים: "הרחבות לאוצריא" ראשון ונבחר, עם מונים; בעצמאיים — ההודעה הקבועה והכתובת מתעדכנת', () => {
+  it('שני מדורים: "תוספים" ראשון ונבחר, עם מונים; בהרחבות — ההודעה הקבועה והכתובת מתעדכנת', () => {
     window.history.replaceState(null, '', '/plugins')
     render(<PluginsStoreHomeClient data={data()} loadError={false} />)
     const radios = within(screen.getByRole('radiogroup', { name: 'מדורי החנות' })).getAllByRole('radio')
-    expect(radios.map((r) => r.textContent)).toEqual(['הרחבות לאוצריא (65)', 'תוספים עצמאיים (4)'])
+    expect(radios.map((r) => r.textContent)).toEqual(['תוספים (65)', 'הרחבות (4)'])
     expect(radios[0]).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByText('תוספים שצוות אוצריא בדק ואישר.')).toBeInTheDocument()
-    expect(screen.queryByText(/אינם חלק מאוצריא/)).toBeNull()
+    expect(screen.queryByText(/אינן חלק מאוצריא/)).toBeNull()
     // מקרא: רק הנקודה שמופיעה בדף
     expect(within(screen.getByRole('list', { name: 'מקרא הסימנים' })).getAllByRole('listitem').map((li) => li.textContent))
       .toEqual(['אומת ואושר על ידי אוצריא'])
 
     fireEvent.click(radios[1])
     expect(window.location.search).toBe('?section=independent')
-    expect(screen.getByText(/תוספים אלה אינם חלק מאוצריא/)).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 3, name: 'תוסף עצמאי' })).toBeInTheDocument()
+    expect(screen.getByText(/הרחבות אלה אינן חלק מאוצריא/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 3, name: 'הרחבה לדוגמה' })).toBeInTheDocument()
     expect(screen.getByRole('img', { name: 'תוכן תורני שנכתב בבינה מלאכותית ולא אומת' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { level: 3, name: 'תוסף f0' })).toBeNull()
     window.history.replaceState(null, '', '/plugins')
   })
 
-  it('כתובת עם ?section=independent פותחת את המדור העצמאי, ו"אחורה" מחזיר למאומתים', () => {
+  it('כתובת עם ?section=independent פותחת את מדור ההרחבות, ו"אחורה" מחזיר למאומתים', () => {
     window.history.replaceState(null, '', '/plugins?section=independent')
     render(<PluginsStoreHomeClient data={data()} loadError={false} />)
-    expect(screen.getByRole('radio', { name: /תוספים עצמאיים/ })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('radio', { name: /הרחבות/ })).toHaveAttribute('aria-checked', 'true')
     window.history.replaceState(null, '', '/plugins')
     act(() => { window.dispatchEvent(new PopStateEvent('popstate')) })
-    expect(screen.getByRole('radio', { name: /הרחבות לאוצריא/ })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('radio', { name: /תוספים/ })).toHaveAttribute('aria-checked', 'true')
   })
 
-  it('אין עדיין הרחבות מאומתות: מצב ריק שמוביל לתוספים העצמאיים', () => {
+  it('אין עדיין תוספים מאומתים: מצב ריק שמוביל להרחבות', () => {
     window.history.replaceState(null, '', '/plugins')
     render(<PluginsStoreHomeClient data={data({ featured: [], categories: [], totalPublicPlugins: 0 })} loadError={false} />)
-    fireEvent.click(screen.getByRole('button', { name: 'לתוספים העצמאיים' }))
-    expect(screen.getByRole('radio', { name: /תוספים עצמאיים/ })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'להרחבות' }))
+    expect(screen.getByRole('radio', { name: /הרחבות/ })).toHaveAttribute('aria-checked', 'true')
     window.history.replaceState(null, '', '/plugins')
   })
 })

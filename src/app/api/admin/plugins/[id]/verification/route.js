@@ -16,7 +16,7 @@ const CURRENT_SELECT =
 const RESPONSE_SELECT = '_id name isVerified verifiedAt verifiedBy aiTorahContent verifiedArtifacts'
 
 // PUT /api/admin/plugins/[id]/verification  body: { isVerified?: boolean, aiTorahContent?: boolean }
-// "הרחבה לאוצריא" (אימות ואישור של צוות אוצריא) ותיקון הצהרת התוכן התורני מבינה מלאכותית.
+// "תוסף מאומת" (אימות ואישור של צוות אוצריא) ותיקון הצהרת התוכן התורני מבינה מלאכותית.
 // isVerified:true מאמת את התוצר הנוכחי (גרסה + SHA-256); false מבטל את האימות של כל הגרסאות.
 // עריכה של המפתח אינה מאמתת. ראו src/lib/pluginVerifiedArtifacts.js.
 export async function PUT(request, { params }) {
@@ -79,8 +79,8 @@ export async function PUT(request, { params }) {
 function verificationMessage(marks, name) {
   if ('isVerified' in marks) {
     return marks.isVerified
-      ? `"${name}" סומן כהרחבה לאוצריא ויוצג במדור "הרחבות לאוצריא".`
-      : `האימות של "${name}" בוטל בכל הגרסאות. התוסף עבר למדור "תוספים עצמאיים".`
+      ? `"${name}" סומן כתוסף מאומת ויוצג במדור "תוספים".`
+      : `האימות של "${name}" בוטל בכל הגרסאות. התוסף עבר למדור "הרחבות".`
   }
   return marks.aiTorahContent
     ? `"${name}" סומן כתוסף עם תוכן תורני שנכתב בבינה מלאכותית.`

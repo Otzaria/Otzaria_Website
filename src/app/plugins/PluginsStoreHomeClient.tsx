@@ -15,7 +15,7 @@
 // משנה, פעולות משניות שקטות, חיפוש) ← שבבי קטגוריות (רק מתחת ל-lg) ← תוספים נבחרים ← שורות הקטגוריה
 // ← פס "כל התוספים". כל אזור באותו מבנה (StoreHomeSection) וברווח אחד קבוע.
 //
-// שני מדורים (src/lib/pluginSections.js): "הרחבות לאוצריא" (ברירת המחדל) ו"תוספים עצמאיים", בפקד מקוטע
+// שני מדורים (src/lib/pluginSections.js): "תוספים" (ברירת המחדל) ו"הרחבות", בפקד מקוטע
 // מתחת לפתיחה. לכל מדור דף בית משלו (נבחרים, שורות, קטגוריות ומונים) — כולם ב-payload הסטטי, והמדור
 // נבחר בלקוח לפי ?section= (useStoreSection).
 
@@ -146,12 +146,12 @@ export default function PluginsStoreHomeClient({ data, loadError }: PluginsStore
                     actions={<Button href="/plugins/all" iconEnd="chevron_left">לכל התוספים</Button>}
                   />
                 ) : isEmptyHome && section === 'verified' ? (
-                  // אין עדיין הרחבות מאומתות — הדרך אל התוספים העצמאיים
+                  // אין עדיין תוספים מאומתים — הדרך אל ההרחבות
                   <EmptyState
                     icon="verified"
-                    title="בקרוב יופיעו כאן הרחבות לאוצריא"
-                    description="צוות אוצריא בודק תוספים ומאשר אותם למדור הזה. בינתיים אפשר לעיין בתוספים העצמאיים."
-                    actions={<Button onClick={() => setSection('independent')} iconEnd="chevron_left">לתוספים העצמאיים</Button>}
+                    title="בקרוב יופיעו כאן תוספים"
+                    description="צוות אוצריא בודק תוספים ומאשר אותם למדור הזה. בינתיים אפשר לעיין בהרחבות."
+                    actions={<Button onClick={() => setSection('independent')} iconEnd="chevron_left">להרחבות</Button>}
                   />
                 ) : isEmptyHome ? (
                   // מצב ריק כללי: אין נבחרים ואין קטגוריות בית — שער לכל התוספים

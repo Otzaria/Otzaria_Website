@@ -24,7 +24,7 @@ export default function VerifyNewVersionField({ onChange }) {
       }}
       icon={<AppIcon name="verified" className="mt-0.5 text-icon-lg text-primary" />}
       label={VERIFY_NEW_VERSION_LABEL}
-      description="בלי סימון, התוסף יעבור למדור התוספים העצמאיים עד שהגרסה החדשה תאומת."
+      description="בלי סימון, התוסף יעבור למדור ההרחבות עד שהגרסה החדשה תאומת."
     />
   )
 }

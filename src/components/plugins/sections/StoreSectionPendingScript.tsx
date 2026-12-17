@@ -1,7 +1,7 @@
 import { SECTION_PENDING_STYLE_ID } from './useStoreSection'
 
 /**
- * בטעינה ישירה של "תוספים עצמאיים" (?section=independent) ה-HTML הסטטי מכיל את מדור ברירת
+ * בטעינה ישירה של "הרחבות" (?section=independent) ה-HTML הסטטי מכיל את מדור ברירת
  * המחדל. הסקריפט רץ לפני שהתוכן נצבע, מסתיר אותו ומציג במקומו את אזור ההמתנה, עד ש-useStoreSection
  * מחיל את המדור ומסיר את ה-style. CSP: script-src כולל כרגע 'unsafe-inline' (כמו בדף "כל התוספים").
  */
