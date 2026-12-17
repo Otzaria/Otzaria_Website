@@ -218,11 +218,29 @@ export function usePluginActions({ data, toast, confirm, openApprove, openEdit, 
     }
   }, [track, toast, openEdit, fail])
 
+  // אימות ("הרחבה לאוצריא") וסימון התוכן התורני מבינה מלאכותית — נשמר מיד, בשתי הרשימות
+  const setMarks = useCallback(async (plugin, marks) => {
+    try {
+      const res = await track([plugin._id], () => api.setPluginMarks(plugin._id, marks))
+      const patch = {
+        isVerified: res.isVerified, verifiedAt: res.verifiedAt, verifiedBy: res.verifiedBy, aiTorahContent: res.aiTorahContent,
+      }
+      const apply = (list) => list.map((p) => (p._id === plugin._id ? { ...p, ...patch } : p))
+      setApproved(apply)
+      setPending(apply)
+      toast.show({ message: res.message || 'השינוי נשמר' })
+      return true
+    } catch (error) {
+      fail(error, 'isVerified' in marks ? 'לא הצלחנו לעדכן את האימות.' : 'לא הצלחנו לעדכן את הסימון.')
+      return false
+    }
+  }, [track, setApproved, setPending, toast, fail])
+
   const actions = useMemo(() => ({
-    approve, performApprove, reject, unapprove, deleteForever, deleteVersion, edit, assign,
+    approve, performApprove, reject, unapprove, deleteForever, deleteVersion, edit, assign, setMarks,
     suspend: (list, options) => setSuspended(list, 'suspend', options),
     resume: (list, options) => setSuspended(list, 'resume', options),
-  }), [approve, performApprove, reject, unapprove, deleteForever, deleteVersion, edit, assign, setSuspended])
+  }), [approve, performApprove, reject, unapprove, deleteForever, deleteVersion, edit, assign, setMarks, setSuspended])
 
   return { actions, busy, bulkProgress, stopping, stopBulk }
 }

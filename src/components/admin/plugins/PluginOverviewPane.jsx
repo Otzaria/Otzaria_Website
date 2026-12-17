@@ -5,6 +5,7 @@ import ActionList from '@/components/ui/ActionList'
 import AppIcon from '@/components/ui/AppIcon'
 import Button, { safeHref } from '@/components/ui/Button'
 import { cx } from '@/components/ui/cx'
+import PluginVerificationSection from './PluginVerificationSection'
 import RelativeTime from '@/components/ui/RelativeTime'
 import { reviewSource, submissionKind, submittedAt } from '@/lib/adminPlugins/pluginsQuery'
 import { downloadsText, fileSizeText, ratingText, rejectNote, stabilityBadge, storeState } from '@/lib/adminPlugins/pluginTerms'
@@ -221,6 +222,8 @@ export default function PluginOverviewPane({ plugin, mode, actions, busy, onAssi
           )}
         </dl>
       </section>
+
+      {actions.setMarks && <PluginVerificationSection plugin={plugin} busy={busy} onSave={actions.setMarks} />}
 
       {pending ? (
         <section aria-labelledby={ids.actions} className="flex flex-col gap-2">

@@ -39,6 +39,7 @@ export async function GET(request) {
       .sort({ createdAt: -1 })
       .populate('authorId', 'name email')
       .populate('lastSubmittedBy', 'name email')
+      .populate('verifiedBy', 'name')
       .select('-__v -downloadsByVersion')
 
     if (status === 'approved') cursor.populate('approvedBy', 'name email')
