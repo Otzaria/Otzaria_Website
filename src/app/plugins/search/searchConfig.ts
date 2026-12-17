@@ -11,5 +11,16 @@ export interface PluginSearchResponse {
   query: string
   total: number
   relaxed: boolean
+  // מספר התוצאות בכל מדור (בלי סינון המדור)
+  sectionTotals?: { verified: number; independent: number }
   results: PluginSearchResult[]
+}
+
+/** כתובת דף החיפוש: השאילתה, והמדור כשאינו ברירת המחדל */
+export function searchPageUrl(query: string, section: string): string {
+  const params = new URLSearchParams()
+  if (query) params.set('q', query)
+  if (section && section !== 'verified') params.set('section', section)
+  const search = params.toString()
+  return `/plugins/search${search ? `?${search}` : ''}`
 }

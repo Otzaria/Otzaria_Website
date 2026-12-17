@@ -16,8 +16,10 @@ import { runPluginSearch, MAX_PLUGIN_SEARCH_QUERY_LENGTH } from '@/lib/pluginSea
 import { toPluginCardData } from '@/lib/pluginCardData'
 import PluginSearchClient from './PluginSearchClient'
 import { SEARCH_PAGE_SIZE, type PluginSearchResponse } from './searchConfig'
+import { DEFAULT_PLUGIN_SECTION, parsePluginSection } from '@/lib/pluginSections'
+import type { StoreSection } from '@/components/plugins/sections/useStoreSection'
 
-async function loadInitialResults(rawQuery: string): Promise<PluginSearchResponse | null> {
+async function loadInitialResults(rawQuery: string, section: StoreSection): Promise<PluginSearchResponse | null> {
   const query = rawQuery.trim().slice(0, MAX_PLUGIN_SEARCH_QUERY_LENGTH)
   if (!query) return null
   try {
@@ -25,7 +27,7 @@ async function loadInitialResults(rawQuery: string): Promise<PluginSearchRespons
     if (!checkSharedRateLimit(ip, 'plugin-search', 60, 'minute')) return null
 
     await dbConnect()
-    const body = await runPluginSearch({ query, limit: SEARCH_PAGE_SIZE, offset: 0 })
+    const body = await runPluginSearch({ query, limit: SEARCH_PAGE_SIZE, offset: 0, section })
     // רק מה ששורת התוצאה מציגה (שדות הכרטיס + קטגוריות/ציון) — ה-props נשלחים
     // לדפדפן פעמיים (HTML ו-payload); "טען עוד" ממשיך לקבל מה-API את הייצוג המלא.
     const slim = {
@@ -56,9 +58,17 @@ export default async function PluginSearchPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
-  const { q } = await searchParams
+  const { q, section } = await searchParams
   // כמו useSearchParams().get('q'): הערך הראשון כשהפרמטר חוזר
   const initialQuery = (Array.isArray(q) ? q[0] : q) || ''
-  const initialResults = await loadInitialResults(initialQuery)
-  return <PluginSearchClient key={initialQuery} initialQuery={initialQuery} initialResults={initialResults} />
+  const initialSection = (parsePluginSection(Array.isArray(section) ? section[0] : section) ?? DEFAULT_PLUGIN_SECTION) as StoreSection
+  const initialResults = await loadInitialResults(initialQuery, initialSection)
+  return (
+    <PluginSearchClient
+      key={initialQuery}
+      initialQuery={initialQuery}
+      initialSection={initialSection}
+      initialResults={initialResults}
+    />
+  )
 }

@@ -2,6 +2,7 @@ import Chip from '@/components/ui/Chip'
 import { cx } from '@/components/ui/cx'
 import type { PluginCategorySummary } from '@/components/plugins/types'
 import { categoriesShowIcons, categoryIcon } from '@/components/plugins/categoryIcons'
+import { withPluginSection } from '@/lib/pluginSections'
 
 /**
  * ניווט הקטגוריות מתחת ל-lg (שם אין סרגל צד): שורת שבבים.
@@ -9,9 +10,11 @@ import { categoriesShowIcons, categoryIcon } from '@/components/plugins/category
  * ה-gutter כריפוד, כך שהשבב הראשון מיושר לטקסט שמעליו והאחרון לא נחתך בקצה. מ-md (יש מקום) —
  * השבבים נשברים לשורות, בלי גלילה. "כל התוספים" — אחרון.
  */
-export default function CategoryChipsNav({ categories, totalPlugins, className }: {
+export default function CategoryChipsNav({ categories, totalPlugins, section, className }: {
   categories: PluginCategorySummary[]
   totalPlugins: number
+  /** מדור החנות הפעיל — נשמר בקישורים (ברירת המחדל לא נכתבת בכתובת) */
+  section?: string
   className?: string
 }) {
   const showIcons = categoriesShowIcons(categories)
@@ -28,7 +31,7 @@ export default function CategoryChipsNav({ categories, totalPlugins, className }
         {categories.map((category) => (
           <li key={category.id} className="shrink-0">
             <Chip
-              href={`/plugins/category/${category.slug}`}
+              href={withPluginSection(`/plugins/category/${category.slug}`, section)}
               icon={showIcons ? categoryIcon(category) : undefined}
               count={category.pluginCount}
             >
@@ -37,7 +40,7 @@ export default function CategoryChipsNav({ categories, totalPlugins, className }
           </li>
         ))}
         <li className="shrink-0">
-          <Chip href="/plugins/all" count={totalPlugins}>כל התוספים</Chip>
+          <Chip href={withPluginSection('/plugins/all', section)} count={totalPlugins}>כל התוספים</Chip>
         </li>
       </ul>
     </nav>

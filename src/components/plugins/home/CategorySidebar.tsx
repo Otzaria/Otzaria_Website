@@ -5,6 +5,7 @@ import { cx } from '@/components/ui/cx'
 import { FOCUS_RING_INSET } from '@/components/ui/focusRing'
 import type { PluginCategorySummary } from '@/components/plugins/types'
 import { categoriesShowIcons, categoryIcon } from '@/components/plugins/categoryIcons'
+import { withPluginSection } from '@/lib/pluginSections'
 
 const ITEM = cx(
   'flex min-h-(--touch-target) items-center gap-3 rounded-(--radius-control) px-3 py-2',
@@ -19,9 +20,11 @@ const COUNT = 'shrink-0 text-label-md font-normal tabular-nums text-on-surface-v
  * כל שורה: [אייקון] שם ........ מונה — המונים מיושרים לקצה, לסריקה אנכית מהירה.
  * "כל התוספים" — בתחתית, מופרד בקו דק.
  */
-export default function CategorySidebar({ categories, totalPlugins, className }: {
+export default function CategorySidebar({ categories, totalPlugins, section, className }: {
   categories: PluginCategorySummary[]
   totalPlugins: number
+  /** מדור החנות הפעיל — נשמר בקישורים (ברירת המחדל לא נכתבת בכתובת) */
+  section?: string
   className?: string
 }) {
   const showIcons = categoriesShowIcons(categories)
@@ -42,7 +45,7 @@ export default function CategorySidebar({ categories, totalPlugins, className }:
           <ul className="flex flex-col gap-0.5">
             {categories.map((category) => (
               <li key={category.id}>
-                <Link href={`/plugins/category/${category.slug}`} prefetch={false} className={ITEM}>
+                <Link href={withPluginSection(`/plugins/category/${category.slug}`, section)} prefetch={false} className={ITEM}>
                   {showIcons && (
                     <AppIcon name={categoryIcon(category)} className="shrink-0 text-xl text-primary" />
                   )}
@@ -53,7 +56,7 @@ export default function CategorySidebar({ categories, totalPlugins, className }:
             ))}
           </ul>
           <div className="mt-2 border-t border-outline-variant pt-2">
-            <Link href="/plugins/all" prefetch={false} className={ITEM}>
+            <Link href={withPluginSection('/plugins/all', section)} prefetch={false} className={ITEM}>
               {showIcons && <AppIcon name="apps" className="shrink-0 text-xl text-primary" />}
               <span className="min-w-0 flex-1 truncate">כל התוספים</span>{' '}
               <span className={COUNT}>{totalPlugins.toLocaleString('he-IL')}</span>
