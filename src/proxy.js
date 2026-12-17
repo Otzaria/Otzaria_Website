@@ -5,6 +5,9 @@ import { adminRouteDecision } from '@/lib/adminRouteAccess';
 import { shabbatGate } from '@/lib/shabbat-cache';
 // מתי לחזור אחרי החסימה: סוף חלון המנוחה לפי הזמנים (kosher-zmanim; ה-proxy רץ ב-Node.js)
 import { shabbatRetry } from '@/lib/shabbat-retry';
+// השבתה מתוזמנת חד-פעמית (סוף: scheduledOutage.js) — קודמת לכל בדיקה אחרת
+import { scheduledOutage, outageJsonResponse } from '@/lib/scheduledOutage';
+import { outageHtml } from '@/lib/scheduledOutagePage';
 // רשימת הנתיבים המוגנים במקום אחד: src/lib/protected-routes.js
 import { isProtectedPath } from '@/lib/protected-routes';
 // אזור המפתחים כבוי (DEVELOPER_HUB_ENABLED) — 404 אמיתי (ראו למטה)
@@ -169,6 +172,21 @@ export default async function proxy(req, event) {
   // נתיבי API תשתיתיים (cron/auth) אינם נחסמים בשבת.
   const apiExempt =
     isApi && SHABBAT_API_EXEMPT.some((p) => path === p || path.startsWith(p + '/'));
+
+  // השבתה מתוזמנת: לכולם, גם לבוטים (503 + Retry-After — מנועי חיפוש מבינים שזה זמני); רק cron ו-auth מוחרגים.
+  const outage = !apiExempt && scheduledOutage();
+  if (outage) {
+    return isApi
+      ? outageJsonResponse(outage)
+      : new NextResponse(outageHtml(outage), {
+          status: 503,
+          headers: {
+            'content-type': 'text/html; charset=utf-8',
+            'cache-control': 'no-store, must-revalidate',
+            'retry-after': String(outage.retryAfter),
+          },
+        });
+  }
 
   // חסימת שבת/יום טוב — לכל הדפים וה-API, פרט לבוטים ולנתיבי תשתית מוחרגים.
   // דפים מקבלים HTML, ו-API מקבל JSON של דחייה.
