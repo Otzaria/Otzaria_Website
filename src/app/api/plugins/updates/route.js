@@ -6,6 +6,7 @@ import { getClientIp } from '@/lib/client-ip'
 import { PUBLIC_PLUGIN_FILTER } from '@/lib/pluginStore'
 import { APP_VERSION_PARAM, isValidAppVersion } from '@/lib/pluginCompatibility'
 import { parseUpdateRequestList, resolvePluginUpdates, MAX_UPDATE_REQUESTS } from '@/lib/pluginUpdates'
+import { PLUGIN_MARK_SELECT, withPluginMarks } from '@/lib/pluginSections'
 
 // GET /api/plugins/updates?appVersion=0.9.97&plugins=<uid>@<installedVer>,...
 //   → בדיקת עדכונים ב-batch עבור אפליקציית אוצריא: לכל תוסף מותקן (מזוהה לפי
@@ -44,10 +45,14 @@ export async function GET(request) {
     })
       .select('pluginUid version status compatibleWith maxAppVersion requiresNetwork pluginFileExt pluginFileSize pluginFileSha256 versions updatedAt hasService')
       .lean()
+      // שדות הסימנים — ל-withPluginMarks שלמטה
+      .select(PLUGIN_MARK_SELECT)
 
     const updates = resolvePluginUpdates(plugins, requests, appVersion)
     return NextResponse.json(
-      { appVersion, updates },
+      // כל רשומה (גם hasUpdate:false) נושאת isVerified ו-aiTorahContent — לשיבוץ התוסף המותקן
+      // ב"כלים" או ב"תוספים" ולנקודה שליד שמו (src/lib/pluginSections.js)
+      { appVersion, updates: withPluginMarks(updates, plugins) },
       // TTL קצר: פשרה מכוונת — השהיית תוסף עלולה להתעכב עד כדי כך בהעלמות מהתשובה
       { headers: { 'Cache-Control': 'public, max-age=20, stale-while-revalidate=60' } }
     )

@@ -2,6 +2,7 @@ import path from 'path'
 import { buildVersionEntries } from './pluginCompatibility'
 import { ratingFieldsForPublic } from './pluginRating'
 import { TAG_MAX_COUNT, TAG_MAX_LENGTH, normalizeTagList } from './pluginTags.js'
+import { pluginMarkFields } from './pluginSections.js'
 
 export const PLUGIN_LIMITS = {
   // שם התוסף מוצג בראש לשונית התוסף ב"כלים" — מעבר ל-14 תווים גולש מהכרטיסייה.
@@ -181,6 +182,8 @@ export function formatPluginForPublic(plugin, options = {}) {
     pluginUid: plugin.pluginUid || null,
     // תוסף שירות: התקנה ועדכון דרך דף השירות (ראו src/lib/servicePlugins/existingPaths.js)
     hasService: plugin.hasService === true,
+    // מדור החנות וסימני האמון (src/lib/pluginSections.js) — תמיד בוליאניים
+    ...pluginMarkFields(plugin),
     authorId: plugin.authorId?.toString?.() || plugin.authorId || null,
     name: source.name,
     slug: plugin.slug,

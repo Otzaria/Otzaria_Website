@@ -46,6 +46,9 @@ export interface Plugin {
   ratingVerifiedCount?: number
   ratingBreakdown?: number[]
   pluginFileSize?: number
+  // מדור החנות וסימני האמון (src/lib/pluginSections.js)
+  isVerified?: boolean
+  aiTorahContent?: boolean
   isHistoricalVersion?: boolean
   latestVersion?: string
   // מצב השהיה — מוחזר רק למי שרשאי לראות תוסף מושהה (המעלה / מנהל תוספים)
