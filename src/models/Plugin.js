@@ -80,6 +80,14 @@ const PluginSchema = new mongoose.Schema(
     approvedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     approvedAt: { type: Date },
 
+    // "הרחבה לאוצריא": נקבע רק בידי מנהלי תוספים (/api/admin/plugins/<id>/verification), ועדכון
+    // של המפתח אינו מאפס אותו. אחרת התוסף במדור "תוספים עצמאיים". ראו src/lib/pluginSections.js.
+    isVerified: { type: Boolean, default: false, index: true },
+    verifiedAt: { type: Date, default: null },
+    verifiedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    // הצהרת המפתח (חובה בטופס ההעלאה): תוכן תורני שנכתב או נוצר בבינה מלאכותית. מנהל רשאי לתקן.
+    aiTorahContent: { type: Boolean, default: false },
+
     // מידע על ההגשה האחרונה ועדכונים ממתינים
     submissionType: {
       type: String,

@@ -21,7 +21,7 @@ const SELECT_FIELDS = [
   'pluginFileName', 'pluginFileExt', 'pluginFileSize', 'pluginFileSha256', 'image', 'screenshots',
   'originalDate', 'fileUpdatedAt', 'downloadCount', 'versions', 'updatedAt', 'createdAt',
   'ratingCount', 'ratingAvg', 'ratingVerifiedCount', 'ratingBreakdown', 'ratingScore',
-  'hasService', 'serviceState.lastRegularVersion', 'serviceState.currentPluginReview'
+  'hasService', 'serviceState.lastRegularVersion', 'serviceState.currentPluginReview', 'isVerified', 'aiTorahContent'
 ].join(' ')
 
 let cache = { index: null, docs: new Map(), builtAt: 0 }

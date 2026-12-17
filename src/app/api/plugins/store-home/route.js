@@ -17,6 +17,12 @@ import {
   hasCompatibleVersion,
   resolveForAppVersion
 } from '@/lib/pluginCompatibility'
+import {
+  readPluginSectionParam,
+  invalidPluginSectionMessage,
+  isInPluginSection,
+  pluginSectionFilter
+} from '@/lib/pluginSections'
 
 // GET /api/plugins/store-home?appVersion= — כל דף הבית של החנות בקריאה אחת:
 // טקסטים + תוספים נבחרים + קטגוריות (עם שורת תוספים לקטגוריות דף-הבית).
@@ -24,19 +30,27 @@ import {
 // עם appVersion: כל תוסף מוחזר בגרסה התואמת הגבוהה ביותר, ותוספים שאין להם אף
 // גרסה תואמת מושמטים — גם מהמונים (pluginCount, totalPublicPlugins), אחרת
 // המספרים בחנות היו מבטיחים תוספים שלא ניתן להתקין.
+//
+// ?section=verified|independent — דף הבית של מדור אחד: הנבחרים, שורות הקטגוריות והמונים
+// כוללים רק את תוספי המדור. בלי הפרמטר — כל התוספים, כמו קודם.
 export async function GET(request) {
   try {
     await dbConnect()
 
-    const { appVersion, invalid } = readAppVersionParam(new URL(request.url).searchParams)
+    const { searchParams } = new URL(request.url)
+    const { appVersion, invalid } = readAppVersionParam(searchParams)
     if (invalid) {
       return NextResponse.json({ error: invalidAppVersionMessage() }, { status: 400 })
+    }
+    const { section, invalid: invalidSection } = readPluginSectionParam(searchParams)
+    if (invalidSection) {
+      return NextResponse.json({ error: invalidPluginSectionMessage() }, { status: 400 })
     }
 
     const [settings, categories, totalPublicPlugins] = await Promise.all([
       getStoreSettings(),
       PluginCategory.find({ isVisible: true }).sort({ order: 1 }).lean(),
-      countPublicPlugins(appVersion)
+      countPublicPlugins(appVersion, section)
     ])
 
     // שאילפת תוספים אחת מרוכזת: נבחרים + כל המשובצים בקטגוריות
@@ -47,18 +61,18 @@ export async function GET(request) {
     ]
     const pluginsById = await fetchPublicPluginsByIds(neededIds)
 
-    // סינון התאימות מתבצע על המסמכים, לפני חיתוך homeLimit וספירת pluginCount
-    const compatible = (plugins) =>
-      appVersion ? plugins.filter((plugin) => hasCompatibleVersion(plugin, appVersion)) : plugins
+    // סינון המדור והתאימות מתבצע על המסמכים, לפני חיתוך homeLimit וספירת pluginCount
+    const visible = (plugins) => plugins.filter((plugin) =>
+      isInPluginSection(plugin, section) && (!appVersion || hasCompatibleVersion(plugin, appVersion)))
 
     // התוספים הנבחרים נשארים בסדר הידני של המנהל — זו בחירה עריכותית ולא
     // פופולריות, ולכן הדירוגים אינם ממיינים אותה.
-    const featured = compatible(orderByIds(settings.featuredPluginIds, pluginsById))
+    const featured = visible(orderByIds(settings.featuredPluginIds, pluginsById))
       .map((plugin) => resolveForAppVersion(formatPluginForPublic(plugin, { isFeatured: true }), appVersion))
 
     const categoriesPayload = categories.map((category) => {
       // שורת דף-הבית מציגה את ראש הקטגוריה — ולכן באותו מיון בדיוק כמו דף הקטגוריה
-      const publicPlugins = compatible(orderCategoryPlugins(category, pluginsById))
+      const publicPlugins = visible(orderCategoryPlugins(category, pluginsById))
       return {
         ...formatCategorySummary(category, publicPlugins.length),
         showOnHome: category.showOnHome === true,
@@ -92,10 +106,11 @@ export async function GET(request) {
 // מספר התוספים הציבוריים. ללא appVersion — ספירה ישירה ב-DB. עם appVersion אין
 // דרך לנסח את התאימות כשאילתה (הטווח נבדק על כל רשומת גרסה בנפרד), ולכן נשלפים
 // שדות התאימות בלבד — בלי התיאורים שבתוך versions — והספירה מתבצעת בזיכרון.
-async function countPublicPlugins(appVersion) {
-  if (!appVersion) return Plugin.countDocuments(await getListedPluginFilter())
+async function countPublicPlugins(appVersion, section) {
+  const filter = { ...await getListedPluginFilter(), ...pluginSectionFilter(section) }
+  if (!appVersion) return Plugin.countDocuments(filter)
 
-  const docs = await Plugin.find(await getListedPluginFilter())
+  const docs = await Plugin.find(filter)
     .select('version compatibleWith maxAppVersion hasService isApproved serviceState.lastRegularVersion serviceState.currentPluginReview versions.version versions.compatibleWith versions.maxAppVersion')
     .lean()
   return docs.filter((doc) => hasCompatibleVersion(doc, appVersion)).length

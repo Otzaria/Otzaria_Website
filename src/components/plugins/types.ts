@@ -42,6 +42,9 @@ export interface Plugin {
   // תוסף שפועל מול שירות מקומי — ההורדה דרך "אפשרויות הורדה" (מתקין / תוסף)
   hasService?: boolean
   hasServiceSubmission?: boolean
+  // מדור החנות וסימני האמון (src/lib/pluginSections.js) — תמיד בוליאניים ב-API
+  isVerified?: boolean
+  aiTorahContent?: boolean
 }
 
 // השדות שכרטיס תוסף מציג — מה שדפי החנות מעבירים לרכיבי הלקוח (ולא את
@@ -66,6 +69,8 @@ export type PluginCardData = Pick<
   | 'originalDate'
   | 'updatedAt'
   | 'hasService'
+  | 'isVerified'
+  | 'aiTorahContent'
 > & { description?: string }
 
 // תקציר קטגוריה (כפי שמוחזר מ-/api/plugins/categories ומ-store-home)

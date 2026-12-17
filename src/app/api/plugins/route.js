@@ -5,6 +5,7 @@ import { getStoreSettings } from '@/models/StoreSettings'
 import { formatPluginForPublic } from '@/lib/pluginSubmission'
 import { getListedPluginFilter } from '@/lib/pluginStore'
 import { compareByRating } from '@/lib/pluginRating'
+import { readPluginSectionParam, invalidPluginSectionMessage, pluginSectionFilter } from '@/lib/pluginSections'
 import {
   readAppVersionParam,
   invalidAppVersionMessage,
@@ -23,6 +24,9 @@ import {
 // ?appVersion=0.9.94 — כל תוסף מוחזר בגרסה הגבוהה ביותר התואמת לגרסת אוצריא הזו
 // (לא בהכרח האחרונה), ותוספים שאין להם אף גרסה תואמת מושמטים. כך צרכן שמציג
 // את הרשימה ומתקין מ-downloadUrl מקבל תמיד משהו שיעבוד אצלו.
+//
+// ?section=verified|independent — רק "הרחבות לאוצריא" (isVerified) או רק התוספים העצמאיים.
+// בלי הפרמטר — כל התוספים, כמו קודם (גרסאות ישנות של תוסף החנות). ראו src/lib/pluginSections.js.
 export async function GET(request) {
   try {
     await dbConnect()
@@ -35,11 +39,16 @@ export async function GET(request) {
     if (invalid) {
       return NextResponse.json({ error: invalidAppVersionMessage() }, { status: 400 })
     }
+    const { section, invalid: invalidSection } = readPluginSectionParam(searchParams)
+    if (invalidSection) {
+      return NextResponse.json({ error: invalidPluginSectionMessage() }, { status: 400 })
+    }
 
     const query = { ...await getListedPluginFilter() }
     if (tag && tag !== 'all') query.tags = tag
     if (status && status !== 'all') query.status = status
     if (search) query.$text = { $search: search }
+    Object.assign(query, pluginSectionFilter(section))
 
     const [plugins, settings] = await Promise.all([
       Plugin.find(query)

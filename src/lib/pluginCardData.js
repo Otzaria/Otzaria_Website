@@ -27,7 +27,10 @@ export const PLUGIN_CARD_FIELDS = [
   'publishedAt',
   'originalDate',
   'updatedAt',
-  'hasService'
+  'hasService',
+  // מדור החנות והנקודה שליד השם (src/lib/pluginSections.js)
+  'isVerified',
+  'aiTorahContent'
 ]
 
 // includeDescription: לדף "כל התוספים", שהחיפוש המקומי שלו (pluginFilter.js)
