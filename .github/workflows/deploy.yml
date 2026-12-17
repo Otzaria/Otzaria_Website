@@ -20,13 +20,6 @@ on:
 permissions:
   contents: read
 
-# ה-cron וה-push יכולים להיפגש, ושתי פריסות במקביל רצות git reset --hard
-# ו-npm install על אותה תיקייה. cancel-in-progress: false — פריסה שנקטעה באמצע
-# משאירה את השרת במצב ביניים.
-concurrency:
-  group: deploy-otzaria-web
-  cancel-in-progress: false
-
 jobs:
   # שלב 0: האם יש מה לפרוס. push והפעלה ידנית רצים תמיד; ב-cron משווים
   # את ה-SHA של תגית v1 לזה שכבר נפרס, וזהות = אין מה לעשות.
@@ -145,8 +138,50 @@ jobs:
     needs: [gate, build-check]
     if: needs.gate.outputs.deploy == 'true'
     runs-on: ubuntu-latest
+    # ה-cron וה-push יכולים להיפגש, ושתי פריסות במקביל רצות git reset --hard
+    # ו-npm install על אותה תיקייה. cancel-in-progress: false — פריסה שנקטעה באמצע
+    # משאירה את השרת במצב ביניים. רק job שאכן צריך לפרוס נכנס לקבוצה, כך
+    # ש-cron ללא שינוי אינו מבטל push ממתין (#364). שומרים את כל הממתינים:
+    # בנייה ישנה שמסיימת באיחור לא תבטל בנייה חדשה שכבר ממתינה לפריסה.
+    concurrency:
+      group: deploy-otzaria-web
+      cancel-in-progress: false
+      queue: max
     steps:
+      # הבניות מקבילות ועלולות להסתיים בסדר הפוך. הבדיקה מתבצעת אחרי
+      # קבלת נעילת הפריסה; פריסה ידנית נשארת אפשרית גם ל-ref ישן במכוון.
+      - name: Check deployment is still current
+        id: current
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          WEBSITE_SHA: ${{ github.sha }}
+          VALIDATOR_SHA: ${{ needs.gate.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          website_refs="$(git ls-remote https://github.com/Otzaria/Otzaria_Website refs/heads/master)"
+          website="$(printf '%s\n' "$website_refs" | awk '$2 == "refs/heads/master" { print $1 }')"
+          validator_refs="$(git ls-remote https://github.com/Otzaria/otzaria-plugin-validator refs/tags/v1 'refs/tags/v1^{}')"
+          validator="$(printf '%s\n' "$validator_refs" | awk '$2 == "refs/tags/v1^{}" { print $1 }')"
+          if [ -z "$validator" ]; then
+            validator="$(printf '%s\n' "$validator_refs" | awk '$2 == "refs/tags/v1" { print $1 }')"
+          fi
+          if [ -z "$website" ] || [ -z "$validator" ]; then
+            echo "Unable to resolve current deployment refs" >&2
+            exit 1
+          fi
+          if [ "$website" = "$WEBSITE_SHA" ] && [ "$validator" = "$VALIDATOR_SHA" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Skipping an obsolete automatic deployment."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Deploy using SSH
+        if: steps.current.outputs.deploy == 'true'
         uses: appleboy/ssh-action@v1.2.5
         with:
           host: ${{ secrets.HOST }}
@@ -174,6 +209,7 @@ jobs:
       # runner queue. Immutable cache keys cannot be overwritten.
       - name: Check the deployed validator marker
         id: marker
+        if: steps.current.outputs.deploy == 'true'
         uses: actions/cache/restore@v6.1.0
         with:
           path: .validator-deployed
@@ -181,11 +217,11 @@ jobs:
           lookup-only: true
 
       - name: Record the deployed validator
-        if: steps.marker.outputs.cache-hit != 'true'
+        if: steps.current.outputs.deploy == 'true' && steps.marker.outputs.cache-hit != 'true'
         run: echo "${{ needs.gate.outputs.sha }}" > .validator-deployed
 
       - uses: actions/cache/save@v6.1.0
-        if: steps.marker.outputs.cache-hit != 'true'
+        if: steps.current.outputs.deploy == 'true' && steps.marker.outputs.cache-hit != 'true'
         with:
           path: .validator-deployed
           key: validator-v1-${{ needs.gate.outputs.sha }}
