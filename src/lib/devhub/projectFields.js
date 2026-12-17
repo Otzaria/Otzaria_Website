@@ -41,3 +41,12 @@ export const priorityRank = (v) => {
   const i = PRIORITIES.findIndex((p) => p.value === v)
   return i === -1 ? PRIORITIES.length : i
 }
+
+/** מזהי שדה העדיפות של הארגון ואפשרויותיו (נקראו מה-API ב-29.11.2026; לכתיבה בלבד — actions/) */
+export const PRIORITY_FIELD_ID = 'IFSS_kgDOAj0-Jg'
+export const PRIORITY_OPTION_IDS = Object.freeze({
+  Urgent: 'IFSSO_kgDOA-sU3A',
+  High: 'IFSSO_kgDOA-sU3Q',
+  Medium: 'IFSSO_kgDOA-sU3g',
+  Low: 'IFSSO_kgDOA-sU3w',
+})

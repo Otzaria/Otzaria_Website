@@ -6,6 +6,8 @@ on:
       - '.github/workflows/developer-hub-qa.yml'
       - 'package*.json'
       - 'src/lib/devhub/**'
+      - 'src/lib/devhubActions/**'
+      - 'src/app/api/developers/**'
       - 'src/data/developers/**'
       - 'src/components/developers/**'
       - 'src/app/library/developers/**'
@@ -45,13 +47,13 @@ jobs:
       - name: לוגיקה, נתונים, חיפוש עברי והרשאות
         run: |
           node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test --test-reporter=tap \
-            src/lib/devhub/*.test.mjs src/lib/accountMenu.test.mjs src/lib/sitemapEntries.test.mjs \
+            src/lib/devhub/*.test.mjs src/lib/devhubActions/*.test.mjs src/lib/accountMenu.test.mjs src/lib/sitemapEntries.test.mjs \
             2>&1 | tee devhub-node.tap
           grep -Eq '^# fail 0$' devhub-node.tap && grep -Eq '^# skipped 0$' devhub-node.tap
       - name: רכיבים ודפים
         run: |
           node node_modules/vitest/vitest.mjs run --reporter=json --outputFile=build/developer-hub-qa/vitest.json \
-            src/components/developers src/app/library/developers \
+            src/components/developers src/app/library/developers src/app/api/developers \
             src/components/layout/AccountActions.test.jsx src/components/layout/Header.test.jsx src/proxy.test.js
       - name: אימות שכל בדיקות Vitest בוצעו ללא דילוגים
         run: |
@@ -65,4 +67,4 @@ jobs:
           for (const key of ['numFailedTests', 'numPendingTests', 'numTodoTests']) assert.equal(report[key], 0, key);
           JS
       - name: בדיקת הקוד
-        run: node node_modules/eslint/bin/eslint.js src/lib/devhub src/components/developers src/app/library/developers
+        run: node node_modules/eslint/bin/eslint.js src/lib/devhub src/lib/devhubActions src/components/developers src/app/library/developers src/app/api/developers

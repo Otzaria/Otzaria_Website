@@ -9,6 +9,10 @@ import { shabbatRetry } from '@/lib/shabbat-retry';
 import { isProtectedPath } from '@/lib/protected-routes';
 // אזור המפתחים כבוי (DEVELOPER_HUB_ENABLED) — 404 אמיתי (ראו למטה)
 import { isDevhubEnabled, isDevhubPath } from '@/lib/devhub/flags';
+import { isActionsEnabled } from '@/lib/devhubActions/flags';
+
+const ACTIONS_PATH = '/library/developers/actions';
+const isActionsPath = (path) => path === ACTIONS_PATH || path.startsWith(`${ACTIONS_PATH}/`);
 // מפתח-גישה של תוכנת-הספר לנתיבי הניהול של הגהת-העמודים (טהור, בלי מסד)
 import { proxyLetsBearerThrough } from '@/lib/pageProof/tokenRules';
 import { proxyLetsBearerThrough as tzuratLetsBearerThrough } from '@/lib/tzuratHadaf/tokenRules';
@@ -180,7 +184,7 @@ export default async function proxy(req, event) {
 
   // Check before withAuth: it otherwise redirects guests before invoking its handler.
   // Rewriting to an absent route returns a real 404 before the library's Suspense boundary starts streaming.
-  if (isDevhubPath(path) && !isDevhubEnabled()) return NextResponse.rewrite(new URL('/developers-hub-disabled', req.url));
+  if ((isDevhubPath(path) && !isDevhubEnabled()) || (isActionsPath(path) && !isActionsEnabled())) return NextResponse.rewrite(new URL('/developers-hub-disabled', req.url));
 
   // צורת הדף: גם אורח מקבל 404 ולא הפניה להתחברות, כדי שלא יידע שהאזור קיים.
   if (isTzuratHiddenPath(path)) {
