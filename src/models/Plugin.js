@@ -87,6 +87,8 @@ const PluginSchema = new mongoose.Schema(
     verifiedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     // הצהרת המפתח (חובה בטופס ההעלאה): תוכן תורני שנכתב או נוצר בבינה מלאכותית. מנהל רשאי לתקן.
     aiTorahContent: { type: Boolean, default: false },
+    // מנהל קבע את aiTorahContent — מכאן עריכה של המפתח אינה משנה אותו (אחרת הנקודה האדומה הייתה בידיו)
+    aiTorahContentSetByAdmin: { type: Boolean, default: false },
 
     // מידע על ההגשה האחרונה ועדכונים ממתינים
     submissionType: {

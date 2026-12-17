@@ -97,7 +97,10 @@ test('עדכון של מנהל: בוליאניים בלבד; אימות רושם
   assert.deepEqual(parsePluginMarksUpdate({ isVerified: false }, { userId: 'admin1', now }), {
     set: { isVerified: false, verifiedAt: null, verifiedBy: null }
   })
-  assert.deepEqual(parsePluginMarksUpdate({ aiTorahContent: true }, { userId: 'admin1', now }), { set: { aiTorahContent: true } })
+  // קביעה של מנהל נעולה מפני עריכת המפתח (aiTorahContentSetByAdmin)
+  assert.deepEqual(parsePluginMarksUpdate({ aiTorahContent: true }, { userId: 'admin1', now }), {
+    set: { aiTorahContent: true, aiTorahContentSetByAdmin: true }
+  })
   assert.ok(parsePluginMarksUpdate({ isVerified: 'true' }).error)
   assert.ok(parsePluginMarksUpdate({ aiTorahContent: 1 }).error)
   assert.ok(parsePluginMarksUpdate({}).error)

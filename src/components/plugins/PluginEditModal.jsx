@@ -319,7 +319,8 @@ export default function PluginEditModal({ plugin, endpoint, onClose, onSuccess }
       data.append('requiresNetwork', formData.requiresNetwork ? 'true' : 'false')
       data.append('tags', JSON.stringify(normalizeTagList(formData.tags)))
       data.append('homepage', formData.homepage)
-      data.append('aiTorahContent', aiTorahContent ? 'true' : 'false')
+      // נעולה (מנהל קבע) — לא נשלחת; השרת מתעלם ממנה ממילא
+      if (!plugin.aiTorahContentLocked) data.append('aiTorahContent', aiTorahContent ? 'true' : 'false')
       if (plugin.serviceEnabled && requiresService) data.append('requiresService', 'true')
 
       if (pluginFile) {
@@ -461,7 +462,7 @@ export default function PluginEditModal({ plugin, endpoint, onClose, onSuccess }
               {...fieldA11yProps('edit-description', { required: true })}
             />
           </FormField>
-          <AiTorahContentQuestion id="edit-ai-torah-content" value={aiTorahContent} onChange={setAiTorahContent} />
+          <AiTorahContentQuestion id="edit-ai-torah-content" value={aiTorahContent} onChange={setAiTorahContent} locked={plugin.aiTorahContentLocked === true} />
         </EditSection>
 
         <EditSection id="edit-section-tags" title="תגיות">

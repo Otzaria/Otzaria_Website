@@ -13,17 +13,20 @@ const OPTIONS = [
  * value=null — טרם נענתה (בהעלאה חדשה אין ברירת מחדל: המפתח בוחר במפורש).
  * תוסף שלא אומת ושהתשובה בו "כן" — מסומן בנקודה אדומה בחנות ובאוצריא.
  */
-export default function AiTorahContentQuestion({ id, value, onChange, error }: {
+export default function AiTorahContentQuestion({ id, value, onChange, error, locked = false }: {
   id: string
   value: boolean | null
   onChange: (value: boolean) => void
   error?: string | null
+  /** מנהל קבע את התשובה — מוצגת ואינה ניתנת לשינוי */
+  locked?: boolean
 }) {
   const hintId = `${id}-hint`
   return (
     <fieldset
       id={id}
       tabIndex={-1}
+      disabled={locked}
       aria-describedby={[hintId, error && `${id}-error`].filter(Boolean).join(' ')}
       className="outline-none"
     >
@@ -32,14 +35,15 @@ export default function AiTorahContentQuestion({ id, value, onChange, error }: {
         <RequiredMark />
       </legend>
       <p id={hintId} className="mb-3 text-body-sm text-on-surface-variant">
-        תוסף כזה שלא אומת בידי צוות אוצריא מסומן בחנות ובאוצריא בנקודה אדומה.
+        {locked ? 'נקבע על ידי צוות אוצריא.' : 'תוסף כזה שלא אומת בידי צוות אוצריא מסומן בחנות ובאוצריא בנקודה אדומה.'}
       </p>
       <div className="flex flex-wrap gap-2">
         {OPTIONS.map((option) => (
           <label
             key={String(option.value)}
             className={cx(
-              'flex min-h-(--touch-target) min-w-28 cursor-pointer items-center gap-3 rounded-(--radius-control) border bg-(--field-bg) px-4 py-2 text-body-md text-on-surface hover:bg-surface-selected',
+              'flex min-h-(--touch-target) min-w-28 items-center gap-3 rounded-(--radius-control) border bg-(--field-bg) px-4 py-2 text-body-md text-on-surface',
+              locked ? 'cursor-not-allowed opacity-(--button-disabled-opacity)' : 'cursor-pointer hover:bg-surface-selected',
               error ? 'border-error' : 'border-outline-variant'
             )}
           >

@@ -115,6 +115,7 @@ export function parsePluginMarksUpdate(body, { userId, now = new Date() } = {}) 
   if ('aiTorahContent' in body) {
     if (typeof body.aiTorahContent !== 'boolean') return { error: 'aiTorahContent חייב להיות true או false.' }
     set.aiTorahContent = body.aiTorahContent
+    set.aiTorahContentSetByAdmin = true
   }
   if (Object.keys(set).length === 0) return { error: 'לא נשלח שינוי.' }
   return { set }
