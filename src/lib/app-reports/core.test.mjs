@@ -210,6 +210,39 @@ test('תא בטבלה: קו נטוי הפוך לפני קו אנכי אינו ש
   assert.match(cells[2], /win \\\| 11 \| x/);
 });
 
+test('גרסת ספרייה: מהשדה, ובלעדיו מהאבחון של גרסה ישנה; ערך פגום לא דוחה את הדיווח', async () => {
+  const diagnostics = (version) => ({ appInfo: { library: { version } } });
+  const libraryVersion = async (over) => (await validateAppReport(manual(over))).value.libraryVersion;
+  assert.equal(await libraryVersion({ libraryVersion: ' 43 ' }), '43');
+  assert.equal(await libraryVersion({ attachments: { diagnostics: diagnostics('42') } }), '42');
+  assert.equal(await libraryVersion({ libraryVersion: '43', attachments: { diagnostics: diagnostics('42') } }), '43');
+  assert.equal(await libraryVersion({}), '');
+  assert.equal(await libraryVersion({ attachments: undefined }), '');
+  for (const bad of [43, { v: 1 }, '', 'x'.repeat(51)]) {
+    const r = await validateAppReport(manual({ libraryVersion: bad, attachments: { diagnostics: diagnostics(7) } }));
+    assert.equal(r.ok, true);
+    assert.equal(r.value.libraryVersion, '');
+  }
+  assert.equal(await libraryVersion({ libraryVersion: 7, attachments: { diagnostics: diagnostics('42') } }), '42');
+  assert.equal(await libraryVersion({ attachments: { diagnostics: { appInfo: 'x' } } }), '');
+});
+
+test('גרסת ספרייה: הטביעה לא משתנה, ולכן דיווח שנשלח שוב מגרסה ישנה עדיין מזוהה ככפול', async () => {
+  const without = (await validateAppReport(manual())).value;
+  const withVersion = (await validateAppReport(manual({ libraryVersion: '43' }))).value;
+  assert.equal(computeContentHash(withVersion), computeContentHash(without));
+});
+
+test('גרסת ספרייה בטבלה: שורה רק כשהיא ידועה, בכל שלושת סוגי הטקסט', async () => {
+  const value = (await validateAppReport(manual({ libraryVersion: '43|x' }))).value;
+  const row = (text) => text.split('\n').find((l) => l.startsWith('| גרסת ספרייה'));
+  assert.equal(row(buildIssueBody({ ...value, signatureHash: null })), '| גרסת ספרייה | 43\\|x |');
+  assert.ok(row(buildMergeComment(value)));
+  const old = { ...value, libraryVersion: undefined };
+  assert.equal(row(buildIssueBody({ ...old, signatureHash: null })), undefined);
+  assert.equal(row(buildMergeComment({ ...old, libraryVersion: '' })), undefined);
+});
+
 // ---------------------------------------------------------------- merge decision
 
 test('החלטת איחוד: issue פתוח → תגובה; רק סגורים → חדש עם הקודם האחרון; כלום → חדש', () => {

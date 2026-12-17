@@ -71,7 +71,8 @@ export async function getTriageMaterial(reportId) {
     // המוצר ששלח את הדיווח, גם אם ה-issue שלו הועבר מאז לריפו של מוצר אחר
     reportId: doc.reportId, product: originProductOf(doc), type: doc.type, trigger: doc.trigger, title: doc.title,
     description: doc.description || '', stepsToReproduce: doc.stepsToReproduce || '', appVersion: doc.appVersion,
-    platform: doc.platform, osVersion: doc.osVersion, arch: doc.arch, signature: doc.signature || null,
+    platform: doc.platform, osVersion: doc.osVersion, arch: doc.arch, libraryVersion: doc.libraryVersion || '',
+    signature: doc.signature || null,
     createdAt: doc.createdAt, canContact: Boolean(doc.reporterEmail && !doc.unsubscribed),
     triage: { state: t.state ?? null, runs: t.runs || 1, lateDecidedAt: t.lateDecidedAt ?? null },
     issueNumber: t.state === 'held' ? null : doc.issueNumber ?? null,
