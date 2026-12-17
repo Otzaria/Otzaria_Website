@@ -66,13 +66,13 @@ describe("PUT /api/admin/plugins/[id]/verification", () => {
   });
 
   it("ביטול אימות ותיקון ההצהרה — רק השדות שנשלחו", async () => {
-    mockUpdated({ _id: ID, name: "מילון", isVerified: false, verifiedAt: null, verifiedBy: null, aiTorahContent: true });
+    mockUpdated({ _id: ID, name: "מילון", isVerified: false, verifiedAt: null, verifiedBy: null, aiTorahContent: true, aiTorahContentSetByAdmin: true });
     await put({ isVerified: false, aiTorahContent: true });
-    expect(m.findOneAndUpdate.mock.calls[0][1].$set).toEqual({ isVerified: false, verifiedAt: null, verifiedBy: null, aiTorahContent: true });
+    expect(m.findOneAndUpdate.mock.calls[0][1].$set).toEqual({ isVerified: false, verifiedAt: null, verifiedBy: null, aiTorahContent: true, aiTorahContentSetByAdmin: true });
 
     m.findOneAndUpdate.mockClear();
     await put({ aiTorahContent: false });
-    expect(m.findOneAndUpdate.mock.calls[0][1].$set).toEqual({ aiTorahContent: false });
+    expect(m.findOneAndUpdate.mock.calls[0][1].$set).toEqual({ aiTorahContent: false, aiTorahContentSetByAdmin: true });
   });
 
   it("400 לגוף לא תקין, 404 למזהה לא תקין או לתוסף שאינו קיים", async () => {

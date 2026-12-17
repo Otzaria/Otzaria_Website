@@ -199,6 +199,8 @@ export async function GET(request, { params }, { asOwner = false } = {}) {
     return NextResponse.json({
       ...buildEditResponse(access.plugin, source),
       ...blocked,
+      // שאלת התוכן התורני נעולה למפתח אחרי שמנהל קבע אותה
+      aiTorahContentLocked: access.plugin.aiTorahContentSetByAdmin === true && !access.isAdmin,
       serviceEnabled: !isServicePlugin(access.plugin) && !serviceConversionError(access.plugin)
     })
   } catch (error) {
@@ -605,9 +607,12 @@ export async function PUT(request, { params }, { asOwner = false } = {}) {
       plugin.image = nextPluginData.image || { ext: null, contentType: null }
       plugin.screenshots = nextPluginData.screenshots
       // הצהרת התוכן התורני מבינה מלאכותית — רק כשנשלחה (ה-Action של הוולידטור אינו שולח אותה).
-      // isVerified אינו נקרא מהטופס: עריכה, גם של המפתח, לא קובעת ולא מאפסת אותו.
+      // ערך שמנהל קבע נעול מפני המפתח. isVerified אינו נקרא מהטופס: עריכה לא קובעת ולא מאפסת אותו.
       const aiTorahContent = readYesNoFormValue(formData.get('aiTorahContent'))
-      if (aiTorahContent !== null) plugin.aiTorahContent = aiTorahContent
+      if (aiTorahContent !== null && (isAdmin || !plugin.aiTorahContentSetByAdmin)) {
+        plugin.aiTorahContent = aiTorahContent
+        if (isAdmin) plugin.aiTorahContentSetByAdmin = true
+      }
       plugin.pendingUpdate = null
       plugin.pendingChangeSummary = []
       // מנהל שעורך ישירות לא מחליף את המעלה המקורי
