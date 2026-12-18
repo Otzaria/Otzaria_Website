@@ -283,3 +283,39 @@ test('org issue fields (Priority, Effort) are org-level: one id, options validat
   throwsCode(() => buildConfig({ issueFields: { priority: { id: 'PVTSSF_x' } }, projects: { issues: { number: 2 } } }), 'wrong_id_kind')
   throwsCode(() => buildConfig({ issueFields: { priority: { options: { High: 'PVT_x' } } }, projects: { issues: { number: 2 } } }), 'wrong_id_kind')
 })
+
+
+test('unknown project keys and inherited field/option names never resolve to ids', () => {
+  const cfg = loadProjectsConfig({})
+  const reg = buildRegistry(cfg, { issues: liveNode('PVT_one', 'PVTSSF_one', 'cc') })
+  for (const key of ['typo', 'constructor', '__proto__']) {
+    throwsCode(() => reg.projectId(key), 'unknown_project')
+    throwsCode(() => reg.fieldId('issues', key), 'field_missing')
+    throwsCode(() => reg.optionId('issues', 'status', key), 'option_missing')
+    throwsCode(() => fieldValueFragment(cfg, 'issues', [key]), 'unknown_field')
+    throwsCode(() => projectForKind(cfg, key), 'unknown_kind')
+  }
+  throwsCode(() => buildConfig({ projects: { issues: { number: 2, fields: JSON.parse('{"__proto__": {}}') } } }), 'unknown_field')
+})
+
+test('option dictionaries preserve legal names such as __proto__', () => {
+  const cfg = buildConfig({ projects: { issues: { number: 2, fields: {
+    status: { options: JSON.parse('{"__proto__":"1234abcd"}') },
+  } } } })
+  assert.equal(cfg.projects.issues.fields.status.options.__proto__, '1234abcd')
+})
+
+test('a pinned project id must be present to select a project row', () => {
+  const cfg = buildConfig({ projects: { issues: { number: 2, id: 'PVT_real' } } })
+  assert.equal(findProjectItem(cfg, node({ id: 'PVTI_1', project: { number: 2, owner } }), 'issue'), null)
+})
+
+test('malformed JSON shapes and organization field names produce config errors', () => {
+  for (const raw of [null, [], { projects: [] }, { projects: { issues: [] } },
+    { projects: { issues: { number: 2, accepts: 'issue' } } },
+    { projects: { issues: { number: 2, fields: { status: 'Status' } } } },
+    { projects: { issues: { number: 2, fields: { status: { options: [] } } } } },
+    { projects: { issues: { number: 2 } }, issueFields: { priority: 'Priority' } },
+  ]) throwsCode(() => loadProjectsConfig({ OTZ_PROJECTS_CONFIG: JSON.stringify(raw) }), 'invalid_config')
+  throwsCode(() => buildConfig({ projects: { issues: { number: 2 } }, issueFields: { priority: { name: '' } } }), 'invalid_field_name')
+})
