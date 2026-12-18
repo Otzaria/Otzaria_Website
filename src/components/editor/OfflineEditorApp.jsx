@@ -177,12 +177,14 @@ export default function OfflineEditorApp() {
       <Button
         icon="folder_open"
         variant="ghost"
+        size="sm"
         onClick={handleOpenClick}
         label="פתח קובץ"
       />
       <Button
         icon={SUPPORTS_FILE_PICKERS ? 'save' : 'download'}
         variant="primary"
+        size="sm"
         onClick={() => handleSaveToLocalFile(latestContentRef.current)}
         label={hasUnsavedChanges ? 'שמור קובץ *' : 'שמור קובץ'}
         title={SUPPORTS_FILE_PICKERS
@@ -193,6 +195,7 @@ export default function OfflineEditorApp() {
         <Button
           icon="content_copy"
           variant="ghost"
+          size="sm"
           onClick={() => handleSaveToLocalFile(latestContentRef.current, { saveAs: true })}
           label="שמור בשם"
           title="שמירה בשם אחר או במקום אחר"
@@ -206,8 +209,10 @@ export default function OfflineEditorApp() {
     ? lastSavedAt.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })
     : null;
   const headerEnd = (
-    <div className="text-sm text-on-surface-variant font-medium">
-      מצב עבודה אופליין{savedTime && ` · נשמר ב־${savedTime}`}
+    // הכיתוב "מצב עבודה אופליין" רק במסך רחב: במסך 14" הוא שבר את הכותרת המכווצת לשתי שורות
+    <div className="text-sm text-on-surface-variant font-medium whitespace-nowrap">
+      <span className="hidden 2xl:inline">מצב עבודה אופליין{savedTime && ' · '}</span>
+      {savedTime && `נשמר ב־${savedTime}`}
     </div>
   );
 
