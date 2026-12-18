@@ -294,6 +294,7 @@ test('כפול עם מידע חדש: לא נפתח, והפענוח נכתב פע
   assert.equal(await requestRetriage(body.reportId, deps()), true);
   assert.equal((await AppReport.findOne({ reportId: body.reportId }).lean()).triage.commentOnLink, false);
   assert.equal((await getTriageMaterial(body.reportId)).triage.linkedIssue, orig.body.issueNumber);
+  assert.equal((await AppReport.findOne({ reportId: body.reportId }).lean()).triage.linkedIssueRepo, 'Otzaria/otzaria');
   await applyTriageDecision(body.reportId, decision({ verdict: 'duplicate', summary: 'המדווח השיב.', linkIssue: orig.body.issueNumber, commentOnLink: true, runs: 2 }), deps());
   assert.equal(await requestRetriage(body.reportId, deps()), true);
   await applyTriageDecision(body.reportId, decision({ verdict: 'duplicate', linkIssue: orig.body.issueNumber, runs: 3 }), deps());
