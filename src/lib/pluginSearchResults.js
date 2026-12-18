@@ -31,9 +31,9 @@ export async function runPluginSearch({ query, limit, offset, status = null, tag
     results = results.filter(({ doc }) => hasCompatibleVersion(doc, appVersion))
   }
   // כמה תוצאות בכל מדור (לפני סינון המדור) — כדי שהמדור השני יראה שיש בו תוצאות
-  const sectionTotals = countBySection(results.map(({ doc }) => doc))
+  const sectionTotals = countBySection(results.map(({ doc }) => doc), appVersion)
   if (section) {
-    results = results.filter(({ doc }) => isInPluginSection(doc, section))
+    results = results.filter(({ doc }) => isInPluginSection(doc, section, appVersion))
   }
 
   const total = results.length

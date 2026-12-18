@@ -70,6 +70,7 @@ export function trustMarksState(plugin) {
   return {
     isVerified: plugin?.isVerified === true,
     aiTorahContent: plugin?.aiTorahContent === true,
+    aiTorahContentSetByAdmin: plugin?.aiTorahContentSetByAdmin === true,
     artifacts: artifactsKey(plugin?.verifiedArtifacts),
     // יציאה מבדיקת העדכונים או חזרה אליה (השהיה, אישור) — האפליקציה מקבלת אז רק אסימון חדש ממש
     listed: isPubliclyListed(plugin),
@@ -86,6 +87,7 @@ export function settleTrustMarks(before, plugin, now = new Date()) {
   const after = { ...trustMarksState(plugin), isVerified }
   const changed = before.isVerified !== after.isVerified ||
     before.aiTorahContent !== after.aiTorahContent ||
+    before.aiTorahContentSetByAdmin !== after.aiTorahContentSetByAdmin ||
     before.artifacts !== after.artifacts ||
     before.listed !== after.listed
   return changed ? { isVerified, trustMarksUpdatedAt: nextTrustMarksUpdatedAt(before.iat, now) } : { isVerified }

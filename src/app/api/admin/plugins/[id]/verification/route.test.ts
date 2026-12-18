@@ -106,11 +106,12 @@ describe("PUT /api/admin/plugins/[id]/verification", () => {
       trustMarksUpdatedAt: expect.any(Date),
     });
 
-    // אותו ערך — רק נעילה מפני המפתח, בלי עדכון trustMarksUpdatedAt (האסימון נשאר זהה)
+    // גם נעילה באותו ערך מבטלת בקשות עריכה שקראו את המצב הקודם.
     m.findOneAndUpdate.mockClear();
     mockCurrent(live());
     await put({ aiTorahContent: false });
-    expect(m.findOneAndUpdate.mock.calls[0][1].$set).toEqual({ aiTorahContentSetByAdmin: true });
+    expect(m.findOneAndUpdate.mock.calls[0][1].$set).toEqual({ aiTorahContentSetByAdmin: true, trustMarksUpdatedAt: expect.any(Date) });
+    expect(m.findOneAndUpdate.mock.calls[0][1].$set.trustMarksUpdatedAt.getTime()).toBeGreaterThan(T0.getTime());
   });
 
   it("אימות חוזר של אותו קובץ — בלי כתיבה ובלי רענון", async () => {

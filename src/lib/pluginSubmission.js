@@ -3,7 +3,8 @@ import { buildVersionEntries } from './pluginCompatibility'
 import { ratingFieldsForPublic } from './pluginRating'
 import { TAG_MAX_COUNT, TAG_MAX_LENGTH, normalizeTagList } from './pluginTags.js'
 import { pluginMarkFields } from './pluginSections.js'
-import { pluginTrustToken } from './pluginTrustToken.js'
+import { pluginTrustToken, pluginArtifactTrustToken } from './pluginTrustToken.js'
+import { artifactForVersion, isArtifactVerified } from './pluginVerifiedArtifacts.js'
 
 export const PLUGIN_LIMITS = {
   // שם התוסף מוצג בראש לשונית התוסף ב"כלים" — מעבר ל-14 תווים גולש מהכרטיסייה.
@@ -142,6 +143,8 @@ function buildVersionsList(plugin) {
     requiresNetwork: entry.requiresNetwork,
     pluginFileSize: entry.pluginFileSize,
     sha256: entry.sha256,
+    isVerified: isArtifactVerified(plugin, artifactForVersion(plugin, entry.version)),
+    trustToken: pluginArtifactTrustToken(plugin, entry.version),
     downloadUrl: entry.downloadUrl,
     releasedAt: entry.releasedAt,
     supportsDirectInstall: entry.supportsDirectInstall,

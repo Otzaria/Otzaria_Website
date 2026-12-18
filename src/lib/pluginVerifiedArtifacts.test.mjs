@@ -126,13 +126,15 @@ test('ביטול: כל הגרסאות יוצאות מהרשימה, iat עולה;
   assert.deepEqual(planTrustMarksUpdate(plugin(), { isVerified: false }).set, {})
 })
 
-test('הצהרת התוכן התורני: שינוי מעלה iat; אותו ערך רק נועל מפני המפתח', () => {
+test('הצהרת התוכן התורני: שינוי או נעילה מעלים iat', () => {
   const changed = planTrustMarksUpdate(plugin(), { aiTorahContent: true }, { now: NOW }).set
   assert.equal(changed.aiTorahContent, true)
   assert.equal(changed.aiTorahContentSetByAdmin, true)
   assert.ok(changed.trustMarksUpdatedAt)
   const same = planTrustMarksUpdate(plugin(), { aiTorahContent: false }, { now: NOW }).set
-  assert.deepEqual(same, { aiTorahContentSetByAdmin: true })
+  assert.equal(same.aiTorahContentSetByAdmin, true)
+  assert.ok(sec(same.trustMarksUpdatedAt) > sec(T0))
+  assert.deepEqual(planTrustMarksUpdate(plugin({ aiTorahContentSetByAdmin: true }), { aiTorahContent: false }).set, {})
 })
 
 test('החלפת הקובץ של תוסף מאומת: לא מאומת עוד, iat עולה; העברת האימות — נשאר מאומת', () => {
@@ -161,4 +163,11 @@ test('החלפת הקובץ של תוסף מאומת: לא מאומת עוד, ia
 test('עריכה שאינה נוגעת בקובץ או בסימנים — iat לא זז', () => {
   const live = plugin({ isVerified: true, verifiedArtifacts: [{ version: '2.0.0', sha256: SHA_B }] })
   assert.deepEqual(settleTrustMarks(trustMarksState(live), { ...live, description: 'אחר' }, NOW), { isVerified: true })
+})
+
+test('נעילת אותה הצהרה מבטלת כתיבות מפתח שכבר החלו', () => {
+  const current = plugin()
+  const locked = { ...current, aiTorahContentSetByAdmin: true }
+  const settled = settleTrustMarks(trustMarksState(current), locked, T0)
+  assert.equal(sec(settled.trustMarksUpdatedAt), sec(T0) + 1)
 })

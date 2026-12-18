@@ -49,7 +49,7 @@ export async function GET(request, { params }) {
     }
 
     const pluginsById = await fetchPublicPluginsByIds(category.pluginIds || [])
-    let ordered = orderCategoryPlugins(category, pluginsById).filter((plugin) => isInPluginSection(plugin, section))
+    let ordered = orderCategoryPlugins(category, pluginsById).filter((plugin) => isInPluginSection(plugin, section, appVersion))
     // סינון תאימות לפני העימוד, כדי ש-total והעמוד ישקפו את מה שיוחזר בפועל
     if (appVersion) {
       ordered = ordered.filter((plugin) => hasCompatibleVersion(plugin, appVersion))

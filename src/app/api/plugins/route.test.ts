@@ -49,6 +49,27 @@ describe("GET /api/plugins — section", () => {
     expect(m.find.mock.calls[1][0]).toEqual({ isApproved: true, isVerified: { $ne: true } });
   });
 
+  it("appVersion מסנן את המדור לפי הארכיון התואם, לפני בניית התשובה", async () => {
+    const oldSha = "b".repeat(64);
+    m.docs = [doc("a", {
+      version: "2.0.0", compatibleWith: "1.0.0", isVerified: true,
+      pluginFileSha256: "a".repeat(64),
+      verifiedArtifacts: [{ version: "2.0.0", sha256: "a".repeat(64) }],
+      versions: [{ version: "1.0.0", compatibleWith: "0.9.90", pluginFileSha256: oldSha }],
+    }), doc("b", {
+      version: "2.0.0", compatibleWith: "1.0.0", isVerified: false,
+      verifiedArtifacts: [{ version: "1.0.0", sha256: oldSha }],
+      versions: [{ version: "1.0.0", compatibleWith: "0.9.90", pluginFileSha256: oldSha }],
+    })];
+    const verified = await (await get("?section=verified&appVersion=0.9.95")).json();
+    expect(verified.map((p: { id: string }) => p.id)).toEqual(["b"]);
+    expect(verified[0]).toMatchObject({ version: "1.0.0", isVerified: true, sha256: oldSha });
+    expect(m.find.mock.calls[0][0]).not.toHaveProperty("isVerified");
+    const independent = await (await get("?section=independent&appVersion=0.9.95")).json();
+    expect(independent.map((p: { id: string }) => p.id)).toEqual(["a"]);
+    expect(independent[0].isVerified).toBe(false);
+  });
+
   it("section לא מוכר — 400, בלי שאילתה", async () => {
     expect((await get("?section=all")).status).toBe(400);
     expect(m.find).not.toHaveBeenCalled();

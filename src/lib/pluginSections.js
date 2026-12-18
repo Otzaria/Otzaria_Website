@@ -5,6 +5,9 @@
 // מוצהר בידי המפתח ונערך בידי מנהל) — לא ה-manifest של התוסף. אותם שמות שדות, פרמטרים
 // וטקסטים נצרכים גם באפליקציה ובתוסף החנות שבתוכה, ולכן אין לשנותם בלי לתאם איתם.
 
+import { resolveCompatibleVersion } from './pluginCompatibility.js'
+import { isArtifactVerified } from './pluginVerifiedArtifacts.js'
+
 export const PLUGIN_SECTIONS = ['verified', 'independent']
 export const DEFAULT_PLUGIN_SECTION = 'verified'
 export const PLUGIN_SECTION_PARAM = 'section'
@@ -65,13 +68,16 @@ export function pluginMarkFields(plugin) {
   }
 }
 
-export function pluginSectionOf(plugin) {
-  return plugin?.isVerified === true ? 'verified' : 'independent'
+export function pluginSectionOf(plugin, appVersion = null) {
+  const verified = appVersion
+    ? isArtifactVerified(plugin, resolveCompatibleVersion(plugin, appVersion))
+    : plugin?.isVerified === true
+  return verified ? 'verified' : 'independent'
 }
 
 /** section=null → כל תוסף נכלל */
-export function isInPluginSection(plugin, section) {
-  return !section || pluginSectionOf(plugin) === section
+export function isInPluginSection(plugin, section, appVersion = null) {
+  return !section || pluginSectionOf(plugin, appVersion) === section
 }
 
 /**
@@ -148,8 +154,8 @@ export function presentDotKinds(plugins) {
 }
 
 /** מספר התוספים בכל מדור */
-export function countBySection(plugins) {
+export function countBySection(plugins, appVersion = null) {
   const counts = { verified: 0, independent: 0 }
-  for (const plugin of plugins || []) counts[pluginSectionOf(plugin)] += 1
+  for (const plugin of plugins || []) counts[pluginSectionOf(plugin, appVersion)] += 1
   return counts
 }

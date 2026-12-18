@@ -94,7 +94,7 @@ export default function PluginSearchClient({ initialQuery, initialSection = 'ver
 
   // שינוי בתיבה: ביטול מיידי של בקשה באוויר (שתשובתה כבר לא רלוונטית);
   // ריקון מנקה את התוצאות מיד, שינוי אמיתי מדליק מצב "מחפש"
-  const handleInputChange = (next: string) => {
+  const handleInputChange = (next: string, { fromHistory = false } = {}) => {
     setInputValue(next)
     const nextTrimmed = next.trim()
     currentQueryRef.current = nextTrimmed
@@ -108,7 +108,7 @@ export default function PluginSearchClient({ initialQuery, initialSection = 'ver
       setExecutedQuery('')
       setSearching(false)
       setSectionTotals(undefined)
-      replaceUrl(searchPageUrl('', section))
+      if (!fromHistory) replaceUrl(searchPageUrl('', section))
     } else if (nextTrimmed !== trimmedInput) {
       setSearching(true)
     }
@@ -121,12 +121,17 @@ export default function PluginSearchClient({ initialQuery, initialSection = 'ver
     abortRef.current?.abort()
     immediateRef.current = true
     setSection(next)
+    setResults([])
     if (!fromHistory) window.history.pushState(null, '', searchPageUrl(trimmedInput, next))
     if (trimmedInput) setSearching(true)
   }
 
   useEffect(() => {
-    const onPopState = () => changeSection(readUrlSection(), { fromHistory: true })
+    const onPopState = () => {
+      immediateRef.current = true
+      handleInputChange(new URLSearchParams(window.location.search).get('q') || '', { fromHistory: true })
+      changeSection(readUrlSection(), { fromHistory: true })
+    }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
   })
