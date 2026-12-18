@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { applyRuleOps, booksPerRule, compileRules, deriveCatalog, derivedOwners, prepareBooks } from '@/lib/acronyms/aliasRules'
+import { APP_ONLY_KINDS, applyRuleOps, booksPerRule, compileRules, deriveCatalog, derivedOwners, prepareBooks } from '@/lib/acronyms/aliasRules'
 import { isRuleOp } from '@/lib/acronyms/changes'
 
 const EMPTY = new Map()
@@ -30,7 +30,8 @@ export default function useRuleCatalog(books, rules, basket) {
       }
       const master = masterCache.current.value
       const effectiveRules = applyRuleOps(rules, ruleOps)
-      const effective = ruleOps.length ? deriveCatalog(input, compileRules(effectiveRules)) : master
+      const effective = ruleOps.some((op) => !APP_ONLY_KINDS.has(op.kind))
+        ? deriveCatalog(input, compileRules(effectiveRules)) : master
       setResult({ master, effective, effectiveRules, owners: derivedOwners(effective), perRule: booksPerRule(master), prepared: input })
     }, 0)
     return () => clearTimeout(timer)

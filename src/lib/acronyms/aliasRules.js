@@ -362,5 +362,7 @@ export function literalAliasWarnings(alias, ownTitle, { titlesByKey, owners, der
  * @param {{type:'rule-add'|'rule-remove', kind:string, pattern:string, replacement:string}} op
  */
 export function previewRuleOp(prepared, currentRules, currentCatalog, op) {
+  // App-only rules cannot change this catalog; avoid deriving every book again.
+  if (APP_ONLY_KINDS.has(op.kind)) return []
   return diffCatalogs(currentCatalog, deriveCatalog(prepared, compileRules(applyRuleOps(currentRules, [op]))))
 }

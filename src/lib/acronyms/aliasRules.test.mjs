@@ -66,6 +66,15 @@ test('unknown kinds are ignored', () => {
   assert.deepEqual(derivedAliases('תוספות על ברכות', rules), [])
 })
 
+test('category previews do not traverse the book catalog', () => {
+  const prepared = { [Symbol.iterator]() { throw new Error('catalog must not be traversed') } }
+  for (const type of ['rule-add', 'rule-remove']) {
+    assert.deepEqual(previewRuleOp(prepared, [], new Map(), {
+      type, kind: 'category', pattern: 'תלמוד בבלי', replacement: 'תלמוד בבלי',
+    }), [])
+  }
+})
+
 test('invalid rows are skipped like the app does: empty pattern, empty required replacement', () => {
   const rules = compileRules(rows(['phrase', 'תוספות'], ['collective', 'רמבם על משנה'], ['section', 'ברכות'], ['phrase', '', 'תוס'], ['after_al', '']))
   assert.equal(rules.size, 0)
