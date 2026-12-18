@@ -3,6 +3,7 @@
 import { Fragment, type ReactNode } from 'react'
 import FormField from '@/components/plugins/form/FormField'
 import FormNote from '@/components/plugins/form/FormNote'
+import AiTorahContentQuestion from '@/components/plugins/form/AiTorahContentQuestion'
 import { fieldA11yProps, fieldClasses } from '@/components/ui/fieldStyles'
 import ManifestSummary from './ManifestSummary'
 import UploadStep from './UploadStep'
@@ -14,7 +15,7 @@ function ManifestKey({ children }: { children: ReactNode }) {
 
 const MANIFEST_KEYS = ['name', 'author', 'description', 'version', 'stability', 'minAppVersion']
 
-/** שלב 2 — מידע בסיסי: מה נלקח מה-manifest (ומה זוהה בפועל), והתיאור המלא */
+/** שלב 2 — מידע בסיסי: מה נלקח מה-manifest (ומה זוהה בפועל), התיאור המלא ושאלת התוכן התורני */
 export default function UploadDetailsStep({ form, step }: { form: UploadPluginForm; step: number }) {
   const id = UPLOAD_FIELD_IDS.description
   const error = form.fieldErrors.description
@@ -50,6 +51,13 @@ export default function UploadDetailsStep({ form, step }: { form: UploadPluginFo
           {...fieldA11yProps(id, { required: true, error })}
         />
       </FormField>
+
+      <AiTorahContentQuestion
+        id={UPLOAD_FIELD_IDS.aiTorahContent}
+        value={form.aiTorahContent}
+        onChange={form.setAiTorahContent}
+        error={form.fieldErrors.aiTorahContent}
+      />
     </UploadStep>
   )
 }

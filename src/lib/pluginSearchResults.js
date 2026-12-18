@@ -7,13 +7,15 @@ import { getCategoriesForPlugins } from '@/lib/pluginStore'
 import { formatPluginForPublic } from '@/lib/pluginSubmission'
 import { ALLOWED_PLUGIN_STATUSES } from '@/lib/pluginStatus'
 import { hasCompatibleVersion, resolveForAppVersion } from '@/lib/pluginCompatibility'
+import { countBySection, isInPluginSection } from '@/lib/pluginSections'
 
 export const MAX_PLUGIN_SEARCH_QUERY_LENGTH = 120
 
 // דירוג: רלוונטיות טקסטואלית (שם > תגיות > תיאור קצר > מפתח > תיאור) משוקללת
 // בפופולריות והצמדה. ראו docs/PLUGIN_STORE_REDESIGN_PLAN.md פרק 8.
-// דורש dbConnect() קודם (בניית האינדקס שולפת מה-DB).
-export async function runPluginSearch({ query, limit, offset, status = null, tag = null, appVersion = null }) {
+// דורש dbConnect() קודם (בניית האינדקס שולפת מה-DB). section — מדור החנות (null = כל התוספים).
+/** @param {{ query: string, limit: number, offset: number, status?: string | null, tag?: string | null, appVersion?: string | null, section?: string | null }} options */
+export async function runPluginSearch({ query, limit, offset, status = null, tag = null, appVersion = null, section = null }) {
   let { results, relaxed } = await searchPlugins(query)
 
   // סינונים אופציונליים — אחרי החיפוש, על המסמכים עצמם
@@ -28,6 +30,11 @@ export async function runPluginSearch({ query, limit, offset, status = null, tag
   if (appVersion) {
     results = results.filter(({ doc }) => hasCompatibleVersion(doc, appVersion))
   }
+  // כמה תוצאות בכל מדור (לפני סינון המדור) — כדי שהמדור השני יראה שיש בו תוצאות
+  const sectionTotals = countBySection(results.map(({ doc }) => doc), appVersion)
+  if (section) {
+    results = results.filter(({ doc }) => isInPluginSection(doc, section, appVersion))
+  }
 
   const total = results.length
   const page = results.slice(offset, offset + limit)
@@ -39,6 +46,7 @@ export async function runPluginSearch({ query, limit, offset, status = null, tag
     query,
     total,
     relaxed,
+    sectionTotals,
     // resolveForAppVersion לא יחזיר null כאן — הסינון למעלה כבר הבטיח תאימות
     results: page.map(({ doc, score, matchedFields }) => ({
       ...resolveForAppVersion(

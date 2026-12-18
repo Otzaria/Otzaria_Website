@@ -64,7 +64,7 @@ describe('readManifestFields / validateUploadManifest', () => {
 })
 
 describe('validateUploadSubmission', () => {
-  const base = { formData: FILLED, hasPluginFile: true, screenshotCount: 1, reportsConsent: true }
+  const base = { formData: FILLED, hasPluginFile: true, screenshotCount: 1, reportsConsent: true, aiTorahContent: false }
 
   it('הכול תקין — null', () => {
     expect(validateUploadSubmission(base)).toBeNull()
@@ -82,8 +82,15 @@ describe('validateUploadSubmission', () => {
       .toEqual({ field: 'screenshots', message: 'חובה לצרף לפחות צילום מסך אחד. ללא צילום מסך התוסף יידחה' })
     expect(validateUploadSubmission({ ...base, formData: { ...FILLED, status: 'x' as never } }))
       .toEqual({ field: null, message: 'סטטוס לא תקין' })
+    expect(validateUploadSubmission({ ...base, aiTorahContent: null }))
+      .toEqual({ field: 'aiTorahContent', message: 'יש לענות אם התוסף כולל תוכן תורני שנכתב בבינה מלאכותית' })
     expect(validateUploadSubmission({ ...base, reportsConsent: false }))
       .toEqual({ field: 'reportsConsent', message: 'יש לאשר קבלת דיווחים ממשתמשים למייל שלך' })
+  })
+
+  it('שאלת התוכן התורני: "כן" ו"לא" שתיהן תשובות תקינות', () => {
+    expect(validateUploadSubmission({ ...base, aiTorahContent: true })).toBeNull()
+    expect(validateUploadSubmission({ ...base, aiTorahContent: false })).toBeNull()
   })
 })
 
@@ -100,6 +107,14 @@ describe('buildUploadFormData', () => {
     expect(data.get('reportsConsent')).toBe('true')
     expect(data.getAll('screenshots')).toHaveLength(2)
     expect(data.has('imageFile')).toBe(false)
+  })
+
+  it('תשובת התוכן התורני מבינה מלאכותית נשלחת כ-aiTorahContent; isVerified לעולם לא', () => {
+    const args = { formData: FILLED, pluginFile: new File(['x'], 'a.otzplugin'), imageFile: null, screenshotFiles: [] }
+    expect(buildUploadFormData({ ...args, aiTorahContent: true }).get('aiTorahContent')).toBe('true')
+    expect(buildUploadFormData({ ...args, aiTorahContent: false }).get('aiTorahContent')).toBe('false')
+    expect(buildUploadFormData(args).has('aiTorahContent')).toBe(false)
+    expect(buildUploadFormData({ ...args, aiTorahContent: true }).has('isVerified')).toBe(false)
   })
 
   it('התגיות נשלחות מנורמלות: פיצול פסיקים, גרשיים, בלי כפילויות', () => {

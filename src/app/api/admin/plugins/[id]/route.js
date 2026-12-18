@@ -34,9 +34,11 @@ import ServicePluginReview from '@/models/ServicePluginReview'
 import { ACTIVE_STATUSES } from '@/lib/servicePlugins/policy'
 import { deleteReviewFiles } from '@/lib/servicePlugins/storage'
 import { isServicePlugin, serviceBlockedBody } from '@/lib/servicePlugins/existingPaths'
+import { carryVerification, deriveIsVerified, settleTrustMarks, trustMarksState } from '@/lib/pluginVerifiedArtifacts'
 
 // PATCH /api/admin/plugins/[id]  body: { action: 'approve' | 'unapprove' | 'suspend' | 'resume' }
 // באישור נתמך גם categoryIds אופציונלי — שיבוץ התוסף לקטגוריות החנות מיד עם האישור.
+// verifyNewVersion: true — באישור עדכון של תוסף מאומת, גם הקובץ החדש מאומת. בלעדיו הקובץ החדש אינו מאומת.
 // suspend/resume: השהיית התוסף מהחנות והחזרתו (ראו src/lib/pluginVisibility.js).
 // (פעולות pin/unpin בוטלו ב-31/07/2026 — הוחלפו ב"תוספים נבחרים" ב-store-settings.)
 export async function PATCH(request, { params }) {
@@ -68,6 +70,10 @@ export async function PATCH(request, { params }) {
     plugin.$where = SUSPEND_ACTIONS.includes(action)
       ? { isApproved: true }
       : { hasService: { $ne: true } }
+    // סימני האמון לפני הפעולה: השהיה, אישור וביטול אישור משנים את הנראות בבדיקת העדכונים (iat עולה),
+    // ועדכון שמחליף קובץ אינו מאומת. השמירה מותנית ב-iat הקודם — שינוי מקביל מקבל 409.
+    const trustBefore = trustMarksState(plugin)
+    plugin.$where.trustMarksUpdatedAt = plugin.trustMarksUpdatedAt ?? null
 
     // השהיה/החזרה — מסלול קצר ונפרד מזרימת האישור
     if (SUSPEND_ACTIONS.includes(action)) {
@@ -76,6 +82,7 @@ export async function PATCH(request, { params }) {
         return badRequest(suspendError)
       }
       applySuspension(plugin, action, { userId: session.user.id, isAdmin: true })
+      Object.assign(plugin, settleTrustMarks(trustBefore, plugin))
       await plugin.save()
       invalidatePluginSearchIndex()
       revalidateNow(CACHE_TAGS.PLUGINS_PUBLIC)
@@ -108,6 +115,7 @@ export async function PATCH(request, { params }) {
         const pending = plugin.pendingUpdate
         const pluginId = plugin._id.toString()
         const pluginDir = await ensurePluginDir(pluginId)
+        const wasVerified = deriveIsVerified(plugin)
 
         // עליית גרסה ממש → מארכבים את הגרסה החיה היוצאת להיסטוריה לפני הדריסה.
         // עדכון באותה גרסה (תיקון ללא שינוי מספר) דורס ואינו נשמר בהיסטוריה.
@@ -188,12 +196,18 @@ export async function PATCH(request, { params }) {
           plugin.screenshots = pending.screenshots || []
         }
 
+        const now = new Date()
+        if (body.verifyNewVersion === true) {
+          carryVerification(plugin, { wasVerified, userId: session.user.id, now })
+        }
+
         plugin.pendingUpdate = null
         plugin.pendingChangeSummary = []
         plugin.submissionType = 'new'
         plugin.isApproved = true
         plugin.approvedBy = session.user.id
-        plugin.approvedAt = new Date()
+        plugin.approvedAt = now
+        Object.assign(plugin, settleTrustMarks(trustBefore, plugin, now))
         await plugin.save()
         await deletePendingPluginDir(pluginId).catch(() => {})
 
@@ -201,6 +215,8 @@ export async function PATCH(request, { params }) {
         approvalEmailData.version = plugin.version
         approvalEmailData.status = plugin.status
       } else {
+        plugin.isApproved = true
+        Object.assign(plugin, settleTrustMarks(trustBefore, plugin))
         await plugin.approve(session.user.id)
       }
 
@@ -240,6 +256,7 @@ export async function PATCH(request, { params }) {
       plugin.isApproved = false
       plugin.approvedBy = null
       plugin.approvedAt = null
+      Object.assign(plugin, settleTrustMarks(trustBefore, plugin))
       // מכוון: ביטול אישור אינו מסיר מקטגוריות ומהנבחרים — השיבוץ נשמר לקראת
       // אישור מחדש (ציבורית התוסף ממילא מסונן כל עוד אינו מאושר).
       await plugin.save()

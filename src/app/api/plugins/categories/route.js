@@ -2,11 +2,16 @@ import { NextResponse } from 'next/server'
 import dbConnect from '@/lib/db'
 import PluginCategory from '@/models/PluginCategory'
 import { fetchPublicPluginsByIds, orderByIds, formatCategorySummary } from '@/lib/pluginStore'
-import { serverError } from '@/lib/apiResponse'
+import { badRequest, serverError } from '@/lib/apiResponse'
+import { readPluginSectionParam, invalidPluginSectionMessage, isInPluginSection } from '@/lib/pluginSections'
 
-// GET /api/plugins/categories — רשימת הקטגוריות הגלויות עם מונה תוספים ציבוריים
-export async function GET() {
+// GET /api/plugins/categories?section= — רשימת הקטגוריות הגלויות עם מונה תוספים ציבוריים
+// (עם section — מונה תוספי המדור בלבד)
+export async function GET(request) {
   try {
+    const { section, invalid } = readPluginSectionParam(new URL(request.url).searchParams)
+    if (invalid) return badRequest(invalidPluginSectionMessage())
+
     await dbConnect()
 
     const categories = await PluginCategory.find({ isVisible: true })
@@ -19,7 +24,10 @@ export async function GET() {
 
     return NextResponse.json(
       categories.map((category) =>
-        formatCategorySummary(category, orderByIds(category.pluginIds || [], pluginsById).length)
+        formatCategorySummary(
+          category,
+          orderByIds(category.pluginIds || [], pluginsById).filter((plugin) => isInPluginSection(plugin, section)).length
+        )
       ),
       { headers: { 'Cache-Control': 'public, max-age=60, stale-while-revalidate=300' } }
     )

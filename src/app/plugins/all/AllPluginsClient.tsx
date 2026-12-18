@@ -26,6 +26,9 @@
 //   ומתחת שורת תגיות: "כל התגיות" (חלונית עם חיפוש) + התגיות הנפוצות, עם מונה (TagFilterChips).
 //   → אזור התוצאות: h2 ובקצה השורה מונה התוצאות + "נקה סינון" כשיש סינון פעיל.
 //   → רשת הכרטיסים (h3). → אזור הסבר "תוספים לאוצריא".
+//
+// מדורי החנות (src/lib/pluginSections.js): הרשימה המלאה כוללת את שניהם, וכל הסינון (תגיות, מונים) נעשה
+// בתוך המדור הפעיל (?section=, useStoreSection). פקד המדורים בראש לוח המסננים.
 
 import { useState, useEffect, useLayoutEffect, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
@@ -49,6 +52,9 @@ import { FIELD_LABEL_COMPACT } from '@/components/ui/fieldStyles'
 import { filterPlugins, sortPlugins, countTags, rankTags, SORT_MODES } from '@/lib/pluginFilter'
 import type { PluginCardData } from '@/components/plugins/types'
 import Loader from '@/components/ui/Loader'
+import StoreSectionTabs from '@/components/plugins/sections/StoreSectionTabs'
+import { useStoreSection } from '@/components/plugins/sections/useStoreSection'
+import { PLUGIN_SECTION_PARAM, countBySection, isInPluginSection, presentDotKinds } from '@/lib/pluginSections'
 
 // מזהה אלמנט ה-style שהסקריפט מוסיף ל-head; מוסר אחרי אתחול המסננים מה-URL.
 // style ב-head ולא attribute על <html>: ל-<html> יש props מ-React (layout.tsx),
@@ -56,7 +62,7 @@ import Loader from '@/components/ui/Loader'
 const FILTER_PENDING_STYLE_ID = 'plugins-filter-pending'
 
 const FILTER_PENDING_SCRIPT =
-  `if(/[?&](q|tag|status|sort)=/.test(location.search)){` +
+  `if(/[?&](q|tag|status|sort|section)=/.test(location.search)){` +
   `var s=document.createElement('style');s.id='${FILTER_PENDING_STYLE_ID}';` +
   `s.textContent='#all-plugins-content{display:none}#all-plugins-pending{display:flex}';` +
   `document.head.appendChild(s)}`
@@ -77,8 +83,12 @@ interface AllPluginsClientProps {
   plugins: PluginCardData[]
 }
 
-export default function AllPluginsClient({ plugins }: AllPluginsClientProps) {
+export default function AllPluginsClient({ plugins: allPlugins }: AllPluginsClientProps) {
   const router = useRouter()
+  const { section, setSection } = useStoreSection()
+  // כל מה שמתחת — בתוך המדור הפעיל
+  const plugins = useMemo(() => allPlugins.filter((plugin) => isInPluginSection(plugin, section)), [allPlugins, section])
+  const sectionCounts = useMemo(() => countBySection(allPlugins), [allPlugins])
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [activeTag, setActiveTag] = useState('all')
@@ -133,6 +143,9 @@ export default function AllPluginsClient({ plugins }: AllPluginsClientProps) {
     if (activeTag !== 'all') params.set('tag', activeTag)
     if (statusFilter !== 'all') params.set('status', statusFilter)
     if (sortMode !== 'recommended') params.set('sort', sortMode)
+    // המדור מנוהל ב-useStoreSection (pushState) — נשמר כמו שהוא בכתובת
+    const currentSection = new URLSearchParams(window.location.search).get(PLUGIN_SECTION_PARAM)
+    if (currentSection) params.set(PLUGIN_SECTION_PARAM, currentSection)
     const next = params.toString()
     const current = new URLSearchParams(window.location.search).toString()
     if (next !== current) {
@@ -189,6 +202,13 @@ export default function AllPluginsClient({ plugins }: AllPluginsClientProps) {
             </Button>
           }
         >
+          <StoreSectionTabs
+            section={section}
+            onChange={setSection}
+            counts={sectionCounts}
+            legendKinds={presentDotKinds(filteredPlugins)}
+            className="mb-5"
+          />
           {/* לוח המסננים — כל הכלים במשטח אחד, בסדר קבוע: חיפוש · סטטוס · מיון, ומתחת תגיות */}
           <Card padding="md" className="flex flex-col gap-5">
             <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_12rem_12rem]">
@@ -221,7 +241,15 @@ export default function AllPluginsClient({ plugins }: AllPluginsClientProps) {
           />
 
           {filteredPlugins.length === 0 ? (
-            plugins.length === 0 ? (
+            plugins.length === 0 && section === 'verified' && allPlugins.length > 0 ? (
+              <EmptyState
+                as="h3"
+                icon="verified"
+                title="בקרוב יופיעו כאן תוספים"
+                description="צוות אוצריא בודק תוספים ומאשר אותם למדור הזה. בינתיים אפשר לעיין בהרחבות."
+                actions={<Button variant="tonal" onClick={() => setSection('independent')} iconEnd="chevron_left">להרחבות</Button>}
+              />
+            ) : plugins.length === 0 ? (
               <EmptyState
                 as="h3"
                 icon="extension"

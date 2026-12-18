@@ -14,6 +14,9 @@
 // עדכון ה-URL בזמן הקלדה נעשה ב-window.history.replaceState (שמשולב בנתב של
 // Next) ולא ב-router.replace: הדף דינמי עכשיו, ו-router.replace היה מרנדר
 // אותו מחדש בשרת בכל הקשה (חיפוש כפול, וצריכת אסימוני rate limit).
+//
+// מדורי החנות (src/lib/pluginSections.js): החיפוש מתבצע בתוך המדור הפעיל (?section=), ובפקד המדורים
+// מוצג מספר התוצאות בכל מדור. מעבר מדור נכנס להיסטוריה (pushState), ו"אחורה" מחזיר את המדור הקודם.
 
 import { useState, useEffect, useRef } from 'react'
 import { useDirectInstall } from '@/components/plugins/useDirectInstall'
@@ -28,13 +31,17 @@ import EmptyState from '@/components/ui/EmptyState'
 import Section from '@/components/ui/Section'
 import { validCategoryIcon } from '@/components/plugins/categoryIcons'
 import type { PluginSearchResult, PluginCategorySummary } from '@/components/plugins/types'
-import { SEARCH_PAGE_SIZE, type PluginSearchResponse } from './searchConfig'
+import StoreSectionTabs from '@/components/plugins/sections/StoreSectionTabs'
+import { readUrlSection, type StoreSection } from '@/components/plugins/sections/useStoreSection'
+import { presentDotKinds, withPluginSection } from '@/lib/pluginSections'
+import { SEARCH_PAGE_SIZE, searchPageUrl, type PluginSearchResponse } from './searchConfig'
 
 const SEARCH_DEBOUNCE_MS = 300
 const PAGE_SIZE = SEARCH_PAGE_SIZE
 
 interface PluginSearchClientProps {
   initialQuery: string
+  initialSection?: StoreSection
   initialResults: PluginSearchResponse | null
 }
 
@@ -43,8 +50,10 @@ function replaceUrl(url: string) {
   window.history.replaceState(null, '', url)
 }
 
-export default function PluginSearchClient({ initialQuery, initialResults }: PluginSearchClientProps) {
+export default function PluginSearchClient({ initialQuery, initialSection = 'verified', initialResults }: PluginSearchClientProps) {
   const [inputValue, setInputValue] = useState(initialQuery)
+  const [section, setSection] = useState<StoreSection>(initialSection)
+  const [sectionTotals, setSectionTotals] = useState(initialResults?.sectionTotals)
   const [executedQuery, setExecutedQuery] = useState(() =>
     initialResults ? initialResults.query || initialQuery.trim() : ''
   )
@@ -62,6 +71,7 @@ export default function PluginSearchClient({ initialQuery, initialResults }: Plu
   const immediateRef = useRef(false)
   // השאילתה העדכנית — תשובה של בקשה ישנה שאינה תואמת אותה נזרקת (מניעת race)
   const currentQueryRef = useRef(initialQuery.trim())
+  const currentSectionRef = useRef(initialSection)
   const { showAlert } = useDialog() as { showAlert: (title: string, message: string) => void }
   const { installState, install } = useDirectInstall(showAlert)
 
@@ -84,7 +94,7 @@ export default function PluginSearchClient({ initialQuery, initialResults }: Plu
 
   // שינוי בתיבה: ביטול מיידי של בקשה באוויר (שתשובתה כבר לא רלוונטית);
   // ריקון מנקה את התוצאות מיד, שינוי אמיתי מדליק מצב "מחפש"
-  const handleInputChange = (next: string) => {
+  const handleInputChange = (next: string, { fromHistory = false } = {}) => {
     setInputValue(next)
     const nextTrimmed = next.trim()
     currentQueryRef.current = nextTrimmed
@@ -97,11 +107,34 @@ export default function PluginSearchClient({ initialQuery, initialResults }: Plu
       setRelaxed(false)
       setExecutedQuery('')
       setSearching(false)
-      replaceUrl('/plugins/search')
+      setSectionTotals(undefined)
+      if (!fromHistory) replaceUrl(searchPageUrl('', section))
     } else if (nextTrimmed !== trimmedInput) {
       setSearching(true)
     }
   }
+
+  // מעבר מדור: חיפוש מיידי באותה שאילתה. fromHistory — הכתובת כבר מעודכנת ("אחורה"/"קדימה")
+  const changeSection = (next: StoreSection, { fromHistory = false } = {}) => {
+    if (next === currentSectionRef.current) return
+    currentSectionRef.current = next
+    abortRef.current?.abort()
+    immediateRef.current = true
+    setSection(next)
+    setResults([])
+    if (!fromHistory) window.history.pushState(null, '', searchPageUrl(trimmedInput, next))
+    if (trimmedInput) setSearching(true)
+  }
+
+  useEffect(() => {
+    const onPopState = () => {
+      immediateRef.current = true
+      handleInputChange(new URLSearchParams(window.location.search).get('q') || '', { fromHistory: true })
+      changeSection(readUrlSection(), { fromHistory: true })
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  })
 
   // חיפוש עם debounce + עדכון ה-URL (replace) כדי שהקישור יישאר שיתופי.
   // בטעינה ראשונה עם ?q= — חיפוש מיידי בלי debounce ובלי עדכון URL.
@@ -116,27 +149,30 @@ export default function PluginSearchClient({ initialQuery, initialResults }: Plu
 
     const timer = setTimeout(async () => {
       if (!immediate) {
-        replaceUrl(`/plugins/search?q=${encodeURIComponent(trimmedInput)}`)
+        replaceUrl(searchPageUrl(trimmedInput, section))
       }
       abortRef.current?.abort()
       const controller = new AbortController()
       abortRef.current = controller
       const requestQuery = trimmedInput
+      const requestSection = section
+      const isStale = () => requestQuery !== currentQueryRef.current || requestSection !== currentSectionRef.current
       try {
         const response = await fetch(
-          `/api/plugins/search?q=${encodeURIComponent(requestQuery)}&limit=${PAGE_SIZE}&offset=0`,
+          `/api/plugins/search?q=${encodeURIComponent(requestQuery)}&limit=${PAGE_SIZE}&offset=0&section=${requestSection}`,
           { signal: controller.signal }
         )
-        // תשובה שהגיעה אחרי שהקלט השתנה — נזרקת (הבקשה העדכנית כבר בדרך)
-        if (controller.signal.aborted || requestQuery !== currentQueryRef.current) return
+        // תשובה שהגיעה אחרי שהקלט או המדור השתנו — נזרקת (הבקשה העדכנית כבר בדרך)
+        if (controller.signal.aborted || isStale()) return
         if (!response.ok) {
           setSearching(false)
           return
         }
         const data = await response.json()
-        if (requestQuery !== currentQueryRef.current) return
+        if (isStale()) return
         setResults(Array.isArray(data.results) ? data.results : [])
         setTotal(data.total || 0)
+        setSectionTotals(data.sectionTotals)
         setRelaxed(data.relaxed === true)
         setExecutedQuery(data.query || trimmedInput)
         setSearching(false)
@@ -147,7 +183,7 @@ export default function PluginSearchClient({ initialQuery, initialResults }: Plu
     }, immediate ? 0 : SEARCH_DEBOUNCE_MS)
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trimmedInput])
+  }, [trimmedInput, section])
 
   // חזרה לדף ב-Back/Forward: ה-URL כבר עודכן בזמן ההקלדה (replaceState), אבל
   // הנתב משחזר את הרינדור השמור מהשרת — עם השאילתה המקורית של הדף. כמו קודם
@@ -163,19 +199,29 @@ export default function PluginSearchClient({ initialQuery, initialResults }: Plu
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // אותו דבר למדור: חזרה לדף עם מדור שונה מזה שרונדר בשרת
+  useEffect(() => {
+    const urlSection = readUrlSection()
+    // סנכרון חד-פעמי מה-URL אחרי Back/Forward — מכוון, כמו השאילתה למעלה
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (urlSection !== initialSection) changeSection(urlSection, { fromHistory: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   // "טען עוד" — המשך התוצאות לפי offset
   const loadMore = async () => {
     if (loadingMore || !executedQuery) return
     setLoadingMore(true)
     const requestQuery = executedQuery
+    const requestSection = section
     try {
       const response = await fetch(
-        `/api/plugins/search?q=${encodeURIComponent(requestQuery)}&limit=${PAGE_SIZE}&offset=${results.length}`
+        `/api/plugins/search?q=${encodeURIComponent(requestQuery)}&limit=${PAGE_SIZE}&offset=${results.length}&section=${requestSection}`
       )
       if (!response.ok) return
       const data = await response.json()
-      // הקלט השתנה בזמן הטעינה — לא מצרפים תוצאות של השאילתה הישנה
-      if (requestQuery !== currentQueryRef.current) return
+      // הקלט או המדור השתנו בזמן הטעינה — לא מצרפים תוצאות של החיפוש הישן
+      if (requestQuery !== currentQueryRef.current || requestSection !== currentSectionRef.current) return
       if (Array.isArray(data.results)) {
         setResults(prev => [...prev, ...data.results])
         setTotal(data.total || 0)
@@ -189,6 +235,8 @@ export default function PluginSearchClient({ initialQuery, initialResults }: Plu
 
   const hasQuery = Boolean(trimmedInput)
   const showZeroResults = hasQuery && !searching && executedQuery && results.length === 0
+  const otherSection: StoreSection = section === 'verified' ? 'independent' : 'verified'
+  const otherSectionTotal = sectionTotals?.[otherSection] ?? 0
   const titleId = 'plugin-search-title'
 
   return (
@@ -198,7 +246,7 @@ export default function PluginSearchClient({ initialQuery, initialResults }: Plu
         <StorePageHeader
           titleId={titleId}
           container="narrow"
-          breadcrumbs={[{ label: 'חנות התוספים', href: '/plugins' }, { label: 'חיפוש' }]}
+          breadcrumbs={[{ label: 'חנות התוספים', href: withPluginSection('/plugins', section) }, { label: 'חיפוש' }]}
           title="חיפוש תוספים"
         >
           {/* לא PluginSearchBox: כאן אין הצעות — התוצאות עצמן מתעדכנות מתחת (debounce משלו).
@@ -218,6 +266,13 @@ export default function PluginSearchClient({ initialQuery, initialResults }: Plu
               className={fieldClasses({ size: 'lg', withIcon: true })}
             />
           </div>
+          <StoreSectionTabs
+            section={section}
+            onChange={changeSection}
+            counts={hasQuery && executedQuery ? sectionTotals : undefined}
+            legendKinds={presentDotKinds(results)}
+            className="mt-5"
+          />
         </StorePageHeader>
 
         {/* Results */}
@@ -243,12 +298,18 @@ export default function PluginSearchClient({ initialQuery, initialResults }: Plu
               role="status"
               icon="search_off"
               title={<>לא נמצאו תוספים עבור &apos;{executedQuery}&apos;</>}
-              description="נסה ניסוח אחר, או עיין ברשימה המלאה של כל התוספים."
-              actions={
-                <Button href="/plugins/all" variant="tonal" iconEnd="chevron_left">
+              description={otherSectionTotal > 0
+                ? `נמצאו ${otherSectionTotal.toLocaleString('he-IL')} תוצאות במדור השני של החנות.`
+                : 'נסה ניסוח אחר, או עיין ברשימה המלאה של כל התוספים.'}
+              actions={otherSectionTotal > 0 ? (
+                <Button variant="tonal" onClick={() => changeSection(otherSection)} iconEnd="chevron_left">
+                  {otherSection === 'independent' ? 'לתוצאות בהרחבות' : 'לתוצאות בתוספים'}
+                </Button>
+              ) : (
+                <Button href={withPluginSection('/plugins/all', section)} variant="tonal" iconEnd="chevron_left">
                   לכל התוספים
                 </Button>
-              }
+              )}
             >
               {categories.length > 0 && (
                 <div className="border-t border-outline-variant pt-6">
@@ -257,7 +318,7 @@ export default function PluginSearchClient({ initialQuery, initialResults }: Plu
                     {categories.slice(0, 3).map(category => (
                       <Chip
                         key={category.id}
-                        href={`/plugins/category/${category.slug}`}
+                        href={withPluginSection(`/plugins/category/${category.slug}`, section)}
                         icon={validCategoryIcon(category) ?? undefined}
                         count={category.pluginCount}
                       >
@@ -291,6 +352,7 @@ export default function PluginSearchClient({ initialQuery, initialResults }: Plu
                     <PluginResultRow
                       plugin={plugin}
                       query={executedQuery}
+                      section={section}
                       installState={installState}
                       onInstall={install}
                       // התוצאה הראשונה (בדרך כלל ה-LCP) — מיד ובעדיפות גבוהה, לא lazy

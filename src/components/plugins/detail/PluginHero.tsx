@@ -2,6 +2,8 @@ import type { ReactNode } from 'react'
 import PluginImage from '@/components/plugins/PluginImage'
 import StatusBadge, { PluginStateBadge } from '@/components/plugins/StatusBadge'
 import ServiceBadge from '@/components/plugins/service/ServiceBadge'
+import IndependentPluginsNotice from '@/components/plugins/sections/IndependentPluginsNotice'
+import PluginTrustBadge from '@/components/plugins/sections/PluginTrustBadge'
 import SectionHeading from '@/components/ui/SectionHeading'
 import { cx } from '@/components/ui/cx'
 import PluginKeyFacts from './PluginKeyFacts'
@@ -27,6 +29,8 @@ import type { Plugin } from './types'
  *
  * האייקון (hero: 96 → 120 → 168, bleed — השוליים הלבנים המובנים באייקונים נחתכים מעט) alt="" — השם
  * כתוב ב-h1 שלצדו. priority — מועמד ל-LCP. שם ותיאור — טקסט המפתח: dir="auto" ויישור לימין.
+ * מדור החנות (src/lib/pluginSections.js): סימן האמון בשורת התגים, ותוסף שלא אומת — ההודעה הקבועה
+ * של ההרחבות בשורה שקטה מעל ההורדה.
  */
 export default function PluginHero({ plugin, titleId, actions, secondaryActions, media, className }: {
   plugin: Plugin
@@ -65,6 +69,7 @@ export default function PluginHero({ plugin, titleId, actions, secondaryActions,
               {plugin.isHistoricalVersion && <PluginStateBadge state="historical" size="md" />}
               {plugin.hasService && <ServiceBadge size="md" />}
             </div>
+            <PluginTrustBadge plugin={plugin} className="mt-2" />
           </div>
         </div>
 
@@ -75,6 +80,8 @@ export default function PluginHero({ plugin, titleId, actions, secondaryActions,
             className="mt-4 max-w-measure text-body-md text-on-surface-variant md:mt-5 md:text-body-lg"
           />
         )}
+
+        {plugin.isVerified !== true && <IndependentPluginsNotice className="mt-4 max-w-measure" />}
 
         <div className="mt-5 flex flex-col gap-2">
           {actions}

@@ -4,8 +4,9 @@ import { checkSharedRateLimit } from '@/lib/rate-limit'
 import { getClientIp } from '@/lib/client-ip'
 import { runPluginSearch, MAX_PLUGIN_SEARCH_QUERY_LENGTH } from '@/lib/pluginSearchResults'
 import { readAppVersionParam, invalidAppVersionMessage } from '@/lib/pluginCompatibility'
+import { readPluginSectionParam, invalidPluginSectionMessage } from '@/lib/pluginSections'
 
-// GET /api/plugins/search?q=&limit=&offset=&status=&tag=&appVersion= — החיפוש החכם.
+// GET /api/plugins/search?q=&limit=&offset=&status=&tag=&appVersion=&section= — החיפוש החכם.
 // החיפוש ובניית התשובה משותפים עם דף תוצאות החיפוש — ראו src/lib/pluginSearchResults.js.
 export async function GET(request) {
   try {
@@ -31,9 +32,13 @@ export async function GET(request) {
     if (invalid) {
       return NextResponse.json({ error: invalidAppVersionMessage() }, { status: 400 })
     }
+    const { section, invalid: invalidSection } = readPluginSectionParam(searchParams)
+    if (invalidSection) {
+      return NextResponse.json({ error: invalidPluginSectionMessage() }, { status: 400 })
+    }
 
     await dbConnect()
-    const body = await runPluginSearch({ query, limit, offset, status, tag, appVersion })
+    const body = await runPluginSearch({ query, limit, offset, status, tag, appVersion, section })
 
     return NextResponse.json(
       body,

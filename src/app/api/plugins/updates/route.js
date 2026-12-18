@@ -6,6 +6,8 @@ import { getClientIp } from '@/lib/client-ip'
 import { PUBLIC_PLUGIN_FILTER } from '@/lib/pluginStore'
 import { APP_VERSION_PARAM, isValidAppVersion } from '@/lib/pluginCompatibility'
 import { parseUpdateRequestList, resolvePluginUpdates, MAX_UPDATE_REQUESTS } from '@/lib/pluginUpdates'
+import { PLUGIN_MARK_SELECT, withPluginMarks } from '@/lib/pluginSections'
+import { pluginArtifactTrustToken } from '@/lib/pluginTrustToken'
 
 // GET /api/plugins/updates?appVersion=0.9.97&plugins=<uid>@<installedVer>,...
 //   → בדיקת עדכונים ב-batch עבור אפליקציית אוצריא: לכל תוסף מותקן (מזוהה לפי
@@ -44,10 +46,14 @@ export async function GET(request) {
     })
       .select('pluginUid version status compatibleWith maxAppVersion requiresNetwork pluginFileExt pluginFileSize pluginFileSha256 versions updatedAt hasService')
       .lean()
+      // שדות הסימנים — ל-withPluginMarks שלמטה
+      .select(PLUGIN_MARK_SELECT)
 
     const updates = resolvePluginUpdates(plugins, requests, appVersion)
     return NextResponse.json(
-      { appVersion, updates },
+      // כל רשומה (גם hasUpdate:false) נושאת trustToken של הגרסה המותקנת, ו-hasUpdate גם targetTrustToken
+      // של הגרסה המוצעת (src/lib/pluginSections.js, pluginTrustToken.js). isVerified/aiTorahContent — לתצוגה.
+      { appVersion, updates: withPluginMarks(updates, plugins, requests, pluginArtifactTrustToken) },
       // TTL קצר: פשרה מכוונת — השהיית תוסף עלולה להתעכב עד כדי כך בהעלמות מהתשובה
       { headers: { 'Cache-Control': 'public, max-age=20, stale-while-revalidate=60' } }
     )

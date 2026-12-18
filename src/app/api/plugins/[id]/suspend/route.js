@@ -14,6 +14,7 @@ import {
   suspensionFields
 } from '@/lib/pluginVisibility'
 import { unauthorized, forbidden, badRequest, notFound, serverError } from '@/lib/apiResponse'
+import { settleTrustMarks, trustMarksState } from '@/lib/pluginVerifiedArtifacts'
 
 // PATCH /api/plugins/[id]/suspend  body: { action: 'suspend' | 'resume' }
 // השהיה/החזרה של תוסף לחנות ע"י מעלה התוסף בלבד (מנהל — בממשק הניהול).
@@ -62,8 +63,11 @@ export async function PATCH(request, { params }) {
       return badRequest(error)
     }
 
-    plugin.$where = { isApproved: true }
+    // יציאה מבדיקת העדכונים וחזרה אליה מעלות את ה-iat — כדי שאסימון ישן לא יחזיר סימון אחרי השהיה
+    plugin.$where = { isApproved: true, trustMarksUpdatedAt: plugin.trustMarksUpdatedAt ?? null }
+    const trustBefore = trustMarksState(plugin)
     applySuspension(plugin, action, { userId: session.user.id, isAdmin: false })
+    Object.assign(plugin, settleTrustMarks(trustBefore, plugin))
     await plugin.save()
     invalidatePluginSearchIndex()
     revalidateNow(CACHE_TAGS.PLUGINS_PUBLIC)

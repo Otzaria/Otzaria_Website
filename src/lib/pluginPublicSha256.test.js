@@ -2,6 +2,9 @@
 import { describe, it, expect } from 'vitest'
 import { formatPluginForPublic } from './pluginSubmission'
 import { formatVersionForPublic } from './pluginVersions'
+import { resolveForAppVersion } from './pluginCompatibility'
+import { TRUST_SIGNING_KEY_ENV } from './pluginTrustToken'
+import { afterEach } from 'vitest'
 
 const LIVE_SHA = 'a'.repeat(64)
 const OLD_SHA = 'b'.repeat(64)
@@ -64,4 +67,41 @@ describe('publishedAt in the public plugin API', () => {
   it('is null without any known date', () => {
     expect(formatPluginForPublic(plugin({ originalDate: 'garbage' })).publishedAt).toBeNull()
   })
+})
+
+const previousKey = process.env[TRUST_SIGNING_KEY_ENV]
+afterEach(() => {
+  if (previousKey === undefined) delete process.env[TRUST_SIGNING_KEY_ENV]
+  else process.env[TRUST_SIGNING_KEY_ENV] = previousKey
+})
+
+describe('trust belongs to the version being served', () => {
+  for (const verifiedVersion of ['2.0.0', '1.0.0']) {
+    it(`uses ${verifiedVersion} verification only for that archive`, () => {
+      process.env[TRUST_SIGNING_KEY_ENV] = Buffer.alloc(32, 7).toString('base64')
+      const p = plugin({
+        pluginUid: 'org.test',
+        isVerified: verifiedVersion === '2.0.0',
+        verifiedArtifacts: [{
+          version: verifiedVersion,
+          sha256: verifiedVersion === '2.0.0' ? LIVE_SHA : OLD_SHA
+        }]
+      })
+      const live = formatPluginForPublic(p)
+      const historical = formatVersionForPublic(live, p, p.versions[0])
+      const resolved = resolveForAppVersion(live, '0.9.95')
+      for (const result of [historical, resolved]) {
+        expect(result.version).toBe('1.0.0')
+        expect(result.isVerified).toBe(verifiedVersion === '1.0.0')
+        expect(result.sha256).toBe(OLD_SHA)
+        const payload = JSON.parse(Buffer.from(result.trustToken.split('.')[0], 'base64url'))
+        expect(payload.version).toBe(result.version)
+        expect(payload.sha256).toBe(OLD_SHA)
+        expect(payload.isVerified).toBe(result.isVerified)
+      }
+      const missingHash = formatVersionForPublic(live, p, p.versions[1])
+      expect(missingHash.isVerified).toBe(false)
+      expect(missingHash.trustToken).toBeNull()
+    })
+  }
 })
