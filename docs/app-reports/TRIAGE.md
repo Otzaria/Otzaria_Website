@@ -104,7 +104,7 @@
 | `APP_REPORTS_TRIAGE_DISPATCH_TOKEN` | אופציונלי. ברירת המחדל היא `DICTA_LIBRARY_GITHUB_TOKEN`, שיש לו הרשאת כתיבה על מאגר השירות. טוקן אחר כאן גובר עליו, ו-`off` מכבה את ההערה. |
 | `APP_REPORTS_TRIAGE_DISPATCH_REPO` | ברירת מחדל `Otzaria/app-report-triage`. |
 | `APP_REPORTS_TRIAGE_ASSIGNEE` | למי לשייך issue של תקיעה או קריסה שנפתח אחרי בדיקה. ברירת מחדל `palmoni5`. |
-| `APP_REPORTS_TRIAGE_LABEL_ASSIGNEES` | אחראי לפי תגית, בצורה `תגית:משתמש,...`, לכל issue שנפתח אחרי בדיקה (גם דיווח ידני). ברירת מחדל `linker:Y-PLONI`; ערך ריק מבטל. |
+| `APP_REPORTS_TRIAGE_LABEL_ASSIGNEES` | אחראי לפי תגית, בצורה `תגית:משתמש,...`, לכל issue שנפתח אחרי בדיקה (גם דיווח ידני). ברירת מחדל `linker:Y-PLONI`; ערך ריק מבטל. דחיית שיוך מפורשת בגלל ולידציה או הרשאה נרשמת ב-`triage.followUp.error` בלי לחסום את הוספת התגיות; כשל זמני נשאר בתור להשלמה. |
 | `APP_REPORTS_TRIAGE_WAIT_MINUTES` | כמה זמן לחכות להחלטה לפני פתיחה רגילה. ברירת מחדל 60. |
 | `APP_REPORTS_TRIAGE_MANUAL` | `1`: גם דיווחים ידניים עוברים בדיקה לפני פתיחה. כבוי כברירת מחדל. |
 
