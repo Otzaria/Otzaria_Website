@@ -24,7 +24,7 @@ const MAX_QUESTIONS = 5;
 const MAX_QUESTION = 500;
 const MAX_LABELS = 3;
 // תגיות תחום שהשירות מוסיף ל-issue שנפתח
-const LABEL = /^(area:[a-z][a-z-]{1,30}|search|PDF)$/;
+const LABEL = /^(area:[a-z][a-z-]{1,30}|search|PDF|linker)$/;
 const MAX_REPORTER_MESSAGE = 3000;
 
 /** דיווחי אוצריא כשהשירות מוגדר: תקיעות וקריסות, ועם APP_REPORTS_TRIAGE_MANUAL גם דיווחים ידניים. */
@@ -103,6 +103,13 @@ export async function isSharedTriageIssue(doc) {
     }));
 }
 
+// רק דחייה מפורשת של ולידציה/הרשאה היא סופית; הגבלת קצב והעברה נשארות בתור.
+function rejectedGithubWrite(err) {
+  const message = String(err?.message || err);
+  return (err?.status === 422 && !/abuse|spam|rate.?limit/i.test(message))
+    || (err?.status === 403 && /resource not accessible|permission|not permitted/i.test(message));
+}
+
 /**
  * ההמשך ב-GitHub אחרי החלטה על דיווח שיש לו issue: תגובת פענוח (פעם אחת), שיוך או סגירה.
  * נקרא מיד אחרי ההחלטה, וה-cron משלים מה שנכשל.
@@ -139,15 +146,21 @@ export async function runTriageFollowUp(reportId, github, deps) {
         await client.createComment(loc.number, decoded);
       }
     }
-    // שיוך רק לתקיעות וקריסות: דיווח ידני נשאר בלי שיוך
-    if (f.assign && (isHangReport(doc) || isCrashReport(doc))) await client.addAssignees(loc.number, [deps.config.triageAssignee]);
+    // האחראי הכללי רק לתקיעות וקריסות; אחראי לתגית גם בדיווח ידני
+    const assignees = f.assign ? [
+      ...(isHangReport(doc) || isCrashReport(doc) ? [deps.config.triageAssignee] : []),
+      ...(f.labels || []).map((l) => deps.config.triageLabelAssignees?.[l]).filter(Boolean),
+    ] : [];
+    let assignmentError = null;
+    if (assignees.length) await client.addAssignees(loc.number, [...new Set(assignees)]).catch((err) => {
+      if (!rejectedGithubWrite(err)) throw err;
+      assignmentError = `שיוך: ${String(err?.message || err).slice(0, 200)}`;
+    });
     // דחייה מפורשת של שם/הרשאה היא סופית. כשל זמני או 301 חייבים להגיע למסלול ההשלמה וההעברה.
     let labelError = null;
     if (f.labels?.length) await client.addLabels(loc.number, f.labels).catch((err) => {
       const message = String(err?.message || err);
-      const invalid = err?.status === 422 && !/abuse|spam|rate.?limit/i.test(message);
-      const forbidden = err?.status === 403 && /resource not accessible|permission|not permitted/i.test(message);
-      if (!invalid && !forbidden) throw err;
+      if (!rejectedGithubWrite(err)) throw err;
       labelError = `תגיות: ${message.slice(0, 200)}`;
     });
     // בודקים שוב בזמן הביצוע: דיווח נוסף יכול להצטרף בין ההחלטה לניסיון החוזר ב-cron.
@@ -171,7 +184,7 @@ export async function runTriageFollowUp(reportId, github, deps) {
         }
       } else if (f.close === 'completed' || f.close === 'not_planned') await client.closeIssue(loc.number, f.close);
     }
-    await AppReport.updateOne({ reportId }, { $set: { 'triage.followUp.status': 'done', 'triage.followUp.error': notClosed || labelError } });
+    await AppReport.updateOne({ reportId }, { $set: { 'triage.followUp.status': 'done', 'triage.followUp.error': [notClosed, assignmentError, labelError].filter(Boolean).join('; ') || null } });
     return 'done';
   } catch (err) {
     console.error(`App report ${reportId}: triage follow-up failed:`, err?.message);
