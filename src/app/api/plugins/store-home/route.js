@@ -63,7 +63,7 @@ export async function GET(request) {
 
     // סינון המדור והתאימות מתבצע על המסמכים, לפני חיתוך homeLimit וספירת pluginCount
     const visible = (plugins) => plugins.filter((plugin) =>
-      isInPluginSection(plugin, section) && (!appVersion || hasCompatibleVersion(plugin, appVersion)))
+      isInPluginSection(plugin, section, appVersion) && (!appVersion || hasCompatibleVersion(plugin, appVersion)))
 
     // התוספים הנבחרים נשארים בסדר הידני של המנהל — זו בחירה עריכותית ולא
     // פופולריות, ולכן הדירוגים אינם ממיינים אותה.
@@ -107,11 +107,11 @@ export async function GET(request) {
 // דרך לנסח את התאימות כשאילתה (הטווח נבדק על כל רשומת גרסה בנפרד), ולכן נשלפים
 // שדות התאימות בלבד — בלי התיאורים שבתוך versions — והספירה מתבצעת בזיכרון.
 async function countPublicPlugins(appVersion, section) {
-  const filter = { ...await getListedPluginFilter(), ...pluginSectionFilter(section) }
+  const filter = { ...await getListedPluginFilter(), ...pluginSectionFilter(appVersion ? null : section) }
   if (!appVersion) return Plugin.countDocuments(filter)
 
   const docs = await Plugin.find(filter)
-    .select('version compatibleWith maxAppVersion hasService isApproved serviceState.lastRegularVersion serviceState.currentPluginReview versions.version versions.compatibleWith versions.maxAppVersion')
+    .select('version compatibleWith maxAppVersion hasService isApproved serviceState.lastRegularVersion serviceState.currentPluginReview pluginFileSha256 verifiedArtifacts versions.version versions.pluginFileSha256 versions.compatibleWith versions.maxAppVersion')
     .lean()
-  return docs.filter((doc) => hasCompatibleVersion(doc, appVersion)).length
+  return docs.filter((doc) => hasCompatibleVersion(doc, appVersion) && isInPluginSection(doc, section, appVersion)).length
 }

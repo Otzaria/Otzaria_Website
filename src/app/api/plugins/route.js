@@ -5,7 +5,7 @@ import { getStoreSettings } from '@/models/StoreSettings'
 import { formatPluginForPublic } from '@/lib/pluginSubmission'
 import { getListedPluginFilter } from '@/lib/pluginStore'
 import { compareByRating } from '@/lib/pluginRating'
-import { readPluginSectionParam, invalidPluginSectionMessage, pluginSectionFilter } from '@/lib/pluginSections'
+import { readPluginSectionParam, invalidPluginSectionMessage, pluginSectionFilter, isInPluginSection } from '@/lib/pluginSections'
 import {
   readAppVersionParam,
   invalidAppVersionMessage,
@@ -48,7 +48,7 @@ export async function GET(request) {
     if (tag && tag !== 'all') query.tags = tag
     if (status && status !== 'all') query.status = status
     if (search) query.$text = { $search: search }
-    Object.assign(query, pluginSectionFilter(section))
+    if (!appVersion) Object.assign(query, pluginSectionFilter(section))
 
     const [plugins, settings] = await Promise.all([
       Plugin.find(query)
@@ -73,7 +73,7 @@ export async function GET(request) {
 
     return NextResponse.json(
       resolveListForAppVersion(
-        plugins.map((plugin) =>
+        plugins.filter((plugin) => isInPluginSection(plugin, section, appVersion)).map((plugin) =>
           formatPluginForPublic(plugin, { isFeatured: featuredRank.has(plugin._id.toString()) })
         ),
         appVersion

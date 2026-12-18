@@ -57,6 +57,22 @@ describe("GET /api/plugins/store-home — section", () => {
     expect(m.countDocuments.mock.calls[0][0]).toMatchObject({ isVerified: { $ne: true } });
   });
 
+  it("appVersion סופר ומשבץ לפי אימות הארכיון התואם", async () => {
+    const sha = "b".repeat(64);
+    const historical = doc("i1", {
+      version: "2.0.0", compatibleWith: "1.0.0", isVerified: false,
+      verifiedArtifacts: [{ version: "1.0.0", sha256: sha }],
+      versions: [{ version: "1.0.0", compatibleWith: "0.9.90", pluginFileSha256: sha }],
+    });
+    m.pluginFind.mockImplementation(() => ({ select: () => ({ lean: async () => [historical] }) }));
+    const body = await (await get("?section=verified&appVersion=0.9.95")).json();
+    expect(body.totalPublicPlugins).toBe(1);
+    expect(ids(body.featured)).toEqual(["i1"]);
+    expect(body.categories[0].pluginCount).toBe(1);
+    expect(body.categories[0].plugins[0]).toMatchObject({ version: "1.0.0", isVerified: true, sha256: sha });
+    expect(m.pluginFind.mock.calls[0][0]).not.toHaveProperty("isVerified");
+  });
+
   it("section לא מוכר — 400", async () => {
     expect((await get("?section=x")).status).toBe(400);
   });
