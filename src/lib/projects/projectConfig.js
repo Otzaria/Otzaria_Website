@@ -83,25 +83,34 @@ function parseNumber(v, label) {
   return Number(s)
 }
 
+function assertRecord(value, label) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) fail('invalid_config', `${label}: צפוי אובייקט`, { label })
+}
+
 function normalizeField(projectKey, fieldKey, raw) {
+  if (raw != null) assertRecord(raw, `${projectKey}.${fieldKey}`)
+  if (raw?.options != null) assertRecord(raw.options, `${projectKey}.${fieldKey}.options`)
   const def = FIELD_DEFS[fieldKey]
   const name = raw?.name ?? def.name
   if (typeof name !== 'string' || !name.trim()) fail('invalid_field_name', `${projectKey}.${fieldKey}: שם שדה ריק`, { projectKey, fieldKey })
   const id = raw?.id == null ? null : assertIdKind('field', raw.id, `${projectKey}.${fieldKey}.id`)
-  const options = {}
+  const options = Object.create(null)
   for (const [oname, oid] of Object.entries(raw?.options ?? {})) options[oname] = assertIdKind('option', oid, `${projectKey}.${fieldKey}.options.${oname}`)
   return { key: fieldKey, type: def.type, name, id, options }
 }
 
 function normalizeProject(key, raw) {
-  if (!raw || typeof raw !== 'object') fail('unknown_project', `חסרה הגדרת Project: ${key}`, { key })
+  if (raw == null) fail('unknown_project', `חסרה הגדרת Project: ${key}`, { key })
+  assertRecord(raw, `projects.${key}`)
+  if (raw.fields != null) assertRecord(raw.fields, `projects.${key}.fields`)
   const number = parseNumber(raw.number, `projects.${key}.number`)
   const id = raw.id == null ? null : assertIdKind('project', raw.id, `projects.${key}.id`)
   const accepts = raw.accepts ?? null
+  if (accepts != null && !Array.isArray(accepts)) fail('invalid_config', `${key}.accepts: צפוי מערך`, { key })
   if (accepts) for (const k of accepts) if (!KINDS.includes(k)) fail('unknown_kind', `סוג פריט לא מוכר: ${k}`, { kind: k })
   const fields = {}
   for (const [fk, def] of Object.entries(FIELD_DEFS)) if (def.in.includes(key)) fields[fk] = normalizeField(key, fk, raw.fields?.[fk])
-  for (const fk of Object.keys(raw.fields ?? {})) if (!fields[fk]) fail('unknown_field', `שדה לא מוכר ב-${key}: ${fk}`, { fieldKey: fk })
+  for (const fk of Object.keys(raw.fields ?? {})) if (!Object.hasOwn(fields, fk)) fail('unknown_field', `שדה לא מוכר ב-${key}: ${fk}`, { fieldKey: fk })
   const names = Object.values(fields).map((f) => f.name)
   const dup = names.find((n, i) => names.indexOf(n) !== i)
   if (dup !== undefined) fail('duplicate_field_name', `${key}: שם השדה "${dup}" מופיע פעמיים`, { name: dup })
@@ -120,6 +129,9 @@ function collectIds(project) {
 
 /** מאמת ומנרמל אובייקט תצורה גולמי. מחזיר אובייקט קפוא. */
 export function buildConfig(raw = {}) {
+  assertRecord(raw, 'config')
+  if (raw.projects != null) assertRecord(raw.projects, 'projects')
+  if (raw.issueFields != null) assertRecord(raw.issueFields, 'issueFields')
   const org = raw.org ?? 'Otzaria'
   if (typeof org !== 'string' || !org.trim()) fail('invalid_org', 'שם הארגון ריק')
   const hasPrs = Boolean(raw.projects?.pullRequests)
@@ -139,9 +151,13 @@ export function buildConfig(raw = {}) {
   const issueFields = {}
   for (const fk of Object.keys(DEFAULT_ISSUE_FIELDS)) {
     const r = raw.issueFields?.[fk]
-    const options = {}
+    if (r != null) assertRecord(r, `issueFields.${fk}`)
+    if (r?.options != null) assertRecord(r.options, `issueFields.${fk}.options`)
+    const name = r?.name ?? DEFAULT_ISSUE_FIELDS[fk]
+    if (typeof name !== 'string' || !name.trim()) fail('invalid_field_name', `issueFields.${fk}: שם שדה ריק`, { fieldKey: fk })
+    const options = Object.create(null)
     for (const [oname, oid] of Object.entries(r?.options ?? {})) options[oname] = assertIdKind('option', oid, `issueFields.${fk}.options.${oname}`)
-    issueFields[fk] = { key: fk, name: r?.name ?? DEFAULT_ISSUE_FIELDS[fk], id: r?.id == null ? null : assertIdKind('issueField', r.id, `issueFields.${fk}.id`), options }
+    issueFields[fk] = { key: fk, name, id: r?.id == null ? null : assertIdKind('issueField', r.id, `issueFields.${fk}.id`), options }
   }
   return deepFreeze({ version: 2, mode, org, projects, issueFields })
 }
@@ -171,7 +187,7 @@ export function loadProjectsConfig(env = process.env) {
 // ---------- גישה ----------
 /** ה-Project שאליו שייך פריט מסוג 'issue' או 'pr'. במצב single שניהם אותו אובייקט. */
 export function projectForKind(cfg, kind) {
-  const key = KIND_TO_KEY[kind]
+  const key = Object.hasOwn(KIND_TO_KEY, kind) ? KIND_TO_KEY[kind] : null
   if (!key) fail('unknown_kind', `סוג פריט לא מוכר: ${kind}`, { kind })
   return projectByKey(cfg, key)
 }
@@ -191,7 +207,7 @@ export function findProjectItem(cfg, node, kind) {
   const p = projectForKind(cfg, kind)
   return (node?.projectItems?.nodes || []).find((n) => n?.project?.number === p.number
     && n.project.owner?.login === cfg.org
-    && (!p.id || !n.project.id || n.project.id === p.id)) ?? null
+    && (!p.id || n.project.id === p.id)) ?? null
 }
 
 const FRAGMENT_BY_TYPE = Object.freeze({
@@ -204,7 +220,7 @@ const FRAGMENT_BY_TYPE = Object.freeze({
 export function fieldValueFragment(cfg, projectKey, fieldKeys) {
   const p = projectByKey(cfg, projectKey)
   return fieldKeys.map((k) => {
-    const f = p.fields[k]
+    const f = Object.hasOwn(p.fields, k) ? p.fields[k] : null
     if (!f) fail('unknown_field', `שדה לא מוכר: ${k}`, { fieldKey: k })
     const on = FRAGMENT_BY_TYPE[f.type]
     return `${k}:fieldValueByName(name:${JSON.stringify(f.name)}){${on}}`
@@ -263,20 +279,25 @@ export function buildRegistry(cfg, live) {
     const ids = new Set(Object.values(metas.issues.fields).map((f) => f.id))
     for (const f of Object.values(metas.pullRequests.fields)) if (ids.has(f.id)) fail('shared_id', `אותו מזהה שדה בשני הלוחות: ${f.id}`, { id: f.id })
   }
-  const meta = (pk) => metas[cfg.mode === 'single' ? 'issues' : (PROJECT_KEYS.includes(pk) ? pk : fail('unknown_project', `Project לא מוכר: ${pk}`, { key: pk }))]
+  const meta = (pk) => {
+    if (!PROJECT_KEYS.includes(pk)) fail('unknown_project', `Project לא מוכר: ${pk}`, { key: pk })
+    return metas[cfg.mode === 'single' ? 'issues' : pk]
+  }
   return Object.freeze({
     mode: cfg.mode,
     problems: Object.freeze(keys.flatMap((k) => metas[k].problems.map((p) => ({ project: k, ...p })))),
     projectId: (pk) => meta(pk).projectId,
     fieldId(pk, fieldKey) {
-      const f = meta(pk).fields[fieldKey]
+      const fields = meta(pk).fields
+      const f = Object.hasOwn(fields, fieldKey) ? fields[fieldKey] : null
       if (!f) fail('field_missing', `השדה ${fieldKey} לא קיים ב-Project ${pk}`, { pk, fieldKey })
       return f.id
     },
     optionId(pk, fieldKey, optionName) {
-      const f = meta(pk).fields[fieldKey]
+      const fields = meta(pk).fields
+      const f = Object.hasOwn(fields, fieldKey) ? fields[fieldKey] : null
       if (!f) fail('field_missing', `השדה ${fieldKey} לא קיים ב-Project ${pk}`, { pk, fieldKey })
-      const id = f.options[optionName]
+      const id = Object.hasOwn(f.options, optionName) ? f.options[optionName] : null
       if (!id) fail('option_missing', `האפשרות "${optionName}" לא קיימת בשדה ${fieldKey} של ${pk}`, { pk, fieldKey, optionName })
       return id
     },
