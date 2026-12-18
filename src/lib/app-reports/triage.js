@@ -228,18 +228,22 @@ const MAX_SUBJECT_TITLE = 80;
 /**
  * נושא עם כותרת הדיווח: נושא זהה לכמה דיווחים מאחד אותם בשרשור אחד ב-Gmail,
  * ותשובה בשרשור הולכת לכתובת המענה של המייל האחרון — של דיווח אחר.
+ * מזהה הדיווח נשמר בשלמותו גם כשכותרות זהות או מתקצרות לאותו טקסט.
  */
-export function reportMailSubject(base, title) {
+export function reportMailSubject(base, title, reportId = '') {
   const clean = String(title ?? '').replace(/\s+/g, ' ').trim();
-  if (!clean) return base;
-  const short = clean.length > MAX_SUBJECT_TITLE ? `${clean.slice(0, MAX_SUBJECT_TITLE - 1).trimEnd()}…` : clean;
-  return `${base}: ${short}`;
+  const suffix = reportId ? ` [${reportId}]` : '';
+  // contactLog ונושאי תשובות נכנסות מוגבלים ל-200 תווים; מזהי לקוחות יכולים להגיע ל-100.
+  const titleLimit = Math.min(MAX_SUBJECT_TITLE, Math.max(0, 200 - base.length - 2 - suffix.length));
+  const short = clean.length > titleLimit ? (titleLimit ? `${clean.slice(0, titleLimit - 1).trimEnd()}…` : '') : clean;
+  const subject = short ? `${base}: ${short}` : base;
+  return `${subject}${suffix}`;
 }
 
 /** מייל השאלות למדווח, בלשון פשוטה; note: הסבר על דיווח שלא נפתח, לפני השאלות. */
-export function triageQuestionsMail(questions, note = '', title = '') {
+export function triageQuestionsMail(questions, note = '', title = '', reportId = '') {
   return {
-    subject: reportMailSubject('שאלה קצרה על הדיווח ששלחת', title),
+    subject: reportMailSubject('שאלה קצרה על הדיווח ששלחת', title, reportId),
     message: [
       'שלום,',
       ...(note ? [note] : []),
@@ -251,8 +255,8 @@ export function triageQuestionsMail(questions, note = '', title = '') {
 }
 
 /** הסבר למדווח למה הדיווח לא נפתח (מהשירות, בלשון פשוטה); תשובה מפעילה בדיקה חוזרת. */
-export function triageMessageMail(message, title = '') {
-  return { subject: reportMailSubject('עדכון על הדיווח ששלחת', title), message: ['שלום,', message].join('\n\n') };
+export function triageMessageMail(message, title = '', reportId = '') {
+  return { subject: reportMailSubject('עדכון על הדיווח ששלחת', title, reportId), message: ['שלום,', message].join('\n\n') };
 }
 
 // קישור לכפילות שנשמר בדיווח שלא נפתח; בבדיקה חוזרת הוא מתבטל, וההחלטה החדשה קובעת מחדש

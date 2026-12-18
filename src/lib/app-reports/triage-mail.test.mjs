@@ -15,3 +15,25 @@ test('בלי כותרת: הנושא הבסיסי; כותרת ארוכה מקוצ
   const long = reportMailSubject('בסיס', 'א'.repeat(200));
   assert.equal(long, `בסיס: ${'א'.repeat(79)}…`);
 });
+
+test('report identity keeps equal, missing and truncated titles in separate mail threads', () => {
+  const first = '00000000-0000-4000-8000-000000000001';
+  const second = '00000000-0000-4000-8000-000000000002';
+  for (const title of ['התוכנה לא הגיבה', '', 'א'.repeat(200)]) {
+    const a = triageQuestionsMail(['שאלה?'], '', title, first).subject;
+    const b = triageQuestionsMail(['שאלה?'], '', title, second).subject;
+    assert.notEqual(a, b);
+    assert.ok(a.endsWith(`[${first}]`));
+    assert.ok(b.endsWith(`[${second}]`));
+    assert.ok(triageMessageMail('הסבר', title, first).subject.endsWith(`[${first}]`));
+  }
+  assert.equal(reportMailSubject('בסיס', '  שורה\r\nשנייה  ', first), `בסיס: שורה שנייה [${first}]`);
+});
+
+test('maximum client ID stays intact within the 200-character mail subject limit', () => {
+  const id = 'a'.repeat(100);
+  for (const subject of [triageQuestionsMail(['?'], '', 'כ'.repeat(200), id).subject, triageMessageMail('הסבר', 'כ'.repeat(200), id).subject]) {
+    assert.ok(subject.length <= 200);
+    assert.ok(subject.endsWith(`[${id}]`));
+  }
+});

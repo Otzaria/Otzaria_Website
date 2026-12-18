@@ -1064,7 +1064,7 @@ test('הסבר בלי שאלות: מייל עדכון עם כתובת מענה',
   const { body } = await post(report());
   const r = await applyTriageDecision(body.reportId, decision({ verdict: 'external', reporterMessage: 'הבעיה נובעת מהמחשב.' }), deps());
   assert.equal(r.body.questionsSent, true);
-  assert.deepEqual([contactMails.length, contactMails[0].subject], [1, 'עדכון על הדיווח ששלחת: התוכנה לא הגיבה']);
+  assert.deepEqual([contactMails.length, contactMails[0].subject], [1, `עדכון על הדיווח ששלחת: התוכנה לא הגיבה [${body.reportId}]`]);
   assert.match(contactMails[0].message, /הבעיה נובעת מהמחשב\./);
   assert.match(contactMails[0].replyTo, /^reply\+/);
 });
@@ -1103,7 +1103,7 @@ for (const [verdict, failMail] of [
     assert.equal(contactMails.length, 1);
     assert.match(contactMails[0].message, /הסבר על החלטת הצוות\./);
     if (questions.length) assert.match(contactMails[0].message, /יש מידע נוסף\?/);
-    else assert.equal(contactMails[0].subject, 'עדכון על הדיווח ששלחת: התוכנה לא הגיבה');
+    else assert.equal(contactMails[0].subject, `עדכון על הדיווח ששלחת: התוכנה לא הגיבה [${body.reportId}]`);
     assert.equal(mails.filter((m) => m.to === 'reporter@example.com').length, 0);
     assert.equal(gh.comments.length, 0);
   });
@@ -1198,3 +1198,31 @@ for (const [status, message] of [[422, 'Validation Failed'], [403, 'Resource not
     assert.equal(attempts, 1);
   });
 }
+
+
+test('שני דיווחים עם אותה כותרת מקבלים נושאים נפרדים ותגובות נשמרות בדיווח המתאים', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const ids = [];
+  for (let i = 0; i < 2; i++) {
+    const { body } = await post(report({ signature: { exceptionType: 'AppHang', frames: [`app.so+${i}`] } }));
+    ids.push(body.reportId);
+    const result = await applyTriageDecision(body.reportId, decision({
+      verdict: 'ask_reporter', confidence: 'medium', questions: ['מה קרה?'], awaitingReply: true,
+    }), deps());
+    assert.equal(result.body.questionsSent, true);
+  }
+  assert.equal(contactMails.length, 2);
+  assert.notEqual(contactMails[0].subject, contactMails[1].subject);
+  assert.notEqual(contactMails[0].replyTo, contactMails[1].replyTo);
+  for (const [i, id] of ids.entries()) {
+    assert.equal(contactMails[i].subject, `שאלה קצרה על הדיווח ששלחת: התוכנה לא הגיבה [${id}]`);
+    const reply = await ingestInboundReply({
+      to: contactMails[i].replyTo, from: 'reporter@example.com', subject: `Re: ${contactMails[i].subject}`,
+      messageId: `<unique-${i}@x>`, text: `פרטים של דיווח ${i}`, headers: {}, attachments: 0,
+    }, { ...deps(), saveFile, deleteFile });
+    assert.equal(reply.body.status, 'stored');
+    const doc = await AppReport.findOne({ reportId: id }).lean();
+    assert.equal(doc.contactLog.filter((entry) => entry.direction === 'in').length, 1);
+    assert.equal(doc.contactLog.at(-1).message, `פרטים של דיווח ${i}`);
+  }
+});
