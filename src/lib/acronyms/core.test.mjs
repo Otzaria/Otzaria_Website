@@ -348,3 +348,17 @@ test('summarizeChangeSet of rule changes only has no "0 changes in 0 books" line
   const { results } = applyChangeSet(parseDump(WITH_RULES), [{ type: 'rule-add', kind: 'after_al', pattern: 'משנה', replacement: '' }])
   assert.equal(summarizeChangeSet(results).text.split('\n')[0], '**1 שינויים בכללים הכלליים**.')
 })
+
+test('category rules validate, persist, replay and remove without losing other rules', () => {
+  const base = parseDump(WITH_RULES)
+  const key = { kind: 'category', pattern: 'תלמוד בבלי', replacement: 'תלמוד בבלי' }
+  const checked = validateChangeSet([{ type: 'rule-add', ...key }], base)
+  assert.equal(checked.error, undefined)
+  const added = applyChangeSet(base, checked.ops)
+  const loaded = parseDump(exportDump(added.state))
+  assert.deepEqual(loaded.rules.get(7), key)
+  assert.equal(applyChangeSet(loaded, checked.ops).results[0].status, 'noop')
+  const removal = validateChangeSet([{ type: 'rule-remove', ...key }], loaded)
+  assert.equal(removal.error, undefined)
+  assert.equal(exportDump(applyChangeSet(loaded, removal.ops).state), WITH_RULES)
+})

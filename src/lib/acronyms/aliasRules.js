@@ -10,7 +10,10 @@ import { aliasKey, conflictingTitle } from './normalize.js'
 export const MAX_VARIANTS = 32
 
 /** הסוגים המוכרים, בסדר התצוגה. סוג אחר נשמר בפורק אך אינו מוחל (תאימות קדימה). */
-export const RULE_KINDS = ['collective', 'section', 'novellae_prefix', 'phrase', 'after_al']
+export const RULE_KINDS = ['collective', 'section', 'novellae_prefix', 'phrase', 'after_al', 'category']
+
+/** סוגים שהתוכנה מחילה לפי נתוני הספרייה (קטגוריות), ולכן כאן אין להם כינויים. */
+export const APP_ONLY_KINDS = new Set(['category'])
 
 /** שם והסבר לכל סוג, לדף ולגוף ה-PR. */
 export const RULE_KIND_INFO = {
@@ -33,6 +36,10 @@ export const RULE_KIND_INFO = {
   after_al: {
     label: 'צירוף אחרי "על"',
     help: 'כמו צירוף בכתיב מקוצר, אבל רק מיד אחרי המילה "על" (הספר שעליו נכתב הפירוש). חלופה ריקה משמיטה את הצירוף, ובתנאי שיש אחריו מילים: "X על משנה תורה הלכות Y" ← "X על Y".',
+  },
+  category: {
+    label: 'קידומת לספרי יסוד בקטגוריה',
+    help: 'ספר יסוד בקטגוריה הראשית הזו בספרייה מקבל כינוי: החלופה ואחריה שם הספר, בלי שם הקטגוריה בתחילתו: "משנה ברכות" ← "משניות ברכות", "ברכות" (תלמוד בבלי) ← "תלמוד ברכות". התוכנה מחילה את הכלל לפי הקטגוריות שבספרייה, ולכן בדף הזה הוא אינו מוסיף כינויים.',
   },
 }
 
@@ -306,7 +313,8 @@ export function ruleProblem({ kind, pattern, replacement }) {
   if (!pattern) return 'יש להזין את המילים שבכותרת'
   if (!isNormalized(pattern)) return 'המילים שבכותרת צריכות להיות אותיות, ספרות ורווחים בלבד'
   if (replacement && !isNormalized(replacement)) return 'החלופה צריכה להיות אותיות, ספרות ורווחים בלבד'
-  if (replacement === pattern) return 'החלופה זהה למילים שבכותרת'
+  // ב-category הכותרת לא תמיד פותחת בשם הקטגוריה ("ברכות" בתלמוד בבלי)
+  if (replacement === pattern && kind !== 'category') return 'החלופה זהה למילים שבכותרת'
   if (!replacement && !EMPTY_REPLACEMENT_KINDS.has(kind)) return 'בסוג הזה חובה להזין חלופה'
   if (kind === 'novellae_prefix' && (replacement || pattern.includes(' '))) return 'תחילית חידושים היא מילה אחת, בלי חלופה'
   if (pattern.length > 120 || replacement.length > 120) return 'כלל ארוך מ-120 תווים'
@@ -354,5 +362,7 @@ export function literalAliasWarnings(alias, ownTitle, { titlesByKey, owners, der
  * @param {{type:'rule-add'|'rule-remove', kind:string, pattern:string, replacement:string}} op
  */
 export function previewRuleOp(prepared, currentRules, currentCatalog, op) {
+  // App-only rules cannot change this catalog; avoid deriving every book again.
+  if (APP_ONLY_KINDS.has(op.kind)) return []
   return diffCatalogs(currentCatalog, deriveCatalog(prepared, compileRules(applyRuleOps(currentRules, [op]))))
 }
