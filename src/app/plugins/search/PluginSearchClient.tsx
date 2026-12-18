@@ -33,7 +33,7 @@ import { validCategoryIcon } from '@/components/plugins/categoryIcons'
 import type { PluginSearchResult, PluginCategorySummary } from '@/components/plugins/types'
 import StoreSectionTabs from '@/components/plugins/sections/StoreSectionTabs'
 import { readUrlSection, type StoreSection } from '@/components/plugins/sections/useStoreSection'
-import { presentDotKinds } from '@/lib/pluginSections'
+import { presentDotKinds, withPluginSection } from '@/lib/pluginSections'
 import { SEARCH_PAGE_SIZE, searchPageUrl, type PluginSearchResponse } from './searchConfig'
 
 const SEARCH_DEBOUNCE_MS = 300
@@ -246,7 +246,7 @@ export default function PluginSearchClient({ initialQuery, initialSection = 'ver
         <StorePageHeader
           titleId={titleId}
           container="narrow"
-          breadcrumbs={[{ label: 'חנות התוספים', href: '/plugins' }, { label: 'חיפוש' }]}
+          breadcrumbs={[{ label: 'חנות התוספים', href: withPluginSection('/plugins', section) }, { label: 'חיפוש' }]}
           title="חיפוש תוספים"
         >
           {/* לא PluginSearchBox: כאן אין הצעות — התוצאות עצמן מתעדכנות מתחת (debounce משלו).
@@ -306,7 +306,7 @@ export default function PluginSearchClient({ initialQuery, initialSection = 'ver
                   {otherSection === 'independent' ? 'לתוצאות בהרחבות' : 'לתוצאות בתוספים'}
                 </Button>
               ) : (
-                <Button href="/plugins/all" variant="tonal" iconEnd="chevron_left">
+                <Button href={withPluginSection('/plugins/all', section)} variant="tonal" iconEnd="chevron_left">
                   לכל התוספים
                 </Button>
               )}
@@ -318,7 +318,7 @@ export default function PluginSearchClient({ initialQuery, initialSection = 'ver
                     {categories.slice(0, 3).map(category => (
                       <Chip
                         key={category.id}
-                        href={`/plugins/category/${category.slug}`}
+                        href={withPluginSection(`/plugins/category/${category.slug}`, section)}
                         icon={validCategoryIcon(category) ?? undefined}
                         count={category.pluginCount}
                       >
@@ -352,6 +352,7 @@ export default function PluginSearchClient({ initialQuery, initialSection = 'ver
                     <PluginResultRow
                       plugin={plugin}
                       query={executedQuery}
+                      section={section}
                       installState={installState}
                       onInstall={install}
                       // התוצאה הראשונה (בדרך כלל ה-LCP) — מיד ובעדיפות גבוהה, לא lazy

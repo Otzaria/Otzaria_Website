@@ -145,7 +145,7 @@ export default function PluginsStoreHomeClient({ data, loadError }: PluginsStore
                     description="נסה לרענן את הדף, או עבור לרשימת כל התוספים."
                     actions={<Button href="/plugins/all" iconEnd="chevron_left">לכל התוספים</Button>}
                   />
-                ) : isEmptyHome && section === 'verified' ? (
+                ) : isEmptyHome && section === 'verified' && totalPublicPlugins === 0 ? (
                   // אין עדיין תוספים מאומתים — הדרך אל ההרחבות
                   <EmptyState
                     icon="verified"

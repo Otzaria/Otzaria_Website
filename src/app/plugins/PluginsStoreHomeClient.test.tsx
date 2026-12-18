@@ -133,3 +133,11 @@ describe('PluginsStoreHomeClient', () => {
     window.history.replaceState(null, '', '/plugins')
   })
 })
+
+it('verified plugins outside the curated home remain reachable in the full listing', () => {
+  window.history.replaceState(null, '', '/plugins')
+  render(<PluginsStoreHomeClient data={data({ featured: [], categories: [], totalPublicPlugins: 3 })} loadError={false} />)
+  expect(screen.queryByText('בקרוב יופיעו כאן תוספים')).not.toBeInTheDocument()
+  expect(screen.getByRole('link', { name: /לכל התוספים/ })).toHaveAttribute('href', '/plugins/all')
+  expect(screen.getByRole('link', { name: /לכל התוספים/ })).toHaveTextContent('(3)')
+})
