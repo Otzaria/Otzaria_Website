@@ -11,7 +11,7 @@ vi.mock('@/components/plugins/listing/PluginResultRow', () => ({
   PluginResultRowSkeleton: () => <span>loading</span>,
 }))
 
-const fetchMock = vi.fn(async (url: string) => ({
+const fetchMock = vi.fn(async (url: string): Promise<{ ok: boolean; json: () => Promise<unknown> }> => ({
   ok: true,
   json: async () => url.includes('/search?')
     ? { query: new URL(url, window.location.origin).searchParams.get('q'), total: 0, results: [] }
@@ -58,4 +58,14 @@ it('switching sections removes the previous section results while the request is
   expect(screen.getByText('verified result')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('radio', { name: /הרחבות/ }))
   expect(screen.queryByText('verified result')).not.toBeInTheDocument()
+})
+
+it('empty search links keep the active section in the listing and category suggestions', async () => {
+  window.history.replaceState(null, '', '/plugins/search?q=first&section=independent')
+  fetchMock.mockResolvedValueOnce({ ok: true, json: async () => [{ id: 'c1', slug: 'study-tools', name: 'כלי לימוד', pluginCount: 1 }] })
+  await act(async () => {
+    render(<PluginSearchClient initialQuery="first" initialSection="independent" initialResults={{ query: 'first', total: 0, relaxed: false, results: [] }} />)
+  })
+  expect(screen.getByRole('link', { name: /לכל התוספים/ })).toHaveAttribute('href', '/plugins/all?section=independent')
+  expect(screen.getByRole('link', { name: /כלי לימוד/ })).toHaveAttribute('href', '/plugins/category/study-tools?section=independent')
 })

@@ -23,6 +23,8 @@ import PluginInstallActions from '@/components/plugins/PluginInstallActions'
 import PluginMeta from '@/components/plugins/PluginMeta'
 import PluginTrustDot from '@/components/plugins/sections/PluginTrustDot'
 import { highlightMatches } from '@/components/plugins/PluginSearchBox'
+import { withPluginSection } from '@/lib/pluginSections'
+import type { StoreSection } from '@/components/plugins/sections/useStoreSection'
 import type { DirectInstallState } from '@/components/plugins/useDirectInstall'
 import type { PluginSearchResult } from '@/components/plugins/types'
 
@@ -35,6 +37,7 @@ export default function PluginResultRow({
   installState,
   onInstall,
   priority = false,
+  section = 'verified',
   headingLevel: Heading = 'h2'
 }: {
   plugin: PluginSearchResult
@@ -42,6 +45,7 @@ export default function PluginResultRow({
   installState: DirectInstallState
   onInstall: (plugin: PluginSearchResult) => void
   priority?: boolean
+  section?: StoreSection
   headingLevel?: 'h2' | 'h3'
 }) {
   const href = `/plugins/${plugin.id}`
@@ -85,7 +89,7 @@ export default function PluginResultRow({
             // מעל הקישור הנמתח; pointer-events רק על השבבים עצמם — הרווח ביניהם נשאר חלק מהשורה הלחיצה
             <div className="pointer-events-none relative z-(--z-raised) mt-3 flex flex-wrap gap-x-2 gap-y-2.5">
               {categories.map((category) => (
-                <Chip key={category.slug} href={`/plugins/category/${category.slug}`} className="pointer-events-auto">
+                <Chip key={category.slug} href={withPluginSection(`/plugins/category/${category.slug}`, section)} className="pointer-events-auto">
                   {category.name}
                 </Chip>
               ))}
