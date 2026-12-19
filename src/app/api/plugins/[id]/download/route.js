@@ -121,9 +121,8 @@ export async function GET(request, { params }) {
     }
 
     const privateAsset = includePending || !plugin.isApproved || isPluginSuspended(plugin)
-    // תוסף שהומר לשירות וטרם פורסם: הגרסה החיה ממשיכה להיות מוגשת מהקובץ הרגיל
-    const servedAsRegular = isAwaitingFirstServiceRelease(plugin) && (!resolvedVersion || resolvedVersion === plugin.version)
-    if (isServicePlugin(plugin) && !servedAsRegular) {
+    // תוסף שהומר לשירות וטרם פורסם: הוא וכל גרסאותיו הקודמות ממשיכים להיות מוגשים מהקבצים הרגילים
+    if (isServicePlugin(plugin) && !isAwaitingFirstServiceRelease(plugin)) {
       return serviceFileResponse(request, plugin, {
         version: resolvedVersion, includePending, canPreview: isAdmin || isOwner, privateAsset,
       })

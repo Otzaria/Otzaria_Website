@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   isServicePlugin,
+  isAwaitingFirstServiceRelease,
   resolveServicePluginFile,
   serviceManageUrl,
   pluginStoreUrl,
@@ -73,4 +74,15 @@ test('blocked body carries a stable code and the service page', () => {
     const body = serviceBlockedBody(kind, 'x')
     assert.ok(body.error && body.code, kind)
   }
+})
+
+test('isAwaitingFirstServiceRelease: רק תוסף שירות מאושר בלי גרסה שפורסמה בתהליך השירות', () => {
+  assert.equal(isAwaitingFirstServiceRelease({ hasService: true, isApproved: true }), true)
+  assert.equal(isAwaitingFirstServiceRelease({ hasService: true, isApproved: true, serviceState: { lastRegularVersion: '1.0.0' } }), true)
+  assert.equal(isAwaitingFirstServiceRelease({ hasService: true, isApproved: true, serviceState: { currentPluginReview: CURRENT } }), false)
+  assert.equal(isAwaitingFirstServiceRelease({ hasService: true, isApproved: false }), false)
+  assert.equal(isAwaitingFirstServiceRelease({ hasService: false, isApproved: true }), false)
+  assert.equal(isAwaitingFirstServiceRelease({ isApproved: true }), false)
+  assert.equal(isAwaitingFirstServiceRelease(null), false)
+  assert.equal(isAwaitingFirstServiceRelease(undefined), false)
 })
