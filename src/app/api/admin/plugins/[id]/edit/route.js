@@ -631,17 +631,13 @@ export async function PUT(request, { params }, { asOwner = false } = {}) {
     if (convertToService) {
       plugin.hasService = true
       message = 'פרטי התוסף נשמרו. להמשך יש להגיש את השירות לבדיקה.'
-      // תוסף מאושר מוסתר מהחנות עד שהשירות יעבור בדיקה: אין לו עדיין קובץ באחסון הבדיקות
-      // (ההורדה מחזירה 404), והפרסום (servicePlugins/publish.js) מחזיר isApproved=true בסיומה.
+      // תוסף מאושר ממשיך להיות מוגש בחנות כרגיל (הגרסה הרגילה האחרונה) עד שהשירות יעבור בדיקה:
+      // ההורדה חוזרת לקובץ הרגיל כל עוד לא פורסמה גרסה בתהליך השירות (isAwaitingFirstServiceRelease),
+      // והפרסום (servicePlugins/publish.js) מחליף אותו בגרסה החדשה אחרי בחירת מנהל ובדיקות אבטחה.
       const lastRegularVersion = (plugin.versions || []).reduce((latest, entry) =>
         !latest || compareVersions(entry.version, latest) > 0 ? entry.version : latest,
       plugin.isApproved ? livePlugin.version : null)
       if (lastRegularVersion) plugin.serviceState = { lastRegularVersion }
-      if (plugin.isApproved) {
-        plugin.isApproved = false
-        plugin.approvedBy = null
-        plugin.approvedAt = null
-      }
     }
 
     await plugin.save()

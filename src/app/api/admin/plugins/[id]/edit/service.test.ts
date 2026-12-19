@@ -98,16 +98,16 @@ describe("edit routes for a service plugin", () => {
     expect((await (await ownerGET(request(), context)).json()).serviceEnabled).toBe(false);
   });
 
-  it.each([true, false])("converts an approved=%s legacy plugin and redirects to a usable service submission", async (approved) => {
+  it.each([true, false])("converts an approved=%s legacy plugin, keeps its approval and redirects to a usable service submission", async (approved) => {
     Object.assign(plugin, { hasService: false, isApproved: approved, pluginUid: null });
     vi.stubEnv("SERVICE_PLUGINS_ENABLED", "true");
     m.manifest.mockResolvedValue({ id: "org.legacy.plugin" });
     const response = await ownerPUT(editRequest(), context);
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
-      plugin: { hasService: true, isApproved: false }, pendingApproval: false, serviceSubmissionUrl: `/plugins/${ID}/service`,
+      plugin: { hasService: true, isApproved: approved }, pendingApproval: false, serviceSubmissionUrl: `/plugins/${ID}/service`,
     });
-    expect(plugin).toMatchObject({ pluginUid: "org.legacy.plugin", hasService: true, isApproved: false });
+    expect(plugin).toMatchObject({ pluginUid: "org.legacy.plugin", hasService: true, isApproved: approved });
     if (approved) expect(plugin.serviceState).toMatchObject({ lastRegularVersion: "1.0.0" });
     expect(plugin.save).toHaveBeenCalledOnce();
     expect(m.mail).not.toHaveBeenCalled();

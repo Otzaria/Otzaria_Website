@@ -5,6 +5,12 @@ export function isServicePlugin(plugin) {
   return plugin?.hasService === true
 }
 
+// תוסף מאושר שהומר לתוסף שירות וטרם פורסמה לו גרסה בתהליך השירות: ממשיך להיות מוגש
+// מהקובץ הרגיל החי (הגרסה הרגילה האחרונה) עד שהשירות יעבור בדיקה ויפורסם.
+export function isAwaitingFirstServiceRelease(plugin) {
+  return plugin?.hasService === true && plugin.isApproved === true && !plugin.serviceState?.currentPluginReview
+}
+
 export function serviceManageUrl(pluginId) {
   return `/plugins/${pluginId}/service`
 }

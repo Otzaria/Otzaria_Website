@@ -11,7 +11,7 @@ import { parsePluginRef } from '@/lib/pluginRef'
 import { hasPluginsAccess } from '@/lib/roles'
 import { canAccessSuspended, isPluginOwner, isPluginSuspended } from '@/lib/pluginVisibility'
 import { APP_VERSION_PARAM, isValidAppVersion, resolveCompatibleVersion, lowestSupportedAppVersion } from '@/lib/pluginCompatibility'
-import { isServicePlugin, resolveServicePluginFile } from '@/lib/servicePlugins/existingPaths'
+import { isServicePlugin, isAwaitingFirstServiceRelease, resolveServicePluginFile } from '@/lib/servicePlugins/existingPaths'
 import { fileHandleStream } from '@/lib/fileHandleStream'
 import { openReviewAssetStream } from '@/lib/servicePlugins/storage'
 
@@ -121,7 +121,9 @@ export async function GET(request, { params }) {
     }
 
     const privateAsset = includePending || !plugin.isApproved || isPluginSuspended(plugin)
-    if (isServicePlugin(plugin)) {
+    // תוסף שהומר לשירות וטרם פורסם: הגרסה החיה ממשיכה להיות מוגשת מהקובץ הרגיל
+    const servedAsRegular = isAwaitingFirstServiceRelease(plugin) && (!resolvedVersion || resolvedVersion === plugin.version)
+    if (isServicePlugin(plugin) && !servedAsRegular) {
       return serviceFileResponse(request, plugin, {
         version: resolvedVersion, includePending, canPreview: isAdmin || isOwner, privateAsset,
       })
