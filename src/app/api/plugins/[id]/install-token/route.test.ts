@@ -55,6 +55,7 @@ describe("POST /api/plugins/[id]/install-token", () => {
 
   it("service plugin awaiting its first release still installs historical regular versions", async () => {
     plugin.hasService = true;
+    plugin.serviceState = { lastRegularVersion: "2.0.0" };
     const res = await post(`${ID}@1.0.0`);
     expect(res.status).toBe(200);
     expect(m.create.mock.calls[0][0].version).toBe("1.0.0");

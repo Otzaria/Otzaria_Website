@@ -8,7 +8,15 @@ export function isServicePlugin(plugin) {
 // תוסף מאושר שהומר לתוסף שירות וטרם פורסמה לו גרסה בתהליך השירות: ממשיך להיות מוגש
 // מהקובץ הרגיל החי (הגרסה הרגילה האחרונה) עד שהשירות יעבור בדיקה ויפורסם.
 export function isAwaitingFirstServiceRelease(plugin) {
-  return plugin?.hasService === true && plugin.isApproved === true && !plugin.serviceState?.currentPluginReview
+  const state = plugin?.serviceState
+  // lastRegularVersion נקבע רק בהמרה של תוסף מאושר. כשהשדות לא נשלפו (select צר) התוסף נחשב לתוסף שירות כרגיל — כשל בטוח.
+  return plugin?.hasService === true && plugin.isApproved !== false && Boolean(state?.lastRegularVersion) && !state.currentPluginReview
+}
+
+// האם התוסף מתנהג כתוסף שירות כלפי הציבור (תג, התקנה, עדכונים, גרסאות). עד פרסום הגרסה הראשונה
+// בתהליך השירות הוא מתנהג כתוסף רגיל לכל דבר. hasService הגולמי נשאר לבעלים ולמנהלים.
+export function isServiceInEffect(plugin) {
+  return plugin?.hasService === true && !isAwaitingFirstServiceRelease(plugin)
 }
 
 export function serviceManageUrl(pluginId) {

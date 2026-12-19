@@ -33,7 +33,7 @@ export async function POST(request, { params }) {
     }
     await dbConnect()
 
-    const plugin = await Plugin.findById(id).select('isApproved isHidden isSuspended authorId version hasService serviceState.currentPluginReview')
+    const plugin = await Plugin.findById(id).select('isApproved isHidden isSuspended authorId version hasService serviceState.lastRegularVersion serviceState.currentPluginReview')
     if (!plugin || plugin.isHidden || !plugin.isApproved) {
       return NextResponse.json({ error: 'Plugin not found' }, { status: 404 })
     }

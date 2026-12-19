@@ -71,8 +71,8 @@ export function ownerPermissions(
  * תוסף שירות: העריכה הישירה חסומה (גם בשרת) — במקומה המעלה מקבל קישור לדף הגשות השירות.
  * canEdit — מ-ownerPermissions.
  */
-export function serviceOwnerActions(plugin: Pick<Plugin, 'id' | 'hasService'>, canEdit: boolean) {
-  const isService = plugin.hasService === true
+export function serviceOwnerActions(plugin: Pick<Plugin, 'id' | 'hasService' | 'hasServiceSubmission'>, canEdit: boolean) {
+  const isService = (plugin.hasServiceSubmission ?? plugin.hasService) === true
   return {
     showEdit: canEdit && !isService,
     serviceUrl: canEdit && isService ? `/plugins/${plugin.id}/service` : null

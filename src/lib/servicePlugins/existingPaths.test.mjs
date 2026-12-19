@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   isServicePlugin,
   isAwaitingFirstServiceRelease,
+  isServiceInEffect,
   resolveServicePluginFile,
   serviceManageUrl,
   pluginStoreUrl,
@@ -76,13 +77,22 @@ test('blocked body carries a stable code and the service page', () => {
   }
 })
 
-test('isAwaitingFirstServiceRelease: רק תוסף שירות מאושר בלי גרסה שפורסמה בתהליך השירות', () => {
-  assert.equal(isAwaitingFirstServiceRelease({ hasService: true, isApproved: true }), true)
-  assert.equal(isAwaitingFirstServiceRelease({ hasService: true, isApproved: true, serviceState: { lastRegularVersion: '1.0.0' } }), true)
-  assert.equal(isAwaitingFirstServiceRelease({ hasService: true, isApproved: true, serviceState: { currentPluginReview: CURRENT } }), false)
-  assert.equal(isAwaitingFirstServiceRelease({ hasService: true, isApproved: false }), false)
-  assert.equal(isAwaitingFirstServiceRelease({ hasService: false, isApproved: true }), false)
+test('isAwaitingFirstServiceRelease / isServiceInEffect: רק תוסף מאושר שהומר ועוד לא פורסם', () => {
+  const converted = { hasService: true, isApproved: true, serviceState: { lastRegularVersion: '1.0.0' } }
+  assert.equal(isAwaitingFirstServiceRelease(converted), true)
+  assert.equal(isServiceInEffect(converted), false)
+  // פורסמה גרסה בתהליך השירות — תוסף שירות לכל דבר
+  const published = { ...converted, serviceState: { lastRegularVersion: '1.0.0', currentPluginReview: CURRENT } }
+  assert.equal(isAwaitingFirstServiceRelease(published), false)
+  assert.equal(isServiceInEffect(published), true)
+  // לא מאושר (העלאה חדשה של תוסף שירות / הוסתר בעבר)
+  assert.equal(isServiceInEffect({ ...converted, isApproved: false }), true)
+  // כשל בטוח: שדות המצב לא נשלפו — נשאר תוסף שירות
+  assert.equal(isServiceInEffect({ hasService: true, isApproved: true }), true)
+  assert.equal(isServiceInEffect({ hasService: true, isApproved: true, serviceState: {} }), true)
+  // תוסף רגיל וקלטים ריקים
+  assert.equal(isServiceInEffect({ hasService: false, isApproved: true, serviceState: { lastRegularVersion: '1.0.0' } }), false)
   assert.equal(isAwaitingFirstServiceRelease({ isApproved: true }), false)
   assert.equal(isAwaitingFirstServiceRelease(null), false)
-  assert.equal(isAwaitingFirstServiceRelease(undefined), false)
+  assert.equal(isServiceInEffect(undefined), false)
 })

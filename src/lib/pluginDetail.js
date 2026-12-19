@@ -7,6 +7,7 @@
 import Plugin from '@/models/Plugin'
 import PluginCategory from '@/models/PluginCategory'
 import { formatPluginForPublic } from '@/lib/pluginSubmission'
+import { isServiceInEffect } from '@/lib/servicePlugins/existingPaths'
 import { formatVersionForPublic } from '@/lib/pluginVersions'
 import { suspensionFields } from '@/lib/pluginVisibility'
 
@@ -38,7 +39,7 @@ export async function buildPluginDetailPayload(plugin, id, version) {
   // גרסה ארכיונית ספציפית (שאינה הגרסה החיה).
   if (version && version !== plugin.version) {
     const entry = (plugin.versions || []).find((v) => v.version === version)
-    if (!entry || (plugin.hasService && !entry.reviewId)) return null
+    if (!entry || (isServiceInEffect(plugin) && !entry.reviewId)) return null
     return formatVersionForPublic(livePublic, plugin, entry)
   }
 
