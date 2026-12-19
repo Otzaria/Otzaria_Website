@@ -398,6 +398,72 @@ export function matchRebasedLines(texts, orig, target, lineIndex = null, limits 
   };
 }
 
+// ---- פסקה שאוחדה עם שכנתה או פוצלה (ייבוא מחדש): רק בסקריפט האיתור (relocate-backlog.js), לא באתר ----
+/**
+ * ספי הכלל (reshaped): כמה מאסימוני השורה האחת נמצאים באחרת (הכלה, לא Dice — בשורה שאוחדה רוב האסימונים חדשים), המרחק
+ * המרבי מהמקום המדווח (ייבוא מחדש מזיז שורות רבות), ומספר האסימונים המזערי בשורה שאותרה.
+ */
+export const RESHAPE_RULE = Object.freeze({ minContain: 0.9, maxDistance: 1000, minTokens: 8 });
+
+/** איזה חלק מאסימוני a נמצא ב-b (עם חזרות). */
+export function tokenContainment(a, b) {
+  if (!a.length) return 0;
+  const m = new Map();
+  for (const t of b) m.set(t, (m.get(t) || 0) + 1);
+  let c = 0;
+  for (const t of a) {
+    const n = m.get(t);
+    if (n) {
+      c += 1;
+      m.set(t, n - 1);
+    }
+  }
+  return c / a.length;
+}
+
+/**
+ * הפסקה המדווחת אוחדה עם שכנתה (joined: השורה הנוכחית מכילה את שורת הדיווח) או פוצלה (split: שורת הדיווח מכילה את השורה
+ * הנוכחית), בדרך כלל בייבוא מחדש — ולכן matchRebasedLines (Dice) אינו מזהה אותה. אותם תנאים כמו שם, חוץ מהדמיון:
+ *  1. שורת הדיווח ייחודית ואינה בקובץ כלשונה; ההצעה שונה ממנה ובלי שבירת שורה.
+ *  2. הטעות בהקשרה (lineEdit) נמצאת בשורה אחת בלבד בקובץ, והתיקון בהקשרו בשום שורה.
+ *  3. השורה הזו אינה דומה מספיק לכלל הרגיל (Dice < REBASE_RULE.minSim — אחרת זה עניינו, והוא כבר סירב), אבל ≥ minContain
+ *     מאסימוני האחת נמצאים באחרת; השורה ייחודית (isDistinctiveLine) ובה ≥ minTokens אסימונים; ובמרחק ≤ maxDistance.
+ *  4. המיזוג נקי ונותן בדיוק את העריכה של המדווח (כמו ב-matchRebasedLines).
+ * התוצאה: relocated עם matchBasis 'rebased' (PR בלבד) ו-reshape. השירות מחליט מחדש על השורה הנוכחית.
+ */
+export function matchReshapedLines(texts, orig, target, lineIndex = null, limits = null) {
+  if (typeof target !== 'string' || target === orig || /[\r\n]/.test(target) || !isDistinctiveLine(orig)) return null;
+  if (texts.includes(orig)) return null;
+  const edit = lineEdit(orig, target);
+  if (!edit.removed && !edit.inserted) return null;
+  let at = -1;
+  for (let i = 0; i < texts.length; i++) {
+    const st = editState(texts[i], edit);
+    if (st === 'applied' || st === 'both') return null;
+    if (st === 'original') {
+      if (at !== -1) return null;
+      at = i;
+    }
+  }
+  if (at === -1) return null;
+  if (Number.isSafeInteger(lineIndex) && lineIndex >= 0 && Math.abs(at - lineIndex) > RESHAPE_RULE.maxDistance) return null;
+  const cur = texts[at];
+  if (/[\r\n]/.test(cur) || !isDistinctiveLine(cur)) return null;
+  const own = canonTokens(orig);
+  const now = canonTokens(cur);
+  if (now.length < RESHAPE_RULE.minTokens || tokenDice(own, now) >= REBASE_RULE.minSim) return null;
+  const joined = now.length > own.length && tokenContainment(own, now) >= RESHAPE_RULE.minContain;
+  const split = now.length < own.length && tokenContainment(now, own) >= RESHAPE_RULE.minContain;
+  if (!joined && !split) return null;
+  const merged = rebaseLineChange(orig, target, cur, mergeOpts(limits));
+  if (!merged.clean || merged.conflicts !== 0 || merged.skipped !== 0 || merged.applied < 1 || merged.line === cur || /[\r\n]/.test(merged.line)) return null;
+  if (editState(merged.line, edit) !== 'applied' || merged.line.length - cur.length !== target.length - orig.length) return null;
+  return {
+    originalLine: orig, newLine: target, candidates: [], match: 'unique_normalized', matchBasis: 'rebased', reshape: joined ? 'joined' : 'split',
+    status: 'relocated', lineIndex: at, currentLine: cur, rebasedNewLine: merged.line,
+  };
+}
+
 /** סטטוסים שמהם מותר לבנות חבילת שינוי. */
 export const USABLE_STATUSES = new Set(['exact', 'relocated']);
 
