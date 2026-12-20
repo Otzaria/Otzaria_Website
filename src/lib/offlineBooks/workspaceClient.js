@@ -17,15 +17,41 @@ async function readJson(response, fallback) {
   return result
 }
 
-// עותק אחרון של רשימת השרת — כדי שבלי רשת יוצגו שמות הספרים, סוגם (אישי/ציבורי) ועמודים שלא הוכנו
+// עותק אחרון של רשימת השרת — כדי שבלי רשת יוצגו שמות הספרים, סוגם (אישי/ציבורי) ועמודים שלא הוכנו.
+// ה-localStorage משותף (כ-5MB) עם טיוטות לא מסונכרנות, ולכן העותק קומפקטי ומוגבל בגודלו:
+// עמוד נשמר כ-[מספר, בטיפולי(1)/פנוי(0), שלי(1)/לא(0)], לכל ספר עד SNAPSHOT_MAX_PAGES_PER_BOOK
+// עמודים (קודם אלה שבטיפול המשתמש), והעותק כולו עד SNAPSHOT_MAX_CHARS. חריגה = מדלגים
+// על השמירה (ומוחקים עותק ישן) במקום להצר את מקום הטיוטות.
+export const SNAPSHOT_MAX_PAGES_PER_BOOK = 300
+export const SNAPSHOT_MAX_CHARS = 100000
 const snapshotKey = userId => `otzaria:offline-book:workspace:${userId}`
+
+export function compactWorkspaceSnapshot(books) {
+  return books.map(book => {
+    const pages = [...book.pages]
+      .sort((a, b) => Number(Boolean(b.mine)) - Number(Boolean(a.mine)) || a.pageNumber - b.pageNumber)
+      .slice(0, SNAPSHOT_MAX_PAGES_PER_BOOK)
+      .sort((a, b) => a.pageNumber - b.pageNumber)
+      .map(page => [page.pageNumber, page.status === 'in-progress' ? 1 : 0, page.mine ? 1 : 0])
+    return { id: book.id, name: book.name, path: book.path, personal: book.personal, totalPages: book.totalPages, completedPages: book.completedPages, pages }
+  })
+}
+const expandPage = page => Array.isArray(page)
+  ? { pageNumber: page[0], status: page[1] ? 'in-progress' : 'available', mine: Boolean(page[2]) }
+  : page
+
 export function saveWorkspaceSnapshot(userId, books) {
-  try { localStorage.setItem(snapshotKey(userId), JSON.stringify({ savedAt: Date.now(), books })) } catch { /* מכסה מלאה: הרשימה אינה קריטית */ }
+  try {
+    const payload = JSON.stringify({ v: 2, savedAt: Date.now(), books: compactWorkspaceSnapshot(books) })
+    if (payload.length > SNAPSHOT_MAX_CHARS) { localStorage.removeItem(snapshotKey(userId)); return }
+    localStorage.setItem(snapshotKey(userId), payload)
+  } catch { /* מכסה מלאה: הרשימה אינה קריטית */ }
 }
 export function readWorkspaceSnapshot(userId) {
   try {
     const value = JSON.parse(localStorage.getItem(snapshotKey(userId)) || 'null')
-    return Array.isArray(value?.books) ? value.books : null
+    if (!Array.isArray(value?.books)) return null
+    return value.books.map(book => ({ ...book, pages: Array.isArray(book.pages) ? book.pages.map(expandPage) : [] }))
   } catch { return null }
 }
 

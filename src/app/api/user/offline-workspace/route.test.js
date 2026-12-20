@@ -8,8 +8,13 @@ vi.mock('@/models/Book', () => ({ default: { find: mocks.books } }))
 vi.mock('@/models/Page', () => ({ default: { find: mocks.pages } }))
 import { GET } from './route'
 const owner = '111111111111111111111111'
-beforeEach(() => { vi.clearAllMocks(); mocks.session.mockResolvedValue({ user: { id: owner } }) })
-const query = data => ({ select: () => ({ lean: async () => data, sort: () => ({ lean: async () => data }) }) })
+beforeEach(() => { limits.length = 0; vi.clearAllMocks(); mocks.session.mockResolvedValue({ user: { id: owner } }) })
+const limits = []
+// שרשרת mongoose מדומה: select/sort/limit בכל סדר, lean מסיים
+const query = data => {
+  const chain = { select: () => chain, sort: () => chain, limit: n => { limits.push(n); return chain }, lean: async () => data }
+  return chain
+}
 test('large personal books retain every page, including pages past the old silent limit', async () => {
   const pages = Array.from({ length: 3005 }, (_, i) => ({ book: 'b', pageNumber: i + 1, status: 'available' }))
   mocks.pages.mockReturnValueOnce(query([])).mockReturnValueOnce(query(pages))
@@ -27,4 +32,16 @@ test('requires an authenticated valid user before reading any private data', asy
   mocks.session.mockResolvedValueOnce({ user: { id: 'invalid' } })
   expect((await GET()).status).toBe(400)
   expect(mocks.books).not.toHaveBeenCalled()
+})
+test('every query is bounded and a capped result is flagged as truncated', async () => {
+  mocks.pages.mockReturnValueOnce(query([])).mockReturnValueOnce(query([]))
+  mocks.books.mockReturnValueOnce(query([{ _id: 'b', ownerId: owner, name: 'x', slug: 'x' }])).mockReturnValueOnce(query([]))
+  const body = await (await GET()).json()
+  expect(limits).toHaveLength(3)
+  expect(limits.every(n => Number.isInteger(n) && n > 0)).toBe(true)
+  expect(body.truncated).toBe(false)
+  const pages = Array.from({ length: 20000 }, (_, i) => ({ book: 'b', pageNumber: i + 1, status: 'available' }))
+  mocks.pages.mockReturnValueOnce(query([])).mockReturnValueOnce(query(pages))
+  mocks.books.mockReturnValueOnce(query([{ _id: 'b', ownerId: owner, name: 'x', slug: 'x' }])).mockReturnValueOnce(query([]))
+  expect((await (await GET()).json()).truncated).toBe(true)
 })

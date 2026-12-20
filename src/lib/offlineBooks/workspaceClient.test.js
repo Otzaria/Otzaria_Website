@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, test, expect, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({ prepare: vi.fn(), worker: vi.fn() }))
 vi.mock('./prepare', () => ({ CACHE_PREFIX: 'offline-', offlineSupported: () => true, ensureOfflineWorker: mocks.worker, preparePage: mocks.prepare }))
-import { prepareWorkspacePage, prepareWorkspaceShell } from './workspaceClient'
+import { prepareWorkspacePage, prepareWorkspaceShell, readWorkspaceSnapshot, saveWorkspaceSnapshot, SNAPSHOT_MAX_PAGES_PER_BOOK } from './workspaceClient'
 beforeEach(() => { localStorage.clear(); vi.clearAllMocks() })
 afterEach(() => { vi.unstubAllGlobals() })
 test('prepares a complete page snapshot with one bounded editor request', async () => {
@@ -25,4 +25,23 @@ test('workspace shell caches fonts referenced only by stylesheets, including rel
   expect(await prepareWorkspaceShell()).toBe(true)
   expect(put.mock.calls.map(([url]) => url)).toContain(location.origin + '/_next/static/media/font.woff2')
   expect(put.mock.calls.map(([url]) => url)).toContain(location.origin + '/fonts/icons.woff2')
+})
+test('עותק מרכז העבודה קומפקטי, מוגבל לעמודים לכל ספר וקריא חזרה', () => {
+  const pages = Array.from({ length: 1000 }, (_, i) => ({ pageNumber: i + 1, status: i === 999 ? 'in-progress' : 'available', mine: i === 999 }))
+  saveWorkspaceSnapshot('u', [{ id: '1', name: 'ספר', path: 'p', personal: true, totalPages: 1000, completedPages: 0, pages }])
+  const [book] = readWorkspaceSnapshot('u')
+  expect(book.pages).toHaveLength(SNAPSHOT_MAX_PAGES_PER_BOOK)
+  expect(book.pages.at(-1)).toEqual({ pageNumber: 1000, status: 'in-progress', mine: true })
+  expect(book.pages[0]).toEqual({ pageNumber: 1, status: 'available', mine: false })
+})
+test('עותק גדול מדי לא נשמר ומוחק עותק ישן במקום להצר את הטיוטות', () => {
+  localStorage.setItem('otzaria:offline-book:workspace:u', JSON.stringify({ books: [{ pages: [] }] }))
+  const books = Array.from({ length: 500 }, (_, i) => ({ id: String(i), name: 'ספר '.repeat(30), path: 'p' + i, personal: false, totalPages: 1, completedPages: 0, pages: [] }))
+  saveWorkspaceSnapshot('u', books)
+  expect(localStorage.getItem('otzaria:offline-book:workspace:u')).toBeNull()
+})
+test('עותק בפורמט הישן נקרא כמות שהוא', () => {
+  const old = [{ id: '1', name: 'x', path: 'x', pages: [{ pageNumber: 2, status: 'available', mine: false }] }]
+  localStorage.setItem('otzaria:offline-book:workspace:u', JSON.stringify({ books: old }))
+  expect(readWorkspaceSnapshot('u')).toEqual(old)
 })
