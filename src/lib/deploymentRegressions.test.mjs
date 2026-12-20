@@ -55,6 +55,8 @@ for (const scenario of [
   { name: 'missing website ref', website: '', error: true },
   { name: 'missing validator ref', validator: '', error: true },
   { name: 'remote lookup fails closed', fail: true, error: true },
+  { name: 'transient lookup failures are retried', failFirst: 2, deploy: true },
+  { name: 'lookup failing on every bounded attempt still fails closed', failFirst: 99, error: true },
 ]) {
   test(`serialized deployment freshness: ${scenario.name}`, () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'otzaria-deploy-current-'))
@@ -62,6 +64,10 @@ for (const scenario of [
     const output = path.join(root, 'output')
     fs.writeFileSync(git, `#!/bin/sh
 if [ "$MOCK_FAIL" = true ]; then exit 1; fi
+if [ "$MOCK_FAIL_FIRST" -gt 0 ]; then
+  n=$(cat "$MOCK_COUNTER" 2>/dev/null || echo 0); n=$((n+1)); echo $n > "$MOCK_COUNTER"
+  if [ "$n" -le "$MOCK_FAIL_FIRST" ]; then exit 1; fi
+fi
 if [ "$2" = https://github.com/Otzaria/Otzaria_Website ]; then
   if [ -n "$MOCK_WEBSITE" ]; then printf '%s\\trefs/heads/master\\n' "$MOCK_WEBSITE"; fi
 else
@@ -81,7 +87,8 @@ fi
         EVENT_NAME: scenario.event ?? 'push', WEBSITE_SHA: websiteSha, VALIDATOR_SHA: validatorSha,
         MOCK_WEBSITE: scenario.website ?? (scenario.website === '' ? '' : websiteSha),
         MOCK_VALIDATOR: scenario.validator ?? (scenario.validator === '' ? '' : validatorSha),
-        MOCK_FAIL: String(scenario.fail ?? false), MOCK_ANNOTATED: String(scenario.annotated ?? false),
+        MOCK_FAIL: String(scenario.fail ?? false), MOCK_FAIL_FIRST: String(scenario.failFirst ?? 0),
+        MOCK_COUNTER: path.join(root, 'counter'), LSREMOTE_RETRY_SLEEP: '0', MOCK_ANNOTATED: String(scenario.annotated ?? false),
       }, stdio: 'pipe', timeout: 5000,
     })
     try {

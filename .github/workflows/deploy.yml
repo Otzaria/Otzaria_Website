@@ -150,6 +150,15 @@ jobs:
     steps:
       # הבניות מקבילות ועלולות להסתיים בסדר הפוך. הבדיקה מתבצעת אחרי
       # קבלת נעילת הפריסה; פריסה ידנית נשארת אפשרית גם ל-ref ישן במכוון.
+      # מגבלות ידועות (מכוונות, בלי תיקון פשוט ובטוח):
+      #  * אם ה-commit החדש ב-master לעולם לא נפרס (הבנייה נכשלה, או [skip ci]),
+      #    ה-commit הקודם שלו מדולג כ"מיושן" ואף אחד מהם לא נפרס. החלטה אם commit
+      #    חדש אכן יפרס אפשרית רק אחרי שהוא רץ, וכל ניסיון לנחש עלול לפרוס בנייה
+      #    ישנה אחרי חדשה. ההחלמה: push תיקון, או הפעלה ידנית (workflow_dispatch)
+      #    שפורסת את ה-ref שנבחר תמיד.
+      #  * סמן הוולידטור נרשם רק בפריסה בפועל. ריצה שדולגה כי תגית v1 זזה באמצע
+      #    הריצה אינה רושמת סמן, וההשלמה נשארת ל-cron/dispatch הבא, שיראה את
+      #    התגית החדשה בלי סמן ויפרוס.
       - name: Check deployment is still current
         id: current
         env:
@@ -158,13 +167,29 @@ jobs:
           VALIDATOR_SHA: ${{ needs.gate.outputs.sha }}
         run: |
           set -euo pipefail
+          # כשל רשת רגעי ב-git ls-remote לא צריך להפיל את הפריסה: ה-cron בודק רק
+          # את הוולידטור, ולכן push שנכשל כאן לא היה מושלם בעצמו. ניסיונות חוזרים
+          # מוגבלים (3) עם המתנה קצרה, ורק אחריהם נכשלים (fail-closed).
+          lsremote() {
+            local attempt
+            for attempt in 1 2 3; do
+              if git ls-remote "$@"; then
+                return 0
+              fi
+              if [ "$attempt" -lt 3 ]; then
+                echo "::warning::git ls-remote נכשל (ניסיון $attempt/3), מנסים שוב" >&2
+                sleep "${LSREMOTE_RETRY_SLEEP:-5}"
+              fi
+            done
+            return 1
+          }
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             echo "deploy=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          website_refs="$(git ls-remote https://github.com/Otzaria/Otzaria_Website refs/heads/master)"
+          website_refs="$(lsremote https://github.com/Otzaria/Otzaria_Website refs/heads/master)"
           website="$(printf '%s\n' "$website_refs" | awk '$2 == "refs/heads/master" { print $1 }')"
-          validator_refs="$(git ls-remote https://github.com/Otzaria/otzaria-plugin-validator refs/tags/v1 'refs/tags/v1^{}')"
+          validator_refs="$(lsremote https://github.com/Otzaria/otzaria-plugin-validator refs/tags/v1 'refs/tags/v1^{}')"
           validator="$(printf '%s\n' "$validator_refs" | awk '$2 == "refs/tags/v1^{}" { print $1 }')"
           if [ -z "$validator" ]; then
             validator="$(printf '%s\n' "$validator_refs" | awk '$2 == "refs/tags/v1" { print $1 }')"
