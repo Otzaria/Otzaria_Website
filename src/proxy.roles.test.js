@@ -105,12 +105,16 @@ describe('proxy — צורת הדף', () => {
     }
   })
 
-  it('אזור המתנדב דורש התחברות; עם session עובר לראוט (שבודק אימות)', async () => {
-    for (const path of ['/library/tzurat-hadaf', '/library/tzurat-hadaf/fast', '/api/tzurat-hadaf/fast']) {
-      const anon = await call(path)
-      expect(anon.status, path).toBe(307)
-      expect(anon.headers.get('location')).toMatch(/\/auth\/login/)
-      expect(passed(await call(path, 'user')), path).toBe(true)
+  it('אזור המתנדב, ה-API וההנחיות מוסתרים: 404 לאורח ולמי שאינו מנהל המודול', async () => {
+    const HIDDEN = ['/library/tzurat-hadaf', '/library/tzurat-hadaf/fast', '/docs/tzurat-hadaf', '/api/tzurat-hadaf/fast']
+    for (const path of HIDDEN) {
+      const isApi = path.startsWith('/api/')
+      for (const role of [undefined, 'user', 'admin_ocr', 'admin_books_only', 'admin_plugins']) {
+        const res = await call(path, role)
+        if (isApi) expect(res.status, `${role} ${path}`).toBe(404)
+        else expect(res.headers.get('x-middleware-rewrite'), `${role} ${path}`).toMatch(/\/tzurat-hadaf-hidden$/)
+      }
+      for (const role of ['admin', 'admin_books']) expect(passed(await call(path, role)), `${role} ${path}`).toBe(true)
     }
   })
 })

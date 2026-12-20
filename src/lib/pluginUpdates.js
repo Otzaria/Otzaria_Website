@@ -5,7 +5,7 @@ import {
   resolveCompatibleVersion,
   lowestSupportedAppVersion
 } from './pluginCompatibility.js'
-import { isServicePlugin, pluginStoreUrl } from './servicePlugins/existingPaths.js'
+import { isServiceInEffect, pluginStoreUrl } from './servicePlugins/existingPaths.js'
 import { successorRef } from './pluginSuccessor.js'
 
 // בדיקת עדכונים ב-batch עבור אפליקציית אוצריא: הלקוח שולח את התוספים המותקנים
@@ -77,7 +77,7 @@ export function resolvePluginUpdates(plugins, requests, appVersion, successors =
 
 // רשומת העדכון של תוסף אחד (בלי פרטי המחליף, שמצטרפים אצל הקורא)
 function pushPluginUpdate(results, plugin, uid, installedVersion, appVersion) {
-  if (isServicePlugin(plugin)) {
+  if (isServiceInEffect(plugin)) {
     const id = plugin._id.toString()
     results.push({ uid, id, hasUpdate: false, requiresServiceCheck: true, storeUrl: pluginStoreUrl(id) })
     return

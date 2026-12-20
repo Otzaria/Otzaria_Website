@@ -96,7 +96,7 @@ async function countPublicPlugins(appVersion) {
   if (!appVersion) return Plugin.countDocuments(await getListedPluginFilter())
 
   const docs = await Plugin.find(await getListedPluginFilter())
-    .select('version compatibleWith maxAppVersion hasService versions.version versions.compatibleWith versions.maxAppVersion')
+    .select('version compatibleWith maxAppVersion hasService isApproved serviceState.lastRegularVersion serviceState.currentPluginReview versions.version versions.compatibleWith versions.maxAppVersion')
     .lean()
   return docs.filter((doc) => hasCompatibleVersion(doc, appVersion)).length
 }

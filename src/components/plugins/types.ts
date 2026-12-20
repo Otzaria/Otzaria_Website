@@ -41,6 +41,7 @@ export interface Plugin {
   categories?: CategoryRef[]
   // תוסף שפועל מול שירות מקומי — ההורדה דרך "אפשרויות הורדה" (מתקין / תוסף)
   hasService?: boolean
+  hasServiceSubmission?: boolean
 }
 
 // השדות שכרטיס תוסף מציג — מה שדפי החנות מעבירים לרכיבי הלקוח (ולא את

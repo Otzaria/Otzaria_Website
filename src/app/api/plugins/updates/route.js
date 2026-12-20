@@ -43,7 +43,7 @@ export async function GET(request) {
       pluginUid: { $in: requests.map((r) => r.uid) },
       ...PUBLIC_PLUGIN_FILTER
     })
-      .select('pluginUid version status compatibleWith maxAppVersion requiresNetwork pluginFileExt pluginFileSize pluginFileSha256 versions updatedAt hasService supersededBy')
+      .select('pluginUid version status compatibleWith maxAppVersion requiresNetwork pluginFileExt pluginFileSize pluginFileSha256 versions updatedAt hasService isApproved serviceState.lastRegularVersion serviceState.currentPluginReview supersededBy')
       .lean()
 
     // רשומות שהוחלפו בתוסף אחר (uid חדש) — פרטי המחליף הציבורי מצורפים לתשובה (supersededBy)
