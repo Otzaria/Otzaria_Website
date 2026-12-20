@@ -1,3 +1,36 @@
+/** תכונות העיצוב שאלמנט מראה (mirror) מעתיק מ-textarea כדי שהטקסט יישבר לשורות בדיוק כמוהו */
+export const TEXTAREA_MIRROR_PROPERTIES = [
+  'boxSizing',
+  'width',
+  'height',
+  'overflowX',
+  'overflowY',
+  'borderTopWidth',
+  'borderRightWidth',
+  'borderBottomWidth',
+  'borderLeftWidth',
+  'paddingTop',
+  'paddingRight',
+  'paddingBottom',
+  'paddingLeft',
+  'fontStyle',
+  'fontVariant',
+  'fontWeight',
+  'fontStretch',
+  'fontSize',
+  'fontSizeAdjust',
+  'lineHeight',
+  'fontFamily',
+  'textAlign',
+  'textTransform',
+  'textIndent',
+  'textDecoration',
+  'letterSpacing',
+  'wordSpacing',
+  'tabSize',
+  'MozTabSize'
+]
+
 /**
  * חישוב מיקום מדויק של הסמן (caret) ב-textarea
  * הפונקציה יוצרת אלמנט מראה (mirror) כדי לחשב את המיקום האנכי של הסמן
@@ -13,37 +46,6 @@ export function getTextareaCaretTop(textarea, position) {
   const computedStyle = window.getComputedStyle(textarea)
   const mirror = document.createElement('div')
   const span = document.createElement('span')
-  const propertiesToCopy = [
-    'boxSizing',
-    'width',
-    'height',
-    'overflowX',
-    'overflowY',
-    'borderTopWidth',
-    'borderRightWidth',
-    'borderBottomWidth',
-    'borderLeftWidth',
-    'paddingTop',
-    'paddingRight',
-    'paddingBottom',
-    'paddingLeft',
-    'fontStyle',
-    'fontVariant',
-    'fontWeight',
-    'fontStretch',
-    'fontSize',
-    'fontSizeAdjust',
-    'lineHeight',
-    'fontFamily',
-    'textAlign',
-    'textTransform',
-    'textIndent',
-    'textDecoration',
-    'letterSpacing',
-    'wordSpacing',
-    'tabSize',
-    'MozTabSize'
-  ]
 
   mirror.dir = textarea.dir || 'rtl'
   mirror.style.position = 'absolute'
@@ -52,7 +54,7 @@ export function getTextareaCaretTop(textarea, position) {
   mirror.style.overflowWrap = 'break-word'
   mirror.style.wordBreak = 'break-word'
 
-  propertiesToCopy.forEach((property) => {
+  TEXTAREA_MIRROR_PROPERTIES.forEach((property) => {
     mirror.style[property] = computedStyle[property]
   })
 

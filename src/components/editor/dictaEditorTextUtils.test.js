@@ -10,7 +10,10 @@ import {
   computeFindNextMatch,
   computeReplaceCurrentResult,
   computeReplaceAllResult,
-  computeSavedReplacementsResult
+  computeSavedReplacementsResult,
+  paragraphJumpTarget,
+  computeParagraphJumpSelection,
+  previewRefreshDelay
 } from './dictaEditorTextUtils'
 
 describe('buildTocFromContent', () => {
@@ -365,5 +368,98 @@ describe('computeSavedReplacementsResult', () => {
   it('returns the original content unchanged with zero replacements for an empty list', () => {
     const result = computeSavedReplacementsResult('תוכן קבוע', [])
     expect(result).toEqual({ newText: 'תוכן קבוע', totalReplacements: 0 })
+  })
+})
+
+describe('paragraphJumpTarget', () => {
+  const text = 'פסקה ראשונה\nפסקה שנייה\n\nפסקה רביעית'
+  // אינדקסים: 0..10 "פסקה ראשונה", 11='\n', 12..21 "פסקה שנייה", 22='\n', 23='\n', 24.. "פסקה רביעית"
+
+  it('Ctrl+↓ מאמצע פסקה עובר לתחילת הפסקה הבאה, לא לאותה עמודה', () => {
+    expect(paragraphJumpTarget(text, 5, 1)).toBe(12)
+    expect(paragraphJumpTarget(text, 0, 1)).toBe(12)
+  })
+
+  it('Ctrl+↓ עובר גם דרך פסקה ריקה', () => {
+    expect(paragraphJumpTarget(text, 15, 1)).toBe(23)
+    expect(paragraphJumpTarget(text, 23, 1)).toBe(24)
+  })
+
+  it('Ctrl+↓ בפסקה האחרונה עובר לסוף הטקסט', () => {
+    expect(paragraphJumpTarget(text, 26, 1)).toBe(text.length)
+    expect(paragraphJumpTarget(text, text.length, 1)).toBe(text.length)
+  })
+
+  it('Ctrl+↑ מאמצע פסקה עובר לתחילתה, ומתחילתה — לתחילת הקודמת', () => {
+    expect(paragraphJumpTarget(text, 17, -1)).toBe(12)
+    expect(paragraphJumpTarget(text, 12, -1)).toBe(0)
+    expect(paragraphJumpTarget(text, 24, -1)).toBe(23)
+    expect(paragraphJumpTarget(text, 23, -1)).toBe(12)
+  })
+
+  it('Ctrl+↑ בתחילת הטקסט נשאר במקום', () => {
+    expect(paragraphJumpTarget(text, 0, -1)).toBe(0)
+    expect(paragraphJumpTarget('\nראשונה', 0, -1)).toBe(0)
+    expect(paragraphJumpTarget('\n\nראשונה', 1, -1)).toBe(0)
+  })
+
+  it('סוף פסקה (על ה-\\n) נחשב לאמצע הפסקה', () => {
+    expect(paragraphJumpTarget(text, 11, -1)).toBe(0)
+    expect(paragraphJumpTarget(text, 11, 1)).toBe(12)
+  })
+
+  it('מתמודד עם טקסט ריק ומיקום מחוץ לטווח', () => {
+    expect(paragraphJumpTarget('', 0, 1)).toBe(0)
+    expect(paragraphJumpTarget(null, 3, -1)).toBe(0)
+    expect(paragraphJumpTarget('אב\nגד', 99, -1)).toBe(3)
+  })
+})
+
+describe('computeParagraphJumpSelection', () => {
+  const text = 'אחת\nשתיים\nשלוש'
+  // "אחת" 0..2, '\n'=3, "שתיים" 4..8, '\n'=9, "שלוש" 10..13
+
+  it('בלי Shift: הבחירה מתכווצת לסמן בתחילת הפסקה הבאה, מקצה הבחירה התחתון', () => {
+    expect(computeParagraphJumpSelection({ text, start: 1, end: 6, direction: 1 }))
+      .toEqual({ start: 10, end: 10, selectionDirection: 'none' })
+  })
+
+  it('בלי Shift למעלה: נמדד מקצה הבחירה העליון', () => {
+    expect(computeParagraphJumpSelection({ text, start: 6, end: 11, direction: -1 }))
+      .toEqual({ start: 4, end: 4, selectionDirection: 'none' })
+  })
+
+  it('Shift+Ctrl+↓ מרחיב קדימה מנקודת העיגון', () => {
+    expect(computeParagraphJumpSelection({ text, start: 1, end: 1, selectionDirection: 'none', direction: 1, extend: true }))
+      .toEqual({ start: 1, end: 4, selectionDirection: 'forward' })
+    expect(computeParagraphJumpSelection({ text, start: 1, end: 4, selectionDirection: 'forward', direction: 1, extend: true }))
+      .toEqual({ start: 1, end: 10, selectionDirection: 'forward' })
+  })
+
+  it('Shift+Ctrl+↑ אחרי הרחבה קדימה מצמצם, ובמעבר נקודת העיגון הופך כיוון', () => {
+    expect(computeParagraphJumpSelection({ text, start: 6, end: 12, selectionDirection: 'forward', direction: -1, extend: true }))
+      .toEqual({ start: 6, end: 10, selectionDirection: 'forward' })
+    expect(computeParagraphJumpSelection({ text, start: 6, end: 10, selectionDirection: 'forward', direction: -1, extend: true }))
+      .toEqual({ start: 4, end: 6, selectionDirection: 'backward' })
+    expect(computeParagraphJumpSelection({ text, start: 6, end: 6, selectionDirection: 'forward', direction: -1, extend: true }))
+      .toEqual({ start: 4, end: 6, selectionDirection: 'backward' })
+  })
+
+  it('בחירה לאחור: הקצה הנע הוא ההתחלה', () => {
+    expect(computeParagraphJumpSelection({ text, start: 4, end: 6, selectionDirection: 'backward', direction: -1, extend: true }))
+      .toEqual({ start: 0, end: 6, selectionDirection: 'backward' })
+  })
+})
+
+describe('previewRefreshDelay', () => {
+  it('מסמך קטן — רענון כמעט מיידי', () => {
+    expect(previewRefreshDelay(0)).toBe(300)
+    expect(previewRefreshDelay(100_000)).toBe(300)
+  })
+
+  it('ככל שהמסמך גדול יותר — מחכים יותר', () => {
+    expect(previewRefreshDelay(100_001)).toBe(800)
+    expect(previewRefreshDelay(500_000)).toBe(800)
+    expect(previewRefreshDelay(2_000_000)).toBe(1500)
   })
 })

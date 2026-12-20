@@ -1,0 +1,35 @@
+import { act, fireEvent, render } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import DictaEditorCore from './DictaEditorCore'
+vi.mock('@/components/providers/LoadingContext', () => ({ useLoading: () => ({ startLoading: vi.fn(), stopLoading: vi.fn() }) }))
+vi.mock('@/components/providers/DialogContext', () => ({ useDialog: () => ({ showAlert: vi.fn() }) }))
+beforeEach(() => { localStorage.clear(); vi.useFakeTimers() })
+afterEach(() => vi.useRealTimers())
+const toggleEditing = () => fireEvent.keyDown(window, { key: 'e', code: 'KeyE', ctrlKey: true })
+it('הקלדה ושמירה משתמשות בתוכן העדכני בלי לבנות שוב את התצוגה עד סוף ההשהיה', () => {
+  const onSave = vi.fn()
+  const { container } = render(<DictaEditorCore initialContent="<p>ראשון</p>" onSave={onSave} />)
+  toggleEditing()
+  const textarea = container.querySelector('textarea')
+  expect(textarea).not.toBeNull()
+  const preview = container.querySelector('.prose')
+  const originalNode = preview.firstChild
+  fireEvent.change(textarea, { target: { value: '<p>שני</p>' } })
+  expect(preview.firstChild).toBe(originalNode)
+  fireEvent.keyDown(window, { key: 's', code: 'KeyS', ctrlKey: true })
+  expect(onSave).toHaveBeenCalledWith('<p>שני</p>')
+  act(() => vi.advanceTimersByTime(299))
+  expect(preview.firstChild).toBe(originalNode)
+  act(() => vi.advanceTimersByTime(1))
+  expect(preview.textContent).toBe('שני')
+})
+it('קיצור הפסקאות שומר על נקודת העיגון של הבחירה', () => {
+  const { container } = render(<DictaEditorCore initialContent={'אחת\nשתיים\nשלוש'} />)
+  toggleEditing()
+  const textarea = container.querySelector('textarea')
+  textarea.setSelectionRange(1, 1)
+  fireEvent.keyDown(textarea, { key: 'ArrowDown', code: 'ArrowDown', ctrlKey: true, shiftKey: true })
+  expect([textarea.selectionStart, textarea.selectionEnd, textarea.selectionDirection]).toEqual([1, 4, 'forward'])
+  fireEvent.keyDown(textarea, { key: 'ArrowUp', code: 'ArrowUp', ctrlKey: true, shiftKey: true })
+  expect([textarea.selectionStart, textarea.selectionEnd, textarea.selectionDirection]).toEqual([0, 1, 'backward'])
+})

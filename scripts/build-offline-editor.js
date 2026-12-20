@@ -22,6 +22,7 @@ const COMPONENT_PATHS = [
   'src/lib/shortcuts.js',
   'src/lib/reducedMotion.js',
   'src/components/editor/v2/editorShellLogic.js',
+  'src/hooks/useDebouncedValue.js',
   'src/components/ui/cx.ts',
   'src/components/ui/focusRing.ts',
   'src/components/ui/fieldStyles.ts',
@@ -59,6 +60,10 @@ const COMPONENT_PATHS = [
   'src/components/editor/modals/SpellcheckDialog.jsx',
   'src/components/editor/dictaEditorTextUtils.js',
   'src/components/editor/dictaEditorShortcutUtils.js',
+  'src/components/editor/EditorFormatToolbar.jsx',
+  'src/components/editor/useTextareaDropCaret.js',
+  'src/components/editor/panelResizeLogic.js',
+  'src/components/editor/PanelResizeHandle.jsx',
   'src/components/editor/DictaEditorCore.jsx',
   'src/components/editor/OfflineEditorApp.jsx',
 ];
