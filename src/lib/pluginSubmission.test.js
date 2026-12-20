@@ -20,4 +20,14 @@ describe('formatPluginForPublic hasService', () => {
     expect(formatPluginForPublic({ ...base, hasService: true }).hasService).toBe(true)
     expect(formatPluginForPublic({ ...base, hasService: 'true' }).hasService).toBe(false)
   })
+
+  it('converted but unpublished service plugin: public hasService false, owner flag stays true', () => {
+    const awaiting = { ...base, hasService: true, isApproved: true, serviceState: { lastRegularVersion: '1.0.0' } }
+    expect(formatPluginForPublic(awaiting)).toMatchObject({ hasService: false, hasServiceSubmission: true })
+    const published = { ...awaiting, serviceState: { lastRegularVersion: '1.0.0', currentPluginReview: 'r1' } }
+    expect(formatPluginForPublic(published)).toMatchObject({ hasService: true, hasServiceSubmission: true })
+    // select צר בלי שדות המצב: כשל בטוח — נשאר תוסף שירות
+    expect(formatPluginForPublic({ ...base, hasService: true, isApproved: true })).toMatchObject({ hasService: true })
+    expect(formatPluginForPublic(base)).toMatchObject({ hasService: false, hasServiceSubmission: false })
+  })
 })
