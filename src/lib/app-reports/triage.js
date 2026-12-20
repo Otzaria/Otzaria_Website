@@ -5,7 +5,7 @@
 import AppReport from '../../models/AppReport.js';
 import { GITHUB_BODY_LIMIT, buildLinkedReportComment, canAppendTriage, isCrashReport, isHangReport } from './issue-text.js';
 import { resolveGithubToken } from '../github/botToken.js';
-import { DEFAULT_PRODUCT, isProductKey, productOf } from './products.js';
+import { DEFAULT_PRODUCT, getProduct, isProductKey, originProductOf, productOf } from './products.js';
 import { IssueMovedError } from './github.js';
 import { locationFilter, relocateIfMoved, repoOf } from './transfer.js';
 import { githubForRepo, locationOf } from './issue-location.js';
@@ -312,13 +312,22 @@ export function heldRepliesAfterLastQuestion(contactLog, beforeDate = null) {
   return { lastOut, held: log.slice(lastOut + 1).filter((c) => c.direction === 'in' && c.issueComment === 'held') };
 }
 
+// Keep the prior link's identity before retriage clears the live issue location.
+// Legacy transferred records with no remaining location are ambiguous: never guess.
+export function priorLinkedIssueRepo(doc) {
+  if (!doc.triage?.linkedIssue) return null;
+  if (doc.triage.linkedIssueRepo) return doc.triage.linkedIssueRepo;
+  if (doc.triage.state === 'held' && doc.issueNumber === doc.triage.linkedIssue) return repoOf(doc);
+  return !doc.locationHistory?.length ? getProduct(originProductOf(doc)).repo : null;
+}
+
 export async function requestRetriage(reportId, deps, { requireAwaitingReply = false } = {}) {
   const now = deps.now || new Date();
   const filter = { reportId, 'triage.state': 'held', ...(requireAwaitingReply ? { 'triage.awaitingReply': true } : {}) };
-  const doc = await AppReport.findOne(filter).select('triage product locationHistory').lean();
+  const doc = await AppReport.findOne(filter).select('triage product locationHistory issueNumber issueRepo').lean();
   if (!doc) return false;
   const runs = (doc.triage.runs || 0) + 1;
-  const next = pendingTriage(now, deps.config, runs);
+  const next = { ...pendingTriage(now, deps.config, runs), linkedIssueRepo: priorLinkedIssueRepo(doc) };
   // המדווח השיב שוב ושוב: לא בודקים בלי סוף — נפתח ב-cron הבא
   if (runs > MAX_TRIAGE_RUNS) Object.assign(next, { state: 'opened', deadline: now, decidedAt: now, followUp: null });
   const upd = await AppReport.updateOne(

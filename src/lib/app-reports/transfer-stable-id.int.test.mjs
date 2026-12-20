@@ -540,6 +540,7 @@ test('דיווח שלא נפתח ומקושר לכפילות שהועברה: ה�
   const doc = await find(h.reportId);
   assert.equal(doc.issueNumber, moved.number);
   assert.equal(doc.triage.linkedIssue, moved.number);
+  assert.equal((await getTriageMaterial(h.reportId)).triage.linkedIssue, null);
   const badge = issueBadge(serializeReport(doc, 'admin'));
   assert.deepEqual([badge.number, badge.url], [moved.number, `https://github.com/${UPD_REPO}/issues/${moved.number}`]);
 });
@@ -577,6 +578,9 @@ test('בדיקה חוזרת של דיווח שלא נפתח אחרי שהכפי�
   const doc = await find(h.reportId);
   assert.deepEqual([doc.product, doc.issueNumber, doc.issueRepo ?? null, doc.issuePending], ['otzaria', null, null, true]);
   assert.equal(doc.locationHistory.length, 1);
+  const material = await getTriageMaterial(h.reportId);
+  assert.equal(material.triage.linkedIssue, null, 'מספר בריפו אחר אינו אישור לכפילות בריפו המקורי');
+  assert.equal(doc.triage.linkedIssueRepo, UPD_REPO);
 });
 
 // ---------------------------------------------------------------- קליטה חוזרת, מיזוג ופרסום
@@ -746,4 +750,20 @@ test('המשך הבדיקה האוטומטית על issue שהועבר בלי ש
   assert.equal(commentsOn(OTHER_REPO, moved.number).filter((c) => c.body.includes('פענוח הבדיקה')).length, 1);
   assert.deepEqual(hub.repo(OTHER_REPO).issues.get(moved.number).assignees, [config.triageAssignee]);
   assert.equal(commentsOn(OTZ_REPO, 100).length, 0);
+});
+
+
+test('חומר בדיקה ישן: קישור ללא ריפו מותר רק כשאין היסטוריית העברה עמומה', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const a = await post(manual());
+  await AppReport.updateOne({ reportId: a.reportId }, { $set: {
+    issueNumber: null, triage: { state: 'pending', runs: 2, linkedIssue: 150 },
+  } });
+  assert.equal((await getTriageMaterial(a.reportId)).triage.linkedIssue, 150);
+  await AppReport.updateOne({ reportId: a.reportId }, { $set: {
+    locationHistory: [{ product: 'otzaria', repo: OTZ_REPO, issueNumber: 100, movedAt: new Date(), source: 'test' }],
+  } });
+  assert.equal((await getTriageMaterial(a.reportId)).triage.linkedIssue, null);
+  await AppReport.updateOne({ reportId: a.reportId }, { $set: { 'triage.linkedIssueRepo': OTZ_REPO } });
+  assert.equal((await getTriageMaterial(a.reportId)).triage.linkedIssue, 150, 'מיקום מפורש נשמר גם כשקיימת היסטוריה');
 });
