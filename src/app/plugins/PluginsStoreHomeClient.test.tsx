@@ -101,7 +101,7 @@ describe('PluginsStoreHomeClient', () => {
     const radios = within(screen.getByRole('radiogroup', { name: 'מדורי החנות' })).getAllByRole('radio')
     expect(radios.map((r) => r.textContent)).toEqual(['תוספים (65)', 'הרחבות (4)'])
     expect(radios[0]).toHaveAttribute('aria-checked', 'true')
-    expect(screen.getByText('תוספים שצוות אוצריא בדק ואישר.')).toBeInTheDocument()
+    expect(screen.getByText('תוספים אלה פותחו על ידי מפתחים עצמאיים ללא קשר לאוצריא, אבל עברו בדיקה ואישור על ידי צוות אוצריא.')).toBeInTheDocument()
     expect(screen.queryByText(/אינן חלק מאוצריא/)).toBeNull()
     // מקרא: רק הנקודה שמופיעה בדף
     expect(within(screen.getByRole('list', { name: 'מקרא הסימנים' })).getAllByRole('listitem').map((li) => li.textContent))

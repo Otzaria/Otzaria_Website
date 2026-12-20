@@ -13,7 +13,7 @@ export const DEFAULT_PLUGIN_SECTION = 'verified'
 export const PLUGIN_SECTION_PARAM = 'section'
 
 export const PLUGIN_SECTION_TEXTS = {
-  verified: { title: 'תוספים', subtitle: 'תוספים שצוות אוצריא בדק ואישר.' },
+  verified: { title: 'תוספים', subtitle: 'תוספים אלה פותחו על ידי מפתחים עצמאיים ללא קשר לאוצריא, אבל עברו בדיקה ואישור על ידי צוות אוצריא.' },
   independent: { title: 'הרחבות' }
 }
 
