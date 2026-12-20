@@ -13,7 +13,7 @@ import { buildIssueTitle, buildIssueBody, buildMergeComment, issueLabels } from 
 import { planPublication, parseAppVersion, compareAppVersions, isGenericHangSignature, isShortRunnerHangSignature } from './merge.js';
 import { planClosureNotifications, closureKind, closureReplyReport, CLOSURE_TEXT_HE, pickClosingComment, CLOSING_COMMENT_MAX_CHARS } from './state-change.js';
 import { createUnsubscribeToken, verifyUnsubscribeToken, buildUnsubscribeUrl } from './unsubscribe.js';
-import { getAppReportsConfig } from './config.js';
+import { getAppReportsConfig, labelAssignees } from './config.js';
 import { verifyGithubSignature } from './webhook.js';
 import crypto from 'node:crypto';
 import { hasAppReportsAccess, ALL_ADMIN_ROLES, ROLE_LABELS } from '../roles.js';
@@ -622,4 +622,10 @@ test('minidump: פתיחת gzip מאפשרת ל-event loop להתקדם', async 
   } finally {
     await tick;
   }
+});
+
+test('אחראים לפי תגית: ברירת מחדל linker, תגית עם נקודתיים, ערך ריק מבטל', () => {
+  assert.deepEqual(getAppReportsConfig({}).triageLabelAssignees, { linker: 'Y-PLONI' });
+  assert.deepEqual(labelAssignees(' linker : a , area:reader:b, bad, :c, d:'), { linker: 'a', 'area:reader': 'b' });
+  assert.deepEqual(getAppReportsConfig({ APP_REPORTS_TRIAGE_LABEL_ASSIGNEES: '' }).triageLabelAssignees, {});
 });

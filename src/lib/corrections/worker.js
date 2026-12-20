@@ -22,7 +22,7 @@ import { MARK_DROPPED_NOTE } from './states.js';
 import { publishChange, reconcilePublish, PublishConflict } from './publisher.js';
 import { createAbsorptionChecker, processClosedPull, onClosedPullError, expireAwaitingReports } from './closed-pr.js';
 import { openPullConflict, healOpenPull } from './pr-heal.js';
-import { newId, logEvent, WORKER_ACTOR, currentRevisionOf, manualQueueSet, alreadyAppliedUpdate } from './store.js';
+import { newId, logEvent, WORKER_ACTOR, currentRevisionOf, manualQueueSet, alreadyAppliedUpdate, resubmitToServiceUpdate } from './store.js';
 
 const RESOLVE_HANDOFF = {
   not_found: 'source_not_found',
@@ -1010,7 +1010,7 @@ export async function processPublishJob(job, { config, deps, now }) {
     outcome = await publishChange({ client, target, change, report, attemptId, authority, cache: getSharedSourceCache(config.cacheBytes) });
     if (deps.hooks?.afterPublishWrite) await deps.hooks.afterPublishWrite({ attemptId, outcome });
   } catch (err) {
-    if (err instanceof PublishConflict) return handlePublishConflict({ job, report, change, attemptId, err, now });
+    if (err instanceof PublishConflict) return handlePublishConflict({ job, report, change, attemptId, err, now, config, deps });
     if (err?.simulatedCrash) throw err;
     // תקלה באמצע כתיבה = תוצאה לא ידועה; הניסיון הבא יבצע reconciliation לפני כתיבה נוספת.
     await PublishAttempt.updateOne({ attemptId }, { $set: { status: 'unknown', error: String(err?.message || err).slice(0, 300) } });
@@ -1036,26 +1036,76 @@ async function retryPublish({ job, report, now, deps, reason, transient }) {
   return 'retry';
 }
 
-async function handlePublishConflict({ job, report, change, attemptId, err, now }) {
-  await PublishAttempt.updateOne({ attemptId }, { $set: { status: 'conflict', error: err.reason, finishedAt: now } });
-  if (CONFLICT_REASONS.has(err.reason)) {
-    // הקטע השתנה אחרי האישור → האישור נפסל, ההצעה נשמרת, מתנדב בודק מחדש.
-    await ErrorReport.updateOne({ _id: report._id, workflowGeneration: report.workflowGeneration }, {
-      $set: {
-        'publish.status': 'not_ready', 'publish.conflictReason': err.reason, 'publish.updatedAt': now,
-        'approval.authority': 'none', 'approval.scope': 'none', 'approval.changeId': null,
-        resolvedSource: null, ...manualQueueSet('source_changed_after_approval', now),
-      },
-      $inc: { workflowGeneration: 1 },
+/** כמה פעמים אישור של השירות שנפסל בהתנגשות חוזר לשירות (ולא לאדם). אחרי זה — ידני כמו קודם. */
+export const MAX_CONFLICT_RESUBMITS = 1;
+
+/**
+ * אישור של השירות שנפסל כי השורה השתנתה בינתיים (בדרך כלל דיווח אחר על אותה שורה שפורסם דקה קודם): לפני שמעבירים לאדם,
+ * מאתרים את השורה מחדש באותם כללים ובאותן מגבלות כמו בהכנת הבדיקה (resolveSource). אותרה ביחידות (או שהתיקון כבר
+ * הוחל בדיוק) — הדיווח חוזר לשירות, שמחליט מחדש על השורה הנוכחית; ההכנה (prepareVerify) מאתרת שוב, ושם שורה שנערכה
+ * (matchBasis 'rebased'/'tags') מתפרסמת כ-PR בלבד, וגם כלל בניסיון (packagePublishMode). כל השאר → null (ידני).
+ * רק לאישור של השירות (מתנדב שאישר רואה את השורה החדשה בעצמו), פעם אחת לדיווח, וכשהשירות פעיל.
+ * @returns {Promise<object|null>} המקור שאותר, או null
+ */
+async function relocateAfterConflict({ report, err, config, deps }) {
+  if (report.approval?.authority !== 'service' || err.reason === 'structural_change' || !config?.verify?.enabled) return null;
+  if ((report.publish?.conflictResubmits || 0) >= MAX_CONFLICT_RESUBMITS) return null;
+  const rev = currentRevisionOf(report);
+  const proposed = rev ? computeNewLine(rev) : null;
+  if (proposed === null || /[\r\n]/.test(proposed)) return null;
+  let source;
+  try {
+    source = await resolveSource({
+      report, revision: rev, gitSource: sourceGit(config, deps), source: config.source, contextLines: config.diffContextLines,
+      override: rev.targetPath ? { path: rev.targetPath, lineIndex: rev.targetLineIndex, expectedLine: rev.originalLine } : null,
     });
+  } catch {
+    return null; // תקלה באיתור: ידני כמו קודם
+  }
+  return USABLE_STATUSES.has(source.status) || isExactlyApplied(source, rev) ? source : null;
+}
+
+async function handlePublishConflict({ job, report, change, attemptId, err, now, config, deps = {} }) {
+  await PublishAttempt.updateOne({ attemptId }, { $set: { status: 'conflict', error: err.reason, finishedAt: now } });
+  let resubmitted = null;
+  if (CONFLICT_REASONS.has(err.reason)) {
+    const source = await relocateAfterConflict({ report, err, config, deps });
+    if (source) {
+      // השורה אותרה מחדש → בדיקה חדשה של השירות (אותו מעבר כמו "שליחה מחודשת לשירות"), בלי אדם.
+      const upd = resubmitToServiceUpdate(config);
+      const res = await ErrorReport.findOneAndUpdate({ _id: report._id, workflowGeneration: report.workflowGeneration, state: 'open' }, {
+        $set: { ...upd.$set, 'publish.updatedAt': now },
+        $inc: { ...upd.$inc, 'publish.conflictResubmits': 1 },
+      }, { returnDocument: 'after' }).select('workflowGeneration verification.requestId').lean();
+      if (res) {
+        resubmitted = {
+          generation: res.workflowGeneration,
+          data: {
+            reason: 'publish_conflict_relocated', conflict: err.reason, requestId: res.verification?.requestId ?? null, fromGeneration: report.workflowGeneration,
+            path: source.path, lineIndex: source.lineIndex, blobSha: source.blobSha, status: source.status, matchBasis: source.matchBasis ?? null,
+          },
+        };
+      }
+    } else {
+      // הקטע השתנה אחרי האישור ולא אותר מחדש בוודאות → האישור נפסל, ההצעה נשמרת, מתנדב בודק מחדש.
+      await ErrorReport.updateOne({ _id: report._id, workflowGeneration: report.workflowGeneration }, {
+        $set: {
+          'publish.status': 'not_ready', 'publish.conflictReason': err.reason, 'publish.updatedAt': now,
+          'approval.authority': 'none', 'approval.scope': 'none', 'approval.changeId': null,
+          resolvedSource: null, ...manualQueueSet('source_changed_after_approval', now),
+        },
+        $inc: { workflowGeneration: 1 },
+      });
+    }
   } else {
     // קובץ גדול מדי ל-API: האישור נשמר, ומנהל הספרייה מחיל את השינוי בעותק מקומי (לא עבודה למתנדב)
     const reason = err.reason === 'large_file' ? 'large_file_manual_apply' : 'publish_failed';
     await ErrorReport.updateOne({ _id: report._id }, { $set: { 'publish.status': 'failed', 'publish.lastError': err.reason, 'publish.updatedAt': now, ...manualQueueSet(reason, now) } });
   }
-  await logEvent(report._id, 'publish_conflict', WORKER_ACTOR, report.workflowGeneration, { reason: err.reason, changeId: change.changeId, attemptId });
+  await logEvent(report._id, 'publish_conflict', WORKER_ACTOR, report.workflowGeneration, { reason: err.reason, changeId: change.changeId, attemptId, resubmitted: Boolean(resubmitted) });
+  if (resubmitted) await logEvent(report._id, 'resubmitted_to_service', WORKER_ACTOR, resubmitted.generation, resubmitted.data);
   await finishJob(job, 'failed', `conflict:${err.reason}`);
-  return 'conflict';
+  return resubmitted ? 'conflict_resubmitted' : 'conflict';
 }
 
 /**

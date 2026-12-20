@@ -3,6 +3,7 @@
 // פונקציה) — pluginManifest מייבא את 'zlib', וכל מי שייבא את הקובץ הזה מרכיב
 // לקוח היה מושך את ה-polyfills של zlib/stream/buffer ל-bundle של הדפדפן.
 import { compareVersions } from './semverCompare.js'
+import { isServiceInEffect } from './servicePlugins/existingPaths.js'
 
 // בחירת גרסת התוסף המתאימה לגרסת אוצריא נתונה.
 //
@@ -53,7 +54,7 @@ export function buildVersionEntries(plugin) {
   const pluginId = plugin._id.toString()
 
   const history = plugin.versions || []
-  const downloadable = plugin.hasService === true ? history.filter((v) => v.reviewId) : history
+  const downloadable = isServiceInEffect(plugin) ? history.filter((v) => v.reviewId) : history
   const archived = downloadable.map((v) => ({
     version: v.version,
     status: v.status,
@@ -90,7 +91,7 @@ export function isCompatibleWithApp(entry, appVersion) {
 
 // תוסף שירות: בחירה אוטומטית לא תבחר גרסה היסטורית — היא אינה יודעת איזה שירות מותקן.
 function autoSelectableEntries(plugin) {
-  return plugin.hasService === true ? [buildLiveVersionEntry(plugin)] : buildVersionEntries(plugin)
+  return isServiceInEffect(plugin) ? [buildLiveVersionEntry(plugin)] : buildVersionEntries(plugin)
 }
 
 // גרסת התוסף הגבוהה ביותר התואמת לגרסת אוצריא נתונה, או null אם אין כזו.

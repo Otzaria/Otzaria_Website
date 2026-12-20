@@ -8,7 +8,7 @@ import { buildOutboundComment } from './inbound.js';
 import { getProduct, issueFilter, originProductOf, productOf } from './products.js';
 import { summarizeMinidump } from './minidump-summary.js';
 import { loadReportFile, loadReportImage, publishReport } from './service.js';
-import { MAX_TRIAGE_RUNS, isSharedTriageIssue, heldRepliesAfterLastQuestion, requestRetriage, runTriageFollowUp, unlinkedFields, validateTriageDecision } from './triage.js';
+import { MAX_TRIAGE_RUNS, isSharedTriageIssue, heldRepliesAfterLastQuestion, priorLinkedIssueRepo, requestRetriage, runTriageFollowUp, unlinkedFields, validateTriageDecision } from './triage.js';
 import { githubForRepo, writeToIssue } from './issue-location.js';
 import { repoOf } from './transfer.js';
 
@@ -74,7 +74,8 @@ export async function getTriageMaterial(reportId) {
     platform: doc.platform, osVersion: doc.osVersion, arch: doc.arch, libraryVersion: doc.libraryVersion || '',
     signature: doc.signature || null,
     createdAt: doc.createdAt, canContact: Boolean(doc.reporterEmail && !doc.unsubscribed),
-    triage: { state: t.state ?? null, runs: t.runs || 1, lateDecidedAt: t.lateDecidedAt ?? null },
+    // בבדיקה חוזרת: ה-issue שהסבב הקודם צירף אליו, כדי שירידה בוודאות לא תפתח issue כפול
+    triage: { state: t.state ?? null, runs: t.runs || 1, lateDecidedAt: t.lateDecidedAt ?? null, linkedIssue: priorLinkedIssueRepo(doc) === getProduct(originProductOf(doc)).repo ? t.linkedIssue ?? null : null },
     issueNumber: t.state === 'held' ? null : doc.issueNumber ?? null,
     issueRepo: t.state === 'held' || !doc.issueNumber ? null : repoOf(doc),
     // fromReporter: false = תשובה מכתובת אחרת; השירות רואה אותה, אבל היא לא מתפרסמת
@@ -144,7 +145,7 @@ export async function applyTriageDecision(reportId, raw, deps) {
   const decided = {
     ...doc.triage, state: d.action === 'open' ? 'opened' : 'held', decidedAt: now, verdict: d.verdict, confidence: d.confidence,
     summary: d.summary, questions: d.questions.length ? d.questions : undefined, awaitingReply: d.awaitingReply,
-    linkedIssue: d.linkIssue, commentOnLink: d.commentOnLink, questionsSentAt: null, note: d.note,
+    linkedIssue: d.linkIssue, linkedIssueRepo: d.linkIssue ? getProduct(productOf(doc)).repo : null, commentOnLink: d.commentOnLink, questionsSentAt: null, note: d.note,
     // הסבר למדווח נשלח במסלול של השאלות, רק כשהדיווח לא נפתח
     reporterMessage: d.action === 'hold' && d.reporterMessage ? d.reporterMessage : undefined,
     questionsPending: Boolean(d.questions.length || (d.action === 'hold' && d.reporterMessage)), questionsLeaseUntil: null,
@@ -221,7 +222,10 @@ async function commentQuestions(doc, mail, deps) {
 }
 
 // סגירה לפי ההחלטה, כשהדיווח כבר נפתח בלי החלטה. fix_pending — נשאר פתוח עד שה-PR ימוזג.
-const LATE_CLOSE = { fixed: 'completed', external: 'not_planned', no_info: 'not_planned', decided: 'not_planned', duplicate: 'duplicate' };
+const LATE_CLOSE = {
+  fixed: 'completed', external: 'not_planned', no_info: 'not_planned', decided: 'not_planned', duplicate: 'duplicate',
+  plugin_developer: 'not_planned', needs_source: 'not_planned',
+};
 
 /**
  * החלטה על דיווח שכבר נפתח (השירות לא ענה בזמן, או נפתח ידנית): פענוח ב-issue, ושיוך או סגירה.

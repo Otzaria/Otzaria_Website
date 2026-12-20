@@ -19,6 +19,13 @@ function positiveMinutes(raw, fallback) {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
+export function labelAssignees(raw) {
+  // שם התגית יכול להכיל נקודתיים (area:reader), ולכן המשתמש הוא מה שאחרי הנקודתיים האחרונות
+  const pairs = String(raw).split(',').filter((p) => p.includes(':'))
+    .map((p) => [p.slice(0, p.lastIndexOf(':')).trim(), p.slice(p.lastIndexOf(':') + 1).trim()]);
+  return Object.fromEntries(pairs.filter(([label, user]) => label && user));
+}
+
 export function getAppReportsConfig(env = process.env) {
   const inboundSecret = (env.APP_REPORTS_INBOUND_SECRET || '').trim() || null;
   return {
@@ -44,5 +51,7 @@ export function getAppReportsConfig(env = process.env) {
     triageWaitMs: positiveMinutes(env.APP_REPORTS_TRIAGE_WAIT_MINUTES, 60) * 60 * 1000,
     // מי משויך ל-issue שהבדיקה פתחה (דורש הרשאת triage לבוט במאגר)
     triageAssignee: (env.APP_REPORTS_TRIAGE_ASSIGNEE || '').trim() || 'palmoni5',
+    // אחראי לפי תגית, גם בדיווח ידני: "תגית:משתמש,..." (ברירת מחדל: קישורים ל-Y-PLONI)
+    triageLabelAssignees: labelAssignees(env.APP_REPORTS_TRIAGE_LABEL_ASSIGNEES ?? 'linker:Y-PLONI'),
   };
 }

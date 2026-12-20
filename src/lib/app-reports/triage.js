@@ -5,7 +5,7 @@
 import AppReport from '../../models/AppReport.js';
 import { GITHUB_BODY_LIMIT, buildLinkedReportComment, canAppendTriage, isCrashReport, isHangReport } from './issue-text.js';
 import { resolveGithubToken } from '../github/botToken.js';
-import { DEFAULT_PRODUCT, isProductKey, productOf } from './products.js';
+import { DEFAULT_PRODUCT, getProduct, isProductKey, originProductOf, productOf } from './products.js';
 import { IssueMovedError } from './github.js';
 import { locationFilter, relocateIfMoved, repoOf } from './transfer.js';
 import { githubForRepo, locationOf } from './issue-location.js';
@@ -17,6 +17,8 @@ export const TRIAGE_VERDICTS = Object.freeze([
   'fixed', 'fix_pending', 'duplicate', 'external', 'no_info', 'ask_reporter', 'needs_human', 'needs_instrumentation',
   // יש החלטה מתועדת של הצוות (linkIssue הוא ה-issue שבו נכתבה)
   'decided',
+  // דיווח ידני שלא נפתח: שייך למפתח של תוסף, או בקשת ספר בלי מקור המותר בהפצה
+  'plugin_developer', 'needs_source',
 ]);
 const CONFIDENCE = ['high', 'medium', 'low'];
 const MAX_SUMMARY = 20000;
@@ -24,7 +26,7 @@ const MAX_QUESTIONS = 5;
 const MAX_QUESTION = 500;
 const MAX_LABELS = 3;
 // תגיות תחום שהשירות מוסיף ל-issue שנפתח
-const LABEL = /^(area:[a-z][a-z-]{1,30}|search|PDF)$/;
+const LABEL = /^(area:[a-z][a-z-]{1,30}|search|PDF|linker)$/;
 const MAX_REPORTER_MESSAGE = 3000;
 
 /** דיווחי אוצריא כשהשירות מוגדר: תקיעות וקריסות, ועם APP_REPORTS_TRIAGE_MANUAL גם דיווחים ידניים. */
@@ -80,6 +82,7 @@ const VERDICT_HE = {
   fixed: 'תוקן ב-dev', fix_pending: 'תיקון ב-PR פתוח', duplicate: 'כפול', external: 'סיבה חיצונית',
   no_info: 'אין מידע לפעול לפיו', ask_reporter: 'נדרש מידע מהמדווח', needs_human: 'דורש בדיקה',
   needs_instrumentation: 'צריך להוסיף מידע לדוחות', decided: 'הוחלט בעבר',
+  plugin_developer: 'שייך למפתח התוסף', needs_source: 'בקשת ספר בלי מקור מותר בהפצה',
 };
 const CONFIDENCE_HE = { high: 'גבוהה', medium: 'בינונית', low: 'נמוכה' };
 
@@ -101,6 +104,13 @@ export async function isSharedTriageIssue(doc) {
     || Boolean(await AppReport.exists({
       ...locationFilter(repoOf(doc), doc.issueNumber), reportId: { $ne: doc.reportId },
     }));
+}
+
+// רק דחייה מפורשת של ולידציה/הרשאה היא סופית; הגבלת קצב והעברה נשארות בתור.
+function rejectedGithubWrite(err) {
+  const message = String(err?.message || err);
+  return (err?.status === 422 && !/abuse|spam|rate.?limit/i.test(message))
+    || (err?.status === 403 && /resource not accessible|permission|not permitted/i.test(message));
 }
 
 /**
@@ -139,15 +149,21 @@ export async function runTriageFollowUp(reportId, github, deps) {
         await client.createComment(loc.number, decoded);
       }
     }
-    // שיוך רק לתקיעות וקריסות: דיווח ידני נשאר בלי שיוך
-    if (f.assign && (isHangReport(doc) || isCrashReport(doc))) await client.addAssignees(loc.number, [deps.config.triageAssignee]);
+    // האחראי הכללי רק לתקיעות וקריסות; אחראי לתגית גם בדיווח ידני
+    const assignees = f.assign ? [
+      ...(isHangReport(doc) || isCrashReport(doc) ? [deps.config.triageAssignee] : []),
+      ...(f.labels || []).map((l) => deps.config.triageLabelAssignees?.[l]).filter(Boolean),
+    ] : [];
+    let assignmentError = null;
+    if (assignees.length) await client.addAssignees(loc.number, [...new Set(assignees)]).catch((err) => {
+      if (!rejectedGithubWrite(err)) throw err;
+      assignmentError = `שיוך: ${String(err?.message || err).slice(0, 200)}`;
+    });
     // דחייה מפורשת של שם/הרשאה היא סופית. כשל זמני או 301 חייבים להגיע למסלול ההשלמה וההעברה.
     let labelError = null;
     if (f.labels?.length) await client.addLabels(loc.number, f.labels).catch((err) => {
       const message = String(err?.message || err);
-      const invalid = err?.status === 422 && !/abuse|spam|rate.?limit/i.test(message);
-      const forbidden = err?.status === 403 && /resource not accessible|permission|not permitted/i.test(message);
-      if (!invalid && !forbidden) throw err;
+      if (!rejectedGithubWrite(err)) throw err;
       labelError = `תגיות: ${message.slice(0, 200)}`;
     });
     // בודקים שוב בזמן הביצוע: דיווח נוסף יכול להצטרף בין ההחלטה לניסיון החוזר ב-cron.
@@ -171,7 +187,7 @@ export async function runTriageFollowUp(reportId, github, deps) {
         }
       } else if (f.close === 'completed' || f.close === 'not_planned') await client.closeIssue(loc.number, f.close);
     }
-    await AppReport.updateOne({ reportId }, { $set: { 'triage.followUp.status': 'done', 'triage.followUp.error': notClosed || labelError } });
+    await AppReport.updateOne({ reportId }, { $set: { 'triage.followUp.status': 'done', 'triage.followUp.error': [notClosed, assignmentError, labelError].filter(Boolean).join('; ') || null } });
     return 'done';
   } catch (err) {
     console.error(`App report ${reportId}: triage follow-up failed:`, err?.message);
@@ -223,10 +239,27 @@ export function validateTriageDecision(raw) {
   };
 }
 
+const MAX_SUBJECT_TITLE = 80;
+
+/**
+ * נושא עם כותרת הדיווח: נושא זהה לכמה דיווחים מאחד אותם בשרשור אחד ב-Gmail,
+ * ותשובה בשרשור הולכת לכתובת המענה של המייל האחרון — של דיווח אחר.
+ * מזהה הדיווח נשמר בשלמותו גם כשכותרות זהות או מתקצרות לאותו טקסט.
+ */
+export function reportMailSubject(base, title, reportId = '') {
+  const clean = String(title ?? '').replace(/\s+/g, ' ').trim();
+  const suffix = reportId ? ` [${reportId}]` : '';
+  // contactLog ונושאי תשובות נכנסות מוגבלים ל-200 תווים; מזהי לקוחות יכולים להגיע ל-100.
+  const titleLimit = Math.min(MAX_SUBJECT_TITLE, Math.max(0, 200 - base.length - 2 - suffix.length));
+  const short = clean.length > titleLimit ? (titleLimit ? `${clean.slice(0, titleLimit - 1).trimEnd()}…` : '') : clean;
+  const subject = short ? `${base}: ${short}` : base;
+  return `${subject}${suffix}`;
+}
+
 /** מייל השאלות למדווח, בלשון פשוטה; note: הסבר על דיווח שלא נפתח, לפני השאלות. */
-export function triageQuestionsMail(questions, note = '') {
+export function triageQuestionsMail(questions, note = '', title = '', reportId = '') {
   return {
-    subject: 'שאלה קצרה על הדיווח ששלחת',
+    subject: reportMailSubject('שאלה קצרה על הדיווח ששלחת', title, reportId),
     message: [
       'שלום,',
       ...(note ? [note] : []),
@@ -238,8 +271,8 @@ export function triageQuestionsMail(questions, note = '') {
 }
 
 /** הסבר למדווח למה הדיווח לא נפתח (מהשירות, בלשון פשוטה); תשובה מפעילה בדיקה חוזרת. */
-export function triageMessageMail(message) {
-  return { subject: 'עדכון על הדיווח ששלחת', message: ['שלום,', message].join('\n\n') };
+export function triageMessageMail(message, title = '', reportId = '') {
+  return { subject: reportMailSubject('עדכון על הדיווח ששלחת', title, reportId), message: ['שלום,', message].join('\n\n') };
 }
 
 // קישור לכפילות שנשמר בדיווח שלא נפתח; בבדיקה חוזרת הוא מתבטל, וההחלטה החדשה קובעת מחדש
@@ -279,13 +312,22 @@ export function heldRepliesAfterLastQuestion(contactLog, beforeDate = null) {
   return { lastOut, held: log.slice(lastOut + 1).filter((c) => c.direction === 'in' && c.issueComment === 'held') };
 }
 
+// Keep the prior link's identity before retriage clears the live issue location.
+// Legacy transferred records with no remaining location are ambiguous: never guess.
+export function priorLinkedIssueRepo(doc) {
+  if (!doc.triage?.linkedIssue) return null;
+  if (doc.triage.linkedIssueRepo) return doc.triage.linkedIssueRepo;
+  if (doc.triage.state === 'held' && doc.issueNumber === doc.triage.linkedIssue) return repoOf(doc);
+  return !doc.locationHistory?.length ? getProduct(originProductOf(doc)).repo : null;
+}
+
 export async function requestRetriage(reportId, deps, { requireAwaitingReply = false } = {}) {
   const now = deps.now || new Date();
   const filter = { reportId, 'triage.state': 'held', ...(requireAwaitingReply ? { 'triage.awaitingReply': true } : {}) };
-  const doc = await AppReport.findOne(filter).select('triage product locationHistory').lean();
+  const doc = await AppReport.findOne(filter).select('triage product locationHistory issueNumber issueRepo').lean();
   if (!doc) return false;
   const runs = (doc.triage.runs || 0) + 1;
-  const next = pendingTriage(now, deps.config, runs);
+  const next = { ...pendingTriage(now, deps.config, runs), linkedIssueRepo: priorLinkedIssueRepo(doc) };
   // המדווח השיב שוב ושוב: לא בודקים בלי סוף — נפתח ב-cron הבא
   if (runs > MAX_TRIAGE_RUNS) Object.assign(next, { state: 'opened', deadline: now, decidedAt: now, followUp: null });
   const upd = await AppReport.updateOne(
