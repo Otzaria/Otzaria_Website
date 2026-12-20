@@ -81,3 +81,10 @@ INSERT INTO AliasRules(id,kind,pattern,replacement) VALUES(80,'phrase','חלק �
 INSERT INTO AliasRules(id,kind,pattern,replacement) VALUES(81,'phrase','חלק ב','חב');
 INSERT INTO AliasRules(id,kind,pattern,replacement) VALUES(82,'phrase','חלק ג','חג');
 INSERT INTO AliasRules(id,kind,pattern,replacement) VALUES(83,'phrase','חלק ד','חד');
+INSERT INTO AliasRules(id,kind,pattern,replacement) VALUES(84,'phrase','קריאת שמע','קרש');
+INSERT INTO AliasRules(id,kind,pattern,replacement) VALUES(85,'category','משנה','משניות');
+INSERT INTO AliasRules(id,kind,pattern,replacement) VALUES(86,'category','תלמוד בבלי','בבלי');
+INSERT INTO AliasRules(id,kind,pattern,replacement) VALUES(87,'category','תלמוד בבלי','תלמוד בבלי');
+INSERT INTO AliasRules(id,kind,pattern,replacement) VALUES(88,'category','תלמוד בבלי','תלמוד');
+INSERT INTO AliasRules(id,kind,pattern,replacement) VALUES(89,'after_al','משנה','משניות');
+INSERT INTO AliasRules(id,kind,pattern,replacement) VALUES(90,'phrase','אליהו רבא','אליהו רבה');
