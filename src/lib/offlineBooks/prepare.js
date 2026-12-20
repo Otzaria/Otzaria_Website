@@ -1,12 +1,20 @@
-import { offlineAsset } from './assets'
 import { pageKey, readRecord, rememberOwner, writeRecord } from './store'
 
 export const CACHE_PREFIX = 'otzaria-book-offline-v1-'
 export function offlineSupported() {
   return window.isSecureContext && 'serviceWorker' in navigator && 'caches' in window && Boolean(navigator.locks) && Boolean(crypto.randomUUID)
 }
-// רושם את ה-Service Worker של העותקים המקומיים ומחכה שיופעל. משותף להכנת עמוד ולמרכז העבודה.
-export async function ensureOfflineWorker() {
+export async function preparePage(args) {
+  if (!offlineSupported()) throw new Error('הדפדפן אינו תומך בעריכה אופליין. נסו דפדפן מעודכן בחיבור HTTPS.')
+  const key = pageKey(args.user.id, args.bookPath, args.pageNumber)
+  return navigator.locks.request(`prepare:${key}`, { ifAvailable: true }, async lock => {
+    if (!lock || readRecord(key)) throw new Error('העמוד כבר הוכן או נמצא בהכנה בלשונית אחרת. רעננו כדי לפתוח את העותק הקיים.')
+    return preparePageContents(args)
+  })
+}
+async function preparePageContents({ user, bookPath, pageNumber, book, data }) {
+  if (!offlineSupported()) throw new Error('הדפדפן אינו תומך בעריכה אופליין. נסו דפדפן מעודכן בחיבור HTTPS.')
+  if (!data.contentVersion) throw new Error('יש לרענן את העמוד לפני הכנת עותק אופליין.')
   const registration = await navigator.serviceWorker.register('/library/books/offline-worker.js', {
     scope: '/library/books/', updateViaCache: 'none',
   })
@@ -22,19 +30,6 @@ export async function ensureOfflineWorker() {
     }),
     new Promise((_, reject) => setTimeout(() => reject(new Error('הכנת מצב אופליין ארכה זמן רב. נסו שוב.')), 20000)),
   ])
-}
-export async function preparePage(args) {
-  if (!offlineSupported()) throw new Error('הדפדפן אינו תומך בעריכה אופליין. נסו דפדפן מעודכן בחיבור HTTPS.')
-  const key = pageKey(args.user.id, args.bookPath, args.pageNumber)
-  return navigator.locks.request(`prepare:${key}`, { ifAvailable: true }, async lock => {
-    if (!lock || readRecord(key)) throw new Error('העמוד כבר הוכן או נמצא בהכנה בלשונית אחרת. רעננו כדי לפתוח את העותק הקיים.')
-    return preparePageContents(args)
-  })
-}
-async function preparePageContents({ user, bookPath, pageNumber, book, data, extraAssets = [] }) {
-  if (!offlineSupported()) throw new Error('הדפדפן אינו תומך בעריכה אופליין. נסו דפדפן מעודכן בחיבור HTTPS.')
-  if (!data.contentVersion) throw new Error('יש לרענן את העמוד לפני הכנת עותק אופליין.')
-  await ensureOfflineWorker()
   const href = `/library/books/${encodeURIComponent(bookPath)}/${pageNumber}`
   const cacheName = CACHE_PREFIX + crypto.randomUUID()
   const cache = await caches.open(cacheName)
@@ -51,16 +46,12 @@ async function preparePageContents({ user, bookPath, pageNumber, book, data, ext
     doc.querySelectorAll('script[src],link[rel="stylesheet"][href],link[as="font"][href]').forEach(el => add(el.src || el.href))
     // Include chunks/fonts already used by this editor, including lazy runtime dependencies.
     performance.getEntriesByType('resource').forEach(entry => add(entry.name))
-    // מרכז העבודה (offline-workspace) מכין עמודים בלי לפתוח את העורך: הוא מעביר את
-    // הקבצים שעורך אמיתי טען (כולל חבילות שנטענות בעצלות), כדי שהעותק יעבוד גם בלי רשת.
-    extraAssets.forEach(url => add(url))
     document.querySelectorAll('script[src],link[rel="stylesheet"][href]').forEach(el => add(el.src || el.href))
     const done = new Set()
     while (urls.size > done.size) {
       const batch = [...urls].filter(url => !done.has(url)).slice(0, 6)
       await Promise.all(batch.map(async url => {
-        const asset = await offlineAsset(url, cache)
-        const res = asset.response || await fetch(url, { cache: 'reload', signal: AbortSignal.timeout(20000) })
+        const res = await fetch(url, { cache: 'reload', signal: AbortSignal.timeout(20000) })
         if (!res.ok || res.redirected || res.headers.get('content-type')?.includes('text/html')) throw new Error('הורדת קובצי העורך נכשלה. נסו שוב.')
         if (url.split('?')[0].endsWith('.css')) {
           const css = await res.clone().text()
@@ -68,7 +59,7 @@ async function preparePageContents({ user, bookPath, pageNumber, book, data, ext
             if (!match[1].startsWith('data:')) add(match[1], url)
           }
         }
-        if (!asset.response) await asset.cache.put(url, res)
+        await cache.put(url, res)
         done.add(url)
       }))
     }

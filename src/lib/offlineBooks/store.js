@@ -41,10 +41,6 @@ export function localSession(bookPath, pageNumber) {
     return { user: { ...user, role: 'user' }, offline: true }
   } catch { return null }
 }
-// החשבון האחרון שהכין עותקים במכשיר — לפתיחת מרכז העבודה בלי חיבור (קריאה מקומית בלבד)
-export function localOwner() {
-  try { return localStorage.getItem(OWNER) } catch { return null }
-}
 export function rememberOwner(userId) {
   if (localStorage.getItem(OWNER) === String(userId)) return
   localStorage.setItem(OWNER, String(userId))

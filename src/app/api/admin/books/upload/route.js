@@ -2,7 +2,6 @@
 import { NextResponse, after } from 'next/server';
 import path from 'path';
 import fs from 'fs-extra';
-import { isReservedBookSlug } from '@/lib/offlineBooks/reservedSlugs';
 import slugify from 'slugify';
 import connectDB from '@/lib/db';
 import Book from '@/models/Book';
@@ -94,7 +93,7 @@ export async function POST(request) {
     while (true) {
         const existingBook = await Book.findOne({ slug: slug });
         const folderExists = await fs.pathExists(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ UPLOAD_ROOT, 'books', slug));
-        if (!existingBook && !folderExists && !isReservedBookSlug(slug)) break;
+        if (!existingBook && !folderExists) break;
         slug = `${baseSlug}-${counter}`;
         counter++;
     }
