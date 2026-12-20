@@ -24,11 +24,12 @@ const PROJECT = {
   },
 }
 
-function fakeGithub({ state = {}, perms = { otzaria: 'triage' }, repoIds = { 'otzaria-library': 'R_LIB' } } = {}) {
-  const calls = { execute: [], loads: 0, perms: [] }
+function fakeGithub({ state = {}, perms = { otzaria: 'triage' }, repoIds = { 'otzaria-library': 'R_LIB' }, logins = { 1: 'dev-a' } } = {}) {
+  const calls = { execute: [], loads: 0, perms: [], loginLookups: [] }
   const issue = { issueId: 'I_1', number: 5, repo: 'otzaria', state: 'OPEN', updatedAt: 't', labels: ['bug'], assignees: [], projectItemId: 'PVTI_1', status: 'ממתין לסיווג', area: 'PDF', priority: null, ...state }
   return {
     calls,
+    async loginForId(id) { calls.loginLookups.push(id); return logins[id] ?? null },
     async loadIssueState() { calls.loads += 1; return issue },
     async permission(repo, login) { calls.perms.push([repo, login]); return perms[repo] ?? null },
     async repositoryId(name) { return repoIds[name] ?? null },
@@ -85,7 +86,7 @@ test('CSRF: בקשה מאתר אחר / בלי Origin — 403 לפני כל דב�
 
 test('בלי session — 401; תפקיד שאינו מפתח/מנהל כללי (לפי ה-DB) — 403', async () => {
   assert.equal((await handleDevhubAction({ request: req(), body: AREA }, deps({ session: null }))).status, 401)
-  for (const user of [null, { role: 'user' }, { role: 'admin_books' }, { role: 'admin_plugins' }]) {
+  for (const user of [{ role: 'user' }, { role: 'admin_books' }, { role: 'admin_plugins' }]) {
     const d = deps({ user })
     const r = await handleDevhubAction({ request: req(), body: AREA }, d)
     assert.equal(r.status, 403)
@@ -345,4 +346,121 @@ test('actual writes require a retry key and uncertain partial failures warn befo
   const failed = await handleDevhubAction({ request: req(), body: AREA }, d)
   assert.equal(failed.body.uncertain, true)
   assert.match(failed.body.message, /בוצעה בחלקה/)
+})
+
+const WRITE_ENV = { DEVELOPER_HUB_ACTIONS_DRY_RUN: '0', GITHUB_DEVHUB_ACTIONS_TOKEN: 'w' }
+const ghErr = (status, extra = {}) => Object.assign(new Error(`GitHub ${status}`), { status, ...extra })
+
+test('הרשאה נקבעת לפי ה-id היציב: ה-login הנוכחי מ-GitHub הוא שנשלח לבדיקת ההרשאה (לא ה-login מה-DB)', async () => {
+  const d = deps({ identity: { id: 1, login: 'stale-old-name' }, github: fakeGithub({ logins: { 1: 'renamed-dev' }, perms: { otzaria: 'triage' } }) })
+  const r = await handleDevhubAction({ request: req(), body: AREA }, d)
+  assert.equal(r.body.result, 'dry-run')
+  assert.deepEqual(d.github.calls.loginLookups, [1])
+  assert.deepEqual(d.github.calls.perms, [['otzaria', 'renamed-dev']])
+})
+
+test('חשבון GitHub שלא נפתר מה-id (נמחק / שגיאה) — נכשל סגור, בלי בדיקת הרשאה ובלי כתיבה', async () => {
+  const gone = deps({ github: fakeGithub({ logins: {} }) })
+  const r = await handleDevhubAction({ request: req(), body: AREA }, gone)
+  assert.equal(r.status, 403)
+  assert.equal(r.body.error, 'github_not_linked')
+  assert.equal(gone.github.calls.perms.length, 0)
+  const down = deps()
+  down.github.loginForId = async () => { throw ghErr(503) }
+  const r2 = await handleDevhubAction({ request: req(), body: AREA }, down)
+  assert.equal(r2.status, 502)
+  assert.equal(down.github.calls.perms.length, 0)
+  assert.equal(down.github.calls.execute.length, 0)
+  for (const identity of [null, {}, { id: 0 }, { id: '1' }, { login: 'x' }]) {
+    assert.equal((await handleDevhubAction({ request: req(), body: AREA }, deps({ identity }))).body.error, 'github_not_linked')
+  }
+})
+
+test('בדיקת ההרשאה קודמת לכל פרט על ה-issue/הדיווח: בלי הרשאה — 403 בלבד, בלי 404/409/current', async () => {
+  const noPerm = { otzaria: 'read' }
+  const missing = deps({ github: Object.assign(fakeGithub({ perms: noPerm }), { loadIssueState: async () => null }) })
+  assert.equal((await handleDevhubAction({ request: req(), body: AREA }, missing)).body.error, 'github_permission')
+  const moved = deps({ github: fakeGithub({ perms: noPerm, state: { repo: 'secret-private' } }) })
+  const m = await handleDevhubAction({ request: req(), body: AREA }, moved)
+  assert.equal(m.status, 403)
+  assert.equal(m.body.current, undefined)
+  assert.equal(moved.github.calls.loads, 0)
+  const rep = deps({ github: fakeGithub({ perms: noPerm }), reports: { load: async () => ({ repo: 'Otzaria/otzaria', pending: false, issueNumber: 77 }) } })
+  const rr = await handleDevhubAction({ request: req(), body: { action: 'link-report', reportId: 'r1', number: 5, expected: null } }, rep)
+  assert.equal(rr.status, 403)
+  assert.equal(rr.body.current, undefined)
+  assert.equal(rep.github.calls.loads, 0)
+})
+
+test('מועבר: גם למורשה לא מוחזר שם המאגר החדש', async () => {
+  const d = deps({ github: fakeGithub({ state: { repo: 'secret-private' } }) })
+  const r = await handleDevhubAction({ request: req(), body: AREA }, d)
+  assert.equal(r.body.error, 'moved')
+  assert.equal(r.body.current, undefined)
+})
+
+test('משתמש שנמחק מה-DB — 401 (לא 403 forbidden_role); משתמש בלי תפקיד — 403', async () => {
+  const gone = await handleDevhubAction({ request: req(), body: AREA }, deps({ user: null }))
+  assert.equal(gone.status, 401)
+  assert.equal(gone.body.error, 'unauthorized')
+  assert.equal((await handleDevhubAction({ request: req(), body: AREA }, deps({ user: { _id: 'u1', role: 'user' } }))).status, 403)
+})
+
+test('writeMayHaveHappened: uncertain רק כשייתכן שנכתב', async () => {
+  const { writeMayHaveHappened: w } = await import('./handler.js')
+  for (const status of [401, 403, 422]) assert.equal(w('write', ghErr(status)), false, String(status))
+  assert.equal(w('write', ghErr(429, { kind: 'rate-limit' })), false)
+  assert.equal(w('write', ghErr(0, { kind: 'auth' })), false)
+  assert.equal(w('read', ghErr(0)), false)
+  assert.equal(w('write', ghErr(0, { kind: 'unavailable', timeout: true })), true)
+  assert.equal(w('write', ghErr(502)), true)
+  assert.equal(w('write', new Error('boom')), true)
+  assert.equal(w('write', ghErr(422, { stepsDone: 1 })), true)
+  assert.equal(w('post', ghErr(422)), true)
+})
+
+test('כשל ידוע-מראש לפני כתיבה (401/403/422/429, project_meta) לא נעול: ניסיון חוזר באותו מפתח עובד', async () => {
+  for (const make of [() => ghErr(403), () => ghErr(401, { kind: 'auth' }), () => ghErr(422), () => ghErr(429, { kind: 'rate-limit', resetAt: null })]) {
+    const d = deps({ env: WRITE_ENV, idempotency: createIdempotencyStore() })
+    let fail = true
+    d.github.execute = async (steps) => { if (fail) throw make(); d.github.calls.execute.push(steps); return ['ok'] }
+    const body = { ...AREA, idempotencyKey: 'retry-after-reject' }
+    const first = await handleDevhubAction({ request: req(), body }, d)
+    assert.equal(first.body.uncertain, false)
+    fail = false
+    const second = await handleDevhubAction({ request: req(), body }, d)
+    assert.equal(second.body.result, 'done')
+    assert.equal(second.body.replay, undefined)
+  }
+  const d = deps({ env: WRITE_ENV, idempotency: createIdempotencyStore() })
+  let metaOk = false
+  d.github.projectMeta = async () => (metaOk ? PROJECT : { projectId: 'P', fields: {} })
+  const body = { ...AREA, idempotencyKey: 'meta-retry-key' }
+  const first = await handleDevhubAction({ request: req(), body }, d)
+  assert.equal(first.status, 502)
+  assert.equal(first.body.error, 'project_meta')
+  metaOk = true
+  assert.equal((await handleDevhubAction({ request: req(), body }, d)).body.result, 'done')
+})
+
+test('כשל עמום או חלקי נשאר נעול (uncertain → action_in_progress/replay, בלי כתיבה חוזרת)', async () => {
+  const d = deps({ env: WRITE_ENV, idempotency: createIdempotencyStore() })
+  d.github.execute = async () => { throw ghErr(0, { kind: 'unavailable', timeout: true }) }
+  const body = { ...AREA, idempotencyKey: 'ambiguous-key1' }
+  assert.equal((await handleDevhubAction({ request: req(), body }, d)).body.uncertain, true)
+  d.github.execute = async (steps) => { d.github.calls.execute.push(steps); return ['x'] }
+  const again = await handleDevhubAction({ request: req(), body }, d)
+  assert.equal(again.body.replay, true)
+  assert.equal(d.github.calls.execute.length, 0)
+})
+
+test('dry-run שנכשל לא נועל את מפתח ה-preview', async () => {
+  const d = deps({ idempotency: createIdempotencyStore() })
+  let fail = true
+  d.github.projectMeta = async () => { if (fail) throw ghErr(502); return PROJECT }
+  const body = { ...AREA, idempotencyKey: 'preview-retry-1', dryRun: true }
+  const first = await handleDevhubAction({ request: req(), body }, d)
+  assert.equal(first.body.uncertain, false)
+  fail = false
+  assert.equal((await handleDevhubAction({ request: req(), body }, d)).body.result, 'dry-run')
 })

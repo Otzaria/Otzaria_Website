@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 
 vi.mock('next-auth', () => ({ getServerSession: async () => ({ user: { id: 'u1', role: 'user' } }) }))
+vi.mock('@/lib/devhub/identity', async (orig) => ({ ...(await orig()), getViewerGithubIdentity: async () => null }))
 vi.mock('@/app/api/auth/[...nextauth]/route', () => ({ authOptions: {} }))
 
 import DevelopersTasksPage from './page'

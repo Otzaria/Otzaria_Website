@@ -7,7 +7,7 @@ import connectDB from '@/lib/db'
 import User from '@/models/User'
 import { checkSameOrigin, readJson } from '@/lib/corrections/http'
 import { getDevhubGithubConfig } from '@/lib/devhub/flags'
-import { getViewerGithubIdentity } from '@/lib/devhub/identity'
+import { getViewerGithubId } from '@/lib/devhub/identity'
 import { actionsWriteToken, isActionsEnabled } from '@/lib/devhubActions/flags'
 import { createActionsGithub } from '@/lib/devhubActions/github'
 import { handleDevhubAction } from '@/lib/devhubActions/handler'
@@ -39,7 +39,7 @@ export async function POST(request) {
         await connectDB()
         return User.findById(sessionUser.id).select('role roles').lean()
       },
-      getIdentity: (sessionUser) => getViewerGithubIdentity(sessionUser),
+      getIdentity: (sessionUser) => getViewerGithubId(sessionUser),
       github: readToken ? createActionsGithub({ readToken, writeToken: actionsWriteToken() }) : null,
       reports,
       idempotency,

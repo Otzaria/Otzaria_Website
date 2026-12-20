@@ -5,8 +5,8 @@
  *  2. הגנת CSRF: Origin / Sec-Fetch-Site מאותו אתר (checkSameOrigin, כמו ב-API המתנדבים) — אחרת 403
  *  3. session — אחרת 401;  תפקיד מה-DB (מפתח / מנהל כללי, hasAppReportsAccess) — אחרת 403
  *  4. פעולה מוכרת (400) ומתג הפעולה (403 action_disabled);  אימות קלט (400)
- *  5. חשבון GitHub מקושר (403 github_not_linked) והרשאה שלו במאגר היעד, טרייה מ-GitHub (403 github_permission);
- *     בהעברה — גם במאגר היעד החדש
+ *  5. חשבון GitHub מקושר (403 github_not_linked, לפי githubId) → ה-login הנוכחי מ-GET /user/{id}, והרשאה שלו במאגר
+ *     (טרייה מ-GitHub, 403 github_permission) — לפני שמוחזר כל פרט על ה-issue; בהעברה — גם במאגר היעד החדש
  *  6. idempotency: מפתח חובה לכתיבה; claim משותף ב-MongoDB, קשור למשתמש/קלט/מצב dry-run; הרשאה נבדקת גם בחזרה
  *  7. זיהוי שינוי: expected (הערך שהמשתמש ראה) מול המצב הנוכחי ב-GitHub — שונה: 409 conflict ("שונה בידי מישהו אחר");
  *     כבר בערך הרצוי: noop בלי כתיבה
@@ -65,12 +65,34 @@ export function createIdempotencyStore({ ttlMs = 10 * 60_000, max = 1000, now = 
       const entry = { fingerprint, pending: true, expires: Infinity }
       // Promise.resolve defers perform until the entry is registered.
       entry.promise = Promise.resolve().then(perform).catch(() => fail(502, 'execution_unknown', {
+        uncertain: true,
         message: 'לא ניתן לאמת אם הפעולה הושלמה. בדקו ב-GitHub לפני ניסיון חדש.',
-      })).finally(() => { entry.pending = false; entry.expires = now() + ttlMs })
+      })).then((res) => {
+        entry.pending = false
+        // כשל חד-משמעי לפני כתיבה (לא uncertain, 429/5xx): משחררים את המפתח כדי שניסיון חוזר יעבוד
+        if (!res.body?.uncertain && (res.status >= 500 || res.status === 429)) map.delete(key)
+        else entry.expires = now() + ttlMs
+        return res
+      })
       map.set(key, entry)
       return entry.promise
     },
   }
+}
+
+/**
+ * האם ייתכן שכתיבה בוצעה (בחלקה) — רק אז נועלים את מפתח ה-idempotency ומזהירים "ייתכן שבוצעה בחלקה".
+ * שגיאה בשלב קריאה/תכנון, או דחייה מפורשת של GitHub (4xx / מגבלת קצב / טוקן חסר) כבר בצעד הראשון — לא נכתב דבר,
+ * ולכן אפשר לנסות שוב. בטוח רק ההפך: צעדים קודמים הצליחו, או תשובה עמומה (timeout, status 0, 5xx, תשובה פגומה).
+ */
+export function writeMayHaveHappened(phase, error) {
+  if (phase === 'read') return false
+  if (phase === 'post') return true
+  if (error?.stepsDone > 0) return true
+  if (error?.kind === 'rate-limit') return false
+  if (error?.kind === 'auth' && error?.status === 0) return false // אין טוקן כתיבה — לא נשלחה בקשה
+  const status = error?.status
+  return !(Number.isInteger(status) && status >= 400 && status < 500)
 }
 
 /** התוכנית כפי שמוחזרת ב-dry-run: הצעדים עם השאילתות והמשתנים המדויקים */
@@ -109,7 +131,9 @@ export async function handleDevhubAction({ request, body }, deps) {
   }
 
   const user = await deps.loadUser(session.user)
-  if (!user || !hasAppReportsAccess(user)) return finish(fail(403, 'forbidden_role'))
+  // משתמש שנמחק מה-DB מאז שה-session הונפק: 401 (כמו src/lib/corrections/http.js), לא 403
+  if (!user) return finish(fail(401, 'unauthorized'))
+  if (!hasAppReportsAccess(user)) return finish(fail(403, 'forbidden_role'))
   const def = typeof body?.action === 'string' && Object.hasOwn(ACTIONS, body.action) ? ACTIONS[body.action] : null
   if (!def) return finish(fail(400, 'unknown_action'))
   if (!isActionEnabled(def.id, env)) return finish(fail(403, 'action_disabled'))
@@ -117,9 +141,10 @@ export async function handleDevhubAction({ request, body }, deps) {
   const v = def.validate(body)
   if (v.error) return finish(fail(400, 'invalid_input', { message: v.error }))
   if (!deps.github) return finish(fail(503, 'not_configured'))
+  // ההרשאה נקבעת לפי המזהה המספרי היציב (id) — ה-login ניתן לשינוי וניתן לתפיסה בידי אחר
   const identity = await deps.getIdentity(session.user)
-  if (!identity?.login) return finish(fail(403, 'github_not_linked'))
-  audit.actorLogin = identity.login
+  if (!Number.isSafeInteger(identity?.id) || identity.id <= 0) return finish(fail(403, 'github_not_linked'))
+  audit.actorGithubId = identity.id
 
   const githubFailure = (error, uncertain = false) => {
     const info = githubErrorInfo(error)
@@ -129,43 +154,59 @@ export async function handleDevhubAction({ request, body }, deps) {
 
   const dryRun = isDryRunForced(env) || body.dryRun === true || !actionsWriteToken(env)
   const key = body.idempotencyKey ? `${session.user.id}:${dryRun ? 'preview' : 'write'}:${body.idempotencyKey}` : null
-  const fingerprint = JSON.stringify({ action: def.id, actorLogin: identity.login.toLowerCase(), ...v })
+  const fingerprint = JSON.stringify({ action: def.id, actorGithubId: identity.id, ...v })
 
   try {
-    // ===== המצב הנוכחי (טרי) והמאגר שעליו נבדקת ההרשאה =====
+    // ===== ה-login הנוכחי לפי המזהה היציב — נכשל סגור: חשבון שנמחק/לא ידוע = לא מקושר =====
+    const login = await deps.github.loginForId(identity.id)
+    if (!login) return finish(fail(403, 'github_not_linked'))
+    audit.actorLogin = login
+
+    // ===== המאגר שעליו נבדקת ההרשאה — ההרשאה נבדקת לפני שמוחזר כל פרט על ה-issue/הדיווח =====
+    // (אחרת 404/409 ו-"current" היו מדליפים קיום ופרטים על מאגרים פרטיים לגורם בלי הרשאה)
     let state
     let repo
+    let report = null
     if (def.target === 'report') {
-      const report = await deps.reports?.load(v.reportId)
+      report = await deps.reports?.load(v.reportId)
       if (!report) return finish(fail(404, 'report_not_found'))
       const [owner, name] = String(report.repo).split('/')
       if (owner !== 'Otzaria' || !name) return finish(fail(400, 'repo_mismatch'))
       repo = name
-      if (!report.pending) return finish(fail(409, 'report_not_pending', { current: report.issueNumber ?? null }))
-      const issue = await deps.github.loadIssueState(repo, v.number)
-      if (!issue) return finish(fail(404, 'issue_not_found'))
-      if ((issue.repo && issue.repo.toLowerCase() !== repo.toLowerCase()) || (issue.repoOwner && issue.repoOwner.toLowerCase() !== 'otzaria') || issue.number !== v.number) return finish(fail(409, 'moved', { current: issue.repo }))
-      state = { repo: report.repo, issueNumber: report.issueNumber ?? null }
     } else {
       repo = v.repo
-      state = await deps.github.loadIssueState(repo, v.number)
-      if (!state) return finish(fail(404, 'issue_not_found'))
-      if ((state.repo && state.repo.toLowerCase() !== repo.toLowerCase()) || (state.repoOwner && state.repoOwner.toLowerCase() !== 'otzaria') || state.number !== v.number) return finish(fail(409, 'moved', { current: state.repo }))
     }
 
     // ===== הרשאה ב-GitHub של החשבון המקושר — במאגר, ובהעברה גם ביעד =====
-    const have = await deps.github.permission(repo, identity.login)
+    const have = await deps.github.permission(repo, login)
     if (!permissionAtLeast(have, def.permission)) return finish(fail(403, 'github_permission', { repo, need: def.permission }))
     if (def.secondRepo) {
       const target = v[def.secondRepo]
-      const haveTarget = await deps.github.permission(target, identity.login)
+      const haveTarget = await deps.github.permission(target, login)
       if (!permissionAtLeast(haveTarget, def.permission)) return finish(fail(403, 'github_permission', { repo: target, need: def.permission }))
-      state.targetRepositoryId = await deps.github.repositoryId(target)
+    }
+
+    // ===== המצב הנוכחי (טרי) =====
+    if (report) {
+      if (!report.pending) return finish(fail(409, 'report_not_pending', { current: report.issueNumber ?? null }))
+      const issue = await deps.github.loadIssueState(repo, v.number)
+      if (!issue) return finish(fail(404, 'issue_not_found'))
+      if ((issue.repo && issue.repo.toLowerCase() !== repo.toLowerCase()) || (issue.repoOwner && issue.repoOwner.toLowerCase() !== 'otzaria') || issue.number !== v.number) return finish(fail(409, 'moved'))
+      state = { repo: report.repo, issueNumber: report.issueNumber ?? null }
+    } else {
+      state = await deps.github.loadIssueState(repo, v.number)
+      if (!state) return finish(fail(404, 'issue_not_found'))
+      if ((state.repo && state.repo.toLowerCase() !== repo.toLowerCase()) || (state.repoOwner && state.repoOwner.toLowerCase() !== 'otzaria') || state.number !== v.number) return finish(fail(409, 'moved'))
+    }
+    if (def.secondRepo) {
+      state.targetRepositoryId = await deps.github.repositoryId(v[def.secondRepo])
       if (!state.targetRepositoryId) return finish(fail(404, 'issue_not_found', { message: 'מאגר היעד לא נמצא.' }))
     }
 
     // Reserve before planning/writing: concurrent retries share one execution. Permissions above stay fresh.
     const perform = async () => {
+      // read: לפני כל כתיבה; write: בתוך execute; post: אחרי שצעדי GitHub הושלמו (למשל קישור הדיווח באתר)
+      let phase = 'read'
       try {
         // ===== שינוי בידי מישהו אחר / כבר בערך הרצוי =====
         const current = def.current(state)
@@ -181,7 +222,7 @@ export async function handleDevhubAction({ request, body }, deps) {
         }
 
         // ===== התוכנית =====
-        const ctx = { org: 'Otzaria', actorLogin: identity.login, project: null }
+        const ctx = { org: 'Otzaria', actorLogin: login, project: null }
         if (PROJECT_ACTIONS.has(def.id) && !(def.id === 'triage-decision' && v.decision === 'reject')) ctx.project = await deps.github.projectMeta()
         let steps
         try {
@@ -199,7 +240,9 @@ export async function handleDevhubAction({ request, body }, deps) {
         if (!key) return finish(fail(400, 'invalid_input', { message: 'לביצוע נדרש מפתח בקשה (idempotencyKey).' }))
 
         // ===== ביצוע =====
+        phase = 'write'
         const done = await deps.github.execute(steps.filter((s) => s.kind !== 'site'))
+        phase = 'post'
         for (const s of steps.filter((x) => x.kind === 'site')) {
           if (s.op === 'link-report') {
             const linked = await deps.reports.link({ reportId: s.reportId, issueNumber: s.issueNumber, issueUrl: s.issueUrl })
@@ -210,7 +253,7 @@ export async function handleDevhubAction({ request, body }, deps) {
         const res = { status: 200, body: { ok: true, result: 'done', message: 'בוצע.', done } }
         return finish(res, { dryRun: false, steps: done.length })
       } catch (error) {
-        return githubFailure(error, !dryRun)
+        return githubFailure(error, !dryRun && writeMayHaveHappened(phase, error))
       }
     }
     if (!key || !deps.idempotency) return await perform()

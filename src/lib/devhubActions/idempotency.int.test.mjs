@@ -76,3 +76,18 @@ test('manual report link cannot overwrite a publisher lease and cancels stale au
   assert.equal(report.triage.awaitingReply, false)
   assert.equal(report.triage.questionsPending, false)
 })
+
+test('כשל חד-משמעי לפני כתיבה (5xx/429 בלי uncertain) משחרר את ה-claim; uncertain נשאר נעול', async (t) => {
+  if (db.skip) return t.skip(db.skip)
+  const s = store()
+  const definite = { status: 502, body: { ok: false, error: 'github_auth', uncertain: false } }
+  assert.equal((await s.run('definite', 'same', () => definite)).body.error, 'github_auth')
+  assert.equal(await collection.countDocuments({}), 0)
+  assert.equal((await s.run('definite', 'same', ok)).body.result, 'done')
+  await s.run('rate', 'same', () => ({ status: 429, body: { ok: false, error: 'github_rate-limit', uncertain: false } }))
+  assert.equal(await collection.countDocuments({ _id: { $exists: true }, 'response.body.error': 'github_rate-limit' }), 0)
+  await s.run('maybe', 'same', () => ({ status: 502, body: { ok: false, error: 'github_unavailable', uncertain: true } }))
+  assert.equal((await s.run('maybe', 'same', ok)).body.replay, true)
+  const locked = await collection.findOne({ 'response.body.uncertain': true })
+  assert.equal(locked.expiresAt, undefined)
+})

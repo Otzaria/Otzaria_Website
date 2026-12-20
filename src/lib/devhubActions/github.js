@@ -7,6 +7,7 @@
  * fetch מוזרק: בבדיקות אין רשת, ואין שום כתיבה אמיתית.
  */
 import { createDevhubGithub, createTtlCache, DevhubGithubError } from '../devhub/github.js'
+import { GITHUB_LOGIN_RE } from '../devhub/visibility.js'
 import { issueMetaFromNode } from '../devhub/issueMeta.js'
 import { AREA_FIELD, PROJECT_NUMBER, STATUS_FIELD } from '../devhub/projectFields.js'
 
@@ -88,6 +89,17 @@ export function createActionsGithub({ readToken, writeToken = null, fetchImpl = 
     return r.data?.role_name || r.data?.permission || null
   }
 
+  /**
+   * ה-login הנוכחי של חשבון GitHub לפי המזהה המספרי היציב (ה-login ניתן לשינוי; מזהה לא).
+   * null כשהחשבון לא קיים/נמחק או שהתשובה אינה תקינה — הקורא נכשל סגור. שגיאות רשת/מגבלה נזרקות.
+   */
+  async function loginForId(id) {
+    if (!Number.isSafeInteger(id) || id <= 0) return null
+    const r = await read.restStatus(`/user/${id}`)
+    if (r.status !== 200 || r.data?.id !== id || typeof r.data.login !== 'string' || !GITHUB_LOGIN_RE.test(r.data.login)) return null
+    return r.data.login
+  }
+
   async function write(url, init) {
     if (!writeToken) throw new DevhubGithubError('GITHUB_DEVHUB_ACTIONS_TOKEN missing', 0, { kind: 'auth' })
     let res
@@ -121,6 +133,7 @@ export function createActionsGithub({ readToken, writeToken = null, fetchImpl = 
   async function execute(steps) {
     const results = {}
     const done = []
+    try {
     for (const step of steps) {
       if (step.kind === 'graphql') {
         const variables = Object.fromEntries(Object.entries(step.variables).map(([k, v]) => [k, v && typeof v === 'object' && v.fromStep ? pick(results[v.fromStep], v.path) : v]))
@@ -135,8 +148,13 @@ export function createActionsGithub({ readToken, writeToken = null, fetchImpl = 
       } else continue
       done.push(step.description)
     }
+    } catch (error) {
+      // כמה צעדים כבר נשלחו בהצלחה — מי שמטפל בשגיאה צריך לדעת אם הכתיבה בוצעה בחלקה
+      if (error && typeof error === 'object') error.stepsDone = done.length
+      throw error
+    }
     return done
   }
 
-  return { loadIssueState, repositoryId, projectMeta, permission, execute }
+  return { loadIssueState, repositoryId, projectMeta, permission, loginForId, execute }
 }

@@ -2,7 +2,7 @@
  * Cross-process claims for write requests. Only a hash of the scoped key and normalized input is stored,
  * alongside the sanitized API response. A crash leaves a pending claim: it never expires automatically,
  * because GitHub may have accepted the mutation. An operator must verify GitHub before clearing it.
- * Successful responses are retained for ten minutes; uncertain failures remain until verified; this is a bounded retry window, not exactly-once delivery.
+ * Successful and definitive (<500) responses are retained for ten minutes; definite pre-write failures (5xx/429 without `uncertain`) release the claim so a retry works; only `uncertain` failures remain locked until verified; this is a bounded retry window, not exactly-once delivery.
  */
 import { createHash } from 'node:crypto'
 
@@ -35,9 +35,15 @@ export function createMongoIdempotencyStore({ getCollection, ttlMs = 10 * 60_000
       }
       let response
       try { response = await perform() } catch {
-        response = { status: 502, body: { ok: false, error: 'execution_unknown', message: 'לא ניתן לאמת אם הפעולה הושלמה. בדקו ב-GitHub לפני ניסיון חדש.' } }
+        response = { status: 502, body: { ok: false, error: 'execution_unknown', uncertain: true, message: 'לא ניתן לאמת אם הפעולה הושלמה. בדקו ב-GitHub לפני ניסיון חדש.' } }
       }
-      const saved = response.status < 500 && !response.body?.uncertain ? { response, expiresAt: new Date(now() + ttlMs) } : { response }
+      if (!response.body?.uncertain && (response.status >= 500 || response.status === 429)) {
+        // כשל חד-משמעי לפני כל כתיבה (קריאה שנכשלה, דחיית GitHub, מגבלת קצב): אין מה לשמור — משחררים את ה-claim
+        // כדי שניסיון חוזר באותו מפתח יעבוד. רק uncertain (ייתכן שנכתב) נשאר נעול עד אימות ידני.
+        await c.deleteOne({ _id, inputHash })
+        return response
+      }
+      const saved = response.body?.uncertain ? { response } : { response, expiresAt: new Date(now() + ttlMs) }
       const update = await c.updateOne({ _id, inputHash }, { $set: saved })
       if (update.matchedCount !== 1) throw new Error('Lost action claim; verify GitHub before retrying')
       return response

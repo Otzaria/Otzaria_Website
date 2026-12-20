@@ -114,3 +114,21 @@ test('a missing GraphQL mutation payload cannot be reported as successful', asyn
   await assert.rejects(gh.execute([{ kind: 'graphql', query: 'mutation{transferIssue{issue{url}}}', variables: {} }]), /mutation returned no result/)
   assert.equal(calls.length, 1)
 })
+
+test('loginForId: login נוכחי לפי id; 404 / id לא תואם / login פגום — null; שגיאת שרת נזרקת', async () => {
+  const mk = (res) => createActionsGithub({ readToken: 'r', fetchImpl: async () => res })
+  const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } })
+  assert.equal(await mk(json(200, { id: 7, login: 'new-name' })).loginForId(7), 'new-name')
+  assert.equal(await mk(json(404, { message: 'Not Found' })).loginForId(7), null)
+  assert.equal(await mk(json(200, { id: 8, login: 'other' })).loginForId(7), null)
+  assert.equal(await mk(json(200, { id: 7, login: 'bad login!' })).loginForId(7), null)
+  assert.equal(await mk(json(200, { id: 7, login: 'x' })).loginForId('7'), null)
+  await assert.rejects(() => mk(json(500, {})).loginForId(7))
+})
+
+test('execute: שגיאה אחרי צעד מוצלח מסומנת stepsDone (כתיבה חלקית)', async () => {
+  let n = 0
+  const gh = createActionsGithub({ readToken: 'r', writeToken: 'w', fetchImpl: async () => (++n === 1 ? new Response('{"a":1}', { status: 200 }) : new Response('{"message":"no"}', { status: 422 })) })
+  const steps = [1, 2].map((i) => ({ kind: 'rest', method: 'POST', path: `/x/${i}`, body: {}, description: `s${i}` }))
+  await assert.rejects(() => gh.execute(steps), (e) => e.stepsDone === 1 && e.status === 422)
+})
