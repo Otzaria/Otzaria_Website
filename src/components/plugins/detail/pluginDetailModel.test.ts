@@ -100,6 +100,10 @@ describe('serviceOwnerActions', () => {
     expect(serviceOwnerActions({ id: 'p1', hasService: true }, true)).toEqual({ showEdit: false, serviceUrl: '/plugins/p1/service' })
     expect(serviceOwnerActions({ id: 'p1', hasService: true }, false)).toEqual({ showEdit: false, serviceUrl: null })
   })
+  it('הומר לשירות וטרם פורסם: לציבור תוסף רגיל, אך הבעלים מקבל קישור לדף ההגשה', () => {
+    expect(serviceOwnerActions({ id: 'p1', hasService: false, hasServiceSubmission: true }, true)).toEqual({ showEdit: false, serviceUrl: '/plugins/p1/service' })
+    expect(serviceOwnerActions({ id: 'p1', hasService: false, hasServiceSubmission: true }, false)).toEqual({ showEdit: false, serviceUrl: null })
+  })
   it('תוסף רגיל — כמו קודם', () => {
     expect(serviceOwnerActions({ id: 'p1' }, true)).toEqual({ showEdit: true, serviceUrl: null })
     expect(serviceOwnerActions({ id: 'p1', hasService: false }, false)).toEqual({ showEdit: false, serviceUrl: null })

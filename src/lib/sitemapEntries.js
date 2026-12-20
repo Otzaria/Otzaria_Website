@@ -18,7 +18,6 @@ export const STATIC_PATHS = [
   '/docs',
   '/docs/development',
   '/docs/page-proof',
-  '/docs/tzurat-hadaf',
   '/plugins',
   '/plugins/all',
   '/library',

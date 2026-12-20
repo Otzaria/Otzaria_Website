@@ -68,7 +68,7 @@ export async function relocateIssue(from, to, { Model = AppReport, now = new Dat
         { $eq: [{ $type: '$triage' }, 'object'] },
         { $mergeObjects: [
           '$triage',
-          { $cond: [{ $eq: ['$triage.linkedIssue', '$issueNumber'] }, { linkedIssue: { $literal: to.number } }, {}] },
+          { $cond: [{ $eq: ['$triage.linkedIssue', '$issueNumber'] }, { linkedIssue: { $literal: to.number }, linkedIssueRepo: { $literal: to.repo } }, {}] },
           { $cond: [
             { $and: [
               { $eq: [{ $type: '$triage.followUp' }, 'object'] },

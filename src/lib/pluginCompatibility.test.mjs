@@ -180,3 +180,11 @@ test('תוסף שירות: resolveForAppVersion על הייצוג הציבורי
   assert.equal(current.version, '2.0.0')
   assert.equal(current.isLatestVersion, true)
 })
+
+test('תוסף שהומר לשירות וטרם פורסם: בחירת גרסה וגרסאות היסטוריות כמו תוסף רגיל', () => {
+  const awaiting = { ...SAMPLE, hasService: true, isApproved: true, serviceState: { lastRegularVersion: '2.0.0' } }
+  assert.equal(resolveCompatibleVersion(awaiting, '0.9.95').version, '1.5.0')
+  assert.equal(buildVersionEntries(awaiting).length, buildVersionEntries(SAMPLE).length)
+  const published = { ...awaiting, serviceState: { lastRegularVersion: '2.0.0', currentPluginReview: 'r1' } }
+  assert.equal(resolveCompatibleVersion(published, '0.9.95'), null)
+})

@@ -10,7 +10,7 @@ import { getTzuratSession } from './tokenAuth';
 
 // צורת הדף — השערים של הראוטים.
 //
-// requireTzuratSession() — מתנדב: 401 בלי session, 403 בלי אימות (isVerified) אלא אם הוא מנהל המודול.
+// requireTzuratSession() — 401 בלי session, 404 למי שאינו מנהל המודול (האזור מוסתר מהציבור).
 // הדגל tzuratPracticeDone נקרא מהמסד בכל בקשה — הוא משתנה בלי התחברות מחדש.
 // ← {session, userId, user: {id, name}, isAdmin, practiceDone} או {error}
 //
@@ -22,7 +22,8 @@ export async function requireTzuratSession() {
   if (!session?.user) return { error: errorJson(401, 'יש להתחבר') };
   const u = session.user;
   const isAdmin = hasTzuratAdminAccess(u);
-  if (!u.isVerified && !isAdmin) return { error: errorJson(403, 'רק משתמשים מאומתים יכולים להשתתף בבדיקת צורת הדף') };
+  // האזור מוסתר מהציבור (visibility.js): מי שאינו מנהל המודול מקבל 404 גם כאן, לא רק ב-proxy.
+  if (!isAdmin) return { error: errorJson(404, 'Not found') };
   const userId = String(u.id || u._id || '');
   if (!mongoose.Types.ObjectId.isValid(userId)) return { error: errorJson(401, 'מזהה משתמש לא תקין') };
   await connectDB();

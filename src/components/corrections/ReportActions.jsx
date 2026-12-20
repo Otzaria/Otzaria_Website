@@ -5,6 +5,7 @@ import UnifiedDiff from '@/components/corrections/UnifiedDiff'
 import ManualSourcePicker from '@/components/corrections/ManualSourcePicker'
 import PrCloseNote from '@/components/corrections/PrCloseNote'
 import { rebaseLineChange } from '@/lib/corrections/rebase-change'
+import { gluedWords } from '@/lib/corrections/glued-words'
 
 const btn = 'px-3 py-2 rounded-lg font-medium text-sm disabled:opacity-50 flex items-center gap-1'
 const PUBLISHING = new Set(['ready', 'in_progress', 'unknown_needs_reconcile', 'pr_opened'])
@@ -23,6 +24,22 @@ function ReopenPanel({ report, busy, run }) {
       <button disabled={busy} onClick={() => run({ action: 'reopen', generation: report.generation })} className={`${btn} glass`}>
         <span className="material-symbols-outlined text-base">undo</span> פתיחה מחדש
       </button>
+    </div>
+  )
+}
+
+/** אזהרה בלבד (אינה חוסמת): ההצעה מדביקה שתי מילים של המקור. */
+function GluedWarning({ before, after }) {
+  const found = gluedWords(before, after)
+  if (!found.length) return null
+  return (
+    <div role="note" className="rounded-lg border border-warning-200 bg-warning-50 text-warning-800 p-2 text-sm flex items-start gap-1">
+      <span className="material-symbols-outlined text-base" aria-hidden="true">warning</span>
+      <span>
+        ייתכן שאבד כאן רווח, ושתי מילים נדבקו:{' '}
+        {found.map((f, i) => <span key={i}>{i > 0 && ', '}<b>{f.from}</b> ← <b>{f.to}</b></span>)}.
+        {' '}אם זו טעות, יש להוסיף את הרווח ב&quot;עריכה ואז אישור&quot;. אם החיבור מכוון, אפשר להמשיך.
+      </span>
     </div>
   )
 }
@@ -199,6 +216,7 @@ export default function ReportActions({ detail, meId, busy, run, probe, sourcePi
         {claimedByMe && <button disabled={busy} onClick={() => run({ action: 'release', generation: g })} className={`${btn} glass`}><span className="material-symbols-outlined text-base">logout</span> שחרור</button>}
       </div>
       {approveBlocked && <p className="text-xs text-on-surface/70">{approveBlocked}</p>}
+      {mode !== 'edit' && rev && <GluedWarning before={rev.originalLine} after={rev.newLine} />}
 
       {mode === 'edit' && (
         <div className="space-y-2">
@@ -231,6 +249,7 @@ export default function ReportActions({ detail, meId, busy, run, probe, sourcePi
             <button onClick={() => setMode(null)} className={`${btn} glass`}>ביטול</button>
           </div>
           {/[\r\n]/.test(newLine) && <p className="text-xs text-danger-700">שורה אחת בלבד — פיצול שורות הוא שינוי מבני שאינו נתמך כאן.</p>}
+          <GluedWarning before={baseLine} after={newLine} />
           {newLine !== baseLine && !/[\r\n]/.test(newLine) && (
             <div className="space-y-1">
               <p className="text-xs font-bold text-on-surface/70">כך ייראה השינוי שיישמר</p>
