@@ -1,6 +1,7 @@
 'use client'
 
-import { useId } from 'react'
+import { useEffect, useId, useState } from 'react'
+import { loadVerificationTarget } from './pluginsApi'
 import Button from '@/components/ui/Button'
 import RelativeTime from '@/components/ui/RelativeTime'
 import Switch from '@/components/ui/Switch'
@@ -19,6 +20,22 @@ export default function PluginVerificationSection({ plugin, busy, onSave }) {
   const verified = plugin.isVerified === true
   const dot = pluginDot(plugin)
   // גרסאות שאומתו בעבר, כשהקובץ הנוכחי לא אומת — אפשר לאמת גם אותו או לבטל את כולן
+  // הגרסה וה-SHA-256 שהמנהל רואה — נשלחים עם האימות, והשרת דוחה (409) אם הקובץ במסד כבר שונה
+  const [target, setTarget] = useState(null)
+  const [targetError, setTargetError] = useState('')
+  const [reloads, setReloads] = useState(0)
+  useEffect(() => {
+    let cancelled = false
+    loadVerificationTarget(plugin._id)
+      .then((res) => { if (!cancelled) { setTarget(res); setTargetError('') } })
+      .catch((error) => { if (!cancelled) { setTarget(null); setTargetError(error?.message || 'לא הצלחנו לטעון את פרטי הקובץ לאימות.') } })
+    return () => { cancelled = true }
+  }, [plugin._id, plugin.version, plugin.pluginFileSha256, reloads])
+  const canVerify = target?.sha256 && target?.version
+  const verifyCurrent = async () => {
+    const ok = await onSave(plugin, { isVerified: true, expectedVersion: target.version, expectedSha256: target.sha256 })
+    if (!ok) { setTarget(null); setReloads((n) => n + 1) }
+  }
   const earlierVersions = verified ? [] : [...new Set((plugin.verifiedArtifacts || []).map((a) => a.version))]
 
   return (
@@ -42,12 +59,18 @@ export default function PluginVerificationSection({ plugin, busy, onSave }) {
             </p>
           </div>
         </div>
+        <p className="text-body-sm text-on-surface-variant">
+          הקובץ הנוכחי{target?.version ? <> · גרסה <bdi dir="ltr">{target.version}</bdi></> : null}
+          {target?.sha256
+            ? <> · SHA-256: <bdi dir="ltr" className="break-all font-mono">{target.sha256}</bdi></>
+            : targetError ? <> · {targetError}</> : target ? ' · טביעת SHA-256 לא זמינה (קובץ התוסף חסר בשרת)' : ' · טוען…'}
+        </p>
         <Button
           variant={verified ? 'text' : 'tonal'}
           size="sm"
           icon={verified ? 'undo' : 'verified'}
-          onClick={() => onSave(plugin, { isVerified: !verified })}
-          disabled={busy}
+          onClick={() => (verified ? onSave(plugin, { isVerified: false }) : verifyCurrent())}
+          disabled={busy || (!verified && !canVerify)}
           className="self-start"
         >
           {verified ? 'בטל את האימות' : 'אמת כתוסף'}

@@ -654,7 +654,7 @@ export async function PUT(request, { params }, { asOwner = false } = {}) {
       if (lastRegularVersion) plugin.serviceState = { lastRegularVersion }
     }
 
-    // אחרי כל השינויים, כולל המרה לתוסף שירות שמוציאה את התוסף מהחנות
+    // אחרי כל השינויים (ההמרה לתוסף שירות עצמה אינה משנה את הנראות בחנות — ראו isServiceInEffect)
     Object.assign(plugin, settleTrustMarks(trustBefore, plugin))
     if (trustBefore.isVerified && !plugin.isVerified) {
       message += '\n(התוסף כבר אינו מסומן כמאומת: הגרסה החדשה תאומת רק אחרי בדיקה של צוות אוצריא.)'

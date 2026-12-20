@@ -7,6 +7,10 @@
 //   payload = UTF-8 של {"v":2,"uid","version","sha256","isVerified","aiTorahContent","iat"} בסדר הזה בדיוק.
 //   signature = Ed25519 על בתי ה-payload. iat = trustMarksUpdatedAt — זהה לכל גרסאות התוסף, ועולה
 //   ממש בכל שינוי סימנים, כדי שהאפליקציה תדחה אסימון ישן (src/lib/pluginVerifiedArtifacts.js).
+//
+// ביטול אימות אינו מבטל אסימונים שכבר הונפקו: האסימון חתום ואין לו תפוגה, ומחשב בלי רשת ימשיך לקבל
+// אותו כ"מאומת" עד שיקבל אסימון חדש מהשרת (iat גבוה יותר) — בעדכון, בבדיקת העדכונים או בהורדה מחדש.
+// זה מגבלה מתועדת של החוזה (אין רשימת ביטולים); אין להניח שביטול אימות מיידי במחשבים לא מקוונים.
 import crypto from 'node:crypto'
 import { artifactForVersion, isArtifactVerified, trustTokenIat } from './pluginVerifiedArtifacts.js'
 

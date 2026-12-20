@@ -274,6 +274,9 @@ export async function POST(request) {
           isApproved: false,
           hasService,
           // שאלת חובה בטופס באתר; ה-Action של הוולידטור אינו שולח אותה (false — מנהל יכול לתקן).
+          // שים לב: השרת אינו אוכף שההצהרה נשלחה — הצהרה חסרה נקראת כ-false ("לא נכתב בבינה מלאכותית")
+          // ולכן מגשים דרך ה-Action עוקפים את השאלה. זו החלטה מוכרת (המנהל מתקן בבדיקה, ראו verification/route.js);
+          // החמרה (400 כשהשדה חסר) תשבור את ה-Action עד שישלח את השדה.
           // isVerified אינו נקרא מהבקשה: רק מנהל קובע אותו.
           aiTorahContent: readYesNoFormValue(formData.get('aiTorahContent')) === true,
           trustMarksUpdatedAt: new Date(),

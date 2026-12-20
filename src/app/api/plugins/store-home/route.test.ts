@@ -8,7 +8,7 @@ vi.mock("@/lib/db", () => ({ default: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/models/StoreSettings", () => ({
   getStoreSettings: vi.fn().mockResolvedValue({ featuredPluginIds: ["v1", "i1"], homeTitle: "", homeSubtitle: "" }),
 }));
-vi.mock("@/models/Plugin", () => ({ default: { find: m.pluginFind, countDocuments: m.countDocuments } }));
+vi.mock("@/models/Plugin", () => ({ default: { find: m.pluginFind, countDocuments: m.countDocuments, distinct: vi.fn().mockResolvedValue([]) } }));
 vi.mock("@/models/PluginCategory", () => ({ default: { find: m.categoryFind } }));
 
 import { GET } from "./route";

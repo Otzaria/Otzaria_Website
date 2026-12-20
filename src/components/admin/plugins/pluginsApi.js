@@ -62,6 +62,9 @@ export const setPluginMarks = (id, marks) => requestJson(`${plugin(id)}/verifica
   fallback: 'isVerified' in marks ? 'לא הצלחנו לעדכן את האימות.' : 'לא הצלחנו לעדכן את הסימון.',
 })
 
+/** הגרסה וה-SHA-256 של הקובץ החי שעומד להיות מאומת: { version, sha256 } */
+export const loadVerificationTarget = (id) => requestJson(`${plugin(id)}/verification`, { fallback: 'לא הצלחנו לטעון את פרטי הקובץ לאימות.' })
+
 export const loadRatings = (id) => requestJson(`${plugin(id)}/ratings`, { fallback: 'לא הצלחנו לטעון את הדירוגים.' })
 
 /** @param {'hide' | 'unhide'} action */

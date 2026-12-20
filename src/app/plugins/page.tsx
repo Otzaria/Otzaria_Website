@@ -56,8 +56,8 @@ async function loadStoreHomeDataUncached(): Promise<StoreHomeData> {
   const [settings, categories, sectionTotals] = await Promise.all([
     getStoreSettings(),
     PluginCategory.find({ isVisible: true }).sort({ order: 1 }).lean(),
-    Promise.all(sections.map(async (section) =>
-      PluginModel.countDocuments({ ...await getListedPluginFilter(), ...pluginSectionFilter(section) })))
+    getListedPluginFilter().then((listed) => Promise.all(sections.map((section) =>
+      PluginModel.countDocuments({ ...listed, ...pluginSectionFilter(section) })))),
   ])
 
   // שאילתת תוספים אחת מרוכזת: נבחרים + כל המשובצים בקטגוריות

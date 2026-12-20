@@ -6,7 +6,7 @@ const m = vi.hoisted(() => ({ find: vi.fn(), docs: [] as Record<string, unknown>
 
 vi.mock("@/lib/db", () => ({ default: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/models/StoreSettings", () => ({ getStoreSettings: vi.fn().mockResolvedValue({ featuredPluginIds: [] }) }));
-vi.mock("@/lib/pluginStore", () => ({ PUBLIC_PLUGIN_FILTER: { isApproved: true } }));
+vi.mock("@/lib/pluginStore", () => ({ PUBLIC_PLUGIN_FILTER: { isApproved: true }, getListedPluginFilter: async () => ({ isApproved: true }) }));
 vi.mock("@/models/Plugin", () => ({ default: { find: m.find } }));
 
 import { GET } from "./route";
