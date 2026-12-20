@@ -8,7 +8,7 @@ import FileStorage from '../../models/FileStorage.js';
 import Upload from '../../models/Upload.js';
 import { validateAppReport, IMAGE_TYPES } from './validation.js';
 import { computeContentHash, computeResendHash, computeSignatureHash } from './hashes.js';
-import { buildIssueTitle, buildIssueBody, buildMergeComment, issueLabels, canAppendTriage } from './issue-text.js';
+import { buildIssueTitle, buildIssueBody, buildMergeComment, issueLabels, canAppendTriage, GITHUB_BODY_LIMIT } from './issue-text.js';
 import { createGithubClient, issueHtmlUrl } from './github.js';
 import { handleIssueStateChange, trustedIssueClosedAt } from './state-change.js';
 import { cleanupClosedReportPayloads } from './retention.js';
@@ -29,7 +29,6 @@ export { hasAppReportsAccess } from '../roles.js';
 import { isAdmin } from '../roles.js';
 
 const LEASE_MS = 2 * 60 * 1000;
-const GITHUB_BODY_LIMIT = 65536;
 export const RESEND_WINDOW_MS = 60 * 60 * 1000;
 export const PENDING_BATCH = 20;
 export const STATE_BATCH = 30;

@@ -57,4 +57,5 @@ export interface Plugin {
   versions?: PluginVersionEntry[]
   // תוסף שפועל מול שירות מקומי (מתקין נפרד) — אזהרה, הוראות הסרה וחלון "אפשרויות הורדה"
   hasService?: boolean
+  hasServiceSubmission?: boolean
 }

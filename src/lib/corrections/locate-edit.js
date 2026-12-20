@@ -19,7 +19,7 @@
  * locateTarget (המפרסם, כשהקובץ השתנה מאז הבסיס): היעד לכתיבה רק כשהפסקה המדווחת לא תוקנה והיא המופע היחיד בקובץ
  * של המקור ושל הטעות — לעולם לא שורה זהה מפסקה אחרת באינדקס הישן.
  */
-import { tokenize, matchPairs, diffHunks } from './rebase-change.js';
+import { tokenize, matchPairs, diffHunks, MAX_CELLS } from './rebase-change.js';
 
 export const LOCATE = Object.freeze({ FIXED: 'fixed', NOT_FIXED: 'not_fixed', UNCERTAIN: 'uncertain' });
 
@@ -176,10 +176,11 @@ export function lineIndex(lines) {
 }
 
 /** הדיווח: אסימוני הבסיס, הצ'אנקים (צ'אנקים קרובים מאוחדים כדי שהעוגנים לא יחפפו), ומה שמחוץ להם. */
-function reportedEdit(original, proposed) {
+function reportedEdit(original, proposed, limits = null) {
   const B = canonTokens(original);
   const N = canonTokens(proposed);
-  const raw = diffHunks(B, N);
+  // תקרת המיזוג הרגילה (rebase-change.js); הרצה ידנית עם מגבלות מפורשות רק מגדילה אותה
+  const raw = diffHunks(B, N, matchPairs(B, N, limits ? Math.max(MAX_CELLS, locateLimits(limits).maxCells) : MAX_CELLS));
   if (!raw) return { error: 'too_large' };
   if (!raw.length) return { error: 'invisible_edit' };
   const K = LOCATE_RULE.anchorTokens;
@@ -775,7 +776,7 @@ export function locateEdit(input) {
 }
 
 function decide({ original, proposed = null, edits = null, current, base = null, context = null, limits = null }) {
-  const rep = reportedEdit(original, proposed ?? applySpans(original, edits));
+  const rep = reportedEdit(original, proposed ?? applySpans(original, edits), limits);
   rep.limits = locateLimits(limits);
   if (rep.error) return { rep, result: outcome(LOCATE.UNCERTAIN, rep.error) };
   const ctx = baseContext(context);

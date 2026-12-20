@@ -8,7 +8,7 @@
 const TOKEN_RE = /[\p{L}\p{N}\p{M}]+|\s+|[^\p{L}\p{N}\p{M}\s]/gu;
 // שתי מטריצות נבנות בכל מיזוג. תקרה שמרנית מונעת הקצאה/לולאה שעלולות להקפיא את לשונית המתנדב.
 // מעליה מחזירים את שורת GitHub ללא שינוי ומבקשים מיזוג ידני.
-const MAX_CELLS = 1_000_000;
+export const MAX_CELLS = 1_000_000;
 
 export function tokenize(s) {
   return String(s ?? '').match(TOKEN_RE) || [];
@@ -62,19 +62,20 @@ export function diffHunks(a, b, pairs = matchPairs(a, b)) {
 }
 
 /**
+ * maxCells — תקרת תאי היישור; אחרת מברירת המחדל רק בהרצה ידנית בתהליך נפרד (relocate-backlog.js), לעולם לא באתר.
  * @returns {{line:string, applied:number, skipped:number, conflicts:number, clean:boolean}}
  *  applied — תיקונים שהוחלו; skipped — כבר מתוקנים בגיטהאב; conflicts — לא ניתן למקם (נשארו כמו בגיטהאב).
  *  clean=false כשהמיזוג לא אפשרי כלל (קלט ענק) ולכן הוחזרה current ללא שינוי.
  */
-export function rebaseLineChange(reportedOriginal, reportedNew, current) {
+export function rebaseLineChange(reportedOriginal, reportedNew, current, { maxCells = MAX_CELLS } = {}) {
   if (current === reportedOriginal) return { line: reportedNew, applied: 1, skipped: 0, conflicts: 0, clean: true };
   if (current === reportedNew) return { line: current, applied: 0, skipped: 1, conflicts: 0, clean: true };
 
   const base = tokenize(reportedOriginal);
   const mine = tokenize(reportedNew);
   const cur = tokenize(current);
-  const bm = matchPairs(base, mine);
-  const bc = matchPairs(base, cur);
+  const bm = matchPairs(base, mine, maxCells);
+  const bc = matchPairs(base, cur, maxCells);
   if (!bm || !bc) return { line: current, applied: 0, skipped: 0, conflicts: 0, clean: false };
 
   // base → current (או -1 אם המילה שונתה/נמחקה בגיטהאב)

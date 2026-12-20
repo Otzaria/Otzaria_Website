@@ -22,6 +22,8 @@ const ChangePackageSchema = new mongoose.Schema({
   // 'pr' — החבילה מתפרסמת רק כ-PR גם כשמצב הפרסום הכללי direct (אישור של כלל בניסיון); null — לפי המצב הכללי.
   publishMode: imm(String, { enum: ['pr', null], default: null }),
   trialRule: imm(String, { default: null }),
+  // השירות השמיט סימן ?/! שהמדווח הוסיף (newLine היא שורת השירות) — לשורה בגוף ה-PR
+  markDropped: imm(Boolean, { default: false }),
 }, { timestamps: { createdAt: true, updatedAt: false } });
 
 ChangePackageSchema.index({ report: 1, createdAt: -1 });

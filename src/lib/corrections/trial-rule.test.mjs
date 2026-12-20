@@ -75,10 +75,11 @@ test('מצב פרסום לחבילה: pr גובר על direct; בלי סימון
   assert.equal(publishModeFor({ publishMode: 'x' }, direct), null);
 });
 
-test('חבילה שהשירות אישר: PR בלבד לכלל בניסיון ולשורה שנערכה מאז הדיווח (rebased); אחרת לפי המצב הכללי', () => {
+test('חבילה שהשירות אישר: PR בלבד לכלל בניסיון, לשורה שלא אותרה כלשונה (rebased/tags) ולמקור שאותר מראש; אחרת לפי המצב הכללי', () => {
   assert.equal(packagePublishMode({ trialRule: 'approve_lm_ocr' }, { matchBasis: null }), 'pr');
   assert.equal(packagePublishMode({ trialRule: null }, { matchBasis: 'rebased' }), 'pr');
-  assert.equal(packagePublishMode({ trialRule: null }, { matchBasis: 'tags' }), null);
+  assert.equal(packagePublishMode({ trialRule: null }, { matchBasis: 'tags' }), 'pr');
+  assert.equal(packagePublishMode({ trialRule: null }, { matchBasis: null, prelocated: true }), 'pr');
   assert.equal(packagePublishMode({}, {}), null);
   assert.equal(packagePublishMode({}, null), null);
 });

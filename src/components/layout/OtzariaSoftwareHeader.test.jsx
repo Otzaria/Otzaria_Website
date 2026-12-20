@@ -1,7 +1,7 @@
 // הכותרת של האתר (OtzariaSoftwareHeader): ניווט עם שם נגיש ו-aria-current, והתפריט הנייד
 // (useDisclosureMenu) — aria-controls, Esc, לחיצה בחוץ, החזרת פוקוס וסגירה במעבר נתיב.
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 let pathname = '/faq'
@@ -98,25 +98,26 @@ describe('OtzariaSoftwareHeader — התפריט הנייד', () => {
     expect(menuButton()).toHaveAttribute('aria-expanded', 'false')
   })
 
-  test('showAuth — "התחבר" גם בתפריט הנייד; בלעדיו — לא', async () => {
-    const { unmount } = render(<OtzariaSoftwareHeader showAuth />)
-    await userEvent.click(menuButton())
-    expect(within(mobilePanel()).getByRole('link', { name: 'התחבר' })).toBeInTheDocument()
-    unmount()
-    render(<OtzariaSoftwareHeader />)
-    await userEvent.click(menuButton())
-    expect(within(mobilePanel()).queryByRole('link', { name: 'התחבר' })).toBeNull()
+  test('"התחבר" מוצג בכל דף — בכותרת ובתפריט הנייד, גם בדפי השיווק וגם בחנות', async () => {
+    for (const path of ['/', '/faq', '/plugins']) {
+      pathname = path
+      const { unmount } = render(<OtzariaSoftwareHeader />)
+      expect(screen.getAllByRole('link', { name: 'התחבר' }).length).toBeGreaterThan(0)
+      await userEvent.click(menuButton())
+      expect(within(mobilePanel()).getByRole('link', { name: 'התחבר' })).toBeInTheDocument()
+      unmount()
+    }
   })
 })
 
 // מונה ההודעות שלא נקראו — אותו hook ואותה תצוגה כמו בכותרת הספרייה (Header.test.jsx)
-describe('OtzariaSoftwareHeader — מונה ההודעות (showAuth)', () => {
+describe('OtzariaSoftwareHeader — מונה ההודעות', () => {
   test('מנהל בחנות: נקודה בכפתור החשבון ומונה ליד "ניהול" בתפריט הנייד; הבקשה נשלחת פעם אחת', async () => {
     const { apiGet } = await import('@/lib/api-utils')
     apiGet.mockResolvedValueOnce({ success: true, count: 3 })
     session = { user: { name: 'admin', role: 'admin' } }
     pathname = '/plugins'
-    render(<OtzariaSoftwareHeader showAuth />)
+    render(<OtzariaSoftwareHeader />)
     expect(await screen.findByRole('button', { name: 'החשבון של admin, 3 הודעות חדשות' })).toBeInTheDocument()
     await userEvent.click(menuButton())
     expect(within(mobilePanel()).getByRole('link', { name: /^ניהול ?, 3 הודעות חדשות$/ })).toBeInTheDocument()
@@ -126,18 +127,12 @@ describe('OtzariaSoftwareHeader — מונה ההודעות (showAuth)', () => {
 
   test('אורח ומשתמש רגיל — אין בקשה ואין מונה', async () => {
     const { apiGet } = await import('@/lib/api-utils')
-    const { unmount } = render(<OtzariaSoftwareHeader showAuth />)
+    const { unmount } = render(<OtzariaSoftwareHeader />)
     unmount()
     session = { user: { name: 'ב', role: 'user' } }
-    render(<OtzariaSoftwareHeader showAuth />)
+    render(<OtzariaSoftwareHeader />)
     expect(screen.getByRole('button', { name: 'החשבון של ב' })).toBeInTheDocument()
     expect(apiGet).not.toHaveBeenCalled()
   })
 
-  test('בלי showAuth (דפי השיווק) — גם מנהל לא שואל את השרת', async () => {
-    const { apiGet } = await import('@/lib/api-utils')
-    session = { user: { name: 'admin', role: 'admin' } }
-    render(<OtzariaSoftwareHeader />)
-    await waitFor(() => expect(apiGet).not.toHaveBeenCalled())
-  })
 })

@@ -1,5 +1,6 @@
 import path from 'path'
 import { buildVersionEntries } from './pluginCompatibility'
+import { isServiceInEffect } from './servicePlugins/existingPaths.js'
 import { ratingFieldsForPublic } from './pluginRating'
 import { TAG_MAX_COUNT, TAG_MAX_LENGTH, normalizeTagList } from './pluginTags.js'
 
@@ -180,7 +181,10 @@ export function formatPluginForPublic(plugin, options = {}) {
     // מזהה ה-manifest — משמש את טופס הדיווח באתר (אותו מזהה שהאפליקציה שולחת)
     pluginUid: plugin.pluginUid || null,
     // תוסף שירות: התקנה ועדכון דרך דף השירות (ראו src/lib/servicePlugins/existingPaths.js)
-    hasService: plugin.hasService === true,
+    // hasService: האם התוסף מתנהג כתוסף שירות כלפי הציבור (לא עד שהגרסה הראשונה פורסמה בתהליך השירות).
+    // hasServiceSubmission: ההמרה עצמה — לבעלים, כדי שיגיע לדף הגשת השירות.
+    hasService: isServiceInEffect(plugin),
+    hasServiceSubmission: plugin.hasService === true,
     authorId: plugin.authorId?.toString?.() || plugin.authorId || null,
     name: source.name,
     slug: plugin.slug,

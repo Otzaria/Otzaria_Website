@@ -84,24 +84,23 @@ function AuthActions({ session, status, unreadMessages, pathname, compact = fals
  * מיקום הניווט קבוע בכל העמודים ובכל המצבים: רשת של שלוש עמודות (לוגו | ניווט | פעולות),
  * והניווט ממורכז בעמודה האמצעית — כך שרוחב הלוגו (גם בזמן החלפת הגופן) ורוחב אזור הפעולות לא
  * מזיזים אותו — גם לא בין דף בלי אזור חשבון לדף איתו (העמודה האמצעית ממורכזת בשורה).
- * showAuth — אזור החשבון ("התחבר" / כפתור החשבון), רק בחנות התוספים (plugins/layout), כמו
- *   ב-master. כשהוא מוצג — ברוחב קבוע (--account-slot-width) בכל מצב: טוען, אורח, מחובר.
- *   בלעדיו (דף הבית ודפי השיווק) אין מקום שמור — לא נשאר רווח ריק ליד כפתור התרומות.
- *   עם אזור החשבון — גם מונה ההודעות שלא נקראו למנהלים (useUnreadAdminMessages, כמו בספרייה),
- *   נמשך בדפדפן בלבד; בלעדיו — לא נשאלת שום בקשה.
+ * אזור החשבון ("התחבר" / כפתור החשבון) מוצג תמיד, בכל דפי האתר — כך שהכותרת זהה בכל לשונית
+ *   ולא "מאבדת" את כפתור החשבון במעבר מחנות התוספים לדף אחר. ברוחב קבוע (--account-slot-width)
+ *   בכל מצב: טוען, אורח, מחובר. ה-session נקרא בדפדפן בלבד (useSession), ולכן ה-HTML של דפי
+ *   השיווק נשאר זהה לכל המבקרים וניתן למטמון ציבורי. מונה ההודעות שלא נקראו נשאל רק למנהלים.
  * התפריט הנייד — useDisclosureMenu (כמו בכותרת הספרייה): Esc ולחיצה בחוץ סוגרים, Esc מחזיר את
  *   הפוקוס לכפתור, aria-controls, ונסגר גם במעבר נתיב שלא עבר דרכו (חזרה בדפדפן בחנות, שם
  *   הכותרת חיה ב-layout ולא נטענת מחדש).
  * wordmarkHandoff — דף הבית בלבד: הלוגו קבוע, ושם האתר נכנס כשהמילה "אוצריא" שבכותרת הראשית
  * של הגיבור נגללת אל מתחת לכותרת (HeaderLogo).
  */
-export default function OtzariaSoftwareHeader({ showAuth = false, wordmarkHandoff = false }) {
+export default function OtzariaSoftwareHeader({ wordmarkHandoff = false }) {
   const pathname = usePathname()
   const menu = useDisclosureMenu(pathname)
   const navId = useId()
   const { data: session, status } = useSession()
-  // רק כשאזור החשבון מוצג; אורח / משתמש רגיל / בלי showAuth — role לא של מנהל, ואין בקשה
-  const unreadMessages = useUnreadAdminMessages(showAuth ? session?.user : undefined)
+  // אורח / משתמש רגיל — role לא של מנהל, ואין בקשה
+  const unreadMessages = useUnreadAdminMessages(session?.user)
   const authProps = { session, status, unreadMessages, pathname }
   const donationLink = MAIN_NAV_LINKS.find(link => link.emphasis === 'donation')
   const navLinks = MAIN_NAV_LINKS.filter(link => link.emphasis !== 'donation')
@@ -142,11 +141,9 @@ export default function OtzariaSoftwareHeader({ showAuth = false, wordmarkHandof
 
         <div className="col-start-3 flex items-center gap-2 justify-self-end">
           {donationLink && <DonationButton link={donationLink} />}
-          {showAuth && (
-            <div className="hidden lg:block">
-              <AuthActions {...authProps} />
-            </div>
-          )}
+          <div className="hidden lg:block">
+            <AuthActions {...authProps} />
+          </div>
 
           <button
             type="button"
@@ -184,7 +181,7 @@ export default function OtzariaSoftwareHeader({ showAuth = false, wordmarkHandof
             <MobileNavLink key={link.label} link={link} pathname={pathname} onNavigate={menu.close} />
           ))}
           {donationLink && <DonationNote link={donationLink} onNavigate={menu.close} />}
-          {showAuth && <AuthActions {...authProps} compact onNavigate={menu.close} />}
+          <AuthActions {...authProps} compact onNavigate={menu.close} />
         </div>
       </nav>
     </header>

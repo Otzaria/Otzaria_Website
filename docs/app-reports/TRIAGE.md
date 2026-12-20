@@ -21,10 +21,10 @@
    - `open`: האתר מפרסם מיד. הוא פותח issue חדש, או מגיב על issue פתוח עם אותה חתימה, והפענוח (`summary`)
      נכתב באותו פוסט: בגוף ה-issue או בתגובת ההצטרפות. אם טקסט המדווח כולל HTML או גדרות קוד,
      הפענוח נכתב בתגובה נפרדת כדי שלא ייבלע בתג או בבלוק קוד שלא נסגרו. ההפרדה שמרנית גם כשהתחביר מאוזן;
-     Markdown רגיל וקוד בתוך שורה נשארים באותו פוסט. אחר כך הוא משייך אותו ל-`APP_REPORTS_TRIAGE_ASSIGNEE`.
+     Markdown רגיל וקוד בתוך שורה נשארים באותו פוסט. אחר כך הוא משייך אותו ל-`APP_REPORTS_TRIAGE_ASSIGNEE` (רק תקיעה או קריסה; דיווח ידני לא משויך). issue עם תגית שיש לה אחראי ב-`APP_REPORTS_TRIAGE_LABEL_ASSIGNEES` משויך גם לאחראי שלה, גם בדיווח ידני.
    - `hold`: לא נפתח. ההחלטה והפענוח נשמרים בדיווח ומוצגים בדף הניהול. עם `linkIssue` הדיווח מקושר
      לכפילות (כמו צירוף שקט): הסנכרון מעדכן את מצבה, ומדווח עם מייל מקבל מייל כשהיא נסגרת.
-     עם `commentOnLink` הפענוח נכתב גם כתגובה בכפילות, פעם אחת בכל סבב בדיקה. כך מידע חדש על בעיה שכבר דווחה
+     עם `commentOnLink` הפענוח נכתב גם כתגובה בכפילות, פעם אחת בכל סבב בדיקה. בפעם הראשונה נכתב לפניו גם הדיווח עצמו (כותרת, תיאור, שלבים, פרטים ותמונות), באותה תגובה או בתגובה נפרדת כשאי אפשר לצרף בבטחה. כך מידע חדש על בעיה שכבר דווחה
      מגיע ל-issue הקיים בלי לפתוח issue נוסף. אם GitHub נכשל, ה-cron משלים את התגובה.
    - `questions`: נשלחים למדווח במייל עם כתובת המענה של הדיווח, אם השאיר מייל ולא הסיר את עצמו. אם יש issue,
      נכתבת בו גם תגובה כמו בפנייה ידנית.
@@ -67,7 +67,7 @@
 |---|---|
 | `GET /api/app-reports/triage` | `{items: [{reportId, requestedAt, deadline, runs}], late: [{reportId, issueNumber, issueRepo, merged}]}`. `items` הם עד 50 הדיווחים הממתינים, מהוותיק לחדש. `late` הם דיווחים שנפתחו בלי החלטה (`timeout` או `forced`) בשלושת הימים האחרונים ועוד לא קיבלו החלטה מאוחרת. |
 | `GET /api/app-reports/triage/{reportId}` | `{reportId, state, issuePending, issueNumber, issueRepo, issueUrl, merged}`. בדיווח `held` הערכים `issueNumber`, ‏`issueRepo` ו-`issueUrl` הם `null`, גם כשהוא מקושר לכפילות. `404` אם הדיווח לא קיים. |
-| `GET /api/app-reports/triage/{reportId}/report` | חומר הבדיקה: `{reportId, type, trigger, title, description, stepsToReproduce, appVersion, platform, osVersion, arch, signature, createdAt, canContact, triage: {state, runs, lateDecidedAt}, issueNumber, issueRepo, contactLog: [{direction, sentAt, subject, message, fromReporter?}], files: {errors, diagnostics, images, minidump}}`. בלי כתובות המייל: `canContact` אומר רק אם אפשר לשאול. `fromReporter` קיים רק בפריטי `direction: 'in'`: `false` אומר שהיא נשלחה מכתובת אחרת, ואין לצטט אותה בפענוח. תשובות כאלה נחשפות רק אם הגיעו אחרי השאלה האחרונה ששלחנו (בלי שאלה: אף אחת), לכל היותר 3 האחרונות, וההודעה מקוצרת ל-2000 תווים. |
+| `GET /api/app-reports/triage/{reportId}/report` | חומר הבדיקה: `{reportId, type, trigger, title, description, stepsToReproduce, appVersion, platform, osVersion, arch, signature, createdAt, canContact, triage: {state, runs, lateDecidedAt, linkedIssue}, issueNumber, issueRepo, contactLog: [{direction, sentAt, subject, message, fromReporter?}], files: {errors, diagnostics, images, minidump}}`. בלי כתובות המייל: `canContact` אומר רק אם אפשר לשאול. `fromReporter` קיים רק בפריטי `direction: 'in'`: `false` אומר שהיא נשלחה מכתובת אחרת, ואין לצטט אותה בפענוח. תשובות כאלה נחשפות רק אם הגיעו אחרי השאלה האחרונה ששלחנו (בלי שאלה: אף אחת), לכל היותר 3 האחרונות, וההודעה מקוצרת ל-2000 תווים. |
 | `GET /api/app-reports/triage/{reportId}/files/{kind}` | `errors`, `diagnostics` או `image-{n}` (מ-0), כגוף הקובץ. ה-dump של הקריסה לא מוגש, כי הוא מכיל את זיכרון התהליך. במקומו `minidump-summary` מחזיר JSON שהאתר מחשב מה-dump (`minidump-summary.js`): קוד החריגה וכתובתה, `lastError` (‏GetLastError של ה-thread שקרס, מה-TEB), מספר ה-threads, commit לפי סוג, הודעת `Could not start thread …` של ה-VM אם נמצאה בזיכרון, וכתובות מסריקת המחסנית כמודול+היסט עם מזהי ה-PDB. אין בו טקסט חופשי מהזיכרון. `files.minidump` אומר אם יש dump. `404` אם אין קובץ כזה, או אם ה-dump אינו קריא. |
 | `POST /api/app-reports/triage/{reportId}` | גוף ההחלטה (טבלה למטה). `200`: המצב אחרי ההחלטה, ועוד `questionsSent`. ב-`hold` מוחזר גם `retriage`. בהחלטה על דיווח שכבר נפתח מוחזר `late: true`. `409`: כבר הוחלט, והתשובה כוללת את המצב. `422`: גוף לא תקין (`field`). `404`: הדיווח לא קיים. |
 
@@ -75,16 +75,18 @@
 |---|---|
 | `runs` | מספר הסבב מתוך חומר הבדיקה או התור. יש להחזיר אותו ללא שינוי, גם בשליחה חוזרת של החלטה שמורה. חסר מותר לתאימות רק בסבב הראשון; בסבב חוזר חסר או שונה מחזיר `409 stale_run`. |
 | `action` | `open` או `hold` |
-| `verdict` | `fixed`, `fix_pending`, `duplicate`, `external`, `no_info`, `ask_reporter`, `needs_human`, `needs_instrumentation`, `decided` (יש החלטה מתועדת של הצוות; `linkIssue` הוא ה-issue שבו נכתבה) |
+| `verdict` | `fixed`, `fix_pending`, `duplicate`, `external`, `no_info`, `ask_reporter`, `needs_human`, `needs_instrumentation`, `decided` (יש החלטה מתועדת של הצוות; `linkIssue` הוא ה-issue שבו נכתבה), `plugin_developer` (שייך למפתח של תוסף), `needs_source` (בקשת ספר בלי מקור המותר בהפצה). בהחלטה על דיווח שכבר נפתח, שתי האחרונות סוגרות אותו כ-not planned |
 | `confidence` | `high`, `medium`, `low` |
 | `summary` | הפענוח ב-Markdown, עד 20,000 תווים. מוצג בדף הניהול, ונכתב ב-issue: בפוסט של הדיווח, או בתגובה נפרדת כשה-issue כבר נפתח, כשהפוסט יחרוג ממגבלת האורך של GitHub, או כשהטקסט של המדווח כולל HTML או גדרות קוד. |
 | `questions` | עד 5 שאלות, כל אחת עד 500 תווים (אופציונלי) |
 | `linkIssue` | מספר issue של הכפילות או התיקון, רק עם `hold` (אופציונלי). המספר הוא בריפו של המוצר ששלח את הדיווח; בהחלטה על דיווח שכבר נפתח (`late`) — בריפו `issueRepo` שלו. |
-| `commentOnLink` | `true`: הפענוח נכתב כתגובה ב-`linkIssue`. דורש `linkIssue`, ולא יחד עם `awaitingReply`. בהחלטה על דיווח שכבר נפתח אין לו השפעה (אופציונלי) |
+| `commentOnLink` | `true`: הפענוח, ולפניו הדיווח עצמו (פעם אחת), נכתבים כתגובה ב-`linkIssue`. דורש `linkIssue`, ולא יחד עם `awaitingReply`. בהחלטה על דיווח שכבר נפתח אין לו השפעה (אופציונלי) |
 | `awaitingReply` | רק עם `hold` ועם שאלות (אופציונלי) |
 | `note` | הערה קצרה לשורת הסיכום שבתחתית התגובה, עד 500 תווים (אופציונלי) |
-| `labels` | עד 3 תגיות תחום (`area:*`, `search`, `PDF`) שנוספות ל-issue שנפתח, גם בהחלטה מאוחרת. תגית שאינה קיימת נוצרת בידי GitHub. דחייה מפורשת בגלל ולידציה או הרשאה נרשמת ב-`triage.followUp.error` ואינה נשלחת שוב; תקלה זמנית, הגבלת קצב או העברת issue נשארות במסלול ההשלמה הרגיל (אופציונלי) |
+| `labels` | עד 3 תגיות תחום (`area:*`, `search`, `PDF`, `linker`) שנוספות ל-issue שנפתח, גם בהחלטה מאוחרת. תגית שאינה קיימת נוצרת בידי GitHub. דחייה מפורשת בגלל ולידציה או הרשאה נרשמת ב-`triage.followUp.error` ואינה נשלחת שוב; תקלה זמנית, הגבלת קצב או העברת issue נשארות במסלול ההשלמה הרגיל (אופציונלי) |
 | `reporterMessage` | הסבר למדווח, עד 3000 תווים, רק עם `hold` ובלי `awaitingReply`. נשלח במייל עם כתובת המענה של הדיווח, במסלול של השאלות; כשל זמני נשאר בתור להשלמה ב-cron, בלי ניסיון חוזר לנמען שהסיר את עצמו או שכתובתו נדחתה. תשובה מפעילה בדיקה חוזרת. עם שאלות הוא נשלח לפניהן באותו מייל. ב-`fixed` וב-`decided` הוא מחליף את מייל הסגירה של `linkIssue`. בהחלטה על דיווח שכבר נפתח (`late`) הוא לא נשלח, והמדווח יקבל את מייל הסגירה הרגיל (אופציונלי) |
+
+`triage.linkedIssue` הוא ה-issue שהסבב הקודם צירף אליו את הדיווח, בריפו של המוצר המקורי בלבד. הוא נשמר בבדיקה חוזרת כדי למנוע פתיחת כפילות בגלל ירידה בוודאות. קישור שהועבר לריפו אחר (או רשומה ישנה שמיקומה הקודם עמום) מוחזר כ-`null`: השירות אינו יכול להשתמש במספר מאותו ריפו כאישור לקישור בריפו המקורי.
 
 **מספר issue אינו מזהה בלי ריפו.** אחרי Transfer issue ב-GitHub ה-issue של דיווח נמצא בריפו אחר ובמספר אחר, והמספר הישן מפנה (301). לכן כל מקום שמחזיר `issueNumber` מחזיר גם `issueRepo` (`owner/name`, הריפו שבו ה-issue נמצא עכשיו). השירות **חייב** להשתמש בזוג: `issueNumber` לבדו עלול להצביע על issue אחר באוצריא. `product` בחומר הבדיקה הוא המוצר ששלח את הדיווח, גם אם ה-issue שלו הועבר לריפו של מוצר אחר. ההיסטוריה של המיקומים נשמרת בדיווח (`locationHistory`) ואינה חלק מהחוזה.
 
@@ -103,7 +105,8 @@
 | `APP_REPORTS_TRIAGE_SECRET` | מפעיל את הבדיקה ומאמת את השירות. |
 | `APP_REPORTS_TRIAGE_DISPATCH_TOKEN` | אופציונלי. ברירת המחדל היא `DICTA_LIBRARY_GITHUB_TOKEN`, שיש לו הרשאת כתיבה על מאגר השירות. טוקן אחר כאן גובר עליו, ו-`off` מכבה את ההערה. |
 | `APP_REPORTS_TRIAGE_DISPATCH_REPO` | ברירת מחדל `Otzaria/app-report-triage`. |
-| `APP_REPORTS_TRIAGE_ASSIGNEE` | למי לשייך issue שנפתח אחרי בדיקה. ברירת מחדל `palmoni5`. |
+| `APP_REPORTS_TRIAGE_ASSIGNEE` | למי לשייך issue של תקיעה או קריסה שנפתח אחרי בדיקה. ברירת מחדל `palmoni5`. |
+| `APP_REPORTS_TRIAGE_LABEL_ASSIGNEES` | אחראי לפי תגית, בצורה `תגית:משתמש,...`, לכל issue שנפתח אחרי בדיקה (גם דיווח ידני). ברירת מחדל `linker:Y-PLONI`; ערך ריק מבטל. דחיית שיוך מפורשת בגלל ולידציה או הרשאה נרשמת ב-`triage.followUp.error` בלי לחסום את הוספת התגיות; כשל זמני נשאר בתור להשלמה. |
 | `APP_REPORTS_TRIAGE_WAIT_MINUTES` | כמה זמן לחכות להחלטה לפני פתיחה רגילה. ברירת מחדל 60. |
 | `APP_REPORTS_TRIAGE_MANUAL` | `1`: גם דיווחים ידניים עוברים בדיקה לפני פתיחה. כבוי כברירת מחדל. |
 

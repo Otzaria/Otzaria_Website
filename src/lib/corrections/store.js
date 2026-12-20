@@ -60,5 +60,24 @@ export function resubmitToServiceUpdate(config) {
   };
 }
 
+export const ALREADY_APPLIED_MESSAGE = 'השורה במקור כבר זהה לשורה המוצעת';
+/**
+ * סגירת "כבר תוקן" שאומתה מול המקור (already-applied.js), בלי שירות ובלי קומיט. עדכון אחד ל-worker (closeAlreadyApplied)
+ * ולסקריפט האיתור מחדש (relocate-backlog.js).
+ */
+export function alreadyAppliedUpdate({ revision, generation, now, decisionId = newId('dec'), message = ALREADY_APPLIED_MESSAGE }) {
+  return {
+    $set: {
+      state: 'closed_already_fixed', status: 'resolved', 'publish.status': 'skipped_already_fixed', closedAt: now, resolvedAt: now,
+      closeReason: 'source_already_applied', 'manual.status': 'none', 'verification.status': 'not_requested', 'dispatch.verify': false, assignedTo: null,
+      'verification.activeJob': null,
+    },
+    $inc: { workflowGeneration: 1 },
+    $push: {
+      decisions: { decisionId, source: 'system', decision: 'already_fixed', reasonCode: 'already_applied', message, revision, generation, at: now },
+    },
+  };
+}
+
 /** מסנן לדיווחים פתוחים. דיווח ישן בלי state אינו נראה עד שמריצים migration (דף הבריאות מתריע). */
 export const OPEN_FILTER = { state: 'open' };
