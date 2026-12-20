@@ -9,11 +9,26 @@ import { compareByRating } from '@/lib/pluginRating'
 
 export const PUBLIC_PLUGIN_FILTER = { isApproved: true, isHidden: false, ...NOT_SUSPENDED_FILTER }
 
-// שליפת תוספים ציבוריים לפי מזהים — מחזיר Map<idString, pluginDoc>
+// מה שמוצג בקטלוג (רשימות, קטגוריות, נבחרים, חיפוש, ספירות, sitemap): הציבוריים, בלי רשומות שהוחלפו
+// בתוסף אחר (Plugin.supersededBy; null תואם גם מסמך בלי השדה). דף התוסף, ההורדה ובדיקת העדכונים
+// ממשיכים להשתמש ב-PUBLIC_PLUGIN_FILTER — קישורים ישנים ואפליקציות מותקנות צריכים להמשיך לעבוד.
+// Hide a predecessor only while its replacement is public and terminal. A deleted,
+// suspended or unapproved replacement must not strand the old plugin outside the store.
+// ObjectIds are kept as ObjectIds so Mongo can use the supersededBy index.
+export async function getListedPluginFilter() {
+  const candidates = await Plugin.distinct('supersededBy', { ...PUBLIC_PLUGIN_FILTER, supersededBy: { $ne: null } })
+  if (!candidates.length) return { ...PUBLIC_PLUGIN_FILTER }
+  const successorIds = await Plugin.distinct('_id', {
+    _id: { $in: candidates }, ...PUBLIC_PLUGIN_FILTER, supersededBy: null
+  })
+  return { ...PUBLIC_PLUGIN_FILTER, supersededBy: { $nin: successorIds } }
+}
+
+// שליפת תוספים לקטלוג לפי מזהים (נבחרים, קטגוריות) — מחזיר Map<idString, pluginDoc>
 export async function fetchPublicPluginsByIds(ids) {
   const unique = [...new Set(ids.map((id) => id.toString()))]
   if (unique.length === 0) return new Map()
-  const plugins = await Plugin.find({ _id: { $in: unique }, ...PUBLIC_PLUGIN_FILTER })
+  const plugins = await Plugin.find({ _id: { $in: unique }, ...await getListedPluginFilter() })
     .select('-__v -pendingUpdate -pendingChangeSummary')
     .lean()
   return new Map(plugins.map((plugin) => [plugin._id.toString(), plugin]))

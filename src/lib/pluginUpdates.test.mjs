@@ -170,6 +170,25 @@ test('תוסף שירות: אין הצעת עדכון ישירה — רק הפנ
   assert.equal(old.incompatible, undefined)
 })
 
+test('רשומה שהוחלפה: הרשומה הרגילה + פרטי המחליף הציבורי (supersededBy)', () => {
+  const successorId = '6b00280273254e78d661035e'
+  const old = { ...SAMPLE, supersededBy: { toString: () => successorId } }
+  const successors = new Map([[successorId, { _id: { toString: () => successorId }, name: 'חדש', pluginUid: 'com.example.new' }]])
+  const [r] = resolvePluginUpdates([old], [{ uid: 'org.example.sample', installedVersion: '2.0.0' }], '0.9.97', successors)
+  assert.equal(r.hasUpdate, false)
+  assert.equal(r.version, '2.0.0')
+  assert.deepEqual(r.supersededBy, { id: successorId, uid: 'com.example.new', name: 'חדש', storeUrl: `/plugins/${successorId}` })
+  // גם כשאין גרסה תואמת
+  const [incompatible] = resolvePluginUpdates([old], [{ uid: 'org.example.sample', installedVersion: '1.0.0' }], '0.9.80', successors)
+  assert.ok(incompatible.incompatible)
+  assert.equal(incompatible.supersededBy.id, successorId)
+  // מחליף שאינו ציבורי (חסר במפה) — בלי supersededBy; תוסף שלא הוחלף — בלי השדה בכלל
+  const [hidden] = resolvePluginUpdates([old], [{ uid: 'org.example.sample', installedVersion: '2.0.0' }], '0.9.97')
+  assert.equal('supersededBy' in hidden, false)
+  const [plain] = resolvePluginUpdates([SAMPLE], [{ uid: 'org.example.sample', installedVersion: '2.0.0' }], '0.9.97', successors)
+  assert.equal('supersededBy' in plain, false)
+})
+
 test('תוסף שהומר לשירות וטרם פורסם: מתנהג כתוסף רגיל (עדכון ישיר, בלי requiresServiceCheck)', () => {
   const awaiting = { ...SAMPLE, hasService: true, isApproved: true, serviceState: { lastRegularVersion: '2.0.0' } }
   const [r] = resolvePluginUpdates([awaiting], [{ uid: 'org.example.sample', installedVersion: '1.5.0' }], '0.9.97')

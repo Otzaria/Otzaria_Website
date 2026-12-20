@@ -20,6 +20,7 @@ import Breadcrumbs from '@/components/plugins/Breadcrumbs'
 import ScreenshotCarousel from '@/components/plugins/detail/ScreenshotCarousel'
 import UserText from '@/components/plugins/detail/UserText'
 import Section from '@/components/ui/Section'
+import Button from '@/components/ui/Button'
 import Loader from '@/components/ui/Loader'
 import DetailSection from '@/components/plugins/detail/DetailSection'
 import PluginHero from '@/components/plugins/detail/PluginHero'
@@ -240,7 +241,13 @@ export default function PluginDetailClient({ initialPlugin }: PluginDetailClient
             plugin={plugin}
             titleId={titleId}
             media={screenshots.length > 0 ? <ScreenshotCarousel screenshots={screenshots} /> : undefined}
-            actions={
+            actions={plugin.supersededBy ? (
+              // רשומה שהוחלפה: התקנה מכאן הייתה מתקינה את התוסף הישן (ומי שכבר מותקן אצלו מקבל "כבר מותקן"
+              // בלי לשמוע על החדש) — במקומה, מעבר לדף המחליף.
+              <Button href={plugin.supersededBy.storeUrl} variant="filled" size="md" icon="upgrade" className="sm:w-fit">
+                מעבר לגרסה החדשה של התוסף
+              </Button>
+            ) : (
               <PluginInstallActions
                 // גרסה ישנה של תוסף שירות: הורדה מפורשת של קובץ התוסף בלבד (עם באנר "גרסה ישנה"), בלי מתקינים
                 plugin={plugin.hasService && plugin.isHistoricalVersion ? { ...plugin, hasService: false, supportsDirectInstall: false } : plugin}
@@ -250,7 +257,7 @@ export default function PluginDetailClient({ initialPlugin }: PluginDetailClient
                 installLabel="התקנה ישירה לאוצריא"
                 className="sm:w-fit"
               />
-            }
+            )}
             secondaryActions={
               <PluginSecondaryActions
                 homepage={plugin.homepage}
