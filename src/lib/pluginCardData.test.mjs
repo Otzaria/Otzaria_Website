@@ -40,6 +40,8 @@ function publicPlugin(overrides = {}) {
     supportsDirectInstall: true,
     isPinned: false,
     hasService: false,
+    isVerified: true,
+    aiTorahContent: false,
     versions: [{ version: '1.2.3', downloadUrl: '/x' }],
     ...overrides
   }

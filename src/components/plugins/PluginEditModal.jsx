@@ -11,6 +11,7 @@ import FileDropZone from '@/components/plugins/form/FileDropZone'
 import TagInput from '@/components/plugins/form/TagInput'
 import { usePluginTagSuggestions } from '@/components/plugins/form/usePluginTagSuggestions'
 import CheckboxField from '@/components/plugins/form/CheckboxField'
+import AiTorahContentQuestion from '@/components/plugins/form/AiTorahContentQuestion'
 import { IconPreview, ScreenshotPreviews, SelectedFile } from '@/components/plugins/form/FilePreviews'
 import { fieldA11yProps, fieldClasses } from '@/components/ui/fieldStyles'
 import { useDialog } from '@/components/providers/DialogContext'
@@ -146,6 +147,8 @@ export default function PluginEditModal({ plugin, endpoint, onClose, onSuccess }
     homepage: plugin.homepage || ''
   })
 
+  // הצהרת התוכן התורני מבינה מלאכותית — הערך הנוכחי (שדה ישן בלי ערך = "לא"); נשלח בכל שמירה
+  const [aiTorahContent, setAiTorahContent] = useState(plugin.aiTorahContent === true)
   // המרה לתוסף שירות (חד-כיוונית): התיבה מוצגת רק כשהתכונה דלוקה בשרת (serviceEnabled מ-GET העריכה)
   const [requiresService, setRequiresService] = useState(false)
   const [pluginFile, setPluginFile] = useState(null)
@@ -316,6 +319,8 @@ export default function PluginEditModal({ plugin, endpoint, onClose, onSuccess }
       data.append('requiresNetwork', formData.requiresNetwork ? 'true' : 'false')
       data.append('tags', JSON.stringify(normalizeTagList(formData.tags)))
       data.append('homepage', formData.homepage)
+      // נעולה (מנהל קבע) — לא נשלחת; השרת מתעלם ממנה ממילא
+      if (!plugin.aiTorahContentLocked) data.append('aiTorahContent', aiTorahContent ? 'true' : 'false')
       if (plugin.serviceEnabled && requiresService) data.append('requiresService', 'true')
 
       if (pluginFile) {
@@ -457,6 +462,7 @@ export default function PluginEditModal({ plugin, endpoint, onClose, onSuccess }
               {...fieldA11yProps('edit-description', { required: true })}
             />
           </FormField>
+          <AiTorahContentQuestion id="edit-ai-torah-content" value={aiTorahContent} onChange={setAiTorahContent} locked={plugin.aiTorahContentLocked === true} />
         </EditSection>
 
         <EditSection id="edit-section-tags" title="תגיות">

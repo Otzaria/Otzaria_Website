@@ -8,6 +8,7 @@ import { invalidatePluginSearchIndex } from '../pluginSearchIndex.js'
 import { sendPluginApprovalNotification } from '../emailService.js'
 import { syncPortReservations } from './ports.js'
 import { ACTIVE_STATUSES } from './policy.js'
+import { settleTrustMarks, trustMarksState } from '../pluginVerifiedArtifacts.js'
 
 const PLUGIN_STABILITY = ['stable', 'beta', 'experimental']
 const PLUGIN_FILE_NAME = 'plugin.otzplugin'
@@ -54,6 +55,11 @@ function pluginFieldsOf(review, plugin, now) {
     pluginFileSha256: review.pluginAsset?.sha256 ?? null,
     fileUpdatedAt: now,
   }
+}
+
+/** קובץ התוסף הנוכחי מוחלף: isVerified נגזר מחדש (קובץ שלא אומת — לא מאומת), ו-iat עולה אם השתנה */
+function trustMarksFor(plugin, fields, now) {
+  return settleTrustMarks(trustMarksState(plugin), { ...plugin, ...fields }, now)
 }
 
 /** היסטוריית הגרסאות אחרי החלפת הגרסה הנוכחית: הגרסה היוצאת נשמרת עם reviewId, והנכנסת יוצאת מההיסטוריה. */
@@ -142,28 +148,31 @@ async function notifyApproved(plugin, review) {
  * @returns {Promise<{ok:true, published:true}|{ok:false, status:number, code:string, message:string}>}
  */
 export async function publishReview(review, { now = new Date() } = {}) {
-  const plugin = await Plugin.findById(review.pluginId).lean()
-  if (!plugin) return fail(404, 'plugin_missing', 'התוסף לא נמצא')
-  const s = plugin.serviceState || {}
-  const set = {
-    ...pluginFieldsOf(review, plugin, now),
-    isApproved: true,
-    versions: nextVersions(plugin, review.pluginVersion, now),
-    'serviceState.activeReviewId': null,
-    'serviceState.currentPluginReview': review._id,
-    'serviceState.serviceRange': rangeOf(review),
-  }
-  if (!plugin.approvedAt) Object.assign(set, { approvedBy: review.selectedBy ?? null, approvedAt: now })
-  const addToSet = { 'serviceState.publishedPluginVersions': review.pluginVersion }
-  if (review.kind === 'service') {
-    Object.assign(set, serviceFieldsOf(review), {
-      'serviceState.previousServiceReview': s.currentServiceReview ?? null,
-      'serviceState.currentServiceReview': review._id,
-    })
-    addToSet['serviceState.publishedServiceVersions'] = review.serviceVersion
-  }
-  const res = await Plugin.updateOne(
-    {
+  // ניסיון שני רק אם מנהל שינה את סימני האמון (trustMarksUpdatedAt) בין הקריאה לכתיבה
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const plugin = await Plugin.findById(review.pluginId).lean()
+    if (!plugin) return fail(404, 'plugin_missing', 'התוסף לא נמצא')
+    const s = plugin.serviceState || {}
+    const fields = pluginFieldsOf(review, plugin, now)
+    const set = {
+      ...fields,
+      ...trustMarksFor(plugin, { ...fields, isApproved: true }, now),
+      isApproved: true,
+      versions: nextVersions(plugin, review.pluginVersion, now),
+      'serviceState.activeReviewId': null,
+      'serviceState.currentPluginReview': review._id,
+      'serviceState.serviceRange': rangeOf(review),
+    }
+    if (!plugin.approvedAt) Object.assign(set, { approvedBy: review.selectedBy ?? null, approvedAt: now })
+    const addToSet = { 'serviceState.publishedPluginVersions': review.pluginVersion }
+    if (review.kind === 'service') {
+      Object.assign(set, serviceFieldsOf(review), {
+        'serviceState.previousServiceReview': s.currentServiceReview ?? null,
+        'serviceState.currentServiceReview': review._id,
+      })
+      addToSet['serviceState.publishedServiceVersions'] = review.serviceVersion
+    }
+    const filter = {
       _id: review.pluginId,
       hasService: true,
       isHidden: { $ne: true },
@@ -171,16 +180,20 @@ export async function publishReview(review, { now = new Date() } = {}) {
       'serviceState.activeReviewId': review._id,
       'serviceState.activeFence': review.fence,
       'serviceState.currentPluginReview': review.baseCurrentPluginReview ?? null,
-    },
-    { $set: set, $addToSet: addToSet },
-  )
-  if (res.modifiedCount !== 1) {
-    return fail(409, 'publish_conflict', 'לא ניתן לפרסם: התוסף הוסתר/הושהה, ההגשה בוטלה או שהגרסה הנוכחית השתנתה מאז תחילת הבדיקה')
+    }
+    const res = await Plugin.updateOne(
+      { ...filter, trustMarksUpdatedAt: plugin.trustMarksUpdatedAt ?? null },
+      { $set: set, $addToSet: addToSet },
+    )
+    if (res.modifiedCount === 1) {
+      await markApproved(review, now)
+      refreshPublicCaches()
+      await notifyApproved(plugin, review)
+      return { ok: true, published: true }
+    }
+    if (!(await Plugin.exists(filter))) break
   }
-  await markApproved(review, now)
-  refreshPublicCaches()
-  await notifyApproved(plugin, review)
-  return { ok: true, published: true }
+  return fail(409, 'publish_conflict', 'לא ניתן לפרסם: התוסף הוסתר/הושהה, ההגשה בוטלה או שהגרסה הנוכחית השתנתה מאז תחילת הבדיקה')
 }
 
 /**
@@ -203,8 +216,10 @@ export async function rollback({ plugin, now = new Date() }) {
   if (!s.currentServiceReview || !s.previousServiceReview) return fail(409, 'no_previous', 'אין גרסת שירות קודמת לחזור אליה')
   const prev = await ServicePluginReview.findOne({ _id: s.previousServiceReview, status: 'approved', kind: 'service' }).lean()
   if (!prev) return fail(409, 'no_previous', 'אין גרסת שירות קודמת לחזור אליה')
+  const fields = pluginFieldsOf(prev, plugin, now)
   const set = {
-    ...pluginFieldsOf(prev, plugin, now),
+    ...fields,
+    ...trustMarksFor(plugin, fields, now),
     versions: nextVersions(plugin, prev.pluginVersion, now),
     ...serviceFieldsOf(prev),
     'serviceState.currentServiceReview': prev._id,
@@ -220,6 +235,7 @@ export async function rollback({ plugin, now = new Date() }) {
       'serviceState.currentServiceReview': s.currentServiceReview,
       'serviceState.previousServiceReview': s.previousServiceReview,
       'serviceState.currentPluginReview': s.currentPluginReview ?? null,
+      trustMarksUpdatedAt: plugin.trustMarksUpdatedAt ?? null,
     },
     { $set: set },
   )

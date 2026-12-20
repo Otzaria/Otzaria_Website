@@ -36,6 +36,7 @@ import {
   pluginFileSha256
 } from '@/lib/pluginStorage'
 import { unauthorized, badRequest, serverError, apiError } from '@/lib/apiResponse'
+import { readYesNoFormValue } from '@/lib/pluginSections'
 
 const PLUGIN_FILE_EXT = '.otzplugin'
 // slug באנגלית בלבד - אותיות קטנות, ספרות ומקפים. לא מתחיל/מסתיים במקף.
@@ -272,6 +273,13 @@ export async function POST(request) {
           homepage: homepageFromManifest,
           isApproved: false,
           hasService,
+          // שאלת חובה בטופס באתר; ה-Action של הוולידטור אינו שולח אותה (false — מנהל יכול לתקן).
+          // שים לב: השרת אינו אוכף שההצהרה נשלחה — הצהרה חסרה נקראת כ-false ("לא נכתב בבינה מלאכותית")
+          // ולכן מגשים דרך ה-Action עוקפים את השאלה. זו החלטה מוכרת (המנהל מתקן בבדיקה, ראו verification/route.js);
+          // החמרה (400 כשהשדה חסר) תשבור את ה-Action עד שישלח את השדה.
+          // isVerified אינו נקרא מהבקשה: רק מנהל קובע אותו.
+          aiTorahContent: readYesNoFormValue(formData.get('aiTorahContent')) === true,
+          trustMarksUpdatedAt: new Date(),
           submissionType: 'new',
           lastSubmittedBy: session.user.id,
           lastSubmittedAt: new Date()

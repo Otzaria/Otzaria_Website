@@ -159,6 +159,9 @@ export function resolveForAppVersion(publicPlugin, appVersion) {
   return {
     ...publicPlugin,
     version: best.version,
+    sha256: best.sha256 ?? null,
+    isVerified: best.isVerified === true,
+    trustToken: best.trustToken ?? null,
     status: best.status,
     compatibleWith: best.compatibleWith,
     maxAppVersion: best.maxAppVersion,

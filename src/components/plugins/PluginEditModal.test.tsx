@@ -60,10 +60,24 @@ describe('PluginEditModal (עמוד התוסף + /library/admin/plugins)', () =>
     expect(url).toBe('/api/plugins/p1/edit')
     expect(init.method).toBe('PUT')
     expect([...new Set([...(init.body as FormData).keys()])]).toEqual([
-      'name', 'shortDescription', 'description', 'version', 'status', 'author', 'compatibleWith', 'requiresNetwork', 'tags', 'homepage'
+      'name', 'shortDescription', 'description', 'version', 'status', 'author', 'compatibleWith', 'requiresNetwork', 'tags', 'homepage',
+      'aiTorahContent'
     ])
+    // הערך הנוכחי (שדה ישן בלי ערך = "לא"); isVerified לעולם אינו נשלח מהטופס
+    expect((init.body as FormData).get('aiTorahContent')).toBe('false')
     resolveFetch({ ok: true, json: () => Promise.resolve({ message: 'נשמר' }) })
     await waitFor(() => expect(onSuccess).toHaveBeenCalledWith({ message: 'נשמר' }))
+  })
+
+  it('הצהרה שמנהל קבע: השאלה נעולה עם "נקבע על ידי צוות אוצריא", והשדה לא נשלח', async () => {
+    fetchSpy.mockResolvedValue({ ok: true, json: () => Promise.resolve({ message: 'נשמר' }) })
+    render(<PluginEditModal plugin={{ ...PLUGIN, aiTorahContent: true, aiTorahContentLocked: true }} endpoint="/x" onClose={() => {}} onSuccess={() => {}} />)
+    const group = screen.getByRole('group', { name: /תוכן תורני/ })
+    expect(group).toBeDisabled()
+    expect(group).toHaveTextContent('נקבע על ידי צוות אוצריא.')
+    fireEvent.submit(document.getElementById('plugin-edit-form')!)
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalled())
+    expect((fetchSpy.mock.calls[0][1].body as FormData).has('aiTorahContent')).toBe(false)
   })
 
   it('דורש שירות חיצוני: התיבה מוצגת רק כשהתכונה דלוקה (serviceEnabled), ובלי סימון לא נשלח requiresService', async () => {

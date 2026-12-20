@@ -69,3 +69,8 @@ describe('PluginResultRow', () => {
     expect(container.firstElementChild).toHaveAttribute('aria-hidden', 'true')
   })
 })
+
+it('keeps the independent section when opening a search result category', () => {
+  render(<PluginResultRow plugin={plugin} query="" section="independent" installState={idle} onInstall={vi.fn()} />)
+  expect(screen.getByRole('link', { name: 'כלי לימוד' })).toHaveAttribute('href', '/plugins/category/study-tools?section=independent')
+})

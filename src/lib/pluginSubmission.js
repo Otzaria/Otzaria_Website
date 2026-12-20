@@ -3,6 +3,9 @@ import { buildVersionEntries } from './pluginCompatibility'
 import { isServiceInEffect } from './servicePlugins/existingPaths.js'
 import { ratingFieldsForPublic } from './pluginRating'
 import { TAG_MAX_COUNT, TAG_MAX_LENGTH, normalizeTagList } from './pluginTags.js'
+import { pluginMarkFields } from './pluginSections.js'
+import { pluginTrustToken, pluginArtifactTrustToken } from './pluginTrustToken.js'
+import { artifactForVersion, isArtifactVerified } from './pluginVerifiedArtifacts.js'
 
 export const PLUGIN_LIMITS = {
   // שם התוסף מוצג בראש לשונית התוסף ב"כלים" — מעבר ל-14 תווים גולש מהכרטיסייה.
@@ -141,6 +144,8 @@ function buildVersionsList(plugin) {
     requiresNetwork: entry.requiresNetwork,
     pluginFileSize: entry.pluginFileSize,
     sha256: entry.sha256,
+    isVerified: isArtifactVerified(plugin, artifactForVersion(plugin, entry.version)),
+    trustToken: pluginArtifactTrustToken(plugin, entry.version),
     downloadUrl: entry.downloadUrl,
     releasedAt: entry.releasedAt,
     supportsDirectInstall: entry.supportsDirectInstall,
@@ -185,6 +190,10 @@ export function formatPluginForPublic(plugin, options = {}) {
     // hasServiceSubmission: ההמרה עצמה — לבעלים, כדי שיגיע לדף הגשת השירות.
     hasService: isServiceInEffect(plugin),
     hasServiceSubmission: plugin.hasService === true,
+    // מדור החנות וסימני האמון (src/lib/pluginSections.js) — תמיד בוליאניים
+    ...pluginMarkFields(plugin),
+    // אותם סימנים, חתומים — למחשבים בלי רשת (null כשאין מפתח חתימה)
+    trustToken: pluginTrustToken(plugin),
     authorId: plugin.authorId?.toString?.() || plugin.authorId || null,
     name: source.name,
     slug: plugin.slug,

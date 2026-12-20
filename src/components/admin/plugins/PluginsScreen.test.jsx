@@ -126,6 +126,35 @@ describe('מסך התוספים', () => {
     await waitFor(() => expect(calls.find((c) => c.key === 'PATCH /api/admin/plugins/u1')?.body).toEqual({ action: 'approve' }))
   })
 
+  test('עדכון של תוסף מאומת שמחליף את הקובץ: "לאמת גם את הגרסה החדשה" — לא מסומן כברירת מחדל, ונשלח רק כשסומן', async () => {
+    const verifiedUpdate = { ...PENDING[1], isVerified: true, pendingUpdate: { ...PENDING[1].pendingUpdate, assetSources: { pluginFile: 'pending' } } }
+    routes['GET /api/admin/plugins?status=pending'] = () => json([PENDING[0], verifiedUpdate])
+    routes['PATCH /api/admin/plugins/u1'] = () => json({ success: true, plugin: {} })
+    const user = userEvent.setup()
+    renderAt('/library/admin/plugins')
+    await user.click(await screen.findByRole('button', { name: 'אשר עדכון: לוח' }))
+    let dialog = await screen.findByRole('dialog', { name: 'לאשר את העדכון?' })
+    const box = within(dialog).getByRole('checkbox', { name: /לאמת גם את הגרסה החדשה/ })
+    expect(box).not.toBeChecked()
+    await user.click(within(dialog).getByRole('button', { name: 'אשר עדכון' }))
+    await waitFor(() => expect(calls.find((c) => c.key === 'PATCH /api/admin/plugins/u1')?.body).toEqual({ action: 'approve' }))
+
+    calls.length = 0
+    await user.click(await screen.findByRole('button', { name: 'אשר עדכון: לוח' }))
+    dialog = await screen.findByRole('dialog', { name: 'לאשר את העדכון?' })
+    await user.click(within(dialog).getByRole('checkbox', { name: /לאמת גם את הגרסה החדשה/ }))
+    await user.click(within(dialog).getByRole('button', { name: 'אשר עדכון' }))
+    await waitFor(() => expect(calls.find((c) => c.key === 'PATCH /api/admin/plugins/u1')?.body).toEqual({ action: 'approve', verifyNewVersion: true }))
+  })
+
+  test('עדכון של תוסף שלא אומת — בלי התיבה', async () => {
+    const user = userEvent.setup()
+    renderAt('/library/admin/plugins')
+    await user.click(await screen.findByRole('button', { name: 'אשר עדכון: לוח' }))
+    const dialog = await screen.findByRole('dialog', { name: 'לאשר את העדכון?' })
+    expect(within(dialog).queryByRole('checkbox')).toBeNull()
+  })
+
   test('"מחק לצמיתות" על תוסף שהוחזר להמתנה: בלי "הגרסה שבחנות", עם מה שבאמת יימחק', async () => {
     const returned = { ...PENDING[1], _id: 'r1', isApproved: false, versions: [{ version: '1.0.0' }], downloadCount: 3076 }
     routes['GET /api/admin/plugins?status=pending'] = () => json([returned])

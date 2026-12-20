@@ -1,5 +1,7 @@
 // Uploads/storage are supplied by the live installation, not bundled build assets.
 import path from 'path'
+import { artifactForVersion, isArtifactVerified } from './pluginVerifiedArtifacts.js'
+import { pluginArtifactTrustToken } from './pluginTrustToken.js'
 import { promises as fs } from 'fs'
 import {
   getPluginDir,
@@ -64,6 +66,8 @@ export function formatVersionForPublic(livePublic, plugin, versionEntry) {
   return {
     ...livePublic,
     version: versionEntry.version,
+    isVerified: isArtifactVerified(plugin, artifactForVersion(plugin, versionEntry.version)),
+    trustToken: pluginArtifactTrustToken(plugin, versionEntry.version),
     status: versionEntry.status || livePublic.status,
     compatibleWith: versionEntry.compatibleWith || livePublic.compatibleWith,
     maxAppVersion: versionEntry.maxAppVersion || null,

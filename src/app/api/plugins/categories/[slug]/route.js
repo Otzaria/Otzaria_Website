@@ -10,12 +10,14 @@ import {
   resolveForAppVersion
 } from '@/lib/pluginCompatibility'
 import { badRequest, notFound, serverError } from '@/lib/apiResponse'
+import { readPluginSectionParam, invalidPluginSectionMessage, isInPluginSection } from '@/lib/pluginSections'
 
 // נבדק: לינארי — מפריד '-' חובה בכל איטרציה מונע נסיגה קטסטרופלית
 // eslint-disable-next-line security/detect-unsafe-regex
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
-// GET /api/plugins/categories/[slug]?limit=&offset=&appVersion= — דף קטגוריה ציבורי.
+// GET /api/plugins/categories/[slug]?limit=&offset=&appVersion=&section= — דף קטגוריה ציבורי.
+// section (verified/independent) — רק תוספי המדור, גם ב-total; בלי הפרמטר — כולם.
 // עם appVersion: כל תוסף מוחזר בגרסה התואמת הגבוהה ביותר, ותוספים ללא גרסה
 // תואמת מושמטים — כולל מ-total ומהעימוד.
 export async function GET(request, { params }) {
@@ -41,9 +43,13 @@ export async function GET(request, { params }) {
     if (invalid) {
       return badRequest(invalidAppVersionMessage())
     }
+    const { section, invalid: invalidSection } = readPluginSectionParam(searchParams)
+    if (invalidSection) {
+      return badRequest(invalidPluginSectionMessage())
+    }
 
     const pluginsById = await fetchPublicPluginsByIds(category.pluginIds || [])
-    let ordered = orderCategoryPlugins(category, pluginsById)
+    let ordered = orderCategoryPlugins(category, pluginsById).filter((plugin) => isInPluginSection(plugin, section, appVersion))
     // סינון תאימות לפני העימוד, כדי ש-total והעמוד ישקפו את מה שיוחזר בפועל
     if (appVersion) {
       ordered = ordered.filter((plugin) => hasCompatibleVersion(plugin, appVersion))

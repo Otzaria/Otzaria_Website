@@ -27,6 +27,21 @@ const plugin: Plugin = {
 }
 
 describe('PluginHero', () => {
+  it('מדור החנות: מאומת — סימן ירוק בלי ההודעה; לא מאומת — ההודעה הקבועה, ונקודה אדומה לתוכן תורני מבינה מלאכותית', () => {
+    const notice = /הרחבות אלה אינן חלק מאוצריא/
+    const { rerender } = render(<PluginHero plugin={{ ...plugin, isVerified: true, aiTorahContent: true }} titleId="t" actions={null} />)
+    expect(screen.getByText('אומת ואושר על ידי אוצריא')).toBeInTheDocument()
+    expect(screen.queryByText(notice)).toBeNull()
+
+    rerender(<PluginHero plugin={{ ...plugin, isVerified: false, aiTorahContent: true }} titleId="t" actions={null} />)
+    expect(screen.getByText('תוכן תורני שנכתב בבינה מלאכותית ולא אומת')).toBeInTheDocument()
+    expect(screen.getByText(notice)).toBeInTheDocument()
+
+    rerender(<PluginHero plugin={plugin} titleId="t" actions={null} />)
+    expect(screen.queryByText(/אומת/)).toBeNull()
+    expect(screen.getByText(notice)).toBeInTheDocument()
+  })
+
   it('h1, תג סטטוס, תיאור קצר, פעולות ונתוני המפתח', () => {
     render(
       <PluginHero

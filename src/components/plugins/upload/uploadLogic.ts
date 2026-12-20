@@ -34,7 +34,7 @@ export const EMPTY_UPLOAD_FORM: UploadFormFields = {
 }
 
 /** השדות בטופס שאליהם אפשר לשייך הודעת שגיאה */
-export type UploadFieldKey = 'pluginFile' | 'imageFile' | 'screenshots' | 'description' | 'reportsConsent'
+export type UploadFieldKey = 'pluginFile' | 'imageFile' | 'screenshots' | 'description' | 'aiTorahContent' | 'reportsConsent'
 
 export type FieldErrorResult = { field: UploadFieldKey | null; message: string }
 
@@ -87,11 +87,13 @@ export function manifestToFormValues(fields: ManifestFields): Partial<UploadForm
 }
 
 /** בדיקות לפני שליחה — בדיוק לפי הסדר המקורי. null = אפשר לשלוח */
-export function validateUploadSubmission({ formData, hasPluginFile, screenshotCount, reportsConsent }: {
+export function validateUploadSubmission({ formData, hasPluginFile, screenshotCount, reportsConsent, aiTorahContent }: {
   formData: UploadFormFields
   hasPluginFile: boolean
   screenshotCount: number
   reportsConsent: boolean
+  /** שאלת התוכן התורני מבינה מלאכותית — null: לא נענתה */
+  aiTorahContent: boolean | null
 }): FieldErrorResult | null {
   if (!hasPluginFile) return { field: 'pluginFile', message: 'חובה לצרף קובץ תוסף' }
   if (!formData.description || !formData.compatibleWith) {
@@ -106,6 +108,9 @@ export function validateUploadSubmission({ formData, hasPluginFile, screenshotCo
   if (!['stable', 'beta', 'experimental'].includes(formData.status)) {
     return { field: null, message: 'סטטוס לא תקין' }
   }
+  if (aiTorahContent === null) {
+    return { field: 'aiTorahContent', message: 'יש לענות אם התוסף כולל תוכן תורני שנכתב בבינה מלאכותית' }
+  }
   if (!reportsConsent) {
     return { field: 'reportsConsent', message: 'יש לאשר קבלת דיווחים ממשתמשים למייל שלך' }
   }
@@ -113,13 +118,15 @@ export function validateUploadSubmission({ formData, hasPluginFile, screenshotCo
 }
 
 /** גוף הבקשה ל-POST /api/plugins/upload — שמות השדות כפי שהשרת מצפה להם */
-export function buildUploadFormData({ formData, pluginFile, imageFile, screenshotFiles, requiresService = false }: {
+export function buildUploadFormData({ formData, pluginFile, imageFile, screenshotFiles, requiresService = false, aiTorahContent = null }: {
   formData: UploadFormFields
   pluginFile: File
   imageFile: File | null
   screenshotFiles: File[]
   /** "דורש שירות חיצוני" — נשלח רק כשסומן (השרת מתעלם ממנו כשהתכונה כבויה) */
   requiresService?: boolean
+  /** תשובת המפתח לשאלת התוכן התורני מבינה מלאכותית (src/lib/pluginSections.js) */
+  aiTorahContent?: boolean | null
 }): FormData {
   const data = new FormData()
   data.append('name', formData.name)
@@ -134,6 +141,7 @@ export function buildUploadFormData({ formData, pluginFile, imageFile, screensho
   data.append('homepage', formData.homepage)
   data.append('reportsConsent', 'true')
   if (requiresService) data.append('requiresService', 'true')
+  if (aiTorahContent !== null) data.append('aiTorahContent', aiTorahContent ? 'true' : 'false')
 
   data.append('pluginFile', pluginFile)
   if (imageFile) {

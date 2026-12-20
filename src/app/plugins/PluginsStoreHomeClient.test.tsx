@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, within, fireEvent } from '@testing-library/react'
-import type { StoreHomeData } from './storeHomeTypes'
+import { act, render, screen, within, fireEvent } from '@testing-library/react'
+import type { StoreHomeData, StoreHomeSectionData } from './storeHomeTypes'
 import type { PluginCardData } from '@/components/plugins/types'
 
 vi.mock('next/navigation', () => ({
@@ -29,15 +29,25 @@ const plugin = (id: string): PluginCardData => ({
   ratingCount: 0
 }) as PluginCardData
 
-const data = (over: Partial<StoreHomeData> = {}): StoreHomeData => ({
-  settings: { homeTitle: '', homeSubtitle: '' },
-  featured: Array.from({ length: 8 }, (_, i) => plugin(`f${i}`)),
+const section = (over: Partial<StoreHomeSectionData> = {}): StoreHomeSectionData => ({
+  featured: Array.from({ length: 8 }, (_, i) => ({ ...plugin(`f${i}`), isVerified: true })),
   categories: [
     { id: 'c1', slug: 'study-tools', name: 'כלי לימוד', description: 'כלי עזר', icon: '', pluginCount: 20, showOnHome: true, plugins: [plugin('a'), plugin('b')] },
     { id: 'c2', slug: 'prayer', name: 'תפילה', description: '', icon: '', pluginCount: 3, showOnHome: false, plugins: [] }
   ],
   totalPublicPlugins: 65,
   ...over
+})
+
+const independent = section({
+  featured: [{ ...plugin('x'), name: 'הרחבה לדוגמה', aiTorahContent: true }],
+  categories: [],
+  totalPublicPlugins: 4
+})
+
+const data = (over: Partial<StoreHomeSectionData> = {}, other: StoreHomeSectionData = independent): StoreHomeData => ({
+  settings: { homeTitle: '', homeSubtitle: '' },
+  sections: { verified: section(over), independent: other }
 })
 
 describe('PluginsStoreHomeClient', () => {
@@ -76,11 +86,58 @@ describe('PluginsStoreHomeClient', () => {
   it('בית ריק: מצב ריק עם המונה', () => {
     render(
       <PluginsStoreHomeClient
-        data={data({ featured: [], categories: [{ ...data().categories[1] }] })}
+        data={data({ featured: [], categories: [] }, section({ featured: [], categories: [], totalPublicPlugins: 65 }))}
         loadError={false}
       />
     )
+    fireEvent.click(screen.getByRole('radio', { name: /הרחבות/ }))
     expect(screen.getByRole('heading', { level: 2, name: /החנות בבנייה/ })).toBeInTheDocument()
     expect(screen.getAllByRole('link', { name: /לכל התוספים/ })[0]).toHaveTextContent('(65)')
   })
+
+  it('שני מדורים: "תוספים" ראשון ונבחר, עם מונים; בהרחבות — ההודעה הקבועה והכתובת מתעדכנת', () => {
+    window.history.replaceState(null, '', '/plugins')
+    render(<PluginsStoreHomeClient data={data()} loadError={false} />)
+    const radios = within(screen.getByRole('radiogroup', { name: 'מדורי החנות' })).getAllByRole('radio')
+    expect(radios.map((r) => r.textContent)).toEqual(['תוספים (65)', 'הרחבות (4)'])
+    expect(radios[0]).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByText('תוספים אלה פותחו על ידי מפתחים עצמאיים ללא קשר לאוצריא, אבל עברו בדיקה ואישור על ידי צוות אוצריא.')).toBeInTheDocument()
+    expect(screen.queryByText(/אינן חלק מאוצריא/)).toBeNull()
+    // מקרא: רק הנקודה שמופיעה בדף
+    expect(within(screen.getByRole('list', { name: 'מקרא הסימנים' })).getAllByRole('listitem').map((li) => li.textContent))
+      .toEqual(['אומת ואושר על ידי אוצריא'])
+
+    fireEvent.click(radios[1])
+    expect(window.location.search).toBe('?section=independent')
+    expect(screen.getByText(/הרחבות אלה אינן חלק מאוצריא/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 3, name: 'הרחבה לדוגמה' })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'תוכן תורני שנכתב בבינה מלאכותית ולא אומת' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 3, name: 'תוסף f0' })).toBeNull()
+    window.history.replaceState(null, '', '/plugins')
+  })
+
+  it('כתובת עם ?section=independent פותחת את מדור ההרחבות, ו"אחורה" מחזיר למאומתים', () => {
+    window.history.replaceState(null, '', '/plugins?section=independent')
+    render(<PluginsStoreHomeClient data={data()} loadError={false} />)
+    expect(screen.getByRole('radio', { name: /הרחבות/ })).toHaveAttribute('aria-checked', 'true')
+    window.history.replaceState(null, '', '/plugins')
+    act(() => { window.dispatchEvent(new PopStateEvent('popstate')) })
+    expect(screen.getByRole('radio', { name: /תוספים/ })).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('אין עדיין תוספים מאומתים: מצב ריק שמוביל להרחבות', () => {
+    window.history.replaceState(null, '', '/plugins')
+    render(<PluginsStoreHomeClient data={data({ featured: [], categories: [], totalPublicPlugins: 0 })} loadError={false} />)
+    fireEvent.click(screen.getByRole('button', { name: 'להרחבות' }))
+    expect(screen.getByRole('radio', { name: /הרחבות/ })).toHaveAttribute('aria-checked', 'true')
+    window.history.replaceState(null, '', '/plugins')
+  })
+})
+
+it('verified plugins outside the curated home remain reachable in the full listing', () => {
+  window.history.replaceState(null, '', '/plugins')
+  render(<PluginsStoreHomeClient data={data({ featured: [], categories: [], totalPublicPlugins: 3 })} loadError={false} />)
+  expect(screen.queryByText('בקרוב יופיעו כאן תוספים')).not.toBeInTheDocument()
+  expect(screen.getByRole('link', { name: /לכל התוספים/ })).toHaveAttribute('href', '/plugins/all')
+  expect(screen.getByRole('link', { name: /לכל התוספים/ })).toHaveTextContent('(3)')
 })

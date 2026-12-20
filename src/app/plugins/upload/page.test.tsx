@@ -28,6 +28,10 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
+/** תשובה לשאלת התוכן התורני מבינה מלאכותית (קבוצת רדיו ששמה השאלה) */
+const aiAnswer = (answer: 'כן' | 'לא') =>
+  within(screen.getByRole('group', { name: /תוכן תורני/ })).getByRole('radio', { name: answer })
+
 describe('/plugins/upload (מחובר — ה-proxy מפנה אורח להתחברות לפני העמוד)', () => {
   it('main#main-content יחיד, h1 אחד, פירורי לחם ושלבים ממוספרים (h2) בסדר המילוי', () => {
     const { container } = render(<UploadPluginPage />)
@@ -102,10 +106,17 @@ describe('/plugins/upload (מחובר — ה-proxy מפנה אורח להתחב�
       target: { files: [new File(['image'], 'screen.png', { type: 'image/png' })] }
     })
     fireEvent.click(screen.getByRole('checkbox', { name: /אני מאשר קבלת דיווחים/ }))
+    // שאלת התוכן התורני מבינה מלאכותית — חובה, בלי ברירת מחדל
+    expect(aiAnswer('כן')).toBeRequired()
+    expect(aiAnswer('כן')).not.toBeChecked()
+    expect(aiAnswer('לא')).not.toBeChecked()
+    fireEvent.click(aiAnswer('כן'))
     fireEvent.click(screen.getByRole('button', { name: 'העלה תוסף' }))
     await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/api/plugins/upload', expect.objectContaining({ method: 'POST' })))
     const body = fetchSpy.mock.calls[0][1].body as FormData
     expect(body.get('pluginFile')).toBe(file)
+    expect(body.get('aiTorahContent')).toBe('true')
+    expect(body.has('isVerified')).toBe(false)
   })
 
   it('תגיות: Enter מוסיף, בלי כפילויות, והסרה', () => {
@@ -159,6 +170,7 @@ describe('/plugins/upload — "דורש שירות חיצוני"', () => {
     fireEvent.change(screen.getByLabelText(/צילומי מסך/), {
       target: { files: [new File(['image'], 'screen.png', { type: 'image/png' })] }
     })
+    fireEvent.click(aiAnswer('לא'))
     fireEvent.click(screen.getByRole('checkbox', { name: /אני מאשר קבלת דיווחים/ }))
   }
 

@@ -423,6 +423,33 @@ describe('תור, נעילה ו-lease', () => {
 })
 
 describe('פרסום, עדכון תוסף, חזרה לאחור וניקוי', () => {
+  it('אימות קשור לקובץ: פרסום קובץ חדש מבטל אותו, חזרה לקובץ שאומת מחזירה; iat עולה בכל שינוי', async () => {
+    const plugin = await makePlugin()
+    const s1 = await approve(plugin, serviceBody())
+    const sha1 = s1.pluginAsset.sha256
+    // הפרסום הראשון מכניס את התוסף לחנות — ה-iat נקבע
+    expect((await loadPlugin(plugin._id)).trustMarksUpdatedAt).toBeInstanceOf(Date)
+    const t0 = new Date('2026-01-01T00:00:00Z')
+    await Plugin.updateOne({ _id: plugin._id }, {
+      $set: { verifiedArtifacts: [{ version: '1.0.0', sha256: sha1 }], isVerified: true, trustMarksUpdatedAt: t0 },
+    })
+
+    await Plugin.updateOne({ _id: plugin._id }, { $set: { 'serviceState.lastServiceCycleStartedAt': new Date(Date.now() - 22 * DAY) } })
+    await approve(plugin, serviceBody({ pluginVersion: '1.1.0', serviceVersion: '1.1.0' }))
+    let p = await loadPlugin(plugin._id)
+    expect(p.version).toBe('1.1.0')
+    expect(p.isVerified).toBe(false)
+    const t1 = p.trustMarksUpdatedAt
+    expect(t1.getTime()).toBeGreaterThan(t0.getTime())
+
+    expect((await rollback({ plugin: p })).ok).toBe(true)
+    p = await loadPlugin(plugin._id)
+    expect(p.version).toBe('1.0.0')
+    expect(p.pluginFileSha256).toBe(sha1)
+    expect(p.isVerified).toBe(true)
+    expect(p.trustMarksUpdatedAt.getTime()).toBeGreaterThan(t1.getTime())
+  })
+
   it('פרסום שירות → עדכון תוסף → שירות חדש → חזרה לאחור', async () => {
     const plugin = await makePlugin()
     const s1 = await approve(plugin, serviceBody())
