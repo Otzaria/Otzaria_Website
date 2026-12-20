@@ -113,3 +113,41 @@ it('tells the admin whether the training images came from the original PDF or th
   expect(screen.getByText('תמונות האימון: התמונות המוקטנות שבאתר (ה-PDF המקורי לא נשמר לספר זה)')).toBeVisible()
   expect(screen.getAllByText(/^תמונות האימון:/)).toHaveLength(3)
 })
+
+it('cancels a training that has not started yet, only after confirmation, and only when the server allows it', async () => {
+  const id = 'c'.repeat(24)
+  let status = 'queued'
+  m.fetch.mockImplementation(async (url, options) => {
+    if (options?.method === 'POST') { status = 'cancelled'; return response({ job: { id, status } }) }
+    return response({ enabled: true, jobs: [
+      { id, status, active: status !== 'cancelled', cancellable: status !== 'cancelled', script: 'square', bookId: book.id },
+      { id: 'd'.repeat(24), status: 'failed', active: false, cancellable: false, script: 'rashi', bookId: book.id },
+    ] })
+  })
+  render(<ModelTrainingPanel book={book} />)
+  const buttons = await screen.findAllByRole('button', { name: 'בטל את האימון' })
+  expect(buttons).toHaveLength(1)
+  fireEvent.click(buttons[0])
+  fireEvent.click(await screen.findByRole('button', { name: 'השאר בתור' }))
+  expect(m.fetch.mock.calls.some(([, o]) => o?.method === 'POST')).toBe(false)
+  fireEvent.click(screen.getByRole('button', { name: 'בטל את האימון' }))
+  const dialogButtons = await screen.findAllByRole('button', { name: 'בטל את האימון' })
+  fireEvent.click(dialogButtons.find(b => b.hasAttribute('data-confirm')))
+  await screen.findByText('האימון בוטל')
+  const [url] = m.fetch.mock.calls.find(([, o]) => o?.method === 'POST')
+  expect(url).toBe(`/api/admin/model-training/${id}/cancel`)
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'בטל את האימון' })).toBeNull())
+  expect(screen.getByText(/בוטל/, { selector: 'span' })).toBeVisible()
+})
+
+it('shows the server explanation when the station already started the training', async () => {
+  const id = 'c'.repeat(24)
+  m.fetch.mockImplementation(async (url, options) => options?.method === 'POST'
+    ? new Response(JSON.stringify({ error: 'האימון כבר התחיל בתחנה, ולכן אי אפשר לבטל אותו מהאתר. אפשר לעצור אותו רק בתחנת האימון.', code: 'already_started' }), { status: 409, headers: { 'Content-Type': 'application/json' } })
+    : response({ enabled: true, jobs: [{ id, status: 'queued', active: true, cancellable: true, script: 'square', bookId: book.id }] }))
+  render(<ModelTrainingPanel book={book} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'בטל את האימון' }))
+  const dialogButtons = await screen.findAllByRole('button', { name: 'בטל את האימון' })
+  fireEvent.click(dialogButtons.find(b => b.hasAttribute('data-confirm')))
+  expect(await screen.findByRole('alert')).toHaveTextContent('אפשר לעצור אותו רק בתחנת האימון')
+})

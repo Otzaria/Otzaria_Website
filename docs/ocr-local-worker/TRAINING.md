@@ -48,6 +48,14 @@ rightColumn ואחריו leftColumn, ומסיר תגי עיצוב. קובצי מ
 השירות משתמש באותה נעילת GPU לכל העבודות, בלי תלות בבעלות הספר; גם מסלול עתידי לספרים אישיים חייב
 להשתמש באותו שירות/פייפליין. עבודת אימון אינה ניתנת לביטול דרך כפתור ביטול OCR הישן.
 
+**ביטול אימון שעוד לא התחיל.** `POST /api/admin/model-training/{id}/cancel` (אותה הרשאת מנהל OCR) מבטל אימון רק
+כל עוד התחנה לא עשתה בו דבר: `preparing`, `queued` (בלי שלב, או `waiting_gpu`), או `running`/`paused_runner` בשלב
+`waiting_gpu` (ממתין לכרטיס). התנאי הוא עדכון מותנה אחד (`TRAINING_CANCELLABLE_QUERY` ב-`modelTraining.pure.js`), ולכן
+דיווח של התחנה שמגיע באותו רגע ומקדם את השלב גובר, והביטול נדחה. הסגירה זהה לביטול OCR מקומי (`cancelLocalJob`):
+`cancelled`, `active:false`, `decision:'cancel'`, `cancelRequested:true`. התחנה רואה `siteState=cancelled`, ותוצאה
+שתגיע בכל זאת מקבלת `ack=cancelled` בלי שדבר נכתב. מהשלב `snapshot_before` ואילך מוחזר `409 already_started`,
+והעצירה נעשית בתחנה עצמה. בלוח האימון מופיע כפתור "בטל את האימון" רק כשהשרת מסמן `cancellable`.
+
 `OCR_TRAINING_ENABLED` כבוי כברירת מחדל. מפעילים אותו רק אחרי התקנת גרסאות הפייפליין והשירות,
 סביבת WSL בחשבון השירות האמיתי, הרשאות Release פרטי ואימות GPU מבודד דרך SCM.
 כאשר הוא כבוי, גם מעטפות OCR רגילות נשארות תואמות לשירות הישן.

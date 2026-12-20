@@ -10,6 +10,7 @@ import mongoose from 'mongoose';
 import OcrJob from '../../models/OcrJob.js';
 import {
   cancelLocalJob,
+  cancelQueuedTraining,
   cancelActiveOcrForBook,
   cancelActiveOcrForBooks,
   cancelLateOcrJobsQuiet,
@@ -232,4 +233,43 @@ test('סיבה לא חוקית נדחית לפני כל כתיבה', async (t) =
   await assert.rejects(cancelLocalJob(job._id, { reason: 'whatever' }), TypeError);
   await assert.rejects(cancelActiveOcrForBook(job.book, { reason: 'whatever' }), TypeError);
   assert.equal((await raw(job._id)).status, 'queued');
+});
+
+test('cancelQueuedTraining: אימון בתור או בהמתנה לכרטיס נסגר מיד ומשחרר את הספר', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const now = new Date('2026-12-21T10:00:00Z');
+  for (const extra of [{ status: 'queued' }, { status: 'running', progressPhase: 'waiting_gpu' }, { status: 'paused_runner', progressPhase: 'waiting_gpu' }]) {
+    const job = await localJob(oid(), { taskType: 'training', ...extra });
+    assert.deepEqual(await cancelQueuedTraining(job._id, { reason: 'admin', byName: 'מנהל OCR', now }), { ok: true });
+    const after = await raw(job._id);
+    assert.equal(after.status, 'cancelled');
+    assert.equal(after.active, false);
+    assert.equal(after.decision, 'cancel');
+    assert.equal(after.cancelRequested, true);
+    assert.equal(after.cancelledByName, 'מנהל OCR');
+    assert.equal(after.inputSha256, SHA);
+  }
+});
+
+test('cancelQueuedTraining: אימון שהתחנה כבר התחילה בו → already_started ושום דבר לא משתנה', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  for (const extra of [{ status: 'running', progressPhase: 'training' }, { status: 'running', progressPhase: 'snapshot_before' },
+    { status: 'paused_runner', progressPhase: 'training' }, { status: 'delivery_pending' }, { status: 'queued', decision: 'apply' }]) {
+    const job = await localJob(oid(), { taskType: 'training', ...extra });
+    assert.deepEqual(await cancelQueuedTraining(job._id), { ok: false, code: 'already_started' });
+    const after = await raw(job._id);
+    assert.equal(after.status, extra.status);
+    assert.equal(after.active, true);
+    assert.equal(after.cancelRequested, false);
+  }
+});
+
+test('cancelQueuedTraining לא נוגע בעבודת OCR רגילה ובאימון שכבר נסגר', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const ocr = await localJob(oid());
+  assert.deepEqual(await cancelQueuedTraining(ocr._id), { ok: false, code: 'not_active' });
+  assert.equal((await raw(ocr._id)).status, 'queued');
+  const done = await localJob(oid(), { taskType: 'training', status: 'completed', active: false });
+  assert.deepEqual(await cancelQueuedTraining(done._id), { ok: false, code: 'not_active' });
+  assert.deepEqual(await cancelQueuedTraining(oid()), { ok: false, code: 'not_active' });
 });

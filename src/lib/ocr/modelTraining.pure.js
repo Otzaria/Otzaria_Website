@@ -1,5 +1,26 @@
 export const TRAINING_LIMITS = Object.freeze({ pages: 100, lines: 5000, bytes: 256 * 1024 * 1024 });
 
+// ביטול אימון מהאתר — רק כל עוד שום דבר לא נעשה בתחנה: בהכנת החומר, בתור, או בהמתנה לכרטיס.
+// מהשלב שבו התחנה שומרת את המודל הקודם ואילך עוצרים רק בתחנה עצמה (עצירה מבוקרת).
+// התנאי משמש גם לתצוגה (cancellable) וגם כעדכון מותנה ב-DB, כך שמרוץ מול דיווח התחנה נדחה.
+export const TRAINING_WAITING_PHASE = 'waiting_gpu';
+export const TRAINING_CANCELLABLE_QUERY = Object.freeze({
+  taskType: 'training', method: 'local', active: true, decision: null,
+  $or: [
+    { status: 'preparing' },
+    { status: 'queued', progressPhase: { $in: [null, '', TRAINING_WAITING_PHASE] } },
+    { status: { $in: ['running', 'paused_runner'] }, progressPhase: TRAINING_WAITING_PHASE },
+  ],
+});
+
+export function trainingCancellable(job) {
+  if (!job || job.taskType !== 'training' || job.method !== 'local' || job.active !== true || job.decision != null) return false;
+  const phase = job.progressPhase ?? '';
+  if (job.status === 'preparing') return true;
+  if (job.status === 'queued') return phase === '' || phase === TRAINING_WAITING_PHASE;
+  return ['running', 'paused_runner'].includes(job.status) && phase === TRAINING_WAITING_PHASE;
+}
+
 export function trainingRequest(body) {
   if (!body || !/^[a-f0-9]{24}$/.test(body.bookId) || !/^[a-zA-Z0-9_-]{16,64}$/.test(body.requestId)
     || !['square', 'rashi'].includes(body.script) || !Number.isInteger(body.epochs) || body.epochs < 1 || body.epochs > 20
