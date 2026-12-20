@@ -32,7 +32,10 @@ test('devhubTabs: משתמש רגיל רואה רק לשוניות member; או�
   const memberIds = DEVHUB_SECTIONS.filter((s) => s.audience === 'member').map((s) => s.id)
   assert.deepEqual(devhubTabs({ role: 'user' }).map((s) => s.id), memberIds)
   assert.deepEqual(devhubTabs(null), [])
-  assert.deepEqual(devhubTabs({ role: 'developer' }).map((s) => s.id), DEVHUB_SECTIONS.map((s) => s.id))
+  // לשונית הפעולות — רק כשחבילת הפעולות פועלת, ורק למפתח / מנהל כללי
+  assert.deepEqual(devhubTabs({ role: 'developer' }).map((s) => s.id), DEVHUB_SECTIONS.filter((s) => s.id !== 'actions').map((s) => s.id))
+  assert.deepEqual(devhubTabs({ role: 'developer' }, { actionsEnabled: true }).map((s) => s.id), DEVHUB_SECTIONS.map((s) => s.id))
+  assert.ok(!devhubTabs({ role: 'user' }, { actionsEnabled: true }).some((s) => s.id === 'actions'))
 })
 
 test('activeSectionId: ההתאמה הארוכה ביותר, עם או בלי / בסוף', () => {

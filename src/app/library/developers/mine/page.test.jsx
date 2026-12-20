@@ -8,7 +8,7 @@ vi.mock('next-auth', () => ({ getServerSession: async () => ({ user: { id: 'u1',
 vi.mock('@/app/api/auth/[...nextauth]/route', () => ({ authOptions: {} }))
 vi.mock('@/lib/devhub/identity', async (orig) => ({
   ...(await orig()),
-  getViewerGithubIdentity: async (user, deps) => (state.identity ? state.identity : (await orig()).getViewerGithubIdentity(user, deps)),
+  getViewerGithubIdentity: async (user, deps) => (state.identity ? state.identity : (await orig()).getViewerGithubIdentity(user, { resolve: async () => null, ...deps })),
 }))
 vi.mock('@/lib/devhub/mine', () => ({
   fetchMyTasks: async () => { if (state.fail || state.taskFail) throw state.fail || state.taskFail; return { metaFailed: state.metaFailed, tasks: [{ repo: 'otzaria', number: 5, title: 'משימה שלי', url: 'https://github.com/Otzaria/otzaria/issues/5', labels: [], comments: 0 }], truncated: false } },
@@ -43,11 +43,11 @@ describe('DevelopersMinePage', () => {
     expect(screen.getByRole('heading', { name: 'המשימות וה-PR שלי: לא מוגדר' })).toBeInTheDocument()
   })
 
-  test('עם טוקן, בלי חשבון מקושר (המצב עד #324) — הסבר, בלי בקשה ל-GitHub ובלי שורות', async () => {
+  test('עם טוקן, בלי חשבון מקושר (צופה שלא קישר) — הסבר, בלי בקשה ל-GitHub ובלי שורות', async () => {
     process.env.GITHUB_DEVHUB_TOKEN = 'test-token'
     render(await DevelopersMinePage())
     expect(screen.getByRole('heading', { name: 'אין חשבון GitHub מקושר' })).toBeInTheDocument()
-    expect(screen.getByText(/עדיין אינו זמין/)).toBeInTheDocument()
+    expect(screen.getByText(/קשרו חשבון GitHub/)).toBeInTheDocument()
     expect(screen.queryByRole('listitem')).toBeNull()
     expect(fetchSpy).not.toHaveBeenCalled()
   })

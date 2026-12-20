@@ -25,6 +25,7 @@ export const DEVHUB_SECTIONS = Object.freeze([
   { id: 'transfer', href: `${DEVHUB_BASE}/queues/transfer`, label: 'תור העברות', shortLabel: 'העברות', icon: 'swap_horiz', audience: 'developer' },
   { id: 'resolved', href: `${DEVHUB_BASE}/queues/resolved`, label: 'אימות פתרונות', shortLabel: 'אימות', icon: 'fact_check', audience: 'developer' },
   { id: 'logs', href: `${DEVHUB_BASE}/queues/logs`, label: 'לוגים ואבחון', shortLabel: 'לוגים', icon: 'terminal', audience: 'developer' },
+  { id: 'actions', href: `${DEVHUB_BASE}/actions`, label: 'פעולות', shortLabel: 'פעולות', icon: 'edit', audience: 'developer', requires: 'actions' },
 ])
 
 /** האם הצופה רשאי לראות לשונית מסוג audience */
@@ -33,9 +34,12 @@ export function canSeeAudience(user, audience) {
   return audience === 'member' ? true : hasAppReportsAccess(user)
 }
 
-/** הלשוניות שהצופה רואה, לפי הסדר */
-export function devhubTabs(user) {
-  return DEVHUB_SECTIONS.filter((s) => canSeeAudience(user, s.audience))
+/**
+ * הלשוניות שהצופה רואה, לפי הסדר. requires:'actions' — רק כשחבילת הפעולות פועלת (DEVELOPER_HUB_ACTIONS_ENABLED).
+ * @param {{ actionsEnabled?: boolean }} [opts]
+ */
+export function devhubTabs(user, { actionsEnabled = false } = {}) {
+  return DEVHUB_SECTIONS.filter((s) => canSeeAudience(user, s.audience) && (s.requires !== 'actions' || actionsEnabled))
 }
 
 /** הלשונית הפעילה לפי הכתובת: ההתאמה הארוכה ביותר (כך ש-/repos לא נבלע ב-/) */
