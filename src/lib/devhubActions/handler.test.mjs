@@ -464,3 +464,35 @@ test('dry-run שנכשל לא נועל את מפתח ה-preview', async () => {
   fail = false
   assert.equal((await handleDevhubAction({ request: req(), body }, d)).body.result, 'dry-run')
 })
+
+test('מגבלת קצב למשתמש: 429 עם Retry-After, לפני GitHub', async () => {
+  const d = deps({ env: { DEVELOPER_HUB_ACTIONS_DRY_RUN: '1' } })
+  d.rateLimit = async () => ({ ok: false, retryAfter: 17 })
+  const res = await handleDevhubAction({ request: req(), body: AREA }, d)
+  assert.equal(res.status, 429)
+  assert.equal(res.body.error, 'rate_limited')
+  assert.equal(res.headers['retry-after'], '17')
+  assert.equal(d.github.calls.loads, 0)
+})
+
+test('יומן ביקורת מלא נשמר: פעולה, מבצע, יעד, ערכים, dry-run ומפתח — בלי סודות', async () => {
+  const d = deps({ env: { DEVELOPER_HUB_ACTIONS_DRY_RUN: '1' } })
+  const saved = []
+  d.audit = { write: async (e) => { saved.push(e) } }
+  d.rateLimit = async () => ({ ok: true })
+  const res = await handleDevhubAction({ request: req(), body: AREA }, d)
+  assert.equal(res.status, 200)
+  assert.equal(saved.length, 1)
+  const e = saved[0]
+  assert.equal(e.action, 'set-area'); assert.equal(e.actorUserId, 'u1'); assert.equal(e.actorGithubId, 1); assert.equal(e.actorLogin, 'dev-a')
+  assert.equal(e.repo, 'otzaria'); assert.equal(e.number, 5); assert.equal(e.dryRun, true); assert.equal(e.idempotencyKey, 'area-request-key')
+  assert.equal(e.outcome, 'dry-run'); assert.ok(e.current !== undefined && e.desired !== undefined)
+  assert.doesNotMatch(JSON.stringify(e), /token/i)
+})
+
+test('כשל בשמירת היומן לא משנה את תוצאת הפעולה', async () => {
+  const d = deps({ env: { DEVELOPER_HUB_ACTIONS_DRY_RUN: '1' } })
+  d.audit = { write: async () => { throw new Error('db down') } }
+  const res = await handleDevhubAction({ request: req(), body: AREA }, d)
+  assert.equal(res.status, 200)
+})

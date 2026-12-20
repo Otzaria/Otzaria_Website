@@ -13,11 +13,15 @@ import { createActionsGithub } from '@/lib/devhubActions/github'
 import { handleDevhubAction } from '@/lib/devhubActions/handler'
 import { createReportStore } from '@/lib/devhubActions/reportStore'
 import { createMongoIdempotencyStore } from '@/lib/devhubActions/idempotency'
+import { createMongoActionRateLimiter } from '@/lib/devhubActions/rateLimit'
 
 export const dynamic = 'force-dynamic'
 
 const NO_STORE = { 'cache-control': 'private, no-store' }
 const idempotency = createMongoIdempotencyStore({ getCollection: async () => (await connectDB()).connection.collection('devhub_action_requests') })
+const mongoCollection = (name) => async () => (await connectDB()).connection.collection(name)
+const rateLimit = createMongoActionRateLimiter({ getCollection: mongoCollection('devhub_action_rate') })
+const audit = { write: async (entry) => (await mongoCollection('devhub_action_audit')()).insertOne({ ...entry, at: new Date(entry.at) }) }
 const reports = createReportStore({ connect: connectDB })
 
 export async function POST(request) {
@@ -43,8 +47,10 @@ export async function POST(request) {
       github: readToken ? createActionsGithub({ readToken, writeToken: actionsWriteToken() }) : null,
       reports,
       idempotency,
+      rateLimit,
+      audit,
     })
-    return json(result.body, result.status)
+    return Response.json(result.body, { status: result.status, headers: { ...NO_STORE, ...(result.headers || {}) } })
   } catch {
     console.error('[devhub-action] request failed before completion')
     return json({ ok: false, error: 'server_error', message: 'הפעולה נכשלה. בדקו את המצב לפני ניסיון חדש.' }, 500)

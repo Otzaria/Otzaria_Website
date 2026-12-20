@@ -11,7 +11,14 @@
  *  7. זיהוי שינוי: expected (הערך שהמשתמש ראה) מול המצב הנוכחי ב-GitHub — שונה: 409 conflict ("שונה בידי מישהו אחר");
  *     כבר בערך הרצוי: noop בלי כתיבה
  *  8. dry-run (ברירת המחדל, או dryRun:true, או אין טוקן כתיבה): מחזיר את התוכנית המדויקת בלי לשלוח
- *  9. ביצוע; יומן פעולות לכל תוצאה (deps.logger — יומן השרת, pm2)
+ *  9. ביצוע; יומן פעולות לכל תוצאה: deps.logger (JSON מובנה, pm2) + deps.audit.write (שמירה ב-MongoDB, best-effort)
+ *
+ * הגבלת קצב למשתמש (deps.rateLimit) — מיד אחרי session ותפקיד: 429 + Retry-After.
+ *
+ * TOCTOU: הרשאת ה-GitHub של המבצע נבדקת (שלב 5) לפני הכתיבה, אבל הכתיבה עצמה נעשית בטוקן השירות המשותף. אם ההרשאה
+ * נשללה בין הבדיקה לכתיבה (שניות ספורות; כולל משך ביצוע ה-mutations), הפעולה עדיין תבוצע. זה חלון מוכר ומכוון — GitHub
+ * לא מציע בדיקה אטומית של הרשאת משתמש אחר יחד עם כתיבה בטוקן אחר; החלון מצומצם ע"י בדיקה טרייה בכל בקשה (בלי מטמון)
+ * ובלי retry אוטומטי, ונשאר תיעוד מלא ביומן (actorLogin/actorGithubId) לבירור בדיעבד.
  */
 import { hasAppReportsAccess } from '../roles.js'
 import { checkSameOrigin } from '../corrections/http.js'
@@ -109,6 +116,7 @@ const planView = (steps) => steps.map((s) => (s.kind === 'site'
  *   getIdentity: (sessionUser:any) => Promise<{login:string}|null>,
  *   github: ReturnType<import('./github.js').createActionsGithub> | null,
  *   reports?: { load: (reportId:string) => Promise<any>, link: (args:any) => Promise<boolean> },
+ *   rateLimit?: (userId: string) => Promise<{ ok: boolean, retryAfter?: number }>, audit?: { write: (entry: object) => Promise<any> },
  *   idempotency?: ReturnType<typeof createIdempotencyStore>, logger?: { info: Function, warn: Function },
  * }} deps
  * @returns {Promise<{ status: number, body: object }>}
@@ -122,9 +130,22 @@ export async function handleDevhubAction({ request, body }, deps) {
   const session = await deps.getSession()
   if (!session?.user?.id) return fail(401, 'unauthorized')
 
-  const audit = { action: body?.action ?? null, actorUserId: String(session.user.id), actorKind: 'human-via-site', actorLogin: null, repo: body?.repo ?? null, number: body?.number ?? null, reportId: body?.reportId ?? null }
+  // יומן: ללא טוקנים/סודות; idempotencyKey הוא מזהה אקראי של הלקוח (לא סוד); ערכים — רק current/desired של השדה
+  // שהפעולה משנה (תווית/תחום/סטטוס/עדיפות/שיוך) ומקוצצים.
+  const audit = {
+    action: body?.action ?? null, actorUserId: String(session.user.id), actorKind: 'human-via-site', actorLogin: null,
+    repo: typeof body?.repo === 'string' ? body.repo.slice(0, 100) : null, number: Number.isSafeInteger(body?.number) ? body.number : null,
+    reportId: typeof body?.reportId === 'string' ? body.reportId.slice(0, 100) : null,
+    idempotencyKey: typeof body?.idempotencyKey === 'string' ? body.idempotencyKey.slice(0, 100) : null,
+    dryRun: null,
+  }
+  const clip = (x) => { try { return JSON.parse(JSON.stringify(x ?? null, (_k, val) => (typeof val === 'string' && val.length > 300 ? val.slice(0, 300) : val))) } catch { return null } }
   const finish = (res, extra = {}) => {
-    const entry = { ...audit, ...extra, status: res.status, outcome: res.body.result || res.body.error, at: new Date().toISOString() }
+    const entry = { ...audit, ...extra, status: res.status, outcome: res.body.result || res.body.error, replay: Boolean(res.body.replay), uncertain: Boolean(res.body.uncertain), at: new Date().toISOString() }
+    if (entry.current === undefined && res.body.current !== undefined) entry.current = clip(res.body.current)
+    if (entry.desired === undefined && res.body.desired !== undefined) entry.desired = clip(res.body.desired)
+    // שמירה ב-DB — best-effort: כשל ביומן לא מפיל ולא משנה את תוצאת הפעולה (נשאר ביומן השרת)
+    try { Promise.resolve(deps.audit?.write(entry)).catch(() => logger.warn('[devhub-action] audit persist failed')) } catch { logger.warn('[devhub-action] audit persist failed') }
     if (res.status >= 400) logger.warn('[devhub-action]', JSON.stringify(entry))
     else logger.info('[devhub-action]', JSON.stringify(entry))
     return res
@@ -134,6 +155,10 @@ export async function handleDevhubAction({ request, body }, deps) {
   // משתמש שנמחק מה-DB מאז שה-session הונפק: 401 (כמו src/lib/corrections/http.js), לא 403
   if (!user) return finish(fail(401, 'unauthorized'))
   if (!hasAppReportsAccess(user)) return finish(fail(403, 'forbidden_role'))
+  if (deps.rateLimit) {
+    const rl = await deps.rateLimit(session.user.id)
+    if (!rl.ok) return finish({ ...fail(429, 'rate_limited', { message: 'יותר מדי פעולות בזמן קצר. נסו שוב בעוד רגע.', retryAfter: rl.retryAfter }), headers: { 'retry-after': String(rl.retryAfter) } })
+  }
   const def = typeof body?.action === 'string' && Object.hasOwn(ACTIONS, body.action) ? ACTIONS[body.action] : null
   if (!def) return finish(fail(400, 'unknown_action'))
   if (!isActionEnabled(def.id, env)) return finish(fail(403, 'action_disabled'))
@@ -153,6 +178,7 @@ export async function handleDevhubAction({ request, body }, deps) {
   }
 
   const dryRun = isDryRunForced(env) || body.dryRun === true || !actionsWriteToken(env)
+  audit.dryRun = dryRun
   const key = body.idempotencyKey ? `${session.user.id}:${dryRun ? 'preview' : 'write'}:${body.idempotencyKey}` : null
   const fingerprint = JSON.stringify({ action: def.id, actorGithubId: identity.id, ...v })
 
@@ -210,9 +236,11 @@ export async function handleDevhubAction({ request, body }, deps) {
       try {
         // ===== שינוי בידי מישהו אחר / כבר בערך הרצוי =====
         const current = def.current(state)
+        audit.current = clip(current)
         const expectedOk = def.compareExpected ? def.compareExpected(v.expected, current) : def.same(v.expected ?? null, current)
         if (!expectedOk) return finish(fail(409, 'conflict', { current }))
         const desired = def.desired(v, state)
+        audit.desired = clip(desired)
         if (def.same(current, desired)) {
           const res = { status: 200, body: { ok: true, result: 'noop', message: 'הערך כבר כזה — לא נשלח דבר.', current } }
           return finish(res)
