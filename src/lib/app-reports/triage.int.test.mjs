@@ -936,6 +936,59 @@ test('דיווח ידני: נבדק רק עם APP_REPORTS_TRIAGE_MANUAL; open מ
   assert.deepEqual(issue.assignees, []);
 });
 
+test('דיווח ידני עם התגית linker: משויך לאחראי על הקישורים', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const withManual = { ...config, triageManual: true, triageLabelAssignees: { linker: 'linker-owner' } };
+  const { body } = await post(report({ type: 'suggestion', trigger: 'manual', description: 'חסר קישור למפרש', signature: null }), { config: withManual });
+  const r = await applyTriageDecision(body.reportId, decision({
+    action: 'open', verdict: 'needs_human', confidence: 'medium', labels: ['linker', 'area:reader'],
+  }), deps({ config: withManual }));
+  assert.equal(r.status, 200);
+  const issue = gh.issues.get(r.body.issueNumber);
+  assert.ok(issue.labels.includes('linker'));
+  assert.deepEqual(issue.assignees, ['linker-owner']);
+});
+
+for (const [status, message] of [[403, 'API rate limit exceeded'], [422, 'Validation failed, or the endpoint has been spammed'], [429, 'Too many requests'], [502, 'Temporary failure']]) {
+  test(`שיוך לתגית: כשל זמני ${status} מושלם ב-cron`, async (t) => {
+    if (db.skip) return t.skip(db.skip);
+    const cfg = { ...config, triageManual: true };
+    const { body } = await post(report({ type: 'suggestion', trigger: 'manual', description: 'חסר קישור למפרש', signature: null }), { config: cfg });
+    const failAssign = (url, init) => String(url).endsWith('/assignees')
+      ? Promise.resolve(new Response(JSON.stringify({ message }), { status })) : fetchImpl(url, init);
+    const r = await applyTriageDecision(body.reportId, decision({ action: 'open', verdict: 'needs_human', labels: ['linker'] }), deps({ config: cfg, fetchImpl: failAssign }));
+    assert.equal((await AppReport.findOne({ reportId: body.reportId }).lean()).triage.followUp.status, 'pending');
+    await runAppReportsSync(deps({ config: cfg, now: new Date() }));
+    const doc = await AppReport.findOne({ reportId: body.reportId }).lean();
+    assert.equal(doc.triage.followUp.status, 'done');
+    assert.equal(doc.triage.followUp.error, null);
+    assert.deepEqual(gh.issues.get(r.body.issueNumber).assignees, ['Y-PLONI']);
+    assert.ok(gh.issues.get(r.body.issueNumber).labels.includes('linker'));
+  });
+}
+
+for (const [status, message] of [[422, 'Validation Failed'], [403, 'Resource not accessible by integration']]) {
+  test(`אחראי לתגית שנדחה מפורשות (${status}) אינו חוסם את התגיות ואינו נשלח שוב`, async (t) => {
+    if (db.skip) return t.skip(db.skip);
+    const cfg = { ...config, triageManual: true };
+    const { body } = await post(report({ type: 'suggestion', trigger: 'manual', description: 'חסר קישור למפרש', signature: null }), { config: cfg });
+    let attempts = 0;
+    const failAssign = (url, init) => {
+      if (!String(url).endsWith('/assignees')) return fetchImpl(url, init);
+      attempts += 1;
+      return Promise.resolve(new Response(JSON.stringify({ message }), { status }));
+    };
+    const r = await applyTriageDecision(body.reportId, decision({ action: 'open', verdict: 'needs_human', labels: ['linker'] }), deps({ config: cfg, fetchImpl: failAssign }));
+    assert.equal(r.status, 200);
+    await runAppReportsSync(deps({ config: cfg, fetchImpl: failAssign, now: new Date() }));
+    const doc = await AppReport.findOne({ reportId: body.reportId }).lean();
+    assert.ok(gh.issues.get(r.body.issueNumber).labels.includes('linker'));
+    assert.equal(doc.triage.followUp.status, 'done');
+    assert.match(doc.triage.followUp.error, new RegExp(`שיוך:.*${status}`));
+    assert.equal(attempts, 1);
+  });
+}
+
 test('decided: לא נפתח, מקושר להחלטה, ההסבר נשלח למדווח בלי מייל סגירה נוסף; תשובה מפעילה בדיקה חוזרת', async (t) => {
   if (db.skip) return t.skip(db.skip);
   // מדווח אחר: מייל הסגירה שלו על ההחלטה הקודמת לא שייך לבדיקה
