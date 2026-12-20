@@ -135,6 +135,22 @@ async function validateMinidump(raw, schema) {
   return { value: { buffer, fileName: name || 'crash.dmp' } };
 }
 
+const MAX_LIBRARY_VERSION = 50;
+
+/**
+ * גרסת הספרייה: מהשדה ששולחות גרסאות חדשות, ובלעדיו מהאבחון שגם גרסאות ישנות
+ * מצרפות. נתון עזר בלבד — ערך פגום מושמט ולא דוחה את הדיווח.
+ */
+export function libraryVersionOf(raw, diagnostics) {
+  const fromDiagnostics = isPlainObject(diagnostics?.appInfo?.library) ? diagnostics.appInfo.library.version : undefined;
+  for (const candidate of [raw.libraryVersion, fromDiagnostics]) {
+    if (typeof candidate !== 'string') continue;
+    const trimmed = candidate.trim();
+    if (trimmed && trimmed.length <= MAX_LIBRARY_VERSION) return trimmed;
+  }
+  return '';
+}
+
 function optionalString(raw, field, max) {
   const v = raw[field];
   if (v === undefined || v === null) return { value: '' };
@@ -252,6 +268,7 @@ export async function validateAppReport(raw) {
       ...strings,
       reporterEmail,
       platform: raw.platform,
+      libraryVersion: libraryVersionOf(raw, diagnostics),
       signature,
       clientCreatedAt,
       diagnostics,

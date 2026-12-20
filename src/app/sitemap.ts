@@ -12,7 +12,7 @@ import { unstable_cache as nextCache } from 'next/cache'
 import dbConnect from '@/lib/db'
 import PluginModel from '@/models/Plugin'
 import PluginCategory from '@/models/PluginCategory'
-import { PUBLIC_PLUGIN_FILTER } from '@/lib/pluginStore'
+import { getListedPluginFilter } from '@/lib/pluginStore'
 import { getUserGuideNav } from '@/lib/wiki'
 import { buildSitemapEntries } from '@/lib/sitemapEntries'
 import { CACHE_TAGS, REVALIDATE_SECONDS } from '@/lib/cacheTags'
@@ -27,7 +27,7 @@ type StoreEntries = {
 async function loadStoreEntriesUncached(): Promise<StoreEntries> {
   await dbConnect()
   const [plugins, categories] = await Promise.all([
-    PluginModel.find(PUBLIC_PLUGIN_FILTER).select('_id fileUpdatedAt createdAt').lean(),
+    PluginModel.find(await getListedPluginFilter()).select('_id fileUpdatedAt createdAt').lean(),
     PluginCategory.find({ isVisible: true }).select('slug updatedAt').lean()
   ])
   // ערכים פשוטים (מחרוזות) — כדי שיישמרו כמו שהם במטמון

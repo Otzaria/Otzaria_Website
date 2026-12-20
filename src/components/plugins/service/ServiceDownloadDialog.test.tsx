@@ -100,6 +100,15 @@ describe('ServiceDownloadDialog', () => {
     expect(onInstall).toHaveBeenCalledWith('/api/service-plugins/p1/download/r2/plugin')
   })
 
+  it('שירות תואם אך ישן מהגרסה העדכנית — "יש עדכון לשירות", המתקין לעדכון וגם התוסף לבדו', async () => {
+    // הטווח 1.0.0–1.9.99, הגרסה העדכנית 1.2.0: שירות 1.1.0 עובד עם התוסף, אבל אינו מעודכן
+    localAnswer = localJson({ protocolVersion: 1, serviceId: 'org.example.svc', serviceVersion: '1.1.0' })
+    renderDialog()
+    await screen.findByText('יש עדכון לשירות')
+    expect(screen.getByRole('heading', { name: 'עדכון השירות (כולל התוסף)' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'התוסף בלבד' })).toBeInTheDocument()
+  })
+
   it('שירות לא תואם — "נדרש עדכון של השירות" והמתקין', async () => {
     localAnswer = localJson({ protocolVersion: 1, serviceId: 'org.example.svc', serviceVersion: '0.9.0' })
     renderDialog()

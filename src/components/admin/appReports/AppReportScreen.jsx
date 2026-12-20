@@ -46,6 +46,7 @@ function Facts({ report: r, canSeeEmail }) {
       <Fact label="התקבל">{fullDateText(r.createdAt)}</Fact>
       {r.clientCreatedAt && <Fact label="נוצר אצל המשתמש">{fullDateText(r.clientCreatedAt)}</Fact>}
       <Fact label="גרסה"><bdi dir="ltr">{r.appVersion}</bdi></Fact>
+      {r.libraryVersion && <Fact label="גרסת ספרייה"><bdi dir="ltr">{r.libraryVersion}</bdi></Fact>}
       <Fact label="מערכת הפעלה"><bdi dir="ltr">{systemText(r)}</bdi></Fact>
       <Fact label="מייל המדווח">
         {canSeeEmail

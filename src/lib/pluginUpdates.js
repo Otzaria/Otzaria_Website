@@ -6,6 +6,7 @@ import {
   lowestSupportedAppVersion
 } from './pluginCompatibility.js'
 import { isServiceInEffect, pluginStoreUrl } from './servicePlugins/existingPaths.js'
+import { successorRef } from './pluginSuccessor.js'
 
 // בדיקת עדכונים ב-batch עבור אפליקציית אוצריא: הלקוח שולח את התוספים המותקנים
 // אצלו (מזוהים לפי pluginUid מה-manifest, לא לפי _id) עם הגרסה המותקנת של כל
@@ -52,7 +53,11 @@ export function parseUpdateRequestList(raw) {
 //     שהוצג למשתמש הוא בדיוק מה שיותקן, גם אם תפורסם גרסה חדשה בינתיים
 //   incompatible — קיים רק כשאין אף גרסה תואמת ל-appVersion, עם פרטי הסבר
 //   requiresServiceCheck — תוסף שירות: העדכון רק מהחנות, אחרי בדיקת השירות המותקן
-export function resolvePluginUpdates(plugins, requests, appVersion) {
+//   supersededBy — (אדיטיבי) הרשומה הוחלפה בתוסף אחר בחנות, עם uid אחר: { id, uid, name, storeUrl }.
+//     התוסף המותקן לא יקבל עוד עדכונים — הגרסה החדשה מותקנת מהדף של המחליף.
+//
+// successors — Map<idString, doc> של המחליפים הציבוריים (Plugin.supersededBy); מחליף שחסר בו מושמט.
+export function resolvePluginUpdates(plugins, requests, appVersion, successors = new Map()) {
   const byUid = new Map()
   for (const plugin of plugins || []) {
     if (plugin.pluginUid) byUid.set(plugin.pluginUid, plugin)
@@ -62,50 +67,57 @@ export function resolvePluginUpdates(plugins, requests, appVersion) {
   for (const { uid, installedVersion } of requests) {
     const plugin = byUid.get(uid)
     if (!plugin) continue
+    const before = results.length
+    pushPluginUpdate(results, plugin, uid, installedVersion, appVersion)
+    const successor = plugin.supersededBy ? successors.get(String(plugin.supersededBy)) : null
+    if (successor && results.length > before) results[results.length - 1].supersededBy = successorRef(successor)
+  }
+  return results
+}
 
-    if (isServiceInEffect(plugin)) {
-      const id = plugin._id.toString()
-      results.push({ uid, id, hasUpdate: false, requiresServiceCheck: true, storeUrl: pluginStoreUrl(id) })
-      continue
-    }
+// רשומת העדכון של תוסף אחד (בלי פרטי המחליף, שמצטרפים אצל הקורא)
+function pushPluginUpdate(results, plugin, uid, installedVersion, appVersion) {
+  if (isServiceInEffect(plugin)) {
+    const id = plugin._id.toString()
+    results.push({ uid, id, hasUpdate: false, requiresServiceCheck: true, storeUrl: pluginStoreUrl(id) })
+    return
+  }
 
-    const selected = resolveCompatibleVersion(plugin, appVersion)
-    if (!selected) {
-      results.push({
-        uid,
-        id: plugin._id.toString(),
-        hasUpdate: false,
-        incompatible: {
-          latestVersion: plugin.version,
-          compatibleWith: plugin.compatibleWith || '',
-          maxAppVersion: plugin.maxAppVersion || null,
-          minSupportedAppVersion: lowestSupportedAppVersion(plugin)
-        }
-      })
-      continue
-    }
-
-    let hasUpdate
-    try {
-      hasUpdate = compareVersions(selected.version, installedVersion) > 0
-    } catch {
-      // מספר גרסה פגום ברשומת החנות — אין להציע עדכון שאי אפשר להשוות
-      hasUpdate = false
-    }
-
+  const selected = resolveCompatibleVersion(plugin, appVersion)
+  if (!selected) {
     results.push({
       uid,
       id: plugin._id.toString(),
-      hasUpdate,
-      version: selected.version,
-      status: selected.status,
-      requiresNetwork: selected.requiresNetwork,
-      pluginFileSize: selected.pluginFileSize,
-      sha256: selected.sha256,
-      releasedAt: selected.releasedAt,
-      downloadUrl: `/api/plugins/${plugin._id.toString()}@${selected.version}/download`,
-      isLatest: selected.isLatest
+      hasUpdate: false,
+      incompatible: {
+        latestVersion: plugin.version,
+        compatibleWith: plugin.compatibleWith || '',
+        maxAppVersion: plugin.maxAppVersion || null,
+        minSupportedAppVersion: lowestSupportedAppVersion(plugin)
+      }
     })
+    return
   }
-  return results
+
+  let hasUpdate
+  try {
+    hasUpdate = compareVersions(selected.version, installedVersion) > 0
+  } catch {
+    // מספר גרסה פגום ברשומת החנות — אין להציע עדכון שאי אפשר להשוות
+    hasUpdate = false
+  }
+
+  results.push({
+    uid,
+    id: plugin._id.toString(),
+    hasUpdate,
+    version: selected.version,
+    status: selected.status,
+    requiresNetwork: selected.requiresNetwork,
+    pluginFileSize: selected.pluginFileSize,
+    sha256: selected.sha256,
+    releasedAt: selected.releasedAt,
+    downloadUrl: `/api/plugins/${plugin._id.toString()}@${selected.version}/download`,
+    isLatest: selected.isLatest
+  })
 }

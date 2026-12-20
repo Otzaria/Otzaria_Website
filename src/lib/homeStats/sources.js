@@ -11,7 +11,7 @@
 import { unstable_cache as nextCache } from 'next/cache'
 import dbConnect from '@/lib/db'
 import Plugin from '@/models/Plugin'
-import { PUBLIC_PLUGIN_FILTER } from '@/lib/pluginStore'
+import { getListedPluginFilter } from '@/lib/pluginStore'
 import { CACHE_TAGS, REVALIDATE_SECONDS } from '@/lib/cacheTags'
 import { pickLibraryStatsAssetUrl, parseLibraryStats, extractAppDownloads, withTimeout } from './homeStats.js'
 
@@ -83,13 +83,13 @@ async function loadAppDownloads() {
   }
 }
 
-// אותו סינון בדיוק כמו החנות הציבורית (PUBLIC_PLUGIN_FILTER — משותף לדף
+// אותו סינון בדיוק כמו קטלוג החנות (getListedPluginFilter — משותף לדף
 // /plugins, /plugins/all ולכל נתיבי ה-API הציבוריים), כדי שהמספר יתאים למה
 // שמשתמש רגיל רואה בחנות.
 const countPublicPlugins = nextCache(
   async () => {
     await dbConnect()
-    return Plugin.countDocuments(PUBLIC_PLUGIN_FILTER)
+    return Plugin.countDocuments(await getListedPluginFilter())
   },
   ['home-stats-public-plugins-count'],
   {

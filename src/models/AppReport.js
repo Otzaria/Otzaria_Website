@@ -151,6 +151,8 @@ const AppReportSchema = new mongoose.Schema({
   platform: { type: String, enum: ['windows', 'linux', 'macos', 'android', 'ios', 'other'] },
   osVersion: { type: String, default: '', maxlength: 200 },
   arch: { type: String, default: '', maxlength: 20 },
+  // גרסת מסד הספרייה של המדווח. ריק בדיווחים ישנים ובדיווחים בלי הנתון.
+  libraryVersion: { type: String, default: '', maxlength: 50 },
   signature: {
     type: new mongoose.Schema({ exceptionType: String, frames: [String] }, { _id: false }),
     default: null,

@@ -231,7 +231,7 @@ export async function ingestAppReport(raw, deps) {
     reportId: value.reportId, schema: value.schema, product: value.product, type: value.type, trigger: value.trigger, title: value.title,
     description: value.description, stepsToReproduce: value.stepsToReproduce, reporterEmail: value.reporterEmail || null,
     appVersion: value.appVersion, platform: value.platform, osVersion: value.osVersion, arch: value.arch,
-    signature: value.signature, sentryEventId: value.sentryEventId, clientCreatedAt: value.clientCreatedAt,
+    libraryVersion: value.libraryVersion, signature: value.signature, sentryEventId: value.sentryEventId, clientCreatedAt: value.clientCreatedAt,
     contentHash, signatureHash, resendHash, issuePending: true,
   };
   // תקיעה או קריסה: הפרסום ממתין להחלטת הבדיקה האוטומטית (או ל-deadline, אם השירות לא ענה)
