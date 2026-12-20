@@ -9,6 +9,10 @@
  *   התפיסה (prepareVerify ב-worker.js) משתמשת בו רק כל עוד הקובץ ב-main הוא אותו blob, ואחרת מאתרת מחדש במגבלות הרגילות.
  *   אישור של השירות מתפרסם רק כ-PR (packagePublishMode).
  * - left  — כל השאר: בלי שום כתיבה.
+ * כשהאיתור הרגיל נכשל (source_changed / selection_not_found, בלי בחירה ידנית של מתנדב) יש עוד שני כללים, של הסקריפט בלבד
+ * (secondChance): moved_applied — השורה המוצעת כלשונה נמצאת פעם אחת בקובץ במקום אחר, והמקורית אינה בקובץ: האיתור הרגיל
+ * רץ שוב באותו מקום, והסגירה רק לפי isExactlyApplied (אותו כלל בדיוק); reshaped — הפסקה אוחדה עם שכנתה או פוצלה
+ * (matchReshapedLines): נשלח לשירות, PR בלבד.
  * כל כתיבה מותנית ב-generation ובהצעה שנקראו ובכל תנאי הבחירה, כך שדיווח שמתנדב לקח בינתיים נשאר כמו שהוא.
  * ביטול: --revert --run <id> — רק דיווחים שלא השתנו מאז (generation).
  */
@@ -18,7 +22,9 @@ import CorrectionEvent from '../../models/CorrectionEvent.js';
 import { createRepoClient } from '../dicta/github-api.js';
 import { createGitSource } from './git-source.js';
 import { ByteLru } from './lru.js';
-import { resolveSource, USABLE_STATUSES } from './resolver.js';
+import { resolveSource, matchReshapedLines, USABLE_STATUSES } from './resolver.js';
+import { splitSourceLines } from './source-text.js';
+import { extractLineContext } from './unified-diff.js';
 import { isExactlyApplied } from './already-applied.js';
 import { locateLimits } from './locate-edit.js';
 import { computeNewLine } from './payload.js';
@@ -29,7 +35,14 @@ import { loadCorrectionsConfig } from './runtime.js';
 
 export const RELOCATE_SCRIPT = 'relocate-corrections-backlog';
 export const RELOCATE_ACTOR = Object.freeze({ kind: 'system' });
-export const RELOCATE_REASONS = Object.freeze(['source_changed', 'source_not_found', 'already_fixed_unverified']);
+export const RELOCATE_REASONS = Object.freeze(['source_changed', 'source_not_found', 'already_fixed_unverified', 'source_changed_after_approval']);
+/**
+ * --include-pr-closed: גם דיווחים שה-PR שלהם נסגר והשורה השתנתה מאז (source_changed_after_pr_close), שהפרסום שלהם מסומן
+ * failed ולכן אינם בתור הרגיל של הסקריפט. לא pr_closed_not_absorbed (מנהל הספרייה סגר את ה-PR — הכרעה של אדם), ולא
+ * דיווח בהמתנה מכוונת (publish.hold).
+ */
+export const PR_CLOSED_REASONS = Object.freeze(['source_changed_after_pr_close']);
+const prClosedFilter = () => ({ ...backlogFilter({ reasons: PR_CLOSED_REASONS }), 'publish.status': 'failed', 'publish.hold': null });
 /** מגבלות ההרצה: אלה שבהן נמדדה ההדמיה מ-15.12.2026 (maxCells — גם תקרת המיזוג, 4 בתים לתא). */
 export const RELOCATE_LIMITS = Object.freeze({ maxWork: 400_000_000, maxPostings: 5_000_000, maxCells: 30_000_000, maxScan: 400_000_000 });
 /** קובץ גדול מזה אינו נטען (האינדקס שלו שוקל פי כמה ממנו) — הדיווח נשאר כמו שהוא. */
@@ -79,6 +92,42 @@ function runGitSource(config, deps, maxFileBytes) {
   };
 }
 
+const NOT_LOCATED = new Set(['source_changed', 'selection_not_found']);
+
+/**
+ * הכללים הנוספים של הסקריפט, רק כשהאיתור הרגיל נכשל ורק בלי בחירה ידנית של מתנדב. @returns {Promise<object|null>} מקור חדש
+ * (עם relocateRule), או null — והמקור הקודם נשאר.
+ */
+export async function secondChance({ report, rev, source, git, config, limits }) {
+  if (!NOT_LOCATED.has(source?.status) || rev?.targetPath || !source.path || !source.commitSha) return null;
+  const proposed = computeNewLine(rev);
+  if (typeof proposed !== 'string' || /[\r\n]/.test(proposed)) return null;
+  const file = await git.getFile(source.path, source.commitSha);
+  if (!file || file.lossy || file.blobSha !== source.blobSha) return null;
+  const parsed = splitSourceLines(file.content);
+  const texts = parsed.lines.map((l) => l.text);
+  const noBom = (s) => (parsed.bom && s.startsWith('\ufeff') ? s.slice(1) : s);
+  const orig = noBom(rev.originalLine);
+  const target = noBom(proposed);
+  const at = texts.indexOf(target);
+  if (at !== -1) {
+    // השורה המוצעת בקובץ: רק "כבר תוקן" (אותו איתור, במקום שבו היא נמצאת) — לעולם לא שליחה
+    if (texts.indexOf(target, at + 1) !== -1 || texts.includes(orig)) return null;
+    const moved = await resolveSource({
+      report: { ...report, location: { ...report.location, lineIndex: at } }, revision: rev, gitSource: git, source: config.source, contextLines: config.diffContextLines, limits,
+    });
+    const same = moved.path === source.path && moved.blobSha === source.blobSha;
+    return same && isExactlyApplied(moved, rev) ? { ...moved, relocateRule: 'moved_applied' } : null;
+  }
+  const m = matchReshapedLines(texts, orig, target, report.location?.lineIndex ?? null, limits);
+  if (!m) return null;
+  return {
+    ...source, status: m.status, reason: m.status, lineIndex: m.lineIndex, currentLine: m.currentLine, match: m.match, candidates: [], occurrences: null, located: null,
+    matchBasis: m.matchBasis, rebasedNewLine: m.rebasedNewLine, editApplied: false, relocateRule: `reshaped_${m.reshape}`,
+    context: extractLineContext(parsed, m.lineIndex, config.diffContextLines),
+  };
+}
+
 /** ההכרעה לדיווח אחד — אותם תנאים ובאותו סדר כמו prepareVerify. */
 export function relocateAction(source, rev) {
   if (USABLE_STATUSES.has(source?.status)) return 'send';
@@ -105,15 +154,17 @@ const snapshot = (r) => ({
  * @param {(row:object) => void} [args.onRow] שורה לכל דיווח; חריגה עוצרת את ההרצה
  * @param {{githubFetch?:Function, retryDelayMs?:number, limits?:object, maxFileBytes?:number, hooks?:{beforeWrite?:Function}}} [args.deps]
  */
-export async function relocateBacklog({ config, apply = false, reasons = RELOCATE_REASONS, exclude = [], canSend = true, now = new Date(), runId = null, isRestClosed = null, texts = false, onRow = null, deps = {} }) {
+export async function relocateBacklog({ config, apply = false, reasons = RELOCATE_REASONS, includePrClosed = false, exclude = [], canSend = true, now = new Date(), runId = null, isRestClosed = null, texts = false, onRow = null, deps = {} }) {
   const limits = locateLimits(deps.limits ?? RELOCATE_LIMITS);
-  const filter = { ...backlogFilter({ reasons }), reportKind: { $ne: 'link_target' } };
+  const filter = includePrClosed
+    ? { $or: [backlogFilter({ reasons }), prClosedFilter()], reportKind: { $ne: 'link_target' } }
+    : { ...backlogFilter({ reasons }), reportKind: { $ne: 'link_target' } };
   // לפי ספר: דיווחים על אותו קובץ ברצף קוראים אותו פעם אחת
   const found = await ErrorReport.find(filter).select(FIELDS).sort({ sourceFolder: 1, filePath: 1, bookTitle: 1, _id: 1 }).lean();
   const excluded = new Set(exclude.map(String));
   const result = {
     apply, runId, mainSha: null, limits: { ...limits }, candidates: found.length, skipped: {}, actions: { close: 0, send: 0, left: 0 }, leftBy: {},
-    written: { closed: 0, sent: 0 }, sendNotAllowed: 0, raced: 0, errors: 0, errorSamples: [], maxReportMs: 0, stoppedForRest: false,
+    byRule: {}, written: { closed: 0, sent: 0 }, sendNotAllowed: 0, raced: 0, errors: 0, errorSamples: [], maxReportMs: 0, stoppedForRest: false,
   };
   const git = runGitSource(config, deps, deps.maxFileBytes ?? MAX_FILE_BYTES);
   for (const r of found) {
@@ -130,6 +181,8 @@ export async function relocateBacklog({ config, apply = false, reasons = RELOCAT
         report: r, revision: rev, gitSource: git, source: config.source, contextLines: config.diffContextLines, limits,
         override: rev.targetPath ? { path: rev.targetPath, lineIndex: rev.targetLineIndex, expectedLine: rev.originalLine } : null,
       }), deps.retryDelayMs ?? 2000);
+      const second = await retrying(() => secondChance({ report: r, rev, source, git, config, limits }), deps.retryDelayMs ?? 2000);
+      if (second) source = second;
     } catch (err) {
       if (err?.code === 'FILE_TOO_LARGE') count(result.skipped, 'file_too_large');
       else {
@@ -143,10 +196,11 @@ export async function relocateBacklog({ config, apply = false, reasons = RELOCAT
     result.mainSha = source.commitSha ?? result.mainSha;
     const action = relocateAction(source, rev);
     result.actions[action] += 1;
+    if (source.relocateRule && action !== 'left') count(result.byRule, source.relocateRule);
     if (action === 'left') count(result.leftBy, `${source.status}${source.located ? `:${source.located.reason}` : ''}`);
     const row = {
       id: String(r._id), action, written: null, fromGeneration: r.workflowGeneration, toGeneration: null, handoffReason: r.manual?.handoffReason ?? null,
-      status: source.status, matchBasis: source.matchBasis ?? null, pathMatch: source.pathMatch ?? null, located: source.located?.reason ?? null,
+      status: source.status, matchBasis: source.matchBasis ?? null, rule: source.relocateRule ?? null, pathMatch: source.pathMatch ?? null, located: source.located?.reason ?? null,
       path: source.path, lineIndex: source.lineIndex, blobSha: source.blobSha, commitSha: source.commitSha, ms,
       // טקסט ספרים בלבד (--texts), לבדיקה ידנית של הסגירות לפני --apply
       ...(texts && action !== 'left' ? { original: rev.originalLine, proposed: computeNewLine(rev), current: source.currentLine, newLine: source.rebasedNewLine ?? null } : {}),
@@ -195,7 +249,7 @@ async function write({ r, rev, source, action, filter, config, now, runId, limit
   await logEvent(r._id, action === 'close' ? 'closed_already_fixed' : 'resubmitted_to_service', RELOCATE_ACTOR, updated.workflowGeneration, {
     script: RELOCATE_SCRIPT, relocateRun: runId, action, fromGeneration: r.workflowGeneration, before: snapshot(r), decisionId,
     ...(action === 'close' ? { reason: 'source_already_applied' } : { requestId: updated.verification?.requestId ?? null, handoffReason: r.manual?.handoffReason ?? null }),
-    path: source.path, lineIndex: source.lineIndex, blobSha: source.blobSha, matchBasis: source.matchBasis ?? null, maxWork: limits.maxWork,
+    path: source.path, lineIndex: source.lineIndex, blobSha: source.blobSha, matchBasis: source.matchBasis ?? null, rule: source.relocateRule ?? null, maxWork: limits.maxWork,
   });
   return updated.workflowGeneration;
 }
@@ -240,10 +294,11 @@ const RUN_RE = /^relocate-\d{8}T\d{6}Z$/;
 export const relocateRunId = (now = new Date()) => `relocate-${now.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z')}`;
 
 export const USAGE = [
-  'שימוש: node scripts/relocate-corrections-backlog.mjs [--apply] [--reason R]... [--exclude <id>]... [--log <file.jsonl>] [--texts]',
+  'שימוש: node scripts/relocate-corrections-backlog.mjs [--apply] [--reason R]... [--include-pr-closed] [--exclude <id>]... [--log <file.jsonl>] [--texts]',
   '       node scripts/relocate-corrections-backlog.mjs --revert --run <runId> [--apply]',
   '  בלי --apply: dry-run — שום כתיבה למסד.',
   `  --reason R    רק סיבת העברה זו (אפשר כמה פעמים): ${RELOCATE_REASONS.join(', ')}`,
+  `  --include-pr-closed  גם ${PR_CLOSED_REASONS.join(', ')}: ה-PR נסגר והשורה השתנתה מאז (פרסום שנכשל; לא בהמתנה מכוונת)`,
   '  --exclude ID  דיווח שההרצה אינה נוגעת בו (אפשר כמה פעמים)',
   '  --log F       שורת JSON לכל דיווח שנבדק (נוספת לסוף הקובץ), גם ב-dry-run; בלי פרטים אישיים',
   '  --texts       עם --log: גם השורה המקורית, המוצעת והנוכחית — לבדיקה ידנית',
@@ -252,15 +307,16 @@ export const USAGE = [
 ].join('\n');
 
 export function parseRelocateArgs(argv) {
-  const opts = { apply: false, revert: false, run: null, reasons: [], exclude: [], log: null, texts: false, help: false };
+  const opts = { apply: false, revert: false, run: null, reasons: [], includePrClosed: false, exclude: [], log: null, texts: false, help: false };
   for (let i = 0; i < argv.length; i++) {
     const raw = String(argv[i]);
     const eq = raw.startsWith('--') ? raw.indexOf('=') : -1;
     const name = eq === -1 ? raw : raw.slice(0, eq);
     const value = () => (eq === -1 ? argv[++i] : raw.slice(eq + 1));
-    if (['--apply', '--revert', '--texts', '--help'].includes(name)) {
+    if (['--apply', '--revert', '--texts', '--help', '--include-pr-closed'].includes(name)) {
       if (eq !== -1) return { error: `${name} אינו מקבל ערך` };
-      opts[name.slice(2)] = true;
+      if (name === '--include-pr-closed') opts.includePrClosed = true;
+      else opts[name.slice(2)] = true;
     } else if (name === '--run') {
       opts.run = value() ?? '';
       if (!RUN_RE.test(opts.run)) return { error: '--run דורש מזהה הרצה (relocate-YYYYMMDDTHHMMSSZ)' };
@@ -278,7 +334,7 @@ export function parseRelocateArgs(argv) {
     } else return { error: `ארגומנט לא מוכר: ${raw}` };
   }
   if (opts.revert !== Boolean(opts.run)) return { error: '--revert ו---run באים יחד' };
-  if (opts.revert && (opts.reasons.length || opts.exclude.length || opts.log || opts.texts)) return { error: '--revert מקבל רק --run ו---apply' };
+  if (opts.revert && (opts.reasons.length || opts.includePrClosed || opts.exclude.length || opts.log || opts.texts)) return { error: '--revert מקבל רק --run ו---apply' };
   if (opts.texts && !opts.log) return { error: '--texts רק עם --log' };
   return opts;
 }
@@ -324,7 +380,7 @@ export async function runRelocateCli(argv, deps = {}) {
       // לפני הכתיבה הראשונה: גם הרצה שנקטעה ניתנת לביטול
       if (runId) out(`מזהה ההרצה: ${runId} (ביטול: --revert --run ${runId} --apply)`);
       res = await relocateBacklog({
-        config, apply: opts.apply, reasons: opts.reasons.length ? opts.reasons : undefined, exclude: opts.exclude, canSend: !refusal, now, runId, isRestClosed, texts: opts.texts,
+        config, apply: opts.apply, reasons: opts.reasons.length ? opts.reasons : undefined, includePrClosed: opts.includePrClosed, exclude: opts.exclude, canSend: !refusal, now, runId, isRestClosed, texts: opts.texts,
         onRow: fd === null ? null : (row) => writeSync(fd, `${JSON.stringify({ run: runId, ...row })}\n`),
         deps: { githubFetch: deps.githubFetch, retryDelayMs: deps.retryDelayMs },
       });

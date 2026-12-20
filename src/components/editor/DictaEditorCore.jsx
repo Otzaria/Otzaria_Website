@@ -17,6 +17,11 @@ import EmbedImageModal from '@/components/dicta-tools/EmbedImageModal'
 import ShortcutsDialog from '@/components/editor/modals/ShortcutsDialog'
 import FindReplaceDialog from '@/components/editor/modals/FindReplaceDialog'
 import SpellcheckDialog from '@/components/editor/modals/SpellcheckDialog'
+import EditorFormatToolbar from '@/components/editor/EditorFormatToolbar'
+import useTextareaDropCaret from '@/components/editor/useTextareaDropCaret'
+import PanelResizeHandle from '@/components/editor/PanelResizeHandle'
+import { parseStoredWidth } from '@/components/editor/panelResizeLogic'
+import useDebouncedValue from '@/hooks/useDebouncedValue'
 import { getTextareaCaretTop } from '@/lib/editorUtils'
 import { withShortcut } from '@/lib/shortcuts'
 import DOMPurify from 'dompurify'
@@ -30,7 +35,9 @@ import {
   computeFindNextMatch,
   computeReplaceCurrentResult,
   computeReplaceAllResult,
-  computeSavedReplacementsResult
+  computeSavedReplacementsResult,
+  computeParagraphJumpSelection,
+  previewRefreshDelay
 } from '@/components/editor/dictaEditorTextUtils'
 import { buildShortcutCombination, findShortcutActionId } from '@/components/editor/dictaEditorShortcutUtils'
 
@@ -55,6 +62,9 @@ const DEFAULT_SHORTCUTS = {
   'undo': 'Ctrl+KeyZ',
   'redo': 'Ctrl+KeyY',
 }
+
+// רוחב תוכן העניינים בפיקסלים. ברירת המחדל צרה מהקודם (256), לבקשת משתמשים
+const TOC_WIDTH = { min: 140, max: 480, default: 208 }
 
 // תקרת צעדי undo/redo - כל צעד שומר עותק מלא של המסמך, ללא תקרה הזיכרון תופח במסמך גדול
 const MAX_HISTORY = 100
@@ -84,15 +94,6 @@ export default function DictaEditorCore({
   const { showAlert } = useDialog()
 
   const [content, setContent] = useState(initialContent)
-  // התצוגה המקדימה ותוכן העניינים נגזרים מערך מושהה כדי שההקלדה תישאר חלקה
-  // גם במסמכים גדולים - ה-sanitize וה-regex הכבדים רצים רק כשהמשתמש עוצר.
-  const deferredContent = useDeferredValue(content)
-  // ניקוי HTML לפני רינדור כדי למנוע XSS. DOMPurify תלוי ב-window ולכן רץ רק
-  // בצד הלקוח; ב-SSR מוחזר תוכן ריק וההידרציה בצד הלקוח מבצעת את הניקוי.
-  const sanitizedContent = useMemo(
-    () => (typeof window !== 'undefined' ? DOMPurify.sanitize(deferredContent || '') : ''),
-    [deferredContent]
-  )
   const [fontSize, setFontSize] = useState(18)
   const [selectedFont, setSelectedFont] = useState("'Times New Roman'")
   const [textAlign, setTextAlign] = useState('right')
@@ -107,11 +108,32 @@ export default function DictaEditorCore({
   const [useRegex, setUseRegex] = useState(false)
   const [savedSearches, setSavedSearches] = useState([])
   const [showPreview, setShowPreview] = useState(true)
+  // התצוגה המקדימה ותוכן העניינים מתעדכנים רק אחרי הפסקה בהקלדה (previewRefreshDelay).
+  // useDeferredValue לבדו לא מספיק: ציור התצוגה המקדימה (innerHTML של כל הספר) הוא עבודה
+  // סינכרונית שאי אפשר לקטוע, ובספר גדול רענון אחרי כל אות היה מקפיא את ההקלדה.
+  // מחוץ לעריכה ידנית אין הקלדה (התוכן מתחלף רק בטעינת קובץ) — מציגים מיד
+  const debouncedContent = useDebouncedValue(content, editMode ? previewRefreshDelay(content.length) : 0)
+  const deferredContent = useDeferredValue(debouncedContent)
+  // ניקוי HTML לפני רינדור כדי למנוע XSS. DOMPurify תלוי ב-window ולכן רץ רק
+  // בצד הלקוח; ב-SSR מוחזר תוכן ריק וההידרציה בצד הלקוח מבצעת את הניקוי.
+  // בעריכה ידנית עם תצוגה מקדימה מוסתרת אף אחד לא מציג את התוצאה — לא מנקים בכלל.
+  const previewVisible = !editMode || showPreview
+  const sanitizedContent = useMemo(
+    () => (typeof window !== 'undefined' && previewVisible ? DOMPurify.sanitize(deferredContent || '') : ''),
+    [deferredContent, previewVisible]
+  )
+  // אובייקט יציב ל-dangerouslySetInnerHTML: React 19 משווה את האובייקט לפי זהות (לא את המחרוזת
+  // שבתוכו), ואובייקט חדש בכל רינדור גרם לכתיבה מחדש של כל הספר לתצוגה (innerHTML) בכל הקשה —
+  // 2-5 שניות לאות בספר של 1.8MB. עכשיו ה-innerHTML מתחלף רק כשהתוכן עצמו משתנה.
+  const previewHtml = useMemo(() => ({ __html: sanitizedContent }), [sanitizedContent])
   const [isPending, startTransition] = useTransition()
   
   const [toolbarExpanded, setToolbarExpanded] = useState(false)
   const [headerCompact, setHeaderCompact] = useState(false)
   const [tocExpanded, setTocExpanded] = useState(true)
+  // רוחב תוכן העניינים: ניתן לשינוי בגרירת הידית שבקצהו (נשמר ב-localStorage)
+  const [tocWidth, setTocWidth] = useState(TOC_WIDTH.default)
+  const tocAsideRef = useRef(null)
   
   // מנגנון undo/redo
   const [history, setHistory] = useState([{ content: initialContent, selection: { start: 0, end: 0 } }])
@@ -125,8 +147,10 @@ export default function DictaEditorCore({
         // eslint-disable-next-line react-hooks/set-state-in-effect -- העדפות מ-localStorage, שאינו קיים ברינדור השרת — קריאה בעליה מונעת hydration mismatch (עורך אינטראקטיבי, ר' CLAUDE.md)
         setToolbarExpanded(true)
       }
-      const savedCompact = localStorage.getItem('dicta_editor_header_compact')
-      if (savedCompact === 'true') {
+      // הכותרת המכווצת (שורה אחת) היא ברירת המחדל — רק 'false' מפורש מרחיב. מפתח חדש (_v2):
+      // הישן נכתב 'false' אוטומטית אצל כל מי שפתח את העורך, ולכן לא היה מבחין בין בחירה לברירת מחדל
+      const savedCompact = localStorage.getItem('dicta_editor_header_compact_v2')
+      if (savedCompact !== 'false') {
         setHeaderCompact(true)
       }
       // ברירת המחדל פתוחה, ולכן רק 'false' מפורש מכווץ
@@ -134,6 +158,7 @@ export default function DictaEditorCore({
       if (savedToc === 'false') {
         setTocExpanded(false)
       }
+      setTocWidth(parseStoredWidth(localStorage.getItem('dicta_editor_toc_width'), { ...TOC_WIDTH, fallback: TOC_WIDTH.default }))
     }
   }, [])
   
@@ -145,6 +170,8 @@ export default function DictaEditorCore({
   const scrollingSource = useRef(null)
   const timeoutRef = useRef(null)
   const pendingScrollRestoreRef = useRef(null)
+  // סמן שחרור בגרירת טקסט — כרום לא מצייר אותו ב-textarea (ראו useTextareaDropCaret)
+  const dropCaret = useTextareaDropCaret(textareaRef)
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- איפוס התוכן וההיסטוריה כשמגיע initialContent חדש מהאב (עורך אינטראקטיבי — לא משנים בלי בדיקה בדפדפן, ר' CLAUDE.md)
@@ -217,12 +244,17 @@ export default function DictaEditorCore({
   }, [toolbarExpanded])
 
   useEffect(() => {
-    localStorage.setItem('dicta_editor_header_compact', headerCompact.toString())
+    localStorage.setItem('dicta_editor_header_compact_v2', headerCompact.toString())
   }, [headerCompact])
 
   useEffect(() => {
     localStorage.setItem('dicta_editor_toc_expanded', tocExpanded.toString())
   }, [tocExpanded])
+
+  const handleTocResize = useCallback((width) => {
+    setTocWidth(width)
+    localStorage.setItem('dicta_editor_toc_width', String(width))
+  }, [])
 
   useEffect(() => {
     const saved = localStorage.getItem('dicta_editor_shortcuts')
@@ -451,6 +483,28 @@ export default function DictaEditorCore({
     textareaRef.current.scrollTimeout = setTimeout(() => {
       scrollingSource.current = null
     }, 50)
+  }, [])
+
+  // Ctrl+↓ / Ctrl+↑ (עם Shift — בחירה): לתחילת הפסקה הבאה/הנוכחית, כמו במעבדי תמלילים.
+  // ב-textarea הדפדפן מזיז לאותה עמודה בשורה הבאה, כמו חץ רגיל — לא לתחילת הפסקה.
+  const handleTextareaKeyDown = useCallback((e) => {
+    if (e.defaultPrevented || !e.ctrlKey || e.altKey || e.metaKey) return
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    const textarea = e.currentTarget
+    e.preventDefault()
+    const next = computeParagraphJumpSelection({
+      text: textarea.value,
+      start: textarea.selectionStart,
+      end: textarea.selectionEnd,
+      selectionDirection: textarea.selectionDirection,
+      direction: e.key === 'ArrowDown' ? 1 : -1,
+      extend: e.shiftKey,
+    })
+    textarea.setSelectionRange(next.start, next.end, next.selectionDirection)
+    // setSelectionRange לא גולל אל הסמן (כרום); blur+focus כן — בלי למדוד את כל הטקסט כמו
+    // getTextareaCaretTop, שהיה כבד בכל לחיצה בספר גדול
+    textarea.blur()
+    textarea.focus()
   }, [])
 
   const handlePreviewScroll = useCallback(() => {
@@ -953,7 +1007,8 @@ export default function DictaEditorCore({
       if (!textareaRef.current || !toc[index]) return;
       
       const textarea = textareaRef.current;
-      const heading = toc[index];
+      // toc מתעדכן באיחור (אחרי הפסקה בהקלדה), ולכן המיקום נלקח מהטקסט העדכני
+      const heading = buildTocFromContent(textarea.value)[index] || toc[index];
       const matchIndex = heading.position;
       
       if (matchIndex !== -1) {
@@ -1001,7 +1056,24 @@ export default function DictaEditorCore({
   // memoization של אזורים שאינם תלויים בתוכן - מונע reconciliation שלהם בכל הקלדה
   // סרגל תוכן העניינים ניתן לכיווץ בדיוק כמו סרגל הכלים מנגד, כדי לפנות רוחב לטקסט
   const tocSidebar = useMemo(() => (
-    <aside className={`${tocExpanded ? 'w-64 p-4' : 'w-12 py-4'} bg-surface border-r overflow-y-auto shadow-sm transition-all duration-300 shrink-0`}>
+    <>
+    {tocExpanded && (
+      <PanelResizeHandle
+        panelRef={tocAsideRef}
+        width={tocWidth}
+        min={TOC_WIDTH.min}
+        max={TOC_WIDTH.max}
+        defaultWidth={TOC_WIDTH.default}
+        growDirection={1}
+        onResize={handleTocResize}
+        label="שינוי רוחב תוכן העניינים"
+      />
+    )}
+    <aside
+      ref={tocAsideRef}
+      className={`${tocExpanded ? 'p-4' : 'w-12 py-4'} bg-surface border-r overflow-y-auto shadow-sm transition-all duration-300 shrink-0`}
+      style={tocExpanded ? { width: `${tocWidth}px` } : undefined}
+    >
       {tocExpanded ? (
         <>
           <div className="flex items-center justify-between mb-4">
@@ -1042,14 +1114,15 @@ export default function DictaEditorCore({
         </button>
       )}
     </aside>
-  ), [toc, scrollToHeading, tocExpanded])
+    </>
+  ), [toc, scrollToHeading, tocExpanded, tocWidth, handleTocResize])
 
   const toolsSidebar = useMemo(() => {
     if (!canEdit) return null
     const toolButton = (tool, icon, label, title = label) => (
       <button
         onClick={() => setActiveTool(tool)}
-        className={`${toolbarExpanded ? 'flex items-center gap-3 px-4 py-3' : 'p-3'} hover:bg-surface-container rounded-lg transition-colors mx-2`}
+        className={`${toolbarExpanded ? 'flex items-center gap-3 px-4 py-2.5' : 'flex justify-center p-2'} hover:bg-surface-container rounded-lg transition-colors mx-2`}
         title={tip(title, tool)}
       >
         <span className="material-symbols-outlined text-on-surface">{icon}</span>
@@ -1057,13 +1130,23 @@ export default function DictaEditorCore({
       </button>
     )
 
+    // כפתור הכיווץ/ההרחבה בראש הסרגל, כמו בתוכן העניינים שמנגד. קודם הוא ישב בתחתית, ובמסך
+    // נמוך נדחק מתחת לקו הגלילה של הסרגל, כך שלא נראה שאפשר לכווץ אותו בכלל
     return (
-      <aside className={`${toolbarExpanded ? 'w-56' : 'w-20'} bg-surface border-l flex flex-col py-4 gap-2 overflow-y-auto shadow-sm transition-all duration-300`}>
-        {toolbarExpanded && (
-          <div className="px-4 mb-2">
-            <span className="text-sm font-medium text-on-surface">כלי עריכה</span>
-          </div>
-        )}
+      <aside className={`${toolbarExpanded ? 'w-56' : 'w-14'} bg-surface border-l flex flex-col py-2 gap-1 overflow-y-auto shadow-sm transition-all duration-300 shrink-0`}>
+        <div className={`flex items-center ${toolbarExpanded ? 'justify-between pr-4 pl-2' : 'justify-center'} mb-1`}>
+          {toolbarExpanded && <span className="text-sm font-medium text-on-surface">כלי עריכה</span>}
+          <button
+            onClick={() => setToolbarExpanded(!toolbarExpanded)}
+            className="p-1 hover:bg-surface-container rounded transition-colors"
+            title={toolbarExpanded ? 'כווץ סרגל כלים' : 'הרחב סרגל כלים'}
+            aria-expanded={toolbarExpanded}
+          >
+            <span className="material-symbols-outlined text-on-surface-variant">
+              {toolbarExpanded ? 'chevron_right' : 'chevron_left'}
+            </span>
+          </button>
+        </div>
         {toolButton('createHeaders', 'title', 'יצירת כותרות')}
         {toolButton('singleLetterHeaders', 'format_size', 'כותרות אותיות')}
         {toolButton('changeHeading', 'format_indent_increase', 'שינוי רמת כותרת')}
@@ -1074,19 +1157,6 @@ export default function DictaEditorCore({
         {toolButton('headerCheck', 'bug_report', 'בדיקת שגיאות', 'בדיקת שגיאות בכותרות')}
         {toolButton('cleanText', 'cleaning_services', 'ניקוי טקסט')}
         {toolButton('embedImage', 'image', 'הטמעת תמונה')}
-        <div className="flex-1"></div>
-        <div className="border-t pt-2 mt-2">
-          <button
-            onClick={() => setToolbarExpanded(!toolbarExpanded)}
-            className={`${toolbarExpanded ? 'flex items-center gap-3 px-4 py-3' : 'p-3'} hover:bg-surface-container rounded-lg transition-colors mx-2 w-full`}
-            title={toolbarExpanded ? 'כווץ סרגל' : 'הרחב סרגל'}
-          >
-            <span className="material-symbols-outlined text-on-surface-variant">
-              {toolbarExpanded ? 'chevron_right' : 'chevron_left'}
-            </span>
-            {toolbarExpanded && <span className="text-sm text-on-surface-variant">{toolbarExpanded ? 'כווץ' : 'הרחב'}</span>}
-          </button>
-        </div>
       </aside>
     )
   }, [canEdit, toolbarExpanded, tip])
@@ -1097,17 +1167,23 @@ export default function DictaEditorCore({
         <div className={singleLineHeader && headerCompact ? 'px-2 py-2' : 'container mx-auto px-4 py-3'}>
           {singleLineHeader ? (
             headerCompact ? (
-              // שורה אחת קומפקטית - כל המסכים
+              // שורה אחת קומפקטית - כל המסכים. כפתורי האייקון צרים יותר (px-2) כדי שהשורה לא תישבר לשתיים במסך 14"
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-2 flex-wrap min-w-0">
+                {/* flex-1 (בסיס 0): הקבוצה לא דוחקת את headerEndElement ("נשמר ב־...") לשורה הבאה */}
+                <div className="flex-1 flex items-center gap-2 flex-wrap min-w-0">
                   {headerStartElement}
-                  {/* שם קובץ ארוך היה מחזיר את הכותרת המכווצת לשתי שורות ומבטל את הכיווץ */}
-                  <h1 className="text-base font-bold text-on-surface truncate max-w-[14rem] min-w-0" title={title}>{title}</h1>
+                  {/* שם הקובץ מתכווץ (עם "...", עד 6rem) לפני שהשורה נשברת. בסיס 0 (flex-1) קובע ששבירת
+                      השורה מחשבת אותו לפי המינימום, ואחר כך הוא גדל בחזרה עד רוחב הטקסט (ולכל היותר 14rem).
+                      בלי זה שם ארוך (14rem) הוריד את בחירת הגופן לשורה שנייה ברוחב 1280 (מסך 14" ב-150%) */}
+                  <div className="flex-1 min-w-24" style={{ maxWidth: 'fit-content' }}>
+                    <h1 className="text-base font-bold text-on-surface truncate max-w-[14rem]" title={title}>{title}</h1>
+                  </div>
 
                   <Button
                     icon="unfold_more"
                     variant="ghost"
                     size="sm"
+                    className="px-2!"
                     onClick={() => setHeaderCompact(false)}
                     title="הרחב כותרת"
                   />
@@ -1119,6 +1195,7 @@ export default function DictaEditorCore({
                         icon="find_replace"
                         variant="ghost"
                         size="sm"
+                        className="px-2!"
                         onClick={() => setShowFindReplace(true)}
                         title={tip("חיפוש והחלפה", 'findReplace')}
                       />
@@ -1127,6 +1204,7 @@ export default function DictaEditorCore({
                         icon="spellcheck"
                         variant="ghost"
                         size="sm"
+                        className="px-2!"
                         onClick={() => setShowSpellcheck(true)}
                         title="בדיקת איות"
                       />
@@ -1135,6 +1213,7 @@ export default function DictaEditorCore({
                         icon="keyboard"
                         variant="ghost"
                         size="sm"
+                        className="px-2!"
                         onClick={() => setShowShortcutsDialog(true)}
                         title={tip("קיצורי מקשים", 'shortcuts')}
                       />
@@ -1142,6 +1221,7 @@ export default function DictaEditorCore({
                         icon={editMode ? 'visibility' : 'edit'}
                         variant="ghost"
                         size="sm"
+                        className="px-2!"
                         onClick={handleToggleEditMode}
                         title={tip(editMode ? 'תצוגה' : 'עריכה ידנית', 'toggleEdit')}
                       />
@@ -1153,6 +1233,7 @@ export default function DictaEditorCore({
                       icon="format_align_right"
                       variant={textAlign === 'right' ? 'primary' : 'ghost'}
                       size="sm"
+                      className="px-2!"
                       onClick={() => setTextAlign('right')}
                       title={tip("יישור לימין", 'alignRight')}
                     />
@@ -1160,6 +1241,7 @@ export default function DictaEditorCore({
                       icon="format_align_center"
                       variant={textAlign === 'center' ? 'primary' : 'ghost'}
                       size="sm"
+                      className="px-2!"
                       onClick={() => setTextAlign('center')}
                       title={tip("יישור למרכז", 'alignCenter')}
                     />
@@ -1167,6 +1249,7 @@ export default function DictaEditorCore({
                       icon="format_align_left"
                       variant={textAlign === 'left' ? 'primary' : 'ghost'}
                       size="sm"
+                      className="px-2!"
                       onClick={() => setTextAlign('left')}
                       title={tip("יישור לשמאל", 'alignLeft')}
                     />
@@ -1174,6 +1257,7 @@ export default function DictaEditorCore({
                       icon="format_align_justify"
                       variant={textAlign === 'justify' ? 'primary' : 'ghost'}
                       size="sm"
+                      className="px-2!"
                       onClick={() => setTextAlign('justify')}
                       title={tip("יישור מלא", 'alignJustify')}
                     />
@@ -1183,6 +1267,7 @@ export default function DictaEditorCore({
                     icon="remove"
                     variant="ghost"
                     size="sm"
+                    className="px-2!"
                     onClick={() => setFontSize(prev => Math.max(12, prev - 2))}
                     title={tip("הקטן גופן", 'fontDecrease')}
                   />
@@ -1191,6 +1276,7 @@ export default function DictaEditorCore({
                     icon="add"
                     variant="ghost"
                     size="sm"
+                    className="px-2!"
                     onClick={() => setFontSize(prev => Math.min(32, prev + 2))}
                     title={tip("הגדל גופן", 'fontIncrease')}
                   />
@@ -1217,6 +1303,7 @@ export default function DictaEditorCore({
                         icon="save"
                         variant={hasUnsavedChangesOuter ? "primary" : "ghost"}
                         size="sm"
+                        className="px-2!"
                         onClick={handleSaveClick}
                         loading={saving}
                         title={tip(hasUnsavedChangesOuter ? "שמור שינויים" : "שמירה", 'save')}
@@ -1549,90 +1636,24 @@ export default function DictaEditorCore({
           ) : editMode && canEdit ? (
             <>
               <div className={`${showPreview ? 'flex-1' : 'w-full'} flex flex-col h-full border-l`}>
-                <div className="bg-surface-container-low border-b px-4 py-2 flex items-center justify-between gap-2 flex-wrap">
-                  <div className="flex items-center gap-2 flex-wrap">
-                  <Button
-                    icon="format_bold"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => insertTag('b')}
-                    label="מודגש"
-                    title={tip("מודגש", 'bold')}
-                  />
-                  <Button
-                    icon="format_italic"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => insertTag('i')}
-                    label="נטוי"
-                    title={tip("נטוי", 'italic')}
-                  />
-                  <Button
-                    icon="format_underlined"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => insertTag('u')}
-                    label="קו תחתון"
-                    title={tip("קו תחתון", 'underline')}
-                  />
-                  
-                  <div className="w-px h-6 bg-outline-variant mx-1"></div>
-                  
-                  <Button variant="ghost" size="sm" onClick={() => insertTag('h1')} label="H1" title={tip("כותרת H1", 'h1')} />
-                  <Button variant="ghost" size="sm" onClick={() => insertTag('h2')} label="H2" title={tip("כותרת H2", 'h2')} />
-                  <Button variant="ghost" size="sm" onClick={() => insertTag('h3')} label="H3" title={tip("כותרת H3", 'h3')} />
-                  <Button variant="ghost" size="sm" onClick={() => insertTag('h4')} label="H4" title={tip("כותרת H4", 'h4')} />
-                  <Button variant="ghost" size="sm" onClick={() => insertTag('h5')} label="H5" title={tip("כותרת H5", 'h5')} />
-                  <Button variant="ghost" size="sm" onClick={() => insertTag('h6')} label="H6" title={tip("כותרת H6", 'h6')} />
-                  
-                  <div className="w-px h-6 bg-outline-variant mx-1"></div>
-                  
-                  <Button
-                    icon="text_increase"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => insertTag('big')}
-                    label="גדול"
-                    title={tip("הגדל גופן טקסט", 'bigger')}
-                  />
-                  <Button
-                    icon="text_decrease"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => insertTag('small')}
-                    label="קטן"
-                    title={tip("הקטן גופן טקסט", 'smaller')}
-                  />
-                  
-                  <div className="w-px h-6 bg-outline-variant mx-1"></div>
-                  
-                  <Button
-                    icon="format_clear"
-                    variant="ghost"
-                    size="sm"
-                    onClick={removeTags}
-                    label="הסר תגים"
-                    title={tip("הסרת תגי HTML מהטקסט הנבחר", 'removeTags')}
-                  />
-                  </div>
-                  
-                  {!showPreview && (
-                    <button
-                      onClick={() => handleTogglePreview(true)}
-                      className="flex items-center gap-1 text-xs text-on-surface-variant hover:text-on-surface hover:bg-surface-container px-2 py-1 rounded transition-colors"
-                      title="הצג תצוגה מקדימה"
-                    >
-                      <span className="material-symbols-outlined text-sm">visibility</span>
-                      <span>הצג תצוגה מקדימה</span>
-                    </button>
-                  )}
-                </div>
-                
+                <EditorFormatToolbar
+                  insertTag={insertTag}
+                  removeTags={removeTags}
+                  tip={tip}
+                  showPreview={showPreview}
+                  onShowPreview={() => handleTogglePreview(true)}
+                />
+
                 <textarea
                   ref={textareaRef}
                   value={content}
                   onChange={handleTextareaChange}
                   onScroll={handleTextareaScroll}
+                  onKeyDown={handleTextareaKeyDown}
+                  onDragOver={dropCaret.onDragOver}
+                  onDragLeave={dropCaret.onDragLeave}
+                  onDrop={dropCaret.onDrop}
+                  onDragEnd={dropCaret.onDragEnd}
                   spellCheck={false}
                   className="flex-1 p-6 border-0 resize-none focus:ring-0 outline-none"
                   style={{ fontSize: `${fontSize}px`, fontFamily: selectedFont, direction: 'rtl', textAlign: textAlign, lineHeight: 1.5 }}
@@ -1660,7 +1681,7 @@ export default function DictaEditorCore({
                   <div
                     className="max-w-4xl mx-auto prose prose-lg [&_h1]:font-bold [&_h2]:font-bold [&_h3]:font-bold [&_h4]:font-bold [&_h5]:font-bold [&_h6]:font-bold bg-surface p-6 rounded-lg shadow-sm"
                     style={{ fontSize: `${fontSize}px`, fontFamily: selectedFont, textAlign: textAlign, whiteSpace: 'pre-wrap' }}
-                    dangerouslySetInnerHTML={{ __html: sanitizedContent }}
+                    dangerouslySetInnerHTML={previewHtml}
                   />
                 </div>
               </div>
@@ -1672,7 +1693,7 @@ export default function DictaEditorCore({
                 ref={contentRef}
                 className="max-w-4xl mx-auto prose prose-lg [&_h1]:font-bold [&_h2]:font-bold [&_h3]:font-bold [&_h4]:font-bold [&_h5]:font-bold [&_h6]:font-bold"
                 style={{ fontSize: `${fontSize}px`, fontFamily: selectedFont, textAlign: textAlign, whiteSpace: 'pre-wrap' }}
-                dangerouslySetInnerHTML={{ __html: sanitizedContent }}
+                dangerouslySetInnerHTML={previewHtml}
               />
             </div>
           )}

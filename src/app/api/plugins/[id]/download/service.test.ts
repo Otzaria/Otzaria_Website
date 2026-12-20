@@ -5,6 +5,8 @@ const m = vi.hoisted(() => ({
   findById: vi.fn(),
   updateOne: vi.fn(),
   readPluginAsset: vi.fn(),
+  openPluginAsset: vi.fn(),
+  openVersionAsset: vi.fn(),
   readVersionAsset: vi.fn(),
   openStream: vi.fn(),
   session: vi.fn(),
@@ -21,12 +23,14 @@ vi.mock("@/lib/pluginSearchIndex", () => ({ invalidatePluginSearchIndex: vi.fn()
 vi.mock("@/lib/pluginStorage", () => ({
   PLUGIN_FILE_BASENAME: "plugin",
   readPluginAsset: m.readPluginAsset,
+  openPluginAsset: m.openPluginAsset,
+  openVersionAsset: m.openVersionAsset,
   readVersionAsset: m.readVersionAsset,
   pluginFileSha256: () => "x",
 }));
 vi.mock("@/lib/servicePlugins/storage", () => ({ openReviewAssetStream: m.openStream }));
 
-import { GET } from "./route";
+import { GET, HEAD } from "./route";
 
 const ID = "0123456789abcdef01234567";
 const CURRENT = "a".repeat(24);
@@ -90,6 +94,50 @@ describe("GET /api/plugins/[id]/download for a service plugin", () => {
     expect(m.updateOne).not.toHaveBeenCalled();
   });
 
+  it("keeps serving the live regular file until the first service release is published", async () => {
+    plugin.serviceState = { lastRegularVersion: "2.0.0" };
+    m.openPluginAsset.mockResolvedValue({ etag: '"live"', size: BYTES.length, handle: { close: vi.fn().mockResolvedValue(undefined) } });
+    const res = await HEAD(new Request(`https://otzaria.org/api/plugins/${ID}/download`, { method: "HEAD" }), { params: Promise.resolve({ id: ID }) });
+    expect(res.status).toBe(200);
+    expect(m.openPluginAsset).toHaveBeenCalled();
+    expect(res.headers.get("X-Plugin-Version")).toBe("2.0.0");
+    expect(m.openStream).not.toHaveBeenCalled();
+  });
+
+  it("while awaiting the first release, historical regular versions are served too (e.g. appVersion resolution)", async () => {
+    plugin.serviceState = { lastRegularVersion: "2.0.0" };
+    m.openVersionAsset.mockResolvedValue({ etag: '"old"', size: BYTES.length, handle: { close: vi.fn().mockResolvedValue(undefined) } });
+    const res = await HEAD(new Request(`https://otzaria.org/api/plugins/${ID}/download?version=1.0.0`, { method: "HEAD" }), { params: Promise.resolve({ id: ID }) });
+    expect(res.status).toBe(200);
+    expect(m.openVersionAsset).toHaveBeenCalled();
+    expect(res.headers.get("X-Plugin-Version")).toBe("1.0.0");
+    expect(m.openStream).not.toHaveBeenCalled();
+  });
+
+  it("a suspended plugin awaiting its first release is hidden from the public", async () => {
+    plugin.serviceState = { lastRegularVersion: "2.0.0" };
+    plugin.isSuspended = true;
+    expect((await get()).status).toBe(404);
+    expect(m.openPluginAsset).not.toHaveBeenCalled();
+    expect(m.openStream).not.toHaveBeenCalled();
+  });
+
+  it("pending=1 never exposes anything for a plugin awaiting its first release", async () => {
+    plugin.serviceState = { lastRegularVersion: "2.0.0" };
+    plugin.pendingUpdate = null;
+    m.session.mockResolvedValue({ user: { id: "owner", role: "user" } });
+    expect((await get("?pending=1")).status).toBe(404);
+    expect(m.openPluginAsset).not.toHaveBeenCalled();
+  });
+
+  it("does not serve the regular file when the plugin is not approved", async () => {
+    plugin.serviceState = { lastRegularVersion: "2.0.0" };
+    plugin.isApproved = false;
+    const res = await get();
+    expect(res.status).toBe(404);
+    expect(m.readPluginAsset).not.toHaveBeenCalled();
+  });
+
   it("keeps install-token marking", async () => {
     await get("?it=abcdefghijklmnopqrstuvwxyz");
     expect(m.tokenUpdate).toHaveBeenCalledWith(
@@ -138,9 +186,7 @@ describe("GET /api/plugins/[id]/download for a service plugin", () => {
     expect(m.openStream).not.toHaveBeenCalled();
   });
 
-  it("404 when nothing was published yet or the stored file is missing", async () => {
-    plugin.serviceState = { currentPluginReview: null };
-    expect((await get()).status).toBe(404);
+  it("404 when the stored review file is missing", async () => {
     plugin.serviceState = { currentPluginReview: CURRENT };
     m.openStream.mockResolvedValue(null);
     expect((await get()).status).toBe(404);

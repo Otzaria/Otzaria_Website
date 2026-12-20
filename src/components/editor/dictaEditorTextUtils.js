@@ -341,3 +341,62 @@ export function computeSavedReplacementsResult(content, savedSearches) {
 
   return { newText: currentContent, totalReplacements }
 }
+
+/**
+ * Ctrl+↓ / Ctrl+↑ כמו במעבדי תמלילים: פסקה = שורה לוגית (עד '\n'), בלי קשר לשבירת השורות בתצוגה.
+ * למטה — לתחילת הפסקה הבאה (בפסקה האחרונה — לסוף הטקסט). למעלה — לתחילת הפסקה הנוכחית,
+ * ואם הסמן כבר בתחילתה — לתחילת הפסקה הקודמת.
+ *
+ * @param {string} text
+ * @param {number} pos מיקום הסמן
+ * @param {-1 | 1} direction
+ * @returns {number} המיקום החדש
+ */
+export function paragraphJumpTarget(text, pos, direction) {
+  const value = text ?? ''
+  const at = Math.min(Math.max(0, pos | 0), value.length)
+  if (direction > 0) {
+    const lineEnd = value.indexOf('\n', at)
+    return lineEnd === -1 ? value.length : lineEnd + 1
+  }
+  if (at === 0) return 0
+  const lineStart = value.lastIndexOf('\n', at - 1) + 1
+  if (at > lineStart || lineStart === 0) return lineStart
+  return lineStart <= 1 ? 0 : value.lastIndexOf('\n', lineStart - 2) + 1
+}
+
+/**
+ * הבחירה החדשה אחרי Ctrl+↓ / Ctrl+↑ (עם Shift — הרחבת הבחירה).
+ * בלי Shift: הבחירה מתכווצת לסמן, והקפיצה נמדדת מקצה הבחירה בכיוון התנועה.
+ * עם Shift: נקודת העיגון נשארת, והקצה הנע (לפי selectionDirection) קופץ.
+ *
+ * @param {{ text: string, start: number, end: number, selectionDirection?: string, direction: -1 | 1, extend?: boolean }} args
+ * @returns {{ start: number, end: number, selectionDirection: 'forward' | 'backward' | 'none' }}
+ */
+export function computeParagraphJumpSelection({ text, start, end, selectionDirection, direction, extend = false }) {
+  if (!extend) {
+    const from = direction > 0 ? Math.max(start, end) : Math.min(start, end)
+    const target = paragraphJumpTarget(text, from, direction)
+    return { start: target, end: target, selectionDirection: 'none' }
+  }
+  const backward = selectionDirection === 'backward'
+  const anchor = backward ? end : start
+  const focus = backward ? start : end
+  const newFocus = paragraphJumpTarget(text, focus, direction)
+  return newFocus < anchor
+    ? { start: newFocus, end: anchor, selectionDirection: 'backward' }
+    : { start: anchor, end: newFocus, selectionDirection: 'forward' }
+}
+
+/**
+ * כמה זמן (ms) לחכות אחרי ההקלדה האחרונה לפני רענון התצוגה המקדימה ותוכן העניינים.
+ * הרענון מעבד ומצייר את כל הספר מחדש (DOMPurify ו-innerHTML), ובספר גדול זה לוקח זמן שבו
+ * הדף לא מגיב. לכן ככל שהטקסט ארוך יותר מחכים יותר — כדי לא להתחיל רענון באמצע הקלדה.
+ *
+ * @param {number} length אורך הטקסט בתווים
+ */
+export function previewRefreshDelay(length) {
+  if (length > 500_000) return 1500
+  if (length > 100_000) return 800
+  return 300
+}

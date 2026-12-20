@@ -18,7 +18,7 @@ import OtzariaSoftwareFooter from '@/components/layout/OtzariaSoftwareFooter'
 export default function PluginsLayout({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col overflow-x-clip bg-background text-on-surface">
-      <OtzariaSoftwareHeader showAuth />
+      <OtzariaSoftwareHeader />
       {children}
       <OtzariaSoftwareFooter className="mt-20" />
     </div>

@@ -140,6 +140,8 @@ const ErrorReportSchema = new mongoose.Schema({
     attempts: Number,
     lastError: String,
     conflictReason: String,
+    // כמה פעמים אישור של השירות שנפסל בהתנגשות פרסום חזר לשירות אחרי איתור מחדש (worker.js, MAX_CONFLICT_RESUBMITS)
+    conflictResubmits: Number,
     commitSha: String,
     prNumber: Number,
     prUrl: String,

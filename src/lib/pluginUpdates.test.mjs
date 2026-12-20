@@ -169,3 +169,14 @@ test('תוסף שירות: אין הצעת עדכון ישירה — רק הפנ
   assert.equal(old.requiresServiceCheck, true)
   assert.equal(old.incompatible, undefined)
 })
+
+test('תוסף שהומר לשירות וטרם פורסם: מתנהג כתוסף רגיל (עדכון ישיר, בלי requiresServiceCheck)', () => {
+  const awaiting = { ...SAMPLE, hasService: true, isApproved: true, serviceState: { lastRegularVersion: '2.0.0' } }
+  const [r] = resolvePluginUpdates([awaiting], [{ uid: 'org.example.sample', installedVersion: '1.5.0' }], '0.9.97')
+  assert.equal(r.requiresServiceCheck, undefined)
+  assert.equal(r.hasUpdate, true)
+  // אחרי פרסום הגרסה הראשונה בתהליך השירות — שוב הפניה לחנות
+  const published = { ...awaiting, serviceState: { lastRegularVersion: '2.0.0', currentPluginReview: 'r1' } }
+  const [p] = resolvePluginUpdates([published], [{ uid: 'org.example.sample', installedVersion: '1.5.0' }], '0.9.97')
+  assert.equal(p.requiresServiceCheck, true)
+})

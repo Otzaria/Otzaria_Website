@@ -293,6 +293,8 @@ test('כפול עם מידע חדש: לא נפתח, והפענוח נכתב פע
   // בדיקה חוזרת (למשל אחרי תשובת המדווח) כותבת פענוח חדש; בדיקה חוזרת בלי מידע חדש — לא
   assert.equal(await requestRetriage(body.reportId, deps()), true);
   assert.equal((await AppReport.findOne({ reportId: body.reportId }).lean()).triage.commentOnLink, false);
+  assert.equal((await getTriageMaterial(body.reportId)).triage.linkedIssue, orig.body.issueNumber);
+  assert.equal((await AppReport.findOne({ reportId: body.reportId }).lean()).triage.linkedIssueRepo, 'Otzaria/otzaria');
   await applyTriageDecision(body.reportId, decision({ verdict: 'duplicate', summary: 'המדווח השיב.', linkIssue: orig.body.issueNumber, commentOnLink: true, runs: 2 }), deps());
   assert.equal(await requestRetriage(body.reportId, deps()), true);
   await applyTriageDecision(body.reportId, decision({ verdict: 'duplicate', linkIssue: orig.body.issueNumber, runs: 3 }), deps());
@@ -664,7 +666,7 @@ test('חומר הבדיקה: שדות, התכתבות וקבצים דרך הנת
   const m = await res.json();
   assert.equal(m.description, 'נתקע בגלילה');
   assert.equal(m.canContact, true);
-  assert.deepEqual(m.triage, { state: 'pending', runs: 1, lateDecidedAt: null });
+  assert.deepEqual(m.triage, { state: 'pending', runs: 1, lateDecidedAt: null, linkedIssue: null });
   assert.deepEqual(m.files, { errors: true, diagnostics: true, images: 0, minidump: false });
   assert.equal(JSON.stringify(m).includes('reporter@example.com'), false);
 
@@ -936,6 +938,59 @@ test('דיווח ידני: נבדק רק עם APP_REPORTS_TRIAGE_MANUAL; open מ
   assert.deepEqual(issue.assignees, []);
 });
 
+test('דיווח ידני עם התגית linker: משויך לאחראי על הקישורים', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const withManual = { ...config, triageManual: true, triageLabelAssignees: { linker: 'linker-owner' } };
+  const { body } = await post(report({ type: 'suggestion', trigger: 'manual', description: 'חסר קישור למפרש', signature: null }), { config: withManual });
+  const r = await applyTriageDecision(body.reportId, decision({
+    action: 'open', verdict: 'needs_human', confidence: 'medium', labels: ['linker', 'area:reader'],
+  }), deps({ config: withManual }));
+  assert.equal(r.status, 200);
+  const issue = gh.issues.get(r.body.issueNumber);
+  assert.ok(issue.labels.includes('linker'));
+  assert.deepEqual(issue.assignees, ['linker-owner']);
+});
+
+for (const [status, message] of [[403, 'API rate limit exceeded'], [422, 'Validation failed, or the endpoint has been spammed'], [429, 'Too many requests'], [502, 'Temporary failure']]) {
+  test(`שיוך לתגית: כשל זמני ${status} מושלם ב-cron`, async (t) => {
+    if (db.skip) return t.skip(db.skip);
+    const cfg = { ...config, triageManual: true };
+    const { body } = await post(report({ type: 'suggestion', trigger: 'manual', description: 'חסר קישור למפרש', signature: null }), { config: cfg });
+    const failAssign = (url, init) => String(url).endsWith('/assignees')
+      ? Promise.resolve(new Response(JSON.stringify({ message }), { status })) : fetchImpl(url, init);
+    const r = await applyTriageDecision(body.reportId, decision({ action: 'open', verdict: 'needs_human', labels: ['linker'] }), deps({ config: cfg, fetchImpl: failAssign }));
+    assert.equal((await AppReport.findOne({ reportId: body.reportId }).lean()).triage.followUp.status, 'pending');
+    await runAppReportsSync(deps({ config: cfg, now: new Date() }));
+    const doc = await AppReport.findOne({ reportId: body.reportId }).lean();
+    assert.equal(doc.triage.followUp.status, 'done');
+    assert.equal(doc.triage.followUp.error, null);
+    assert.deepEqual(gh.issues.get(r.body.issueNumber).assignees, ['Y-PLONI']);
+    assert.ok(gh.issues.get(r.body.issueNumber).labels.includes('linker'));
+  });
+}
+
+for (const [status, message] of [[422, 'Validation Failed'], [403, 'Resource not accessible by integration']]) {
+  test(`אחראי לתגית שנדחה מפורשות (${status}) אינו חוסם את התגיות ואינו נשלח שוב`, async (t) => {
+    if (db.skip) return t.skip(db.skip);
+    const cfg = { ...config, triageManual: true };
+    const { body } = await post(report({ type: 'suggestion', trigger: 'manual', description: 'חסר קישור למפרש', signature: null }), { config: cfg });
+    let attempts = 0;
+    const failAssign = (url, init) => {
+      if (!String(url).endsWith('/assignees')) return fetchImpl(url, init);
+      attempts += 1;
+      return Promise.resolve(new Response(JSON.stringify({ message }), { status }));
+    };
+    const r = await applyTriageDecision(body.reportId, decision({ action: 'open', verdict: 'needs_human', labels: ['linker'] }), deps({ config: cfg, fetchImpl: failAssign }));
+    assert.equal(r.status, 200);
+    await runAppReportsSync(deps({ config: cfg, fetchImpl: failAssign, now: new Date() }));
+    const doc = await AppReport.findOne({ reportId: body.reportId }).lean();
+    assert.ok(gh.issues.get(r.body.issueNumber).labels.includes('linker'));
+    assert.equal(doc.triage.followUp.status, 'done');
+    assert.match(doc.triage.followUp.error, new RegExp(`שיוך:.*${status}`));
+    assert.equal(attempts, 1);
+  });
+}
+
 test('decided: לא נפתח, מקושר להחלטה, ההסבר נשלח למדווח בלי מייל סגירה נוסף; תשובה מפעילה בדיקה חוזרת', async (t) => {
   if (db.skip) return t.skip(db.skip);
   // מדווח אחר: מייל הסגירה שלו על ההחלטה הקודמת לא שייך לבדיקה
@@ -1064,10 +1119,29 @@ test('הסבר בלי שאלות: מייל עדכון עם כתובת מענה',
   const { body } = await post(report());
   const r = await applyTriageDecision(body.reportId, decision({ verdict: 'external', reporterMessage: 'הבעיה נובעת מהמחשב.' }), deps());
   assert.equal(r.body.questionsSent, true);
-  assert.deepEqual([contactMails.length, contactMails[0].subject], [1, 'עדכון על הדיווח ששלחת']);
+  assert.deepEqual([contactMails.length, contactMails[0].subject], [1, `עדכון על הדיווח ששלחת: התוכנה לא הגיבה [${body.reportId}]`]);
   assert.match(contactMails[0].message, /הבעיה נובעת מהמחשב\./);
   assert.match(contactMails[0].replyTo, /^reply\+/);
 });
+
+for (const verdict of ['plugin_developer', 'needs_source']) {
+  test(`${verdict}: לא נפתח ושולח הסבר; בהחלטה מאוחרת נסגר כ-not planned`, async (t) => {
+    if (db.skip) return t.skip(db.skip);
+    const { body } = await post(report());
+    const r = await applyTriageDecision(body.reportId, decision({ verdict, reporterMessage: 'הסבר למדווח.' }), deps());
+    assert.deepEqual([r.status, r.body.state, r.body.issueNumber, r.body.questionsSent], [200, 'held', null, true]);
+    assert.equal(gh.issues.size, 0);
+
+    const other = await post(report({ description: 'דיווח אחר' }));
+    await AppReport.updateOne({ reportId: other.body.reportId }, { $set: { 'triage.deadline': new Date(Date.now() - 1000) } });
+    await sync(new Date());
+    const status = await getTriageStatus(other.body.reportId);
+    const late = await applyTriageDecision(other.body.reportId, decision({ verdict }), deps());
+    assert.equal(late.body.late, true);
+    const issue = gh.issues.get(status.issueNumber);
+    assert.deepEqual([issue.state, issue.state_reason], ['closed', 'not_planned']);
+  });
+}
 
 for (const [verdict, failMail] of [
   ['fixed', async () => ({ sent: false, error: 'SMTP temporary failure' })],
@@ -1103,7 +1177,7 @@ for (const [verdict, failMail] of [
     assert.equal(contactMails.length, 1);
     assert.match(contactMails[0].message, /הסבר על החלטת הצוות\./);
     if (questions.length) assert.match(contactMails[0].message, /יש מידע נוסף\?/);
-    else assert.equal(contactMails[0].subject, 'עדכון על הדיווח ששלחת');
+    else assert.equal(contactMails[0].subject, `עדכון על הדיווח ששלחת: התוכנה לא הגיבה [${body.reportId}]`);
     assert.equal(mails.filter((m) => m.to === 'reporter@example.com').length, 0);
     assert.equal(gh.comments.length, 0);
   });
@@ -1198,3 +1272,31 @@ for (const [status, message] of [[422, 'Validation Failed'], [403, 'Resource not
     assert.equal(attempts, 1);
   });
 }
+
+
+test('שני דיווחים עם אותה כותרת מקבלים נושאים נפרדים ותגובות נשמרות בדיווח המתאים', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const ids = [];
+  for (let i = 0; i < 2; i++) {
+    const { body } = await post(report({ signature: { exceptionType: 'AppHang', frames: [`app.so+${i}`] } }));
+    ids.push(body.reportId);
+    const result = await applyTriageDecision(body.reportId, decision({
+      verdict: 'ask_reporter', confidence: 'medium', questions: ['מה קרה?'], awaitingReply: true,
+    }), deps());
+    assert.equal(result.body.questionsSent, true);
+  }
+  assert.equal(contactMails.length, 2);
+  assert.notEqual(contactMails[0].subject, contactMails[1].subject);
+  assert.notEqual(contactMails[0].replyTo, contactMails[1].replyTo);
+  for (const [i, id] of ids.entries()) {
+    assert.equal(contactMails[i].subject, `שאלה קצרה על הדיווח ששלחת: התוכנה לא הגיבה [${id}]`);
+    const reply = await ingestInboundReply({
+      to: contactMails[i].replyTo, from: 'reporter@example.com', subject: `Re: ${contactMails[i].subject}`,
+      messageId: `<unique-${i}@x>`, text: `פרטים של דיווח ${i}`, headers: {}, attachments: 0,
+    }, { ...deps(), saveFile, deleteFile });
+    assert.equal(reply.body.status, 'stored');
+    const doc = await AppReport.findOne({ reportId: id }).lean();
+    assert.equal(doc.contactLog.filter((entry) => entry.direction === 'in').length, 1);
+    assert.equal(doc.contactLog.at(-1).message, `פרטים של דיווח ${i}`);
+  }
+});

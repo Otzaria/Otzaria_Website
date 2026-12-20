@@ -32,7 +32,7 @@ export async function deliverTriageQuestions(reportId, deps) {
   const questions = doc.triage.questions || [];
   // ההסבר למדווח על דיווח שלא נפתח: לבד, או לפני השאלות
   const note = doc.triage.state === 'held' ? doc.triage.reporterMessage || null : null;
-  const { subject, message } = questions.length ? triageQuestionsMail(questions, note) : triageMessageMail(note || '');
+  const { subject, message } = questions.length ? triageQuestionsMail(questions, note, doc.title, doc.reportId) : triageMessageMail(note || '', doc.title, doc.reportId);
   let sent = Boolean(doc.triage.questionsSentAt);
   let retry = false;
   let permanentFailure = false;
