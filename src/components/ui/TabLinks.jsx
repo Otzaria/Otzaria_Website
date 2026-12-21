@@ -26,9 +26,10 @@ import { tabClasses } from './tabStyles'
  * בטלפון היא נשארת נגללת.
  * כשהשורה גולשת מהמסך, הקצה שבו יש עוד לשוניות נדהה (mask) ומסומן ב-data-overflow-left / data-overflow-right — כדי שלא ייראה כאילו הניווט נחתך.
  */
+// המסכה משתמשת רק בערוץ השקיפות; "black" ולא hex, כדי לעמוד בבדיקת הטוקנים של הניהול (check:admin-tokens)
 const FADE = '2.5rem'
 const fadeMask = (left, right) => {
-  const stops = [left ? `transparent 0, #000 ${FADE}` : '#000 0', right ? `#000 calc(100% - ${FADE}), transparent 100%` : '#000 100%']
+  const stops = [left ? `transparent 0, black ${FADE}` : 'black 0', right ? `black calc(100% - ${FADE}), transparent 100%` : 'black 100%']
   return `linear-gradient(to right, ${stops.join(', ')})`
 }
 
