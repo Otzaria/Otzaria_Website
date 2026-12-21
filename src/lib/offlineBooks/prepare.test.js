@@ -37,3 +37,19 @@ test('a failed replacement scan discards only its staging cache and retains the 
   expect(remove.mock.calls[0][0]).not.toBe(previous.cacheName)
   expect(readRecord(key)).toEqual(previous)
 })
+test('bulk preparation quota exhaustion never publishes a ready record or deletes shared assets', async () => {
+  navigator.serviceWorker.register.mockResolvedValue({ active: { state: 'activated' } })
+  const pageCache = { put: vi.fn() }
+  const shared = { match: vi.fn(), put: vi.fn().mockRejectedValue(new DOMException('quota', 'QuotaExceededError')) }
+  const remove = vi.fn()
+  vi.stubGlobal('caches', { open: async name => name === 'otzaria-book-offline-static-v1' ? shared : pageCache, delete: remove })
+  vi.stubGlobal('fetch', vi.fn(async url => String(url).includes('/library/books/') ? {
+    ok: true, url: location.origin + '/library/books/book/1', headers: new Headers({ 'content-type': 'text/html' }),
+    text: async () => '<head><script src="/_next/static/chunks/editor.js"></script></head>',
+  } : new Response('script', { headers: { 'content-type': 'text/javascript' } })))
+  await expect(preparePage({ user: { id: 'u' }, bookPath: 'book', pageNumber: 1, book: { name: 'book' }, data: { contentVersion: 'v', content: '', thumbnail: '/uploads/1.png' } })).rejects.toThrow('quota')
+  expect(readRecord(key)).toBeNull()
+  expect(pageCache.put).not.toHaveBeenCalled()
+  expect(remove).toHaveBeenCalledTimes(1)
+  expect(remove).not.toHaveBeenCalledWith('otzaria-book-offline-static-v1')
+})
