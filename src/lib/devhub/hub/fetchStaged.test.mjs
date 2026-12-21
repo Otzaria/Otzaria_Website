@@ -178,3 +178,21 @@ test('buildReasons: אותן הודעות בשרת ובלקוח; more-failed מ�
   assert.equal(failed.partial, true)
   assert.equal(buildReasons({ ...base, ciDegraded: true }).partial, false, 'CI לא ידוע לא משנה את השלמות')
 })
+
+
+test('batch failure fallback respects the request concurrency limit', async () => {
+  let active = 0
+  let peak = 0
+  const repos = Array.from({ length: 20 }, (_, i) => `r${i}`)
+  const github = { graphql: async (query) => {
+    active += 1
+    peak = Math.max(peak, active)
+    await new Promise((resolve) => setTimeout(resolve, 2))
+    active -= 1
+    if (query.includes('r0:repository')) throw new Error('batch failed')
+    return { repository: { issues: { nodes: [], totalCount: 0, pageInfo: { hasNextPage: false } } } }
+  } }
+  const result = await fetchHubItems({ github, org: 'Otzaria', repos, descriptors: repos.map(desc), kind: 'issues', stage: STAGE_DEFAULTS.first, concurrency: 2 })
+  assert.equal(result.partial, false)
+  assert.ok(peak <= 2, `fallback peak ${peak} exceeded limit 2`)
+})
