@@ -54,3 +54,10 @@ test('פענוח ציבורי: ההגנות הקיימות נשמרות (מרק�
   assert.doesNotMatch(body, /!\[/);
   assert.equal(body.split('<!-- app-report-triage-report:').length, 2);
 });
+
+
+test('public note cannot ping users or embed external Markdown images', () => {
+  const body = comment({ note: 'ראו @user ![x](https://evil.example/p.png)' });
+  assert.match(body, /@\u200buser/);
+  assert.doesNotMatch(body, /!\[/);
+});

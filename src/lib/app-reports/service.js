@@ -376,6 +376,11 @@ export async function publishReport(reportId, deps) {
       } catch (err) {
         // הריפו או ה-issue אינם נגישים לכתיבה: לא מצרפים ולא תוקעים את הדיווח, ופותחים issue חדש
         if (!UNREACHABLE_STATUSES.includes(err?.status)) throw err;
+        // The transferred target let us bypass the competing publisher above. If writing there
+        // fails, keep the same wait rule as the normal create path instead of opening a duplicate.
+        if (racing) {
+          return await AppReport.findOneAndUpdate({ reportId }, { $set: { issueLeaseUntil: null } }, { returnDocument: 'after' }).lean();
+        }
         summaryPosted = false;
         plan = { action: 'create', previousIssueNumber: null };
       }

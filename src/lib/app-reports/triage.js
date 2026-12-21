@@ -4,7 +4,7 @@
  */
 import AppReport from '../../models/AppReport.js';
 import { GITHUB_BODY_LIMIT, buildLinkedReportComment, canAppendTriage, isCrashReport, isHangReport, sanitizeUserText } from './issue-text.js';
-import { redactPersonalData, REDACTION_PLACEHOLDER_RE } from './redact.js';
+import { REDACTION_PLACEHOLDER_RE } from './redact.js';
 import { resolveGithubToken } from '../github/botToken.js';
 import { DEFAULT_PRODUCT, getProduct, isProductKey, originProductOf, productOf } from './products.js';
 import { IssueMovedError } from './github.js';
@@ -97,7 +97,7 @@ export function triageComment(reportId, t) {
   // קישורים והפניות #123 נשארים בכוונה: הפענוח הוא Markdown שמפנה ל-PR-ים ול-issues.
   const summary = visiblePlaceholders(sanitizeUserText(String(t.summary || '').replace(BIDI_CONTROL_RE, '')))
     .replace(/!\[/g, '!\u200b[');
-  const note = t.note ? visiblePlaceholders(redactPersonalData(String(t.note).replace(BIDI_CONTROL_RE, ''))).replace(/<|>/g, '') : '';
+  const note = t.note ? visiblePlaceholders(sanitizeUserText(String(t.note).replace(BIDI_CONTROL_RE, ''))).replace(/<|>/g, '').replace(/!\[/g, '!\u200b[') : '';
   const footer = [`בדיקה אוטומטית · ${t.commentOnLink ? 'מידע חדש מדיווח נוסף · ' : ''}${VERDICT_HE[t.verdict] || t.verdict} · ודאות ${CONFIDENCE_HE[t.confidence] || t.confidence}`,
     note].filter(Boolean).join(' · ');
   const markers = t.commentOnLink ? `${reportMarker(reportId)}\n${linkMarker(reportId, t.runs)}` : reportMarker(reportId);

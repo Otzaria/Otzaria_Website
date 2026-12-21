@@ -10,7 +10,7 @@ import AppReport from '../../models/AppReport.js';
 import { startMongo } from '../corrections/testing/mongo.js';
 import { FakeGitHubRepos } from './testing/fake-github.js';
 import { handleAppReportPost } from './handler.js';
-import { runAppReportsSync } from './service.js';
+import { publishReport, runAppReportsSync } from './service.js';
 import { getAppReportsConfig } from './config.js';
 import { handleGithubWebhook } from './webhook.js';
 import { applyTriageDecision } from './triage-decision.js';
@@ -205,3 +205,34 @@ test('הדגל APP_REPORTS_ATTACH_TO_TRANSFERRED כבוי כברירת מחדל 
   assert.equal(getAppReportsConfig({ APP_REPORTS_ATTACH_TO_TRANSFERRED: '1' }).attachToTransferredIssues, true);
   assert.equal(getAppReportsConfig({ APP_REPORTS_ATTACH_TO_TRANSFERRED: ' TRUE ' }).attachToTransferredIssues, true);
 });
+
+for (const status of [403, 404]) {
+  test(`failed transferred write (${status}) still waits for the competing publisher before creating an issue`, async (t) => {
+    if (db.skip) return t.skip(db.skip);
+    const first = await reportInTransferredIssue();
+    const original = await find(first.reportId);
+    const pending = async (lease) => {
+      const reportId = newId();
+      const { _id, ...fields } = original;
+      await AppReport.create({ ...fields, reportId, issueNumber: null, issueRepo: null, issueNodeId: null,
+        issueUrl: null, issuePending: true, issueLeaseUntil: lease });
+      return reportId;
+    };
+    const racingId = await pending(new Date(Date.now() + 60_000));
+    const waitingId = await pending(null);
+    const deps = { config: withFlag, fetchImpl: hub.fetch, githubForRepo: () => ({
+      getIssue: async () => ({ state: 'open', number: 500 }),
+      createComment: async () => { throw Object.assign(new Error('unreachable'), { status }); },
+    }) };
+    await publishReport(waitingId, deps);
+    assert.equal(hub.repo(OTZ_REPO).issues.size, 0);
+    const waiting = await find(waitingId);
+    assert.equal(waiting.issuePending, true);
+    assert.equal(waiting.issueLeaseUntil, null);
+    // Once the competing lease is gone, the normal fallback can create the issue.
+    await AppReport.deleteOne({ reportId: racingId });
+    await publishReport(waitingId, deps);
+    assert.equal(hub.repo(OTZ_REPO).issues.size, 1);
+    assert.equal((await find(waitingId)).issuePending, false);
+  });
+}
