@@ -1,5 +1,5 @@
 // הגנות משותפות לכל מסלול שמריץ handleDevhubAction בשרת: הגבלת קצב למשתמש (מונה אחד משותף בין המסלולים, כך שאי אפשר
-// לעקוף את התקרה דרך /automation או /automation/rules), יומן פעולות, וראיית פיילוט להעברת דיווח אמיתי (נכשל סגור בלעדיה).
+// לעקוף את התקרה דרך /automation או /automation/rules), יומן פעולות.
 import connectDB from '@/lib/db'
 import { createMongoActionRateLimiter } from './rateLimit'
 
