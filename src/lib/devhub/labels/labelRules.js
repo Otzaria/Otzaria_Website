@@ -128,7 +128,9 @@ export const BOT_WRITTEN = Object.freeze(['from-app', 'from-forum', 'auto-report
  * @returns {{ name:string, known:boolean, family:string, meaning:string, role:string, sourceOfTruth:string, protected:boolean, consumers:string[], note?:string }}
  */
 export function classifyLabelFamily(name) {
-  const rule = LABEL_RULES[name] ?? PREFIX_RULES.find((p) => p.re.test(name))?.rule
+  const normalized = String(name ?? '').toLowerCase()
+  const key = Object.keys(LABEL_RULES).find((label) => label.toLowerCase() === normalized)
+  const rule = (key ? LABEL_RULES[key] : null) ?? PREFIX_RULES.find((p) => p.re.test(normalized))?.rule
   if (!rule) {
     // תווית שלא מוכרת (למשל חדשה שמתחזק יצר) מוגנת כברירת מחדל: לא נוגעים בה עד שמסווגים אותה ידנית
     return { name, known: false, family: 'unknown', meaning: 'unclassified', role: 'unreviewed', sourceOfTruth: 'label', protected: true, consumers: [], note: 'אין כלל: לבדוק צרכנים ולסווג ידנית לפני כל שימוש' }
@@ -136,7 +138,7 @@ export function classifyLabelFamily(name) {
   const m = MEANINGS[rule.meaning]
   return {
     name, known: true, family: m.family, meaning: rule.meaning, role: rule.role, sourceOfTruth: m.sourceOfTruth,
-    protected: rule.role === 'operational-untouchable' || EXPLICITLY_PROTECTED.includes(name) || BOT_WRITTEN.includes(name),
+    protected: rule.role === 'operational-untouchable' || EXPLICITLY_PROTECTED.includes(normalized) || BOT_WRITTEN.includes(normalized),
     consumers: [...rule.consumers], ...(rule.note && { note: rule.note }),
   }
 }
