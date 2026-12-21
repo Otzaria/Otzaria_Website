@@ -71,6 +71,11 @@ export async function runStatusEngine({ facts, store, env = process.env, writer 
   const runner = createIdempotentRunner({ store, ns: 'engine-idem' })
   const results = []
   for (const t of computed.transitions) {
+    const currentKill = await isKilled({ env, store })
+    if (currentKill.killed) {
+      await audit({ outcome: 'killed', reason: currentKill.reason })
+      return { ...base, outcome: 'killed', reason: currentKill.reason, results }
+    }
     const key = `transition:${facts.nodeId || facts.key}:${t.field}:${t.from ?? ''}->${t.to}:${computed.digest}`
     const r = await runner.run(key, { nodeId: facts.nodeId, t }, async () => {
       await recordOwnWrite(store, { nodeId: facts.nodeId || facts.key, field: t.field === 'native' ? 'nativeStatus' : 'projectStatus', value: t.to, transitionKey: key, now })
