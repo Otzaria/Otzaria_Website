@@ -45,6 +45,7 @@ jobs:
         run: |
           node node_modules/vitest/vitest.mjs run --reporter=json --outputFile=build/github-link-qa/vitest.json \
             src/app/api/user/github/route.test.js \
+            src/app/api/user/github/security.test.js \
             src/lib/githubLinkService.test.js \
             src/components/dashboard/GithubLinkSection.test.jsx
       - name: אימות שכל בדיקות Vitest בוצעו ללא דילוגים
