@@ -28,6 +28,11 @@ export function isDryRunForced(env = process.env) {
   return !off(env.DEVELOPER_HUB_ACTIONS_DRY_RUN)
 }
 
+/**
+ * A write token equal to the read token is ignored (dry-run only): reads must never run with write power,
+ * and one shared broad token would silently void the separation between them.
+ */
 export function actionsWriteToken(env = process.env) {
-  return (env.GITHUB_DEVHUB_ACTIONS_TOKEN || '').trim() || null
+  const token = (env.GITHUB_DEVHUB_ACTIONS_TOKEN || '').trim() || null
+  return token && token !== (env.GITHUB_DEVHUB_TOKEN || '').trim() ? token : null
 }
