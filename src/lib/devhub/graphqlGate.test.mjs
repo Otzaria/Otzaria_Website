@@ -25,6 +25,7 @@ const BLOCKED = {
   'אותיות גדולות': 'MUTATION { addStar(input:{starrableId:"x"}) { clientMutationId } }',
   'צמוד לסוגריים': 'query{viewer{login}}mutation{addStar(input:{starrableId:"x"}){clientMutationId}}',
   'אחרי מחרוזת עם גרשיים וסוגריים': 'query { search(query: "a\\" b # c", type: ISSUE) { issueCount } }\nmutation { addStar(input:{starrableId:"x"}) { clientMutationId } }',
+  'אחרי block string עם גרשיים משולשים escaped': String.raw`query Q { search(query: """a \""" b""", type: ISSUE) { issueCount } } mutation M { addStar(input:{starrableId:"x"}) { clientMutationId } }`,
   'אחרי BOM': '﻿mutation { addStar(input:{starrableId:"x"}) { clientMutationId } }',
 }
 
@@ -41,6 +42,7 @@ const ALLOWED = {
   'שאילתה אנונימית': '{ viewer { login } }',
   'המילה mutation בתוך הערה': '# this is not a mutation\nquery { viewer { login } }',
   'המילה mutation בתוך מחרוזת': 'query { search(query: "mutation in title", type: ISSUE) { issueCount } }',
+  'block string עם גרשיים משולשים escaped ומילת mutation בתוכו': String.raw`query Q { search(query: """a \""" mutation b""", type: ISSUE) { issueCount } }`,
   'שם שדה שמכיל את המילה': 'query { __schema { mutationType { name } } }',
 }
 
