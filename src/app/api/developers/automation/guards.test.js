@@ -1,0 +1,34 @@
+// POST /api/developers/automation: פעולת הכתיבה שעוברת דרך חבילת הפעולות (#330) חייבת לקבל את אותן הגנות כמו
+// POST /api/developers/actions — הגבלת קצב למשתמש, יומן פעולות וראיית פיילוט להעברה. בלי הגנות אלה אפשר לעקוף את
+// תקרת הבקשות דרך מסלול ה-automation.
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+
+const captured = vi.hoisted(() => ({ deps: null }))
+
+vi.mock('next-auth', () => ({ getServerSession: vi.fn(async () => ({ user: { id: 'u1' } })) }))
+vi.mock('@/app/api/auth/[...nextauth]/route', () => ({ authOptions: {} }))
+vi.mock('@/lib/db', () => ({ default: async () => ({ connection: { collection: () => ({}) } }) }))
+vi.mock('@/models/User', () => ({ default: { findById: () => ({ select: () => ({ lean: async () => ({ role: 'developer' }) }) }) } }))
+vi.mock('@/lib/devhub/automation/handler', () => ({
+  handleAutomationRequest: async (_req, deps) => { await deps.runAction({ op: 'noop' }); return { status: 200, body: { ok: true } } },
+}))
+vi.mock('@/lib/devhubActions/handler', () => ({
+  handleDevhubAction: async (_req, deps) => { captured.deps = deps; return { status: 200, body: { ok: true } } },
+}))
+
+import { POST } from './route'
+
+const ENVS = { DEVELOPER_HUB_ENABLED: '1', DEVELOPER_HUB_AUTOMATION_ENABLED: '1', DEVELOPER_HUB_AUTOMATION_TAKE: '1', GITHUB_DEVHUB_TOKEN: 'read-token-for-test' }
+
+describe('POST /api/developers/automation — הגנות פעולת הכתיבה', () => {
+  beforeEach(() => { captured.deps = null; Object.assign(process.env, ENVS) })
+  afterEach(() => { for (const k of Object.keys(ENVS)) delete process.env[k] })
+
+  test('handleDevhubAction מקבל הגבלת קצב, יומן וראיית פיילוט', async () => {
+    const res = await POST(new Request('https://otzaria.org/api/developers/automation', { method: 'POST', headers: { origin: 'https://otzaria.org' }, body: JSON.stringify({ op: 'take' }) }))
+    expect(res.status).toBe(200)
+    expect(typeof captured.deps.rateLimit).toBe('function')
+    expect(typeof captured.deps.audit?.write).toBe('function')
+    expect(typeof captured.deps.transferPilot?.load).toBe('function')
+  })
+})
