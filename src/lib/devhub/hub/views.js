@@ -1,6 +1,6 @@
 /**
- * העדפות אישיות של מרכז העבודה — רק של הצופה, ורק בדפדפן שלו (localStorage לפי משתמש): צפיפות, עמודות, קבוצות מאגרים
- * אישיות, מועדפים ותצוגות שמורות. טהור. אין כאן שום נתון מ-GitHub ואין מסד משימות — רק הגדרות תצוגה.
+ * העדפות אישיות של מרכז העבודה — רק של הצופה: צפיפות, עמודות, קבוצות מאגרים אישיות, מועדפים, תצוגות שמורות, מסך ראשי וברירת מחדל
+ * לכל סוג. נשמרות בחשבון האתר (prefsRoute.js, עם rev ו-409) ובדפדפן (localStorage לפי משתמש) כגיבוי ולמצב לא מקוון. טהור. אין כאן שום נתון מ-GitHub ואין מסד משימות — רק הגדרות תצוגה.
  *
  * הקלט מ-localStorage נחשב לא אמין: parsePrefs מנרמל כל שדה, זורק מה שזר, ומחזיר ברירת מחדל על JSON שבור. מאגר פרטי
  * שנשמר בקבוצה / בתצוגה מסונן בזמן השימוש (resolveScope מול מה שהצופה רואה) ולא נחשף לאחר.
@@ -13,12 +13,18 @@ import { normalizeSort } from './sorting.js'
 export const PREFS_VERSION = 1
 export const PREFS_LIMITS = Object.freeze({ bytes: 200_000, views: 20, nameLength: 60 })
 export const DENSITIES = Object.freeze(['dense', 'expanded'])
+/** המסך הראשי המועדף של מרכז העבודה (hub = דף הבית). מזהה בלבד — לא נתיב: הנתיב נגזר ב-hubHomePath */
+export const HUB_HOMES = Object.freeze(['hub', 'issues', 'prs', 'mine', 'free-tasks'])
+const HOME_PATHS = Object.freeze({ hub: '/library/developers/hub', issues: '/library/developers/issues', prs: '/library/developers/prs', mine: '/library/developers/mine', 'free-tasks': '/library/developers/free-tasks' })
+export const hubHomePath = (home) => HOME_PATHS[HUB_HOMES.includes(home) ? home : 'hub']
 const ID = /^[A-Za-z0-9_-]{1,40}$/
 
 export function defaultPrefs() {
   return {
     v: PREFS_VERSION,
     density: 'dense',
+    home: 'hub',
+    defaults: { issues: null, prs: null },
     columns: { issues: defaultColumns('issues'), prs: defaultColumns('prs') },
     groups: [],
     favorites: [],
@@ -47,7 +53,10 @@ function sanitizeViews(raw) {
   return out
 }
 
-/** @param {string|object|null|undefined} input  מחרוזת JSON (מ-localStorage) או אובייקט */
+/** ברירת מחדל לסוג (מאגרים + מסננים + מיון), או null */
+const sanitizeDefault = (raw) => (raw && typeof raw === 'object' && !Array.isArray(raw) ? normalizeViewState(raw) : null)
+
+/** @param {string|object|null|undefined} input  מחרוזת JSON (מ-localStorage / מהשרת) או אובייקט */
 export function parsePrefs(input) {
   let raw = input
   if (typeof input === 'string') {
@@ -63,6 +72,8 @@ export function parsePrefs(input) {
   return {
     v: PREFS_VERSION,
     density: DENSITIES.includes(raw.density) ? raw.density : 'dense',
+    home: HUB_HOMES.includes(raw.home) ? raw.home : 'hub',
+    defaults: { issues: sanitizeDefault(raw.defaults?.issues), prs: sanitizeDefault(raw.defaults?.prs) },
     columns: { issues: normalizeColumns('issues', raw.columns?.issues), prs: normalizeColumns('prs', raw.columns?.prs) },
     groups: sanitizeGroups(raw.groups),
     favorites,

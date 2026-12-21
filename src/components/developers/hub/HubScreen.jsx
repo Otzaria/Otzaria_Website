@@ -43,7 +43,7 @@ export default function HubScreen({ kind, descriptors, items: serverItems, parti
   const router = useRouter()
   const pathname = usePathname()
   const [pending, startTransition] = useTransition()
-  const { prefs, update, ready } = useHubPrefs(userId)
+  const { prefs, update, settled, sync } = useHubPrefs(userId)
   const [state, setState] = useState(initialState)
   const [activeViewId, setActiveViewId] = useState(null)
   const [limit, setLimit] = useState(PAGE_SIZE)
@@ -63,14 +63,21 @@ export default function HubScreen({ kind, descriptors, items: serverItems, parti
   const liveItems = useMemo(() => (applied.base === serverItems ? items.map((i) => applied.map[i.key] ?? i) : items), [items, serverItems, applied])
   const milestonesByRepo = useMemo(() => milestoneOptionsByRepo(items), [items])
 
-  // צפיפות מההעדפות האישיות, אלא אם הכתובת קבעה אחרת
-  const densityApplied = useRef(false)
+  // צפיפות וברירת המחדל האישית של הסוג (מאגרים + מסננים + מיון) מההעדפות בחשבון, אחרי שהן נטענו (settled) ורק פעם אחת, ורק אם הכתובת לא
+  // קבעה אחרת. ההעדפות הן הגדרות תצוגה בלבד: מאגר פרטי שנשמר בהן מסונן מחדש מול מה שהשרת שלח לצופה (resolveScope), ולכן אינו נחשף.
+  const prefsApplied = useRef(false)
   useEffect(() => {
-    if (!ready || densityApplied.current) return
-    densityApplied.current = true
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- העדפה מ-localStorage, שנטענת רק אחרי ה-hydration
-    if (!new URLSearchParams(window.location.search).has('density') && prefs.density !== state.density) setState((s) => ({ ...s, density: prefs.density }))
-  }, [ready, prefs.density, state.density])
+    if (!settled || prefsApplied.current) return
+    prefsApplied.current = true
+    const params = new URLSearchParams(window.location.search)
+    const fromUrl = [...params.keys()].filter((k) => k !== 'tab')
+    const saved = prefs.defaults[kind]
+    setState((s) => ({
+      ...s,
+      ...(!params.has('density') && prefs.density !== s.density ? { density: prefs.density } : {}),
+      ...(saved && !fromUrl.length && !mineTab ? { scope: saved.scope, filters: saved.filters, sort: saved.sort } : {}),
+    }))
+  }, [settled, prefs.density, prefs.defaults, kind, mineTab])
 
   const predicate = useMemo(() => (tab ? tabPredicate(kind, tab, viewerLogin) : null), [kind, tab, viewerLogin])
   const model = useMemo(() => buildScreenModel({ items: liveItems, descriptors, state, prefs, viewerLogin, predicate }), [liveItems, descriptors, state, prefs, viewerLogin, predicate])
@@ -112,6 +119,9 @@ export default function HubScreen({ kind, descriptors, items: serverItems, parti
   const patch = useCallback((next) => { setState((s) => ({ ...s, ...next })); setLimit(PAGE_SIZE) }, [])
   const setDensity = (density) => { patch({ density }); update((p) => ({ ...p, density })) }
   const views = prefs.views[kind]
+  const defaultView = prefs.defaults[kind]
+  const saveDefault = () => update((p) => ({ ...p, defaults: { ...p.defaults, [kind]: { scope: state.scope, filters: state.filters, sort: state.sort } } }))
+  const clearDefault = () => update((p) => ({ ...p, defaults: { ...p.defaults, [kind]: null } }))
 
   const saveView = (name) => {
     const next = upsertView(views, { id: activeViewId, name, state: { scope: state.scope, filters: state.filters, sort: state.sort } })
@@ -171,7 +181,9 @@ export default function HubScreen({ kind, descriptors, items: serverItems, parti
       <HubFilterBar kind={kind} filters={state.filters} onChange={(filters) => { setActiveViewId(null); patch({ filters }) }} facets={model.facets} viewerLogin={viewerLogin} />
       <HubToolbar kind={kind} sort={state.sort} onSortChange={(sort) => patch({ sort })} density={state.density} onDensityChange={setDensity}
         columns={prefs.columns[kind]} onColumnsChange={(c) => update((p) => ({ ...p, columns: { ...p.columns, [kind]: c } }))}
-        views={views} activeViewId={activeViewId} onApplyView={applyView} onSaveView={saveView} onDeleteView={deleteView} />
+        views={views} activeViewId={activeViewId} onApplyView={applyView} onSaveView={saveView} onDeleteView={deleteView}
+        home={prefs.home} onHomeChange={(home) => update((p) => ({ ...p, home }))} hasDefault={Boolean(defaultView)} canSaveDefault={!mineTab}
+        onSaveDefault={saveDefault} onClearDefault={clearDefault} sync={sync} />
 
       <p className="text-body-sm text-on-surface-variant" role="status">
         {pending || stale ? 'טוען מחדש מ-GitHub…' : `מוצגים ${shown.length} מתוך ${model.counts.shown} ${nouns.plural} (מתוך ${model.counts.total} בבחירת המאגרים)${loading ? ' · עוד פריטים נטענים ברקע' : ''}`}
