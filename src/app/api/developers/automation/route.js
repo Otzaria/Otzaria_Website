@@ -7,14 +7,16 @@ import connectDB from '@/lib/db'
 import User from '@/models/User'
 import { checkSameOrigin, readJson } from '@/lib/corrections/http'
 import { getDevhubGithubConfig } from '@/lib/devhub/flags'
-import { getDevhubGithub } from '@/lib/devhub/github'
+import { invalidateDevhubCache, getDevhubGithub } from '@/lib/devhub/github'
 import { getViewerGithubIdentity } from '@/lib/devhub/identity'
+import { createRepoAccess } from '@/lib/devhub/visibility'
 import { isAutomationFeatureEnabled } from '@/lib/devhub/automation/flags'
 import { handleAutomationRequest } from '@/lib/devhub/automation/handler'
 import { createMongoStore } from '@/lib/devhub/automation/store'
 import { actionsWriteToken } from '@/lib/devhubActions/flags'
 import { createActionsGithub } from '@/lib/devhubActions/github'
 import { handleDevhubAction } from '@/lib/devhubActions/handler'
+import { shouldInvalidateAfterAction } from '@/lib/devhubActions/invalidation'
 import { createMongoIdempotencyStore } from '@/lib/devhubActions/idempotency'
 import { createReportStore } from '@/lib/devhubActions/reportStore'
 import { actionAudit, actionRateLimit } from '@/lib/devhubActions/serverDeps'
@@ -53,8 +55,13 @@ export async function POST(request) {
     const result = await handleAutomationRequest({ request, body }, {
       ...sessionDeps,
       github,
+      canSeeRepo: (repo, identity) => createRepoAccess({ github: getDevhubGithub(config), org: config.org, login: identity.login }).canSee(repo),
       store,
-      runAction: (actionBody) => handleDevhubAction({ request, body: actionBody }, { ...sessionDeps, github, reports, idempotency, rateLimit: actionRateLimit, audit: actionAudit, transferPilot: actionTransferPilot }),
+      runAction: async (actionBody) => {
+        const actionResult = await handleDevhubAction({ request, body: actionBody }, { ...sessionDeps, github, reports, idempotency, rateLimit: actionRateLimit, audit: actionAudit })
+        if (shouldInvalidateAfterAction(actionResult)) invalidateDevhubCache()
+        return actionResult
+      },
     })
     return json(result.body, result.status)
   } catch {

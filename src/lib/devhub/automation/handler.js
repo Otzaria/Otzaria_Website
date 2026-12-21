@@ -60,6 +60,8 @@ export async function handleAutomationRequest({ request, body }, deps) {
   if (!deps.github) return fail(503, 'not_configured', MESSAGES.not_configured)
   const identity = await deps.getIdentity(session.user)
   if (!identity?.login) return fail(403, 'github_not_linked', MESSAGES.github_not_linked)
+  // The service token can read private repositories. Check visibility before claims expose their state.
+  if (deps.canSeeRepo && !await deps.canSeeRepo(body.repo, identity)) return fail(403, 'forbidden', 'אין לכם הרשאה לפעולה הזו במאגר.')
   const user = await deps.loadUser(session.user)
   const actor = { login: identity.login, userId: String(session.user.id), siteRole: Boolean(user && hasAppReportsAccess(user)) }
   const dryRun = isAutomationDryRun(env) || body.dryRun === true
