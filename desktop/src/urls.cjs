@@ -39,6 +39,14 @@ function classifyUrl(raw, origin) {
   return 'blocked'
 }
 
+/**
+ * האם הכתובת שייכת לאתר. Electron מעביר לבדיקת ההרשאות כתובת עם / בסוף
+ * (https://otzaria.org/), ולכן משווים origin ולא מחרוזות.
+ */
+function isSameOrigin(value, origin) {
+  try { return new URL(value).origin === origin } catch { return false }
+}
+
 // שגיאות רשת של Chromium שבהן מציגים את מסך "אין חיבור" המקומי (אם גם ה-Service Worker לא עזר)
 const NETWORK_ERRORS = new Set([-2, -7, -21, -100, -101, -102, -104, -105, -106, -109, -118, -130, -137])
 const isNetworkFailure = code => NETWORK_ERRORS.has(code)
@@ -49,4 +57,4 @@ function chromeUserAgent(userAgent) {
   return userAgent.replace(/\s(?:Electron|otzaria-?book-?editor)\/\S+/gi, '')
 }
 
-module.exports = { DEFAULT_ORIGIN, WORKSPACE_PATH, normalizeOrigin, resolveOrigin, workspaceUrl, classifyUrl, isNetworkFailure, chromeUserAgent }
+module.exports = { DEFAULT_ORIGIN, WORKSPACE_PATH, normalizeOrigin, resolveOrigin, workspaceUrl, classifyUrl, isSameOrigin, isNetworkFailure, chromeUserAgent }

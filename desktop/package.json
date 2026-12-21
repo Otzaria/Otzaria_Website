@@ -1,7 +1,7 @@
 {
   "name": "otzaria-book-editor",
   "productName": "Otzaria Book Editor",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "עורך הספרים של אוצריא לשולחן העבודה — עריכה מקומית וסנכרון של העמודים שלך",
   "author": "Otzaria",
   "homepage": "https://otzaria.org",
@@ -70,6 +70,8 @@
         }
       ],
       "category": "public.app-category.productivity",
+      "identity": "-",
+      "hardenedRuntime": false,
       "icon": "build/icon.png"
     },
     "linux": {

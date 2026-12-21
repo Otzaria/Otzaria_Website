@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
-const { resolveOrigin, workspaceUrl, classifyUrl, isNetworkFailure, chromeUserAgent } = require('../src/urls.cjs')
+const { resolveOrigin, workspaceUrl, classifyUrl, isSameOrigin, isNetworkFailure, chromeUserAgent } = require('../src/urls.cjs')
 
 test('resolveOrigin: flag, then env, then the official site', () => {
   assert.equal(resolveOrigin([], {}), 'https://otzaria.org')
@@ -44,4 +44,14 @@ test('chromeUserAgent strips the Electron and app tokens', () => {
   assert.equal(chromeUserAgent(ua), 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36')
   const productUa = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) OtzariaBookEditor/1.0.0 Chrome/156.0.0.0 Electron/45.7.0 Safari/537.36'
   assert.equal(chromeUserAgent(productUa), 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36')
+})
+
+test('isSameOrigin accepts the trailing slash Electron passes to permission checks, and nothing else', () => {
+  const origin = 'https://otzaria.org'
+  assert.equal(isSameOrigin('https://otzaria.org/', origin), true)
+  assert.equal(isSameOrigin('https://otzaria.org/library/books/x/1', origin), true)
+  assert.equal(isSameOrigin('https://otzaria.org.evil.example/', origin), false)
+  assert.equal(isSameOrigin('http://otzaria.org/', origin), false)
+  assert.equal(isSameOrigin('', origin), false)
+  assert.equal(isSameOrigin(undefined, origin), false)
 })
