@@ -10,6 +10,7 @@ import {
     buildStaleReminderHtml,
     formatPluginReportType,
     isWebPluginReport,
+    renderPluginReportImagesBlock,
 } from '@/lib/email-templates';
 import { REPLY_ABOVE_MARKER } from '@/lib/app-reports/inbound';
 import { hebrewDays, PAGE_RELEASE_AFTER_DAYS, PAGE_REMIND_AFTER_DAYS } from '@/lib/pageClaimPolicy';
@@ -496,6 +497,12 @@ export async function sendPluginReportNotification(reportData) {
                         אין להשיב למייל זה
                     </div>`;
 
+        const imagesBlock = renderPluginReportImagesBlock({
+            baseUrl: process.env.NEXTAUTH_URL,
+            reportId: reportData.reportId,
+            images: reportData.images || []
+        });
+
         const pluginLinkBlock = pluginUrl
             ? `<div style="margin: 30px 0; text-align: center;">
                         <a href="${pluginUrl}" style="background-color: #d4a373; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 16px;">
@@ -532,6 +539,7 @@ export async function sendPluginReportNotification(reportData) {
                         <p style="margin: 0 0 8px 0;"><strong>תוכן הדיווח:</strong></p>
                         <p style="margin: 0; white-space: pre-wrap; line-height: 1.7;">${safeDetails}</p>
                     </div>
+                    ${imagesBlock}
                     ${pluginLinkBlock}
                     <p style="color: #666; font-size: 14px; line-height: 1.8; margin-top: 20px;">
                         ${sourceFooter}${reporterEmail ? '' : '<br><strong>זהו מייל אוטומטי — אין להשיב למייל זה.</strong>'}
