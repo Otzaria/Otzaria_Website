@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { trainingAlignmentFailures, trainingCancellable, trainingRequest, trainingResultProblem } from './modelTraining.pure.js';
+import { trainingAlignmentFailures, trainingCancellable, trainingRequest, trainingResultProblem, trainingStoppedBeforeRun } from './modelTraining.pure.js';
 import { validateResult } from './localResultValidate.js';
 import { toEnvelope } from './localEnvelope.js';
 import { parseJobFileName, fileDecision } from './localCleanup.pure.js';
@@ -76,6 +76,26 @@ test('ביטול אימון מהאתר: רק בהכנה, בתור או בהמת�
     job('cancelled', null, { active: false }), job('completed', null, { active: false }),
     job('queued', null, { decision: 'apply' }), job('queued', null, { taskType: 'ocr' }), job('queued', null, { method: 'gemini' }), null])
     assert.equal(trainingCancellable(no), false, JSON.stringify(no));
+});
+
+test('ביטול אימון שהתחנה עצרה: רק מסיבה שמשמעותה שהאימון לא רץ, ולא בשלב שמירת/הפעלת המודל החדש', () => {
+  const job = (workerMessage, progressPhase = '') => ({ taskType: 'training', method: 'local', trainingWorkStarted: false, active: true, decision: null,
+    status: 'needs_attention', workerMessage, progressPhase });
+  for (const ok of [
+    job('pipeline_misconfigured: the OCR pipeline on the worker is not installed or configured correctly'),
+    job('pipeline_misconfigured'), job('device_missing: the required AMD GPU is not available to the worker', 'waiting_gpu'),
+    job('input_unavailable: x', 'snapshot_before'), job('input_hash_mismatch: x', 'training'),
+  ]) {
+    assert.equal(trainingCancellable(ok), true, JSON.stringify(ok));
+    assert.equal(trainingStoppedBeforeRun(ok), true);
+  }
+  for (const no of [
+    job('pipeline_misconfigured: x', 'activate'), job('pipeline_misconfigured: x', 'publish_after'),
+    job('delivery_rejected: x'), job('result_conflict: x'), job('output_missing: x'), job('manifest_conflict: x'),
+    job('crash_loop: x'), job('unknown'), job(''), job(undefined),
+    job('pipeline_misconfigured_extra: x'), job('xpipeline_misconfigured: x'),
+    { ...job('pipeline_misconfigured: x'), decision: 'apply' }, { ...job('pipeline_misconfigured: x'), status: 'running' },
+  ]) assert.equal(trainingCancellable(no), false, JSON.stringify(no));
 });
 
 test('training cancellation fails closed after recorded work or for legacy jobs without history', () => {

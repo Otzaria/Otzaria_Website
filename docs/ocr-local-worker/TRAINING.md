@@ -50,7 +50,11 @@ rightColumn ואחריו leftColumn, ומסיר תגי עיצוב. קובצי מ
 
 **ביטול אימון שעוד לא התחיל.** `POST /api/admin/model-training/{id}/cancel` (אותה הרשאת מנהל OCR) מבטל אימון רק
 כל עוד התחנה לא עשתה בו דבר: `preparing`, `queued` (בלי שלב, או `waiting_gpu`), או `running`/`paused_runner` בשלב
-`waiting_gpu` (ממתין לכרטיס). התנאי הוא עדכון מותנה אחד (`TRAINING_CANCELLABLE_QUERY` ב-`modelTraining.pure.js`), ולכן
+`waiting_gpu` (ממתין לכרטיס), או `needs_attention` כשהתחנה עצרה מסיבה שמשמעותה שהאימון לא רץ בכלל
+(`TRAINING_NOT_RUN_REASONS`: `pipeline_misconfigured`, `device_missing`, `input_unavailable`, `input_hash_mismatch`), וכל עוד
+לא נרשם שלב `publish_after`/`activate`. הסיבה היא התנאי ולא השלב, כי כל דיווח דורס את `progressPhase`. סיבות אחרות
+(תוצאה שנדחתה, התנגשות, קובץ תוצאה) אומרות שייתכן שכבר נוצר והופעל מודל בתחנה, ולכן הן מחזירות 409. בלוח האימון
+סיבת העצירה מוצגת בעברית (`WorkerAttentionNotice`, בלי הפעולות המוצעות של לוח ה-OCR), עם הנחיה שמתאימה לאימון. התנאי הוא עדכון מותנה אחד (`TRAINING_CANCELLABLE_QUERY` ב-`modelTraining.pure.js`), ולכן
 אם דיווח התחנה שמקדם את השלב נשמר ראשון, הביטול נדחה; אם הביטול נשמר ראשון, הדיווח אינו פותח את העבודה מחדש. הסגירה זהה לביטול OCR מקומי (`cancelLocalJob`):
 `cancelled`, `active:false`, `decision:'cancel'`, `cancelRequested:true`. התחנה רואה `siteState=cancelled`, ותוצאה
 שתגיע בכל זאת מקבלת `ack=cancelled` בלי שדבר נכתב. מהשלב `snapshot_before` ואילך מוחזר `409 already_started`,

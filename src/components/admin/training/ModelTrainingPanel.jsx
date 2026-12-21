@@ -5,6 +5,7 @@ import Button from '@/components/ui/Button'
 import { requestJson } from '@/components/admin/list/adminRequest'
 import { CHECKBOX, FIELD_LABEL } from '@/components/ui/fieldStyles'
 import { useConfirm } from '@/components/ui/ConfirmDialog'
+import TrainingAttention from './TrainingAttention'
 
 const labels = { preparing: 'מכין את חמשת העמודים', queued: 'ממתין לאימון', running: 'אימון בתהליך',
   paused_runner: 'מושהה בזמן עבודת תחנה אחרת', pausing: 'ממתין לעצירה בטוחה', delivery_pending: 'שולח סיכום',
@@ -58,10 +59,13 @@ export default function ModelTrainingPanel({ book = null, canRunBookOcr = false 
     } catch (e) { setError(e.message) }
     finally { setBusy(false) }
   }
-  // ביטול אפשרי רק כל עוד האימון לא התחיל בתחנה (השרת מחליט, j.cancellable רק מציג את הכפתור)
+  // ביטול אפשרי רק כל עוד האימון לא רץ בתחנה (השרת מחליט, j.cancellable רק מציג את הכפתור)
   const cancel = async job => {
-    const ok = await confirm({ title: 'לבטל את האימון?', body: 'האימון עוד לא התחיל, ולכן שום דבר לא ישתנה במודל הספר. אפשר לשלוח בקשת אימון חדשה אחר כך.',
-      confirmLabel: 'בטל את האימון', cancelLabel: 'השאר בתור', tone: 'danger' })
+    const stopped = job.status === 'needs_attention'
+    const ok = await confirm({ title: 'לבטל את האימון?',
+      body: stopped ? 'התחנה עצרה את האימון לפני שרץ, ולכן שום דבר לא ישתנה במודל הספר. הביטול משחרר את הספר לבקשת אימון חדשה.'
+        : 'האימון עוד לא התחיל, ולכן שום דבר לא ישתנה במודל הספר. אפשר לשלוח בקשת אימון חדשה אחר כך.',
+      confirmLabel: 'בטל את האימון', cancelLabel: stopped ? 'אל תבטל' : 'השאר בתור', tone: 'danger' })
     if (!ok) return
     setBusy(true); setError(''); setNote('')
     try {
@@ -100,8 +104,8 @@ export default function ModelTrainingPanel({ book = null, canRunBookOcr = false 
       {j.active && phases[j.phase] && <p>{phases[j.phase]}</p>}
       {j.sourcePdfPages != null && <p>{sourceImagesLabel(j.sourcePdfPages, j.pages)}</p>}
       {j.status === 'preparing' && <Button variant="text" onClick={() => post({ bookId: j.bookId, requestId: j.requestId, script: j.script, epochs: j.epochs, ...j.selection })} disabled={busy}>המשך הכנת חומר האימון</Button>}
+      {j.status === 'needs_attention' ? <TrainingAttention job={j} /> : j.message && <p>{j.message}</p>}{j.error && <p>{j.error}</p>}
       {j.cancellable && <Button variant="text" onClick={() => cancel(j)} disabled={busy}>בטל את האימון</Button>}
-      {j.message && <p>{j.message}</p>}{j.error && <p>{j.error}</p>}
       {j.alignmentFailures?.length > 0 && <ul aria-label="עמודים שלא התאימו לאימון" className="list-disc ps-5">
         {j.alignmentFailures.map(failure => <li key={failure.pageNumber}>עמוד {failure.pageNumber} — {alignmentFailureText(failure)}</li>)}
       </ul>}

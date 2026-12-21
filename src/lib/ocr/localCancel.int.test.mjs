@@ -239,7 +239,9 @@ test('סיבה לא חוקית נדחית לפני כל כתיבה', async (t) =
 test('cancelQueuedTraining: אימון בתור או בהמתנה לכרטיס נסגר מיד ומשחרר את הספר', async (t) => {
   if (db.skip) return t.skip(db.skip);
   const now = new Date('2026-12-21T10:00:00Z');
-  for (const extra of [{ status: 'queued' }, { status: 'running', progressPhase: 'waiting_gpu' }, { status: 'paused_runner', progressPhase: 'waiting_gpu' }]) {
+  for (const extra of [{ status: 'queued' }, { status: 'running', progressPhase: 'waiting_gpu' }, { status: 'paused_runner', progressPhase: 'waiting_gpu' },
+    { status: 'needs_attention', workerMessage: 'pipeline_misconfigured: the OCR pipeline on the worker is not installed or configured correctly' },
+    { status: 'needs_attention', workerMessage: 'device_missing', progressPhase: 'training' }]) {
     const job = await localJob(oid(), { taskType: 'training', ...extra });
     assert.deepEqual(await cancelQueuedTraining(job._id, { reason: 'admin', byName: 'מנהל OCR', now }), { ok: true });
     const after = await raw(job._id);
@@ -255,7 +257,9 @@ test('cancelQueuedTraining: אימון בתור או בהמתנה לכרטיס �
 test('cancelQueuedTraining: אימון שהתחנה כבר התחילה בו → already_started ושום דבר לא משתנה', async (t) => {
   if (db.skip) return t.skip(db.skip);
   for (const extra of [{ status: 'running', progressPhase: 'training' }, { status: 'running', progressPhase: 'snapshot_before' },
-    { status: 'paused_runner', progressPhase: 'training' }, { status: 'delivery_pending' }, { status: 'queued', decision: 'apply' }]) {
+    { status: 'paused_runner', progressPhase: 'training' }, { status: 'delivery_pending' }, { status: 'queued', decision: 'apply' },
+    { status: 'needs_attention', workerMessage: 'delivery_rejected: x' }, { status: 'needs_attention', workerMessage: '' },
+    { status: 'needs_attention', workerMessage: 'pipeline_misconfigured: x', progressPhase: 'activate' }]) {
     const job = await localJob(oid(), { taskType: 'training', ...extra });
     assert.deepEqual(await cancelQueuedTraining(job._id), { ok: false, code: 'already_started' });
     const after = await raw(job._id);

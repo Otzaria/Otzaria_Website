@@ -31,6 +31,13 @@ describe('WorkerAttentionNotice', () => {
     expect(original).toHaveAttribute('dir', 'ltr')
   })
 
+  it('showAction=false: התווית וההודעה המקורית בלי הפעולה המוצעת', () => {
+    render(<WorkerAttentionNotice message={MANIFEST_CONFLICT} showAction={false} />)
+    expect(screen.getByRole('alert')).toHaveTextContent('האתר שלח לעבודה נתונים שונים מהמקוריים')
+    expect(screen.getByRole('alert')).not.toHaveTextContent('בטלו אותה כאן')
+    expect(screen.getByText(MANIFEST_CONFLICT)).toBeInTheDocument()
+  })
+
   it('delivery_rejected: תווית עברית והפניה ל-retry-delivery', () => {
     render(<WorkerAttentionNotice message={DELIVERY_REJECTED} />)
     expect(screen.getByRole('alert')).toHaveTextContent('האתר דחה את התוצאה; היא שמורה במחשב המעבד')

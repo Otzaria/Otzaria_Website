@@ -151,3 +151,24 @@ it('shows the server explanation when the station already started the training',
   fireEvent.click(dialogButtons.find(b => b.hasAttribute('data-confirm')))
   expect(await screen.findByRole('alert')).toHaveTextContent('אפשר לעצור אותו רק בתחנת האימון')
 })
+
+it('explains in Hebrew why the station stopped the training, and offers cancel only when the server allows it', async () => {
+  const message = 'pipeline_misconfigured: the OCR pipeline on the worker is not installed or configured correctly'
+  const jobs = [
+    { id: 'c'.repeat(24), status: 'needs_attention', active: true, cancellable: true, message, script: 'rashi', bookId: book.id },
+    { id: 'd'.repeat(24), status: 'needs_attention', active: true, cancellable: false, message: 'manifest_conflict: x', script: 'rashi', bookId: book.id },
+  ]
+  m.fetch.mockImplementation(async () => response({ enabled: true, jobs }))
+  render(<ModelTrainingPanel book={book} />)
+  expect(await screen.findByText('תוכנת הזיהוי במחשב המעבד אינה מותקנת או מוגדרת כראוי')).toBeVisible()
+  expect(screen.getByText(message)).toHaveAttribute('dir', 'ltr')
+  expect(screen.getByText(/התחנה עצרה לפני שהאימון רץ, ולכן מודל הספר לא השתנה/)).toBeVisible()
+  expect(screen.getByText(/אי אפשר לבטל את האימון מכאן/)).toBeVisible()
+  // הפעולה של לוח ה-OCR ("בטלו את העבודה כאן") לא מוצגת באימון
+  expect(screen.queryByText(/בטלו אותה כאן/)).toBeNull()
+  expect(screen.getAllByRole('button', { name: 'בטל את האימון' })).toHaveLength(1)
+  fireEvent.click(screen.getByRole('button', { name: 'בטל את האימון' }))
+  expect(await screen.findByText(/התחנה עצרה את האימון לפני שרץ/)).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'אל תבטל' }))
+  expect(m.fetch.mock.calls.some(([, o]) => o?.method === 'POST')).toBe(false)
+})
