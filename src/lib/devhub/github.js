@@ -91,8 +91,13 @@ export function containsGraphqlMutation(query) {
     if (c === '#') {
       while (i < text.length && text[i] !== '\n' && text[i] !== '\r') i += 1
     } else if (text.startsWith('"""', i)) {
-      const end = text.indexOf('"""', i + 3)
-      i = end === -1 ? text.length : end + 3
+      i += 3
+      while (i < text.length) {
+        // GraphQL block strings allow an escaped triple quote; it is content, not the closing delimiter.
+        if (text.startsWith('\\"""', i)) i += 4
+        else if (text.startsWith('"""', i)) { i += 3; break }
+        else i += 1
+      }
       out += ' '
     } else if (c === '"') {
       i += 1
