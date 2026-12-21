@@ -43,7 +43,7 @@ jobs:
           node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/githubLink.test.mjs
       - name: נתיבי הקישור והניתוק, ואזור לוח הבקרה
         run: |
-          node node_modules/vitest/vitest.mjs run --reporter=json --outputFile=build/github-link-qa/vitest.json \
+          node node_modules/vitest/vitest.mjs run --reporter=default --reporter=json --outputFile=build/github-link-qa/vitest.json \
             src/app/api/user/github/route.test.js \
             src/app/api/user/github/security.test.js \
             src/lib/githubLinkService.test.js \
