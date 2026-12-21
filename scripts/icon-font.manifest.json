@@ -1,8 +1,8 @@
 {
   "family": "Material Symbols Outlined",
   "axes": "opsz,wght,FILL,GRAD@24,300..400,0,0",
-  "file": "/fonts/material-symbols-outlined.c9a21ac7.woff2",
-  "bytes": 30332,
+  "file": "/fonts/material-symbols-outlined.eaf999f7.woff2",
+  "bytes": 30460,
   "icons": [
     "account_tree",
     "add",
@@ -185,6 +185,7 @@
     "playlist_play",
     "public",
     "published_with_changes",
+    "push_pin",
     "quiz",
     "rate_review",
     "redo",
