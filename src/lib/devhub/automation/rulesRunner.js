@@ -125,6 +125,11 @@ export async function applyRules(deps, { rules, items, ctx = {}, mode = 'incomin
   const results = []
   for (const r of preview.perItem) {
     for (const op of r.ops.filter((o) => !o.simulated)) {
+      const currentKill = await isKilled({ env, store: deps.store })
+      if (currentKill.killed) {
+        await audit({ outcome: 'killed', reason: currentKill.reason })
+        return { outcome: 'killed', reason: currentKill.reason, preview, results }
+      }
       const key = `rule:${r.nodeId}:${op.action}:${digestOf([op.add, op.assignee, op.value, op.expected])}`
       const out = await runner.run(key, op, async () => {
         const field = op.action === 'set-labels' ? 'labels' : op.action
