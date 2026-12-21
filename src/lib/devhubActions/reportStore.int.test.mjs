@@ -47,3 +47,12 @@ test('link: triage קיים לא נדרס — שדות הבדיקה (סיכום,
   assert.deepEqual([t2.state, t2.linkedIssue, t2.awaitingReply, t2.questionsPending, t2.followUp], ['held', 9, false, false, null])
   assert.deepEqual([t2.runs, t2.verdict, t2.summary], [2, 'duplicate', 'סיכום הבדיקה'])
 })
+
+test('link: קישור חדש אחרי בדיקה חוזרת מנקה ריפו של קישור קודם', async (t) => {
+  if (db.skip) return t.skip(db.skip)
+  await AppReport.create(base({ issuePending: true, triage: { state: 'pending', linkedIssue: 8, linkedIssueRepo: 'Otzaria/otzaria-library' } }))
+  assert.equal(await reports.link(LINK), true)
+  const doc = await AppReport.findOne({ reportId: 'r-1' }).lean()
+  assert.equal(doc.triage.linkedIssue, 9)
+  assert.equal(doc.triage.linkedIssueRepo, null)
+})

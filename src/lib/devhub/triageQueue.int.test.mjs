@@ -97,3 +97,24 @@ test('אותו מספר מקושר בשני ריפואים: שני קישורי�
   assert.equal(here.linkedIssueUrl, 'https://github.com/Otzaria/otzaria/issues/8')
   assert.equal(there.linkedIssueUrl, 'https://github.com/Otzaria/otzaria-library/issues/8')
 })
+
+test('בדיקה חוזרת אחרי העברה: הקישור הקודם שומר את הריפו גם כשהמיקום החי אופס', async (t) => {
+  if (db.skip) return t.skip(db.skip)
+  await AppReport.create(report({ reportId: 'retriaged', issuePending: true, issueNumber: null,
+    locationHistory: [{ product: 'otzaria', repo: 'Otzaria/otzaria', issueNumber: 55, movedAt: NOW }],
+    triage: { state: 'pending', linkedIssue: 8, linkedIssueRepo: 'Otzaria/otzaria-library' } }))
+  const row = await rowOf('retriaged')
+  assert.deepEqual([row.linkedIssue, row.linkedIssueRepo, row.linkedIssueUrl], [8, 'Otzaria/otzaria-library', 'https://github.com/Otzaria/otzaria-library/issues/8'])
+})
+
+test('קישור מפורש גובר על שוויון מקרי של מספרים בשני ריפואים', () => {
+  const row = toTriageRow(report({ issueNumber: 8, triage: { state: 'timeout', linkedIssue: 8, linkedIssueRepo: 'Otzaria/otzaria-library' } }))
+  assert.equal(row.linkedIssueUrl, 'https://github.com/Otzaria/otzaria-library/issues/8')
+})
+
+test('קישור ישן אחרי העברה בלי ריפו אינו מנחש את מוצר המקור', () => {
+  const row = toTriageRow(report({ issuePending: true, issueNumber: null,
+    locationHistory: [{ product: 'otzaria', repo: 'Otzaria/otzaria', issueNumber: 55, movedAt: NOW }],
+    triage: { state: 'pending', linkedIssue: 8 } }))
+  assert.deepEqual([row.linkedIssue, row.linkedIssueRepo, row.linkedIssueUrl], [8, null, null])
+})

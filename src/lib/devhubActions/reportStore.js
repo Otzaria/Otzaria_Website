@@ -30,7 +30,7 @@ export function createReportStore({ connect }) {
           issueNumber: lit(issueNumber), issueUrl: lit(issueUrl), mergedIntoExisting: true, issueCheckedAt: null, issuePending: false, issueError: null,
           triage: { $mergeObjects: [
             { $cond: [{ $eq: [{ $type: '$triage' }, 'object'] }, '$triage', {}] },
-            { state: lit('held'), linkedIssue: lit(issueNumber), decidedAt: lit(now), awaitingReply: false, questionsPending: false, followUp: null },
+            { state: lit('held'), linkedIssue: lit(issueNumber), linkedIssueRepo: null, decidedAt: lit(now), awaitingReply: false, questionsPending: false, followUp: null },
           ] },
         } }],
         { updatePipeline: true },

@@ -12,7 +12,7 @@ export { TRIAGE_BUCKETS, REPORT_TYPES } from './triageLabels.js'
 
 export const TRIAGE_QUEUE_LIMIT = 200
 
-const FIELDS = 'reportId product type trigger title appVersion platform createdAt issuePending issueError issueAttemptAt issueNumber issueRepo triage.state triage.deadline triage.runs triage.verdict triage.awaitingReply triage.linkedIssue'
+const FIELDS = 'reportId product type trigger title appVersion platform createdAt issuePending issueError issueAttemptAt issueNumber issueRepo locationHistory.product triage.state triage.deadline triage.runs triage.verdict triage.awaitingReply triage.linkedIssue triage.linkedIssueRepo'
 
 /** לאיזה סל שייך דיווח (טהור) */
 export function triageBucket(doc, now = new Date()) {
@@ -24,16 +24,15 @@ export function triageBucket(doc, now = new Date()) {
   return 'pending-publish'
 }
 
-/**
- * ה-issue שהדיווח מקושר אליו, עם הריפו שלו. triage.linkedIssue הוא מספר בלבד: כשהדיווח מקושר אליו (issueNumber זהה, או עוד
- * אין מספר) הריפו הוא מיקומו הנוכחי של ה-issue — אחרי Transfer, transfer.js מעדכן יחד את issueNumber ואת linkedIssue.
- * מספר שונה מ-issueNumber נקבע בריפו של המוצר (קישור הבדיקה האוטומטית), ולכן אינו עובר דרך issueRepo.
- */
+/** זהות הקישור הקודם נשמרת גם אחרי בדיקה חוזרת שמאפסת את המיקום החי. */
 function linkedIssueRef(doc) {
   const number = doc.triage?.linkedIssue
-  if (!number) return null
-  const sameIssue = doc.issueNumber == null || doc.issueNumber === number
-  return reportIssueRef(sameIssue ? doc : { product: doc.product }, number)
+  if (!Number.isInteger(number) || number <= 0) return null
+  if (doc.triage.linkedIssueRepo) return reportIssueRef({ issueRepo: doc.triage.linkedIssueRepo }, number)
+  if (doc.triage.state === 'held' && doc.issueNumber === number) return reportIssueRef(doc, number)
+  // ברשומות ישנות שהועברו וחסרה בהן זהות הקישור אי אפשר להסיק ריפו ממספר בלבד.
+  if (doc.locationHistory?.length) return null
+  return reportIssueRef({ product: doc.product }, number)
 }
 
 /** שורת תצוגה — רשימה סגורה של שדות; שום שדה אחר מהמסמך לא עובר */
