@@ -11,6 +11,7 @@ vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: (...args) => mocks.rateLimi
 import { startMongo } from '@/lib/corrections/testing/mongo'
 import PluginReport from '@/models/PluginReport'
 import Plugin from '@/models/Plugin'
+import FileStorage from '@/models/FileStorage'
 import { saveFileToGridFS, deleteFileFromGridFS } from '@/lib/gridfs-service'
 import { handlePluginReportPost, createPluginReportAdmission } from '@/lib/plugin-reports/handler'
 import { computeContentHash } from '@/lib/plugin-reports/service'
@@ -189,6 +190,19 @@ describe('POST /api/plugin-reports', () => {
     expect(response.status).toBe(503)
     expect(await PluginReport.countDocuments()).toBe(0)
     expect(await gridFiles()).toBe(0)
+  })
+
+  test('כשל מטא-דאטה אחרי העלאה מנקה גם את קובץ ה-GridFS שהקורא לא קיבל', async () => {
+    const spy = vi.spyOn(FileStorage, 'create').mockRejectedValueOnce(new Error('metadata down'))
+    try {
+      const response = await post(base({ attachments: { images: [img(PNG)] } }))
+      expect(response.status).toBe(503)
+    } finally {
+      spy.mockRestore()
+    }
+    expect(await PluginReport.countDocuments()).toBe(0)
+    expect(await gridFiles()).toBe(0)
+    expect(await mongoose.connection.db.collection('uploads.chunks').countDocuments()).toBe(0)
   })
 
   test('כשל במייל אינו מכשיל דיווח שנשמר', async () => {

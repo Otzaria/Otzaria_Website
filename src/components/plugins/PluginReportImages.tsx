@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Button from '@/components/ui/Button'
 import AppIcon from '@/components/ui/AppIcon'
 import { FIELD_ERROR, FIELD_HINT, FIELD_LABEL } from '@/components/ui/fieldStyles'
@@ -23,6 +23,22 @@ interface PluginReportImagesProps {
 
 function formatSize(bytes: number) {
   return bytes >= MB ? `${(bytes / MB).toFixed(1)}MB` : `${Math.max(1, Math.round(bytes / 1024))}KB`
+}
+
+// כתובת blob היא משאב דפדפן: מקצים ומשחררים יחד עם חיבור התמונה ל-DOM.
+function ImagePreview({ file }: { file: File }) {
+  const ref = useRef<HTMLImageElement>(null)
+  useEffect(() => {
+    const image = ref.current
+    if (!image || typeof URL.createObjectURL !== 'function') return
+    const url = URL.createObjectURL(file)
+    image.src = url
+    return () => {
+      image.removeAttribute('src')
+      URL.revokeObjectURL(url)
+    }
+  }, [file])
+  return <img ref={ref} alt={file.name} className="h-24 w-full rounded object-cover" />
 }
 
 export default function PluginReportImages({ files, onChange, disabled = false }: PluginReportImagesProps) {
@@ -54,13 +70,7 @@ export default function PluginReportImages({ files, onChange, disabled = false }
     return () => document.removeEventListener('paste', onPaste)
   }, [])
 
-  const previews = useMemo(
-    () => files.map((file) => (typeof URL.createObjectURL === 'function' ? URL.createObjectURL(file) : '')),
-    [files]
-  )
-  useEffect(() => () => {
-    if (typeof URL.revokeObjectURL === 'function') previews.forEach((url) => url && URL.revokeObjectURL(url))
-  }, [previews])
+
 
   const total = files.reduce((n, f) => n + f.size, 0)
 
@@ -115,9 +125,7 @@ export default function PluginReportImages({ files, onChange, disabled = false }
           <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3" aria-label="התמונות שנבחרו">
             {files.map((file, index) => (
               <li key={`${file.name}-${file.size}-${index}`} className="relative rounded-(--radius-control) border border-outline-variant p-1.5">
-                {previews[index] && (
-                  <img src={previews[index]} alt={file.name} className="h-24 w-full rounded object-cover" />
-                )}
+                <ImagePreview file={file} />
                 <p className="mt-1 truncate text-body-sm" dir="auto" title={file.name}>{file.name}</p>
                 <p className="text-body-sm text-on-surface-variant" dir="ltr">{formatSize(file.size)}</p>
                 <Button
