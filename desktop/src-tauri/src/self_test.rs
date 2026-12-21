@@ -95,6 +95,8 @@ pub fn probe_script(origin: &str) -> String {
       }})
       return true
     }})
+    // לידיעה בלבד (לא תנאי): האתר מבקש אחסון קבוע אחרי הכנת עמוד (src/lib/offlineBooks/prepare.js)
+    await attempt(r, 'storagePersist', () => navigator.storage.persist())
     await attempt(r, 'storagePersisted', () => navigator.storage.persisted())
     location.href = 'https://otzaria-self-test.invalid/?r=' + encodeURIComponent(JSON.stringify(r))
   }}, {{ once: true }})
