@@ -177,3 +177,13 @@ test('attachLinkedPrState: מצב ה-CI של PR מקושר נלקח מה-PR שנ
   assert.equal(out.waitingOn, 'author', 'ה-waitingOn מחושב מחדש אחרי שמצב ה-CI ידוע')
   assert.equal(issue.linkedPrs[0].ci, 'unknown', 'הקלט לא משתנה')
 })
+
+
+test('issue references must belong to the configured organization, including same-name repositories', () => {
+  const foreign = { id: 'foreign', number: 999, state: 'OPEN', repository: { name: 'otzaria', owner: { login: 'OtherOrg' } } }
+  const item = issueNodeToWorkItem(issueNode({ parent: foreign, blockedBy: { nodes: [foreign] }, closedByPullRequestsReferences: { nodes: [foreign] } }), { ...ctx, org: 'Otzaria' })
+  assert.equal(item.parent, null)
+  assert.equal(item.blocked, false)
+  assert.deepEqual(item.blockedBy, [])
+  assert.deepEqual(item.linkedPrs, [])
+})
