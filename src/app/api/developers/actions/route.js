@@ -6,26 +6,21 @@ import { authOptions } from '@/app/api/auth/[...nextauth]/route'
 import connectDB from '@/lib/db'
 import User from '@/models/User'
 import { checkSameOrigin, readJson } from '@/lib/corrections/http'
-import { getAutomationStore } from '@/lib/devhub/automation/serverStore'
 import { getDevhubGithubConfig } from '@/lib/devhub/flags'
 import { invalidateDevhubCache } from '@/lib/devhub/github'
 import { getViewerGithubId } from '@/lib/devhub/identity'
-import { loadPilotEvidence } from '@/lib/devhub/transfer/pilotEvidence'
 import { actionsWriteToken, isActionsEnabled } from '@/lib/devhubActions/flags'
 import { createActionsGithub } from '@/lib/devhubActions/github'
 import { handleDevhubAction } from '@/lib/devhubActions/handler'
 import { shouldInvalidateAfterAction } from '@/lib/devhubActions/invalidation'
 import { createReportStore } from '@/lib/devhubActions/reportStore'
 import { createMongoIdempotencyStore } from '@/lib/devhubActions/idempotency'
-import { createMongoActionRateLimiter } from '@/lib/devhubActions/rateLimit'
+import { actionAudit, actionRateLimit, actionTransferPilot } from '@/lib/devhubActions/serverDeps'
 
 export const dynamic = 'force-dynamic'
 
 const NO_STORE = { 'cache-control': 'private, no-store' }
 const idempotency = createMongoIdempotencyStore({ getCollection: async () => (await connectDB()).connection.collection('devhub_action_requests') })
-const mongoCollection = (name) => async () => (await connectDB()).connection.collection(name)
-const rateLimit = createMongoActionRateLimiter({ getCollection: mongoCollection('devhub_action_rate') })
-const audit = { write: async (entry) => (await mongoCollection('devhub_action_audit')()).insertOne({ ...entry, at: new Date(entry.at) }) }
 const reports = createReportStore({ connect: connectDB })
 
 export async function POST(request) {
@@ -50,11 +45,10 @@ export async function POST(request) {
       getIdentity: (sessionUser) => getViewerGithubId(sessionUser),
       github: readToken ? createActionsGithub({ readToken, writeToken: actionsWriteToken() }) : null,
       reports,
-      // ראיית הפיילוט להעברת דיווח אמיתי נקראת ממסד האתר, לא מדגל סביבה (ראו transfer/pilotEvidence.js)
-      transferPilot: { load: () => loadPilotEvidence({ store: getAutomationStore() }) },
+      transferPilot: actionTransferPilot,
       idempotency,
-      rateLimit,
-      audit,
+      rateLimit: actionRateLimit,
+      audit: actionAudit,
     })
     // כתיבה אמיתית שהצליחה: מבטלים את מטמון הקריאה המשותף, כדי שהרשימות לא יציגו את המצב הישן עד פקיעת ה-TTL
     if (shouldInvalidateAfterAction(result)) invalidateDevhubCache()

@@ -22,6 +22,7 @@ import { createActionsGithub } from '@/lib/devhubActions/github'
 import { handleDevhubAction } from '@/lib/devhubActions/handler'
 import { createMongoIdempotencyStore } from '@/lib/devhubActions/idempotency'
 import { createReportStore } from '@/lib/devhubActions/reportStore'
+import { actionAudit, actionRateLimit, actionTransferPilot } from '@/lib/devhubActions/serverDeps'
 
 export const dynamic = 'force-dynamic'
 
@@ -60,7 +61,7 @@ export async function POST(request) {
       store,
       github: actionsGithub,
       queues: normalizeQueues(routingQueues),
-      runAction: (actionBody) => handleDevhubAction({ request, body: actionBody }, { ...sessionDeps, github: actionsGithub, reports, idempotency }),
+      runAction: (actionBody) => handleDevhubAction({ request, body: actionBody }, { ...sessionDeps, github: actionsGithub, reports, idempotency, rateLimit: actionRateLimit, audit: actionAudit, transferPilot: actionTransferPilot }),
       // הפריטים נטענים עם הרשאות הצופה בלבד: התצוגה המקדימה והביצוע לא רואים מאגר שהוא לא רשאי לראות
       loadItems: async () => {
         const github = getDevhubGithub(config)
