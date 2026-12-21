@@ -29,13 +29,15 @@ export function useItemDetails(item) {
     ;(async () => {
       try {
         const res = await fetch(detailsUrl(item), { signal: controller.signal, headers: { accept: 'application/json' }, credentials: 'same-origin' })
+        if (controller.signal.aborted) return
         if (res.status === 404) return setState({ status: 'notfound', details: null, error: null })
         const body = await res.json().catch(() => null)
+        if (controller.signal.aborted) return
         if (!res.ok || !body?.details) return setState({ status: 'error', details: null, error: body?.message || 'הטעינה נכשלה.' })
         cache.current.set(key, body.details)
         setState({ status: 'ready', details: body.details, error: null })
       } catch (error) {
-        if (error?.name !== 'AbortError') setState({ status: 'error', details: null, error: 'הטעינה נכשלה. בדקו את החיבור ונסו שוב.' })
+        if (!controller.signal.aborted && error?.name !== 'AbortError') setState({ status: 'error', details: null, error: 'הטעינה נכשלה. בדקו את החיבור ונסו שוב.' })
       }
     })()
     return () => controller.abort()
