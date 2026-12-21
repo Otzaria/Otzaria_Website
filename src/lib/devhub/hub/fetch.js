@@ -97,9 +97,11 @@ async function loadGroup(github, group, { kind, owner, states, maxPages, pageBud
   const common = { query, connection, owner, states, maxPages, pageBudget, first }
   const st = group.map(newState)
   const fallback = async (list) => {
-    await Promise.all(list.map(async (s) => {
+    // The group already occupies one concurrency slot (possibly shared with CI loads).
+    // Expanding it with Promise.all would multiply the request limit by batchSize.
+    for (const s of list) {
       try { await loadSingle(github, s, common) } catch (error) { s.error = error; s.done = true }
-    }))
+    }
   }
   if (st.length === 1) await fallback(st)
   else {
