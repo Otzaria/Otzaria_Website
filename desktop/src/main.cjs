@@ -4,7 +4,7 @@
 // שורדים בין הפעלות. מסך הבית — מרכז העבודה המקומי (/library/books/offline-workspace).
 const path = require('node:path')
 const { app, BrowserWindow, Menu, dialog, session, shell } = require('electron')
-const { resolveOrigin, workspaceUrl, classifyUrl, isNetworkFailure, chromeUserAgent } = require('./urls.cjs')
+const { resolveOrigin, workspaceUrl, classifyUrl, isSameOrigin, isNetworkFailure, chromeUserAgent } = require('./urls.cjs')
 
 const PARTITION = 'persist:otzaria-book-editor'
 let origin
@@ -149,9 +149,9 @@ app.whenReady().then(() => {
   // הרשאות מינימליות: אחסון קבוע (כדי שהעותקים לא יפונו), לוח (העתקה בעורך) והתראות
   const allowed = new Set(['persistent-storage', 'clipboard-sanitized-write', 'clipboard-read', 'notifications', 'fullscreen'])
   store.setPermissionRequestHandler((contents, permission, callback, details) => {
-    callback(allowed.has(permission) && new URL(details.requestingUrl || contents.getURL()).origin === origin)
+    callback(allowed.has(permission) && isSameOrigin(details.requestingUrl || contents.getURL(), origin))
   })
-  store.setPermissionCheckHandler((_contents, permission, requestingOrigin) => allowed.has(permission) && requestingOrigin === origin)
+  store.setPermissionCheckHandler((_contents, permission, requestingOrigin) => allowed.has(permission) && isSameOrigin(requestingOrigin, origin))
   buildMenu()
   createWindow()
   app.on('activate', () => { if (windows.size === 0) createWindow() })

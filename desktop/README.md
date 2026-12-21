@@ -43,7 +43,7 @@ npm run dist                 # מתקין לפלטפורמה הנוכחית, ב�
 
 ב-PR וב-push ל-master המתקינים נשמרים כ-artifacts. תגית `desktop-vX.Y.Z` יוצרת גם GitHub Release. לפני תגית יש לעדכן את `version` ב-`desktop/package.json`.
 
-המתקינים אינם חתומים. ב-Windows יופיע SmartScreen, וב-macOS צריך לפתוח בפעם הראשונה דרך קליק ימני ואז "פתח". חתימה דורשת תעודות (`CSC_LINK`, `CSC_KEY_PASSWORD`, ולמק גם notarization) כסודות ב-GitHub.
+אין תעודת חתימה. ב-Windows יופיע SmartScreen. ב-macOS האפליקציה חתומה חתימה מקומית בלבד (ad-hoc) ובלי notarization, ולכן בפתיחה הראשונה צריך לאשר ב"הגדרות המערכת ← פרטיות ואבטחה ← פתח בכל זאת". חתימה מלאה דורשת תעודות (`CSC_LINK`, `CSC_KEY_PASSWORD`, ולמק גם notarization) כסודות ב-GitHub.
 
 ## אבטחה
 

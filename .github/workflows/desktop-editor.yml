@@ -82,8 +82,22 @@ jobs:
         shell: bash
         run: npx electron-builder --${{ matrix.platform }} --publish never
         env:
-          # בלי תעודת חתימה: macOS לא ינסה לחתום, Windows יוצר מתקין לא חתום
+          # בלי תעודת חתימה: macOS נחתם חתימה מקומית (identity "-" ב-package.json), Windows יוצר מתקין לא חתום
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          # בלי זה electron-builder מדלג על חתימה ב-PR, והבדיקה שאחרי הבנייה הייתה נכשלת
+          CSC_FOR_PULL_REQUEST: 'true'
+      # חתימה חלקית (רק של ה-linker) גורמת ל-macOS להכריז שהיישום פגום
+      - name: Verify the macOS signature
+        if: matrix.platform == 'mac'
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          apps=(dist/mac*/*.app)
+          [ "${#apps[@]}" -eq 2 ]
+          for bundle in "${apps[@]}"; do
+            codesign --verify --deep --strict --verbose=2 "$bundle"
+          done
       - name: Upload installers
         uses: actions/upload-artifact@v4
         with:
@@ -122,4 +136,4 @@ jobs:
           ls -la installers
           gh release create "$TAG" installers/* --repo "$GITHUB_REPOSITORY" \
             --title "עורך הספרים לשולחן העבודה ${TAG#desktop-v}" \
-            --notes "התקנה: Windows — קובץ ‎.exe; macOS — ‎.dmg (Intel/Apple Silicon); Linux — ‎.AppImage או ‎.deb."
+            --notes "התקנה: Windows — קובץ ‎.exe; macOS — ‎.dmg (Intel/Apple Silicon); Linux — ‎.AppImage או ‎.deb. ב-macOS בפתיחה הראשונה: הגדרות המערכת ← פרטיות ואבטחה ← \"פתח בכל זאת\"."
