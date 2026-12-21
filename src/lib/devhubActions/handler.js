@@ -118,6 +118,7 @@ const planView = (steps) => steps.map((s) => (s.kind === 'site'
  *   getIdentity: (sessionUser:any) => Promise<{login:string}|null>,
  *   github: ReturnType<import('./github.js').createActionsGithub> | null,
  *   reports?: { load: (reportId:string) => Promise<any>, link: (args:any) => Promise<boolean> },
+ *   transferPilot?: { load: () => Promise<{ ok: boolean }|null> },
  *   rateLimit?: (userId: string) => Promise<{ ok: boolean, retryAfter?: number }>, audit?: { write: (entry: object) => Promise<any> },
  *   idempotency?: ReturnType<typeof createIdempotencyStore>, logger?: { info: Function, warn: Function },
  * }} deps
@@ -250,7 +251,9 @@ export async function handleDevhubAction({ request, body }, deps) {
         if (def.id === 'approve-transfer') {
           // השער הקשיח (52 §4): דיווח אמיתי (תווית או קישור דיווח) מועבר רק כשהתיקון נפרס, אומת בפיילוט ויש דגל מפורש של הבעלים
           const linked = Boolean(await deps.reports?.byLocation?.(state.repo, state.number))
-          const gate = evaluateTransferGate({ issue: { labels: state.labels, hasReportLink: linked }, sourceRepo: state.repo, targetRepo: v.targetRepo, env })
+          // ראיית הפיילוט נקראת ממסד האתר (deps.transferPilot); כשל בקריאה או היעדר התלות = אין ראיה (נכשל סגור)
+          const pilotEvidence = await deps.transferPilot?.load?.().catch(() => null) ?? null
+          const gate = evaluateTransferGate({ issue: { labels: state.labels, hasReportLink: linked }, sourceRepo: state.repo, targetRepo: v.targetRepo, env, pilotEvidence })
           if (!gate.allowed) return finish(fail(409, 'transfer_blocked', { blockers: gate.blockers }))
         }
 

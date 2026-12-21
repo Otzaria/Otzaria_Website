@@ -25,6 +25,7 @@ import { actionsWriteToken } from '../../devhubActions/flags.js'
 import { abandonRun, loadRun } from './journal.js'
 import { isTransferDryRun, isTransferEnabled, isTransferFeatureEnabled, realWriteScope } from './flags.js'
 import { buildTransferPreview } from './preflight.js'
+import { loadPilotEvidence, recordPilotEvidence } from './pilotEvidence.js'
 import { verifyTransferOutcome } from './verify.js'
 import { buildClonePlan, executeClone } from './clone.js'
 import { buildSplitPlan, computeSplitProgress, evaluateParentClose, executeSplit } from './split.js'
@@ -154,12 +155,16 @@ export async function handleTransferOperation({ request, body }, deps) {
       const target = await gh.loadRepoFacts(v.targetRepo, { assigneesToCheck: source.assignees })
       const [src, tgt] = [await gh.permission(v.repo, identity.login), await gh.permission(v.targetRepo, identity.login)]
       const report = await deps.reports?.byLocation?.(v.repo, v.number)
+      // ראיית הפיילוט שנרשמה במסד (לא דגל סביבה): כשל בקריאתה = אין ראיה
+      const pilotEvidence = await loadPilotEvidence({ store: deps.store }).catch(() => null)
       const preview = buildTransferPreview({
         source: { ...source, reportLink: report ? { reportId: report.reportId } : null },
-        target, viewer: { login: identity.login, sourcePermission: src, targetPermission: tgt }, history: report?.history || [], env, now: now(),
+        target, viewer: { login: identity.login, sourcePermission: src, targetPermission: tgt }, history: report?.history || [], env, now: now(), pilotEvidence,
       })
       const snapshotKey = `s${sha([source.nodeId, preview.snapshot.historyLength, v.targetRepo]).slice(0, 40)}`
-      await deps.store.insertIfAbsent(SNAP_NS, snapshotKey, preview.snapshot, { ttlMs: SNAP_TTL })
+      // מצב הדיווח לפני ההעברה (ספירות וחתימה בלבד) — בסיס ההשוואה של transfer-verify; בלעדיו האימות נכשל סגור (report_data_missing)
+      const reportBaseline = report ? await deps.reports?.verificationBaseline?.(report.reportId, { targetRepo: v.targetRepo, sourceNumber: v.number }) ?? null : null
+      await deps.store.insertIfAbsent(SNAP_NS, snapshotKey, { ...preview.snapshot, reportBaseline }, { ttlMs: SNAP_TTL })
       return done({ status: 200, body: { ok: true, result: 'preview', message: preview.canProceed ? 'תצוגה מקדימה להעברה. אין כתיבה.' : 'ההעברה חסומה. ראו את הסיבות.', preview, snapshotKey } }, { dryRun: true, planned: preview.blockers.length })
     }
     if (op === 'transfer-verify') {
@@ -175,7 +180,9 @@ export async function handleTransferOperation({ request, body }, deps) {
         before: { repo: snap.sourceRepo, number: snap.sourceNumber, nodeId: snap.sourceNodeId, commentsCount: snap.expected.commentsCount, report: data?.before ?? null },
         after: { issue: after, oldUrlRedirectsTo: loc ?? null, report: data?.report, notifications: data?.notifications, bystander: data?.bystander },
       })
-      return done({ status: 200, body: { ok: true, result: 'verification', message: result.ok ? 'האימות עבר.' : 'האימות לא עבר במלואו. ראו את הבדיקות.', verification: result, location: loc } }, { dryRun: true })
+      // ראיית פיילוט: רק אימות מלא על דיווח בדיקה בין מאגרי בדיקה נרשם במסד (דגל סביבה אינו הוכחה); ראו pilotEvidence.js
+      const pilotEvidence = await recordPilotEvidence({ store: deps.store, env, snapshotKey: v.snapshotKey, snapshot: snap, location: loc, verification: result, actor: identity.login, now }).catch(() => ({ recorded: false, reason: 'store_error' }))
+      return done({ status: 200, body: { ok: true, result: 'verification', message: result.ok ? 'האימות עבר.' : 'האימות לא עבר במלואו. ראו את הבדיקות.', verification: result, location: loc, pilotEvidence } }, { dryRun: true })
     }
 
     // ===== שכפול =====

@@ -6,9 +6,11 @@ import { authOptions } from '@/app/api/auth/[...nextauth]/route'
 import connectDB from '@/lib/db'
 import User from '@/models/User'
 import { checkSameOrigin, readJson } from '@/lib/corrections/http'
+import { getAutomationStore } from '@/lib/devhub/automation/serverStore'
 import { getDevhubGithubConfig } from '@/lib/devhub/flags'
 import { invalidateDevhubCache } from '@/lib/devhub/github'
 import { getViewerGithubId } from '@/lib/devhub/identity'
+import { loadPilotEvidence } from '@/lib/devhub/transfer/pilotEvidence'
 import { actionsWriteToken, isActionsEnabled } from '@/lib/devhubActions/flags'
 import { createActionsGithub } from '@/lib/devhubActions/github'
 import { handleDevhubAction } from '@/lib/devhubActions/handler'
@@ -48,6 +50,8 @@ export async function POST(request) {
       getIdentity: (sessionUser) => getViewerGithubId(sessionUser),
       github: readToken ? createActionsGithub({ readToken, writeToken: actionsWriteToken() }) : null,
       reports,
+      // ראיית הפיילוט להעברת דיווח אמיתי נקראת ממסד האתר, לא מדגל סביבה (ראו transfer/pilotEvidence.js)
+      transferPilot: { load: () => loadPilotEvidence({ store: getAutomationStore() }) },
       idempotency,
       rateLimit,
       audit,
