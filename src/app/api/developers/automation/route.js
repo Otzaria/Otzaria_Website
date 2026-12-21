@@ -17,6 +17,7 @@ import { createActionsGithub } from '@/lib/devhubActions/github'
 import { handleDevhubAction } from '@/lib/devhubActions/handler'
 import { createMongoIdempotencyStore } from '@/lib/devhubActions/idempotency'
 import { createReportStore } from '@/lib/devhubActions/reportStore'
+import { actionAudit, actionRateLimit, actionTransferPilot } from '@/lib/devhubActions/serverDeps'
 
 export const dynamic = 'force-dynamic'
 
@@ -53,7 +54,7 @@ export async function POST(request) {
       ...sessionDeps,
       github,
       store,
-      runAction: (actionBody) => handleDevhubAction({ request, body: actionBody }, { ...sessionDeps, github, reports, idempotency }),
+      runAction: (actionBody) => handleDevhubAction({ request, body: actionBody }, { ...sessionDeps, github, reports, idempotency, rateLimit: actionRateLimit, audit: actionAudit, transferPilot: actionTransferPilot }),
     })
     return json(result.body, result.status)
   } catch {
