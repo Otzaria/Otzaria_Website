@@ -37,11 +37,18 @@ const pr = (over = {}) => ({
   ...over,
 })
 
+function withOwners(value) {
+  if (!value || typeof value !== 'object') return value
+  if (value.repository && !value.repository.owner) value.repository.owner = { login: 'Otzaria' }
+  for (const child of Object.values(value)) withOwners(child)
+  return value
+}
+
 function setup({ login = null, permission = 'none', node = issue(), field = 'issue' } = {}) {
   const gh = createFakeGithub({
     rest: { '/orgs/Otzaria/repos': REPOS },
     status: { '/repos/Otzaria/secret-plan/collaborators/': { status: 200, data: { permission } } },
-    graphql: async () => ({ repository: { [field]: node } }),
+    graphql: async () => ({ repository: { [field]: withOwners(node) } }),
   })
   return { gh, access: createRepoAccess({ github: gh, org: 'Otzaria', login }) }
 }
@@ -118,4 +125,18 @@ test('בדיקת בקשה: סוג, שם מאגר ומספר תקינים בלב�
   for (const bad of [{ kind: 'x', repo: 'a', number: 1 }, { kind: 'issue', repo: '../a', number: 1 }, { kind: 'issue', repo: 'a', number: '0' }, { kind: 'issue', repo: 'a', number: '1e3' }, { kind: 'issue', repo: 'a', number: '99999999' }, { kind: 'issue', repo: '', number: 1 }]) {
     assert.equal(isValidDetailsRequest(bad), false, JSON.stringify(bad))
   }
+})
+
+
+test('references in another organization cannot inherit access from a same-named local repository', async () => {
+  const foreign = { number: 999, title: 'private foreign title', state: 'OPEN', repository: { name: 'otzaria', owner: { login: 'OtherOrg' } } }
+  const node = issue({ subIssues: { nodes: [foreign] }, blockedBy: { nodes: [foreign] }, closedByPullRequestsReferences: { nodes: [foreign] }, timelineItems: { nodes: [{ __typename: 'CrossReferencedEvent', source: foreign }] } })
+  const d = await get(setup({ node }))
+  assert.deepEqual(d.subIssues, [])
+  assert.deepEqual(d.blockedBy, [])
+  assert.deepEqual(d.linkedPrs, [])
+  assert.deepEqual(d.activity, [])
+  assert.ok(!JSON.stringify(d).includes('private foreign title'))
+  const p = await get(setup({ field: 'pullRequest', node: pr({ closingIssuesReferences: { nodes: [foreign] } }) }), { kind: 'pr' })
+  assert.deepEqual(p.closingIssues, [])
 })

@@ -21,7 +21,7 @@ const TIMELINE = `timelineItems(first:50,itemTypes:[LABELED_EVENT,UNLABELED_EVEN
  ... on ClosedEvent{createdAt actor{login}}
  ... on ReopenedEvent{createdAt actor{login}}
  ... on RenamedTitleEvent{createdAt actor{login} previousTitle currentTitle}
- ... on CrossReferencedEvent{createdAt actor{login} source{... on Issue{number repository{name}} ... on PullRequest{number repository{name}}}}}}`
+ ... on CrossReferencedEvent{createdAt actor{login} source{... on Issue{number repository{name owner{login}}} ... on PullRequest{number repository{name owner{login}}}}}}}`
 const PR_TIMELINE = `timelineItems(first:50,itemTypes:[LABELED_EVENT,UNLABELED_EVENT,ASSIGNED_EVENT,UNASSIGNED_EVENT,MILESTONED_EVENT,DEMILESTONED_EVENT,CLOSED_EVENT,REOPENED_EVENT,MERGED_EVENT,READY_FOR_REVIEW_EVENT,CONVERT_TO_DRAFT_EVENT,REVIEW_REQUESTED_EVENT,RENAMED_TITLE_EVENT]){nodes{__typename
  ... on LabeledEvent{createdAt actor{login} label{name}}
  ... on UnlabeledEvent{createdAt actor{login} label{name}}
@@ -41,15 +41,15 @@ const COMMENTS = 'comments(first:30){totalCount nodes{id createdAt author{login}
 const ISSUE_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){issue(number:$number){
  id number title url state stateReason body createdAt updatedAt closedAt author{login}
  ${COMMENTS}
- subIssues(first:30){totalCount nodes{number title state repository{name}}}
- blockedBy(first:20){nodes{number title state repository{name}}}
- closedByPullRequestsReferences(first:10,includeClosedPrs:true){nodes{number title state merged isDraft repository{name}}}
+ subIssues(first:30){totalCount nodes{number title state repository{name owner{login}}}}
+ blockedBy(first:20){nodes{number title state repository{name owner{login}}}}
+ closedByPullRequestsReferences(first:10,includeClosedPrs:true){nodes{number title state merged isDraft repository{name owner{login}}}}
  ${TIMELINE}}}}`
 
 const PR_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){
  id number title url state merged body createdAt updatedAt closedAt mergedAt author{login}
  ${COMMENTS}
- closingIssuesReferences(first:10){nodes{number title state repository{name}}}
+ closingIssuesReferences(first:10){nodes{number title state repository{name owner{login}}}}
  latestReviews(first:10){nodes{author{login} state submittedAt}}
  ${PR_TIMELINE}}}}`
 
@@ -84,7 +84,7 @@ function activityOf(node, seesRepo) {
     case 'RenamedTitleEvent': return { type: 'renamed', ...base, detail: { from: node.previousTitle ?? '', to: node.currentTitle ?? '' } }
     case 'CrossReferencedEvent': {
       const s = node.source
-      if (!s?.number || !s.repository?.name || !seesRepo(s.repository.name)) return null
+      if (!s?.number || !s.repository?.name || !seesRepo(s.repository)) return null
       return { type: 'crossReferenced', ...base, detail: { ref: `${s.repository.name}#${s.number}` } }
     }
     default: return null
@@ -104,13 +104,14 @@ export async function fetchItemDetails({ github, access, org, kind, repo, number
   if (!node) return null
 
   // הרשאה לכל מאגר שמוזכר בהפניות (פעם אחת לכל מאגר)
+  const ownRepo = (r) => r?.name && lower(r.owner?.login) === lower(org)
   const refRepos = new Set()
-  const collect = (conn) => (conn?.nodes || []).forEach((n) => n?.repository?.name && refRepos.add(n.repository.name))
+  const collect = (conn) => (conn?.nodes || []).forEach((n) => ownRepo(n?.repository) && refRepos.add(n.repository.name))
   collect(node.subIssues); collect(node.blockedBy); collect(node.closedByPullRequestsReferences); collect(node.closingIssuesReferences)
-  ;(node.timelineItems?.nodes || []).forEach((n) => n?.source?.repository?.name && refRepos.add(n.source.repository.name))
+  ;(node.timelineItems?.nodes || []).forEach((n) => ownRepo(n?.source?.repository) && refRepos.add(n.source.repository.name))
   const allowed = new Map(await Promise.all([...refRepos].map(async (r) => [lower(r), await access.canSee(r)])))
-  const seesRepo = (r) => allowed.get(lower(r)) === true
-  const refs = (conn, map) => (conn?.nodes || []).filter((n) => n && seesRepo(n.repository?.name)).map(map)
+  const seesRepo = (r) => ownRepo(r) && allowed.get(lower(r.name)) === true
+  const refs = (conn, map) => (conn?.nodes || []).filter((n) => n && seesRepo(n.repository)).map(map)
   const stateOf = (s) => (lower(s) === 'open' ? 'open' : 'closed')
   const keyOf = (n) => `${n.repository.name}#${n.number}`
 
