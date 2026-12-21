@@ -244,3 +244,11 @@ test('מלאי קיים: בלי אישור נפרד — needs-approval ולא נ
   assert.equal((await applyRules(d, { rules: [r], items: old, mode: 'inventory' })).outcome, 'needs-approval', 'האישור נוצל')
   assert.equal((await approveInventory(d, { actor: maint, rules: [r], preview: { ...preview, ops: [], perItem: [] } })).outcome, 'nothing_to_approve')
 })
+
+test('downstream action idempotency includes expected labels after a concurrent edit', async () => {
+  const d = applyDeps()
+  await applyRules(d, { rules: [rule()], items: [issue()] })
+  await applyRules(d, { rules: [rule()], items: [issue({ labels: ['bug', 'new-label'] })] })
+  assert.equal(d.sent.length, 2)
+  assert.notEqual(d.sent[0].idempotencyKey, d.sent[1].idempotencyKey)
+})
