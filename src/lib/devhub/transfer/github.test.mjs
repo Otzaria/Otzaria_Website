@@ -102,3 +102,12 @@ test('issueFactsFromNode: נרמול תוויות, מטפלים, Project ו-PR �
   assert.equal(f.commentsCount, 3)
   assert.equal(issueFactsFromNode('r', {}, null), null)
 })
+
+test('recovery follows issue pages and fails closed when scan bounds leave unknown results', async () => {
+  const full = Array.from({ length: 100 }, (_, i) => ({ id: i + 1, body: 'other' }))
+  const { gh } = mk(({ url }) => ({ body: url.includes('page=2') ? [{ id: 300, number: 300, body: '<!-- wanted -->', html_url: 'u300', node_id: 'I300' }] : full }))
+  assert.equal((await gh.findIssueByMarker('xfer-b', '<!-- wanted -->')).number, 300)
+  const capped = mk(() => ({ body: full })).gh
+  await assert.rejects(() => capped.findIssueByMarker('xfer-b', '<!-- wanted -->'), /scan limit/)
+  await assert.rejects(() => capped.findCommentByMarker('xfer-b', 1, '<!-- wanted -->'), /scan limit/)
+})

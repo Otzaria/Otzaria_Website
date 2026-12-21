@@ -106,14 +106,16 @@ export function createTransferGithub({ readToken, writeToken = null, fetchImpl =
     return { repo: m ? decodeURIComponent(m[1]) : repo, number: r.data.number, nodeId: r.data.node_id ?? null }
   }
 
-  async function listRecentIssues(repo) {
-    return read.rest(`${repoPath(repo)}/issues?state=all&sort=created&direction=desc&per_page=50`)
-  }
-
   async function findIssueByMarker(repo, marker) {
-    const list = await listRecentIssues(repo)
-    const hit = (Array.isArray(list) ? list : []).find((i) => !i.pull_request && String(i.body || '').includes(marker))
-    return hit ? { id: hit.id, nodeId: hit.node_id, number: hit.number, url: hit.html_url } : null
+    for (let page = 1; page <= 20; page += 1) {
+      const list = await read.rest(`${repoPath(repo)}/issues?state=all&sort=created&direction=desc&per_page=100&page=${page}`)
+      if (!Array.isArray(list)) throw new DevhubGithubError('GitHub returned an invalid issue list', 0, { kind: 'unavailable' })
+      const hit = list.find((i) => !i.pull_request && String(i.body || '').includes(marker))
+      if (hit) return { id: hit.id, nodeId: hit.node_id, number: hit.number, url: hit.html_url }
+      if (list.length < 100) return null
+    }
+    // An incomplete search cannot establish that a previous write did not succeed.
+    throw new DevhubGithubError('Issue recovery scan limit reached; manual verification required', 0, { kind: 'unavailable' })
   }
 
   async function findCommentByMarker(repo, number, marker) {
@@ -122,9 +124,9 @@ export function createTransferGithub({ readToken, writeToken = null, fetchImpl =
       const arr = Array.isArray(list) ? list : []
       const hit = arr.find((c) => String(c.body || '').includes(marker))
       if (hit) return { id: hit.id, url: hit.html_url }
-      if (arr.length < 100) break
+      if (arr.length < 100) return null
     }
-    return null
+    throw new DevhubGithubError('Comment recovery scan limit reached; manual verification required', 0, { kind: 'unavailable' })
   }
 
   async function createIssue(repo, { title, body, labels = [], assignees = [], milestone = null }) {
@@ -164,7 +166,7 @@ export function createTransferGithub({ readToken, writeToken = null, fetchImpl =
   async function listSubIssues(repo, number) {
     const list = await read.rest(`${repoPath(repo)}/issues/${number}/sub_issues?per_page=100`)
     return (Array.isArray(list) ? list : []).map((i) => ({
-      repo: (/\/repos\/[^/]+\/([^/]+)$/.exec(String(i.repository_url || '')) || [])[1] ?? repo, number: i.number, title: i.title,
+      repo: (/\/repos\/[^/]+\/([^/]+)$/.exec(String(i.repository_url || '')) || [])[1] ?? repo, number: i.number, title: i.title, body: i.body ?? '',
       state: i.state === 'closed' ? 'closed' : 'open', stateReason: i.state_reason ?? null,
     }))
   }
