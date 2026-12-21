@@ -16,7 +16,7 @@ const NOW = Date.parse('2026-12-01T00:00:00Z')
 const desc = (repo) => ({ repo, heName: '', area: '', private: false, archived: false, fork: false, active: true, maintainers: [] })
 const issuesOf = (repo, n, over = () => ({})) => Array.from({ length: n }, (_, i) => issueNode({ id: `I_${repo}_${i}`, number: i + 1, repository: { name: repo }, ...over(i) }))
 const prsOf = (repo, n) => Array.from({ length: n }, (_, i) => prNode({ id: `PR_${repo}_${i}`, number: i + 1, headRefName: `b${i}`, repository: { name: repo, isPrivate: false } }))
-const linkTo = (repo, n) => ({ closedByPullRequestsReferences: { nodes: [{ id: `PR_${repo}_0`, number: n, state: 'OPEN', merged: false, isDraft: false, repository: { name: repo } }] } })
+const linkTo = (repo, n) => ({ closedByPullRequestsReferences: { nodes: [{ id: `PR_${repo}_0`, number: n, state: 'OPEN', merged: false, isDraft: false, repository: { name: repo, owner: { login: 'Otzaria' } } }] } })
 
 function server(store) {
   const fake = createFakeGraphql(store)
