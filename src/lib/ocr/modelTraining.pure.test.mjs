@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { trainingAlignmentFailures, trainingRequest, trainingResultProblem } from './modelTraining.pure.js';
+import { trainingAlignmentFailures, trainingCancellable, trainingRequest, trainingResultProblem } from './modelTraining.pure.js';
 import { validateResult } from './localResultValidate.js';
 import { toEnvelope } from './localEnvelope.js';
 import { parseJobFileName, fileDecision } from './localCleanup.pure.js';
@@ -64,4 +64,25 @@ test('only selected pages and bounded numeric alignment diagnostics are exposed'
   ];
   assert.deepEqual(trainingAlignmentFailures(diagnostics, req.pageNumbers), [rejected]);
   assert.deepEqual(trainingAlignmentFailures(null, req.pageNumbers), []);
+});
+
+test('ביטול אימון מהאתר: רק בהכנה, בתור או בהמתנה לכרטיס — לא אחרי שהתחנה התחילה לעבוד', () => {
+  const job = (status, progressPhase, extra = {}) => ({ taskType: 'training', method: 'local', trainingWorkStarted: false, active: true, decision: null, status, progressPhase, ...extra });
+  for (const ok of [job('preparing'), job('queued'), job('queued', ''), job('queued', 'waiting_gpu'),
+    job('running', 'waiting_gpu'), job('paused_runner', 'waiting_gpu')]) assert.equal(trainingCancellable(ok), true, JSON.stringify(ok));
+  for (const no of [job('running', 'snapshot_before'), job('running', 'training'), job('running', 'activate'), job('running', ''),
+    job('running'), job('paused_runner', 'training'), job('queued', 'training'), job('pausing', 'waiting_gpu'),
+    job('delivery_pending', 'waiting_gpu'), job('needs_attention'), job('applying'),
+    job('cancelled', null, { active: false }), job('completed', null, { active: false }),
+    job('queued', null, { decision: 'apply' }), job('queued', null, { taskType: 'ocr' }), job('queued', null, { method: 'gemini' }), null])
+    assert.equal(trainingCancellable(no), false, JSON.stringify(no));
+});
+
+test('training cancellation fails closed after recorded work or for legacy jobs without history', () => {
+  for (const status of ['queued', 'running', 'paused_runner', 'needs_attention']) {
+    const job = { taskType: 'training', method: 'local', active: true, status,
+      progressPhase: 'waiting_gpu', workerMessage: 'pipeline_misconfigured: x' };
+    assert.equal(trainingCancellable(job), false);
+    assert.equal(trainingCancellable({ ...job, trainingWorkStarted: true }), false);
+  }
 });

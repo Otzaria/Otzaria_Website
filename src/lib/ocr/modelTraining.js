@@ -14,7 +14,7 @@ import { renderPdfPagesPng } from '@/lib/pdfRendererRaw';
 
 import { normalizeLineText } from './textStandard';
 import { sha256File, writeJobFileDurable } from './localStorage';
-import { TRAINING_LIMITS, trainingAlignmentFailures, trainingReleaseLink } from './modelTraining.pure';
+import { TRAINING_LIMITS, trainingAlignmentFailures, trainingCancellable, trainingReleaseLink } from './modelTraining.pure';
 
 const DURABLE = { writeConcern: { w: 1, j: true } };
 
@@ -26,7 +26,7 @@ export function trainingView(job) {
     pages: job.totalPages, phase: job.progressPhase, message: job.workerMessage,
     error: job.resultError?.code === 'quality_gate' ? 'המודל החדש לא עבר את בדיקת האיכות. המודל הקודם נשאר פעיל.' : job.error || job.resultError?.message, before: trainingReleaseLink(training?.before), after: trainingReleaseLink(training?.after),
     alignmentFailures: trainingAlignmentFailures(training?.alignment, job.trainingSelection?.pageNumbers),
-    activated: training?.activated, downloadable: Boolean(job.inputPath && !job.inputPurgedAt),
+    activated: training?.activated, cancellable: trainingCancellable(job), downloadable: Boolean(job.inputPath && !job.inputPurgedAt),
     sourcePdfPages: Number.isInteger(job.trainingSourcePdfPages) ? job.trainingSourcePdfPages : null };
 }
 

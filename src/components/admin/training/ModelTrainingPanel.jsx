@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Button from '@/components/ui/Button'
 import { requestJson } from '@/components/admin/list/adminRequest'
 import { CHECKBOX, FIELD_LABEL } from '@/components/ui/fieldStyles'
+import { useConfirm } from '@/components/ui/ConfirmDialog'
 
 const labels = { preparing: 'מכין את חמשת העמודים', queued: 'ממתין לאימון', running: 'אימון בתהליך',
   paused_runner: 'מושהה בזמן עבודת תחנה אחרת', pausing: 'ממתין לעצירה בטוחה', delivery_pending: 'שולח סיכום',
@@ -31,6 +32,7 @@ export default function ModelTrainingPanel({ book = null, canRunBookOcr = false 
   const [enabled, setEnabled] = useState(false), [busy, setBusy] = useState(false)
   const [error, setError] = useState(''), [note, setNote] = useState('')
   const request = useRef(null)
+  const [confirm, confirmElement] = useConfirm()
   const load = useCallback(async () => {
     const data = await requestJson(`/api/admin/model-training${book ? `?bookId=${book.id}` : ''}`, { fallback: 'לא הצלחנו לטעון את עבודות האימון.', cache: 'no-store' })
     setJobs(data.jobs); setEnabled(data.enabled)
@@ -55,6 +57,19 @@ export default function ModelTrainingPanel({ book = null, canRunBookOcr = false 
       await load()
     } catch (e) { setError(e.message) }
     finally { setBusy(false) }
+  }
+  // ביטול אפשרי רק כל עוד האימון לא התחיל בתחנה (השרת מחליט, j.cancellable רק מציג את הכפתור)
+  const cancel = async job => {
+    const ok = await confirm({ title: 'לבטל את האימון?', body: 'האימון עוד לא התחיל, ולכן שום דבר לא ישתנה במודל הספר. אפשר לשלוח בקשת אימון חדשה אחר כך.',
+      confirmLabel: 'בטל את האימון', cancelLabel: 'השאר בתור', tone: 'danger' })
+    if (!ok) return
+    setBusy(true); setError(''); setNote('')
+    try {
+      await requestJson(`/api/admin/model-training/${job.id}/cancel`, { method: 'POST', fallback: 'לא הצלחנו לבטל את האימון.' })
+      setNote('האימון בוטל')
+    } catch (e) { setError(e.message) }
+    try { await load() } catch (e) { setError(e.message) }
+    setBusy(false)
   }
   const send = async () => {
     const pages = pageNumbers.split(/[,\s]+/).filter(Boolean).map(Number)
@@ -85,6 +100,7 @@ export default function ModelTrainingPanel({ book = null, canRunBookOcr = false 
       {j.active && phases[j.phase] && <p>{phases[j.phase]}</p>}
       {j.sourcePdfPages != null && <p>{sourceImagesLabel(j.sourcePdfPages, j.pages)}</p>}
       {j.status === 'preparing' && <Button variant="text" onClick={() => post({ bookId: j.bookId, requestId: j.requestId, script: j.script, epochs: j.epochs, ...j.selection })} disabled={busy}>המשך הכנת חומר האימון</Button>}
+      {j.cancellable && <Button variant="text" onClick={() => cancel(j)} disabled={busy}>בטל את האימון</Button>}
       {j.message && <p>{j.message}</p>}{j.error && <p>{j.error}</p>}
       {j.alignmentFailures?.length > 0 && <ul aria-label="עמודים שלא התאימו לאימון" className="list-disc ps-5">
         {j.alignmentFailures.map(failure => <li key={failure.pageNumber}>עמוד {failure.pageNumber} — {alignmentFailureText(failure)}</li>)}
@@ -94,5 +110,6 @@ export default function ModelTrainingPanel({ book = null, canRunBookOcr = false 
       {j.after && <a className="underline me-3" href={j.after.url} target="_blank" rel="noopener noreferrer">מודל אחרי האימון</a>}
       {j.activated && canRunBookOcr && <a className="underline" href={`/library/admin/books?book=${j.bookId}&view=ocr`}>לזיהוי יתר העמודים — בחרו דילוג על עמודים שכבר נערכו</a>}
     </li>)}</ul>
+    {confirmElement}
   </section>
 }
