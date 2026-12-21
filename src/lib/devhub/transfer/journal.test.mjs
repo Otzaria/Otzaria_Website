@@ -155,3 +155,42 @@ test('abandonRun: מסמן ויתור, מחזיר את מה שנוצר (לטיפ
   assert.equal(again.state, 'abandoned')
   assert.equal((await loadRun({ store, runKey: 'run-1' })).status, 'abandoned')
 })
+
+test('abandon during an in-flight step stops later writes and cannot be overwritten by the old worker', async () => {
+  const { store, clock } = mkStore()
+  let release
+  const gate = new Promise((resolve) => { release = resolve })
+  let laterWrites = 0
+  const pending = runSteps({ ...base(store, clock), steps: [
+    { id: 'a', perform: async () => { await gate; return { number: 7 } } },
+    { id: 'b', perform: async () => { laterWrites++; return {} } },
+  ] })
+  await new Promise((resolve) => setImmediate(resolve))
+  await abandonRun({ store, runKey: 'run-1', now: () => clock.t })
+  release()
+  assert.equal((await pending).state, 'abandoned')
+  assert.equal(laterWrites, 0)
+  assert.equal((await loadRun({ store, runKey: 'run-1' })).status, 'abandoned')
+})
+
+test('a worker that loses its lease cannot overwrite a newer recovered result or run more steps', async () => {
+  const { store, clock } = mkStore()
+  let release
+  const gate = new Promise((resolve) => { release = resolve })
+  let staleWrites = 0
+  const first = runSteps({ ...base(store, clock), steps: [
+    { id: 'a', perform: async () => { await gate; return { number: 1 } } },
+    { id: 'b', perform: async () => { staleWrites++; return {} } },
+  ] })
+  await new Promise((resolve) => setImmediate(resolve))
+  clock.t += 6 * 60_000
+  const next = await runSteps({ ...base(store, clock), steps: [
+    { id: 'a', perform: async () => { throw new Error('must recover') }, recover: async () => ({ found: true, result: { number: 2 } }) },
+    { id: 'b', perform: async () => ({}) },
+  ] })
+  assert.equal(next.state, 'done')
+  release()
+  await first
+  assert.equal(staleWrites, 0)
+  assert.equal((await loadRun({ store, runKey: 'run-1' })).steps.a.result.number, 2)
+})

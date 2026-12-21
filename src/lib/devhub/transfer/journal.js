@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 /**
  * יומן ריצה לפעולות רב-צעדיות מול GitHub (שכפול, פיצול) — נשען על האחסון המשותף (automation/store.js), לא על זיכרון תהליך.
  *
@@ -24,6 +25,7 @@ async function mutate(store, runKey, fn) {
     const rec = await store.get(NS, runKey)
     if (!rec) return null
     const next = fn(structuredClone(rec.value))
+    if (!next) return null
     const saved = await store.replaceIfVersion(NS, runKey, rec.version, next)
     if (saved.ok) return saved.record
   }
@@ -55,17 +57,26 @@ export async function runSteps({ store, runKey, kind, planHash, steps, owner = '
     if (v.lease && Date.parse(v.lease.until) > now()) return { state: 'in_progress', run: v }
   }
   const pending = Object.fromEntries(steps.filter((s) => !rec.value.steps[s.id]).map((s) => [s.id, { status: 'pending' }]))
-  const claimed = await store.replaceIfVersion(NS, runKey, rec.version, { ...rec.value, status: 'running', lease: { owner, until: iso(now() + leaseMs) }, steps: { ...pending, ...rec.value.steps } })
+  const leaseToken = randomUUID()
+  const claimed = await store.replaceIfVersion(NS, runKey, rec.version, { ...rec.value, status: 'running', lease: { owner, token: leaseToken, until: iso(now() + leaseMs) }, steps: { ...pending, ...rec.value.steps } })
   if (!claimed.ok) return { state: 'in_progress' }
   rec = claimed.record
 
   const results = {}
   for (const [id, s] of Object.entries(rec.value.steps)) if (s.status === 'done') results[id] = s.result
   const ctx = { results }
-  const setStep = (id, patch) => mutate(store, runKey, (v) => { v.steps[id] = { ...(v.steps[id] || {}), ...patch }; return v })
+  const setStep = (id, patch) => mutate(store, runKey, (v) => {
+    if (v.status !== 'running' || v.lease?.token !== leaseToken) return null
+    v.lease.until = iso(now() + leaseMs)
+    v.steps[id] = { ...(v.steps[id] || {}), ...patch }
+    return v
+  })
 
   for (const step of steps) {
-    const cur = (await loadRun({ store, runKey }))?.steps?.[step.id]
+    const current = await loadRun({ store, runKey })
+    if (current?.status === 'abandoned') return { state: 'abandoned', run: current, results }
+    if (current?.lease?.token !== leaseToken) return { state: 'in_progress', run: current, results }
+    const cur = current.steps?.[step.id]
     if (cur?.status === 'done') { results[step.id] = cur.result; continue }
     if ((step.dependsOn || []).some((d) => !(d in results))) continue
 
@@ -87,11 +98,16 @@ export async function runSteps({ store, runKey, kind, planHash, steps, owner = '
   }
 
   const last = await mutate(store, runKey, (v) => {
+    if (v.status !== 'running' || v.lease?.token !== leaseToken) return null
     v.status = steps.every((s) => v.steps[s.id]?.status === 'done') ? 'done' : 'partial'
     v.lease = null
     return v
   })
-  const run = last?.value
+  if (!last) {
+    const current = await loadRun({ store, runKey })
+    return { state: current?.status === 'abandoned' ? 'abandoned' : 'in_progress', run: current, results }
+  }
+  const run = last.value
   const needsManual = Object.entries(run?.steps || {}).filter(([, s]) => s.status === 'unknown').map(([id]) => id)
   return { state: run?.status === 'done' ? 'done' : 'partial', run, results, needsManual }
 }
