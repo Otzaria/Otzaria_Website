@@ -20,9 +20,10 @@ function deps(state = {}) {
     env: ENV,
     getSession: async () => ({ user: { id: 'u1' } }),
     loadUser: async () => ({ role: 'developer' }),
-    getIdentity: async () => ({ login: 'maint' }),
+    getIdentity: async () => ({ id: 1, login: 'maint' }),
     github: {
       async loadIssueState() { return { issueId: 'I_1', number: 5, repo: 'otzaria', repoOwner: 'Otzaria', state: 'OPEN', labels: [], assignees: ['dev-a', 'dev-b'], status: null, area: null, priority: null, projectItemId: null, ...state } },
+      async loginForId() { return 'maint' },
       async permission() { return 'triage' },
       async repositoryId() { return null },
       async projectMeta() { return null },

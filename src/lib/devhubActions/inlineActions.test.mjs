@@ -19,9 +19,10 @@ function deps(state = {}) {
     env: ENV,
     getSession: async () => ({ user: { id: 'u1' } }),
     loadUser: async () => ({ role: 'developer' }),
-    getIdentity: async () => ({ login: 'dev-a' }),
+    getIdentity: async () => ({ id: 1, login: 'dev-a' }),
     github: {
       async loadIssueState() { return { issueId: 'I_1', number: 5, repo: 'otzaria', repoOwner: 'Otzaria', state: 'OPEN', labels: [], assignees: [], projectItemId: null, status: null, area: null, priority: null, effort: null, issueType: 'Bug', milestoneNumber: 4, ...state } },
+      async loginForId() { return 'dev-a' },
       async permission() { return 'triage' },
       async projectMeta() { return { projectId: 'PVT_1', fields: {} } },
       async execute(steps) { calls.execute.push(steps); return steps.map((s) => s.description) },
