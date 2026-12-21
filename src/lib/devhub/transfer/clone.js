@@ -153,7 +153,7 @@ export function buildClonePlan({ source, target, edits = {}, ordinal = 1, existi
       { id: 'create', he: `יצירת issue חדש ב-${target?.repo ?? '?'} עם הטיוטה` },
       { id: 'link-back', he: `תגובה במקור (${source.repo}#${source.number}) עם הקישור לשכפול` },
     ],
-    planHash: cloneKey,
+    planHash: sha(JSON.stringify({ source: [source.repo, source.number], target: target?.repo, draft })),
   }
 }
 
