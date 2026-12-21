@@ -208,3 +208,10 @@ test('תוכנית חסומה לא מבוצעת: אין קריאה ל-GitHub', a
   assert.equal(r.state, 'blocked')
   assert.equal(github.calls.length, 0)
 })
+
+test('changing a clone draft during partial resumption is a conflict', async () => {
+  const store = createMemoryStore()
+  const github = { createIssue: async () => ({ id: 1, number: 1, url: 'u' }), commentOnIssue: async () => { throw Object.assign(new Error('denied'), { status: 403 }) } }
+  assert.equal((await executeClone({ plan: plan(), github, store })).state, 'partial')
+  assert.equal((await executeClone({ plan: plan({ edits: { title: 'changed' } }), github, store })).state, 'conflict')
+})

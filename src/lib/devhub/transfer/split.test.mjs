@@ -257,3 +257,29 @@ test('האב נסגר בידי מישהו כשיש משימות פתוחות: ה
   assert.equal(guardParentClose({ parent: { state: 'closed' }, children: [child({ state: 'closed' })] }).action, 'none')
   assert.equal(guardParentClose({ parent: { state: 'closed', stateReason: 'not_planned' }, children: [child()] }).action, 'none', 'ביטול מכוון של האב — לא פותחים מחדש')
 })
+
+test('duplicate child keys cannot alias journal steps or dependency nodes', () => {
+  const children = kids(); children[1].key = children[0].key
+  assert.ok(codes(plan({ children }).blockers).includes('duplicate_key'))
+})
+
+test('a child already attached by this run allows resumption, unrelated duplicates still block', () => {
+  const p = plan()
+  const existing = { repo: p.children[0].repo, title: p.children[0].title, number: 50, body: p.children[0].body }
+  assert.equal(plan({ parent: parent({ existingChildren: [existing] }) }).ok, true)
+  assert.ok(codes(plan({ parent: parent({ existingChildren: [{ ...existing, body: 'unrelated' }] }) }).blockers).includes('child_exists'))
+})
+
+test('changed split payload under the same request key conflicts before any further writes', async () => {
+  const store = createMemoryStore()
+  const github = {
+    createIssue: async () => ({ id: 1, number: 1, url: 'u' }),
+    addSubIssue: async () => { throw Object.assign(new Error('denied'), { status: 403 }) },
+    addBlockedBy: async () => ({}), commentOnIssue: async () => ({}),
+  }
+  assert.equal((await executeSplit({ plan: plan(), github, store })).state, 'partial')
+  const changed = kids(); changed[1].dependsOn = []; changed[0].title = 'changed'
+  let writes = 0
+  assert.equal((await executeSplit({ plan: plan({ children: changed }), store, github: { createIssue: async () => { writes++ } } })).state, 'conflict')
+  assert.equal(writes, 0)
+})

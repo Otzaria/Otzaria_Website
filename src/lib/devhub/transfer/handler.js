@@ -246,7 +246,7 @@ export async function handleTransferOperation({ request, body }, deps) {
     for (const r of repos) targets[r] = await gh.loadRepoFacts(r, { assigneesToCheck: v.children.filter((c) => c.repo === r).flatMap((c) => c.assignees) })
     const existing = await gh.listSubIssues(v.repo, v.number)
     const plan = buildSplitPlan({ parent: { ...source, existingChildren: existing }, children: v.children, targets, requestKey: v.requestKey })
-    const digest = sha({ c: plan.children.map((c) => [c.key, c.repo, c.title, c.body, c.assignees, c.milestone]), r: plan.runId, b: plan.blockers.map((x) => x.code) })
+    const digest = sha({ planHash: plan.planHash, c: plan.children.map((c) => [c.key, c.repo, c.title, c.body, c.assignees, c.milestone]), r: plan.runId, b: plan.blockers.map((x) => x.code) })
     if (op === 'split-preview') return done({ status: 200, body: { ok: true, result: 'preview', message: plan.ok ? 'תצוגה מקדימה לפיצול. אין כתיבה.' : 'הפיצול חסום. ראו את הסיבות.', plan, digest } }, { dryRun: true, planned: plan.steps.length })
     if (body.digest != null && body.digest !== digest) return done(fail(409, 'conflict'))
     if (!plan.ok) return done(fail(409, 'blocked', { blockers: plan.blockers }))
