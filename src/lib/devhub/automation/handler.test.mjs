@@ -105,3 +105,23 @@ test('שגיאה לא צפויה בפנים — 502 כללי, בלי הדלפת 
   assert.equal(r.status, 502)
   assert.ok(!JSON.stringify(r.body).includes('ghp_secret'))
 })
+
+test('private repository visibility is checked before all claim operations read service-token state', async () => {
+  for (const op of ['take', 'release', 'pending-claims', 'cancel-claim', 'decide-claim']) {
+    const d = deps()
+    d.canSeeRepo = async (repo, identity) => { assert.equal(repo, 'otzaria'); assert.equal(identity.login, 'dev-a'); return false }
+    d.github.loadIssueState = async () => assert.fail('private issue data must not be read')
+    const r = await call(d, { ...TAKE, op, claimant: 'volunteer', decision: 'approve' })
+    assert.equal(r.status, 403, op)
+    assert.equal(d.actions.length, 0)
+  }
+})
+
+test('public task remains available to a volunteer without direct assignment permission', async () => {
+  const d = deps({ user: { role: 'user' }, permission: 'read' })
+  d.canSeeRepo = async () => true
+  const r = await call(d)
+  assert.equal(r.status, 200)
+  assert.equal(r.body.outcome, 'requested')
+  assert.equal(d.actions.length, 0)
+})
