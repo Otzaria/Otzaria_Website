@@ -3,7 +3,9 @@
 // תקרת הבקשות דרך מסלול ה-automation.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-const captured = vi.hoisted(() => ({ deps: null }))
+const captured = vi.hoisted(() => ({ deps: null, result: { status: 200, body: { ok: true } }, invalidate: vi.fn() }))
+
+vi.mock('@/lib/devhub/github', async (importOriginal) => ({ ...await importOriginal(), invalidateDevhubCache: captured.invalidate }))
 
 vi.mock('next-auth', () => ({ getServerSession: vi.fn(async () => ({ user: { id: 'u1' } })) }))
 vi.mock('@/app/api/auth/[...nextauth]/route', () => ({ authOptions: {} }))
@@ -13,7 +15,7 @@ vi.mock('@/lib/devhub/automation/handler', () => ({
   handleAutomationRequest: async (_req, deps) => { await deps.runAction({ op: 'noop' }); return { status: 200, body: { ok: true } } },
 }))
 vi.mock('@/lib/devhubActions/handler', () => ({
-  handleDevhubAction: async (_req, deps) => { captured.deps = deps; return { status: 200, body: { ok: true } } },
+  handleDevhubAction: async (_req, deps) => { captured.deps = deps; return captured.result },
 }))
 
 import { POST } from './route'
@@ -21,7 +23,7 @@ import { POST } from './route'
 const ENVS = { DEVELOPER_HUB_ENABLED: '1', DEVELOPER_HUB_AUTOMATION_ENABLED: '1', DEVELOPER_HUB_AUTOMATION_TAKE: '1', GITHUB_DEVHUB_TOKEN: 'read-token-for-test' }
 
 describe('POST /api/developers/automation — הגנות פעולת הכתיבה', () => {
-  beforeEach(() => { captured.deps = null; Object.assign(process.env, ENVS) })
+  beforeEach(() => { captured.deps = null; captured.invalidate.mockClear(); captured.result = { status: 200, body: { ok: true } }; Object.assign(process.env, ENVS) })
   afterEach(() => { for (const k of Object.keys(ENVS)) delete process.env[k] })
 
   test('handleDevhubAction מקבל הגבלת קצב, יומן וראיית פיילוט', async () => {
@@ -30,4 +32,19 @@ describe('POST /api/developers/automation — הגנות פעולת הכתיבה
     expect(typeof captured.deps.rateLimit).toBe('function')
     expect(typeof captured.deps.audit?.write).toBe('function')
   })
+})
+
+test.each([
+  [{ ok: true, result: 'done' }, true],
+  [{ ok: false, uncertain: true }, true],
+  [{ ok: true, result: 'dry-run' }, false],
+  [{ ok: true, result: 'noop' }, false],
+])('cache invalidation after action %j', async (body, invalidate) => {
+  Object.assign(process.env, ENVS)
+  captured.invalidate.mockClear()
+  captured.result = { status: 200, body }
+  try {
+    await POST(new Request('https://otzaria.org/api/developers/automation', { method: 'POST', headers: { origin: 'https://otzaria.org' }, body: JSON.stringify({ op: 'take' }) }))
+    expect(captured.invalidate).toHaveBeenCalledTimes(invalidate ? 1 : 0)
+  } finally { for (const k of Object.keys(ENVS)) delete process.env[k] }
 })
