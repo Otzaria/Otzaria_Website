@@ -13,12 +13,16 @@
     .actions { display: flex; gap: .75rem; justify-content: center; margin-top: 1.5rem; flex-wrap: wrap; }
     button { font: inherit; padding: .6rem 1.2rem; border-radius: 999px; border: 1px solid #8884; cursor: pointer; background: #1f5f8b; color: #fff; }
     button.secondary { background: transparent; color: inherit; }
+    [hidden] { display: none !important; }
   </style>
 </head>
 <body>
-  <main>
+  <main id="loading" hidden>
+    <h1>טוען את עורך הספרים…</h1>
+  </main>
+  <main id="offline">
     <h1>אין חיבור לשרת</h1>
-    <p id="reason">העמוד הזה לא הוכן לעבודה בלי רשת במכשיר הזה. עמודים שהוכנו זמינים ממרכז העבודה.</p>
+    <p>העמוד הזה לא הוכן לעבודה בלי רשת במכשיר הזה. עמודים שהוכנו זמינים ממרכז העבודה.</p>
     <p>בהפעלה הראשונה נדרש חיבור כדי להתחבר לחשבון ולהכין את העמודים שלך.</p>
     <div class="actions">
       <button id="retry" type="button">ניסיון חוזר</button>
@@ -26,11 +30,28 @@
     </div>
   </main>
   <script>
+    // שני מצבים: ברירת המחדל — הניווט נכשל והאפליקציה הפנתה לכאן (Windows, Linux).
+    // loading=1 — דף פתיחה ב-macOS, שם WKWebView לא מדווח על כישלון: מנווטים ליעד, ואם
+    // הדף עדיין כאן אחרי זמן מה (הניווט נכשל, או שהרשת איטית מאוד) — מציגים את ההודעה
+    // במקום, בלי לבטל את הניווט שעוד עשוי להצליח.
     const params = new URLSearchParams(location.search)
-    const go = value => { if (value && /^https?:\/\//.test(value)) location.href = value }
+    const go = value => { if (value && /^https?:\/\//.test(value)) location.replace(value) }
+    const offlineTitle = document.title
+    const showOffline = () => {
+      document.getElementById('loading').hidden = true
+      document.getElementById('offline').hidden = false
+      document.title = offlineTitle
+    }
     document.getElementById('retry').addEventListener('click', () => go(params.get('target')))
     document.getElementById('home').addEventListener('click', () => go(params.get('home')))
     addEventListener('online', () => go(params.get('target')))
+    if (params.get('loading') === '1') {
+      document.getElementById('offline').hidden = true
+      document.getElementById('loading').hidden = false
+      document.title = 'עורך הספרים של אוצריא'
+      setTimeout(showOffline, 15000)
+      go(params.get('target'))
+    }
   </script>
 </body>
 </html>
