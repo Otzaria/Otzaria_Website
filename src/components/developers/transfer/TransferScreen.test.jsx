@@ -116,3 +116,36 @@ describe('TransferScreen: משוב על פעולה שנכשלה נשאר בטו�
     delete Element.prototype.scrollIntoView
   })
 })
+
+test('changing source or target invalidates the old transfer confirmation', async () => {
+  const user = userEvent.setup()
+  vi.stubGlobal('fetch', vi.fn(async () => reply({ ok: true, result: 'preview', preview, snapshotKey: 'sabc12345' })))
+  render(<TransferScreen actionsEnabled />)
+  await fill(user)
+  await user.click(screen.getByRole('button', { name: 'תצוגה מקדימה' }))
+  expect(await screen.findByRole('button', { name: 'אשרו העברה' })).toBeInTheDocument()
+  await user.type(screen.getByLabelText('מאגר היעד'), '-other')
+  expect(screen.queryByRole('button', { name: 'אשרו העברה' })).toBeNull()
+})
+
+test('clone execution sends the same edits that produced the approved digest', async () => {
+  const { buildClonePlan } = await import('@/lib/devhub/transfer/clone')
+  const user = userEvent.setup()
+  const fetchMock = vi.fn(async (_url, init) => {
+    const b = JSON.parse(init.body)
+    return b.op === 'clone-preview'
+      ? reply({ ok: true, plan: buildClonePlan({ source: src, target: tgt, edits: b.edits || {} }), digest: 'approved-digest' })
+      : reply({ ok: true, result: 'dry-run' })
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  render(<TransferScreen cloneEnabled />)
+  await fill(user)
+  await user.click(screen.getByRole('radio', { name: 'שכפול' }))
+  await user.click(screen.getByRole('button', { name: 'תצוגה מקדימה' }))
+  const title = await screen.findByLabelText('כותרת')
+  await user.clear(title)
+  await user.type(title, 'edited title')
+  await user.click(screen.getByRole('button', { name: 'רענן תצוגה מקדימה' }))
+  await user.click(await screen.findByRole('button', { name: 'שכפלו' }))
+  expect(JSON.parse(fetchMock.mock.calls.at(-1)[1].body)).toMatchObject({ op: 'clone', digest: 'approved-digest', edits: { title: 'edited title' } })
+})
