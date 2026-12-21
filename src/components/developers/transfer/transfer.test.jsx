@@ -102,3 +102,15 @@ describe('SplitPanel', () => {
     expect(onExecute).toHaveBeenCalledWith({ digest: 'd2' })
   })
 })
+
+test('editing a clone draft requires a new preview before any execution', async () => {
+  const user = userEvent.setup()
+  const plan = buildClonePlan({ source: src, target: tgt })
+  const onExecute = vi.fn()
+  render(<ClonePanel plan={plan} digest="approved" onExecute={onExecute} />)
+  const title = screen.getByLabelText('כותרת')
+  await user.type(title, ' changed')
+  expect(screen.getByRole('button', { name: 'שכפלו' })).toBeDisabled()
+  await user.click(screen.getByRole('button', { name: 'שכפלו' }))
+  expect(onExecute).not.toHaveBeenCalled()
+})
