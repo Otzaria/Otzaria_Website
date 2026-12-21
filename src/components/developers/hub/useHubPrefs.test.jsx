@@ -97,4 +97,58 @@ describe('useHubPrefs', () => {
     await waitFor(() => expect(result.current.settled).toBe(true))
     expect(calls).toHaveLength(0)
   })
+  test('edits before the first GET completes are saved even without an existing local record', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let finishGet
+    mockFetch((method, body) => method === 'GET'
+      ? new Promise((resolve) => { finishGet = resolve })
+      : reply(200, { ok: true, prefs: body.prefs, rev: 1 }))
+    const { result } = renderHook(() => useHubPrefs('u1'))
+    act(() => { result.current.update((p) => ({ ...p, favorites: ['new'] })) })
+    await act(async () => { finishGet(await reply(200, { ok: true, prefs: defaultPrefs(), rev: 0 })) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(calls.filter((c) => c.method === 'PUT').map((c) => c.body.prefs.favorites)).toEqual([['new']])
+  })
+
+  test('switching accounts discards the previous account queue and resets synchronization readiness', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let gets = 0
+    let finishSecondGet
+    mockFetch((method) => {
+      if (method === 'GET' && ++gets === 1) return reply(200, { ok: true, prefs: defaultPrefs(), rev: 1 })
+      if (method === 'GET') return new Promise((resolve) => { finishSecondGet = resolve })
+      return reply(200, { ok: true, rev: 2 })
+    })
+    const { result, rerender } = renderHook(({ id }) => useHubPrefs(id), { initialProps: { id: 'u1' } })
+    await waitFor(() => expect(result.current.settled).toBe(true))
+    act(() => { result.current.update((p) => ({ ...p, favorites: ['private-first-account'] })) })
+    rerender({ id: 'u2' })
+    expect(result.current.settled).toBe(false)
+    await act(async () => { finishSecondGet(await reply(200, { ok: true, prefs: { ...defaultPrefs(), favorites: ['second'] }, rev: 4 })) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(result.current.prefs.favorites).toEqual(['second'])
+    expect(parsePrefs(window.localStorage.getItem(prefsKey('u2'))).favorites).toEqual(['second'])
+    expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(0)
+  })
+
+  test('a late conflicting PUT from the previous account cannot rebase or write the next account', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let gets = 0
+    let finishPut
+    mockFetch((method) => {
+      if (method === 'GET') return reply(200, { ok: true, prefs: { ...defaultPrefs(), favorites: [++gets === 1 ? 'first' : 'second'] }, rev: gets })
+      return new Promise((resolve) => { finishPut = resolve })
+    })
+    const { result, rerender } = renderHook(({ id }) => useHubPrefs(id), { initialProps: { id: 'u1' } })
+    await waitFor(() => expect(result.current.settled).toBe(true))
+    act(() => { result.current.update((p) => ({ ...p, density: 'expanded' })) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    rerender({ id: 'u2' })
+    await waitFor(() => expect(result.current.settled).toBe(true))
+    await act(async () => { finishPut(await reply(409, { prefs: { favorites: ['private-first-account'] }, rev: 9 })) })
+    expect(result.current.prefs.favorites).toEqual(['second'])
+    expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1)
+    expect(parsePrefs(window.localStorage.getItem(prefsKey('u2'))).favorites).toEqual(['second'])
+  })
+
 })
