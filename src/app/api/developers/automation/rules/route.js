@@ -52,7 +52,8 @@ export async function POST(request) {
         await connectDB()
         return User.findById(sessionUser.id).select('role roles').lean()
       },
-      getIdentity: (sessionUser) => getViewerGithubIdentity(sessionUser),
+      // ה-login נגזר מה-id המספרי היציב מול GitHub (GET /user/{id}), לא מהשם ששמור באתר ויכול להתיישן
+      getIdentity: (sessionUser) => getViewerGithubIdentity(sessionUser, { github: getDevhubGithub(config) }),
     }
     const result = await handleRulesRequest({ request, body }, {
       ...sessionDeps,
@@ -64,7 +65,7 @@ export async function POST(request) {
       loadItems: async () => {
         const github = getDevhubGithub(config)
         const current = await session()
-        const identity = await getViewerGithubIdentity(current?.user)
+        const identity = await getViewerGithubIdentity(current?.user, { github })
         const access = createRepoAccess({ github, org: config.org, login: identity?.login ?? null })
         const data = await loadHubScreen({ github, access, org: config.org, catalogRepos: catalog.repos, kind: 'issues', searchParams: '' })
         return data.items
