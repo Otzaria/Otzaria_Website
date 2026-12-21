@@ -143,3 +143,18 @@ test('action idempotency distinguishes changed source and facts for the same des
   assert.notEqual(bodies[0].idempotencyKey, bodies[2].idempotencyKey)
   assert.notEqual(bodies[0].idempotencyKey, bodies[3].idempotencyKey)
 })
+
+test('kill switch enabled by the first transition stops later status writes', async () => {
+  const store = createMemoryStore()
+  const calls = []
+  const w = { async applyTransition(t) {
+    calls.push(t)
+    await setKillSwitch(store, { on: true, actor: 'admin' })
+    return { ok: true }
+  } }
+  const result = await run({ store, writer: w, facts: facts({ capabilities: { nativeStatuses: true } }) })
+  assert.equal(result.transitions.length, 2)
+  assert.equal(calls.length, 1)
+  assert.equal(result.outcome, 'killed')
+  assert.equal(result.results.length, 1)
+})
