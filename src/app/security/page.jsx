@@ -210,8 +210,8 @@ $c = (Get-AuthenticodeSignature .\\otzaria.exe).SignerCertificate
 [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($c.RawData)) -replace '-'
 
 # macOS: שלמות החבילה, וטביעת תעודת החותם
-codesign --verify --deep --strict --verbose=2 Otzaria.app
-codesign -d --extract-certificates=cert Otzaria.app
+codesign --verify --deep --strict --verbose=2 "/Applications/אוצריא.app"
+codesign -d --extract-certificates=cert "/Applications/אוצריא.app"
 openssl x509 -inform DER -in cert0 -noout -fingerprint -sha256
 
 # Linux RPM: אחרי ייבוא מפתח ה-RPM מהטבלה
