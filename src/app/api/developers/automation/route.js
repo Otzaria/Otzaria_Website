@@ -7,6 +7,7 @@ import connectDB from '@/lib/db'
 import User from '@/models/User'
 import { checkSameOrigin, readJson } from '@/lib/corrections/http'
 import { getDevhubGithubConfig } from '@/lib/devhub/flags'
+import { getDevhubGithub } from '@/lib/devhub/github'
 import { getViewerGithubIdentity } from '@/lib/devhub/identity'
 import { isAutomationFeatureEnabled } from '@/lib/devhub/automation/flags'
 import { handleAutomationRequest } from '@/lib/devhub/automation/handler'
@@ -36,7 +37,8 @@ export async function POST(request) {
     return json({ ok: false, error: 'invalid_input', message: 'גוף הבקשה אינו תקין.' }, error.status === 413 ? 413 : 400)
   }
   try {
-    const readToken = getDevhubGithubConfig().token
+    const config = getDevhubGithubConfig()
+    const readToken = config.token
     const github = readToken ? createActionsGithub({ readToken, writeToken: actionsWriteToken() }) : null
     const sessionDeps = {
       getSession: () => getServerSession(authOptions),
@@ -44,7 +46,8 @@ export async function POST(request) {
         await connectDB()
         return User.findById(sessionUser.id).select('role roles').lean()
       },
-      getIdentity: (sessionUser) => getViewerGithubIdentity(sessionUser),
+      // ה-login נגזר מה-id המספרי היציב מול GitHub (GET /user/{id}), לא מהשם ששמור באתר ויכול להתיישן
+      getIdentity: (sessionUser) => getViewerGithubIdentity(sessionUser, { github: getDevhubGithub(config) }),
     }
     const result = await handleAutomationRequest({ request, body }, {
       ...sessionDeps,
