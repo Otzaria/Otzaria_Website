@@ -13,16 +13,16 @@ import { AREA_FIELD, STATUS_FIELD } from '../projectFields.js'
 import { deriveItemVersion } from './versions.js'
 
 export const ISSUE_NODE_FIELDS = `id number title url state stateReason createdAt updatedAt closedAt
- author{login __typename} repository{name}
+ author{login __typename} repository{name owner{login}}
  labels(first:30){nodes{name}} assignees(first:10){nodes{login}}
  milestone{title dueOn number} comments{totalCount} issueType{name}
  projectItems(first:10){nodes{id project{id number owner{... on Organization{login}}}
   status:fieldValueByName(name:"${STATUS_FIELD}"){... on ProjectV2ItemFieldSingleSelectValue{name optionId}}
   area:fieldValueByName(name:"${AREA_FIELD}"){... on ProjectV2ItemFieldSingleSelectValue{name optionId}}}}
  issueFieldValues(first:10){nodes{... on IssueFieldSingleSelectValue{name optionId field{... on IssueFieldSingleSelect{id name}}}}}
- subIssuesSummary{total completed} parent{number repository{name}}
- blockedBy(first:10){nodes{number state repository{name}}}
- closedByPullRequestsReferences(first:5,includeClosedPrs:true){nodes{id number state isDraft merged repository{name}}}`
+ subIssuesSummary{total completed} parent{number repository{name owner{login}}}
+ blockedBy(first:10){nodes{number state repository{name owner{login}}}}
+ closedByPullRequestsReferences(first:5,includeClosedPrs:true){nodes{id number state isDraft merged repository{name owner{login}}}}`
 
 export const PR_NODE_FIELDS = `${PR_FIELDS} id state merged closedAt mergedAt isCrossRepository
  assignees(first:10){nodes{login}} milestone{title dueOn number} comments{totalCount}`
@@ -111,7 +111,7 @@ export function issueNodeToWorkItem(node, ctx = {}) {
   const d = rc.byName.get(lower(repo))
   const meta = issueMetaFromNode(node)
   const effort = (node.issueFieldValues?.nodes || []).find((v) => v?.field?.name === EFFORT_FIELD)?.name ?? null
-  const visibleRef = (r) => r?.name && rc.sees(r.name)
+  const visibleRef = (r) => r?.name && rc.ownerOk(r.owner?.login) && rc.sees(r.name)
   const blockers = (node.blockedBy?.nodes || []).filter((b) => b && visibleRef(b.repository))
   const parentOk = node.parent && visibleRef(node.parent.repository)
   const labels = names(node.labels)

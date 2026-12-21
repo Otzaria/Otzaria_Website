@@ -57,6 +57,7 @@ export function buildSplitPlan({ parent, children, targets, requestKey }) {
 
   const rows = children.map((c, i) => ({ ...c, key: c.key || `c${i + 1}` }))
   const keys = rows.map((r) => r.key)
+  if (new Set(keys).size !== keys.length) block('duplicate_key', 'מפתחות משימות המשנה חייבים להיות ייחודיים.')
   const seen = new Set()
   const planned = []
   for (const c of rows) {
@@ -74,7 +75,7 @@ export function buildSplitPlan({ parent, children, targets, requestKey }) {
     const dupKey = `${lc(c.repo)}|${lc(title)}`
     if (seen.has(dupKey)) block('duplicate_child', `שתי משימות באותה כותרת ב-${c.repo}: ${title}.`)
     seen.add(dupKey)
-    if ((parent.existingChildren || []).some((e) => lc(e.repo) === lc(c.repo) && lc(e.title) === lc(title))) block('child_exists', `לאב כבר יש משימת משנה "${title}" ב-${c.repo} (#${(parent.existingChildren.find((e) => lc(e.repo) === lc(c.repo) && lc(e.title) === lc(title)) || {}).number}).`)
+    if ((parent.existingChildren || []).some((e) => lc(e.repo) === lc(c.repo) && lc(e.title) === lc(title) && !String(e.body || '').includes(splitMarker(runId, c.key)))) block('child_exists', `לאב כבר יש משימת משנה "${title}" ב-${c.repo} (#${(parent.existingChildren.find((e) => lc(e.repo) === lc(c.repo) && lc(e.title) === lc(title)) || {}).number}).`)
 
     const assignees = [...new Set(c.assignees || [])]
     for (const a of assignees) if (t?.found && !has(t.assignableLogins, a)) block('assignee_no_access', `למטפל ${a} אין גישה ל-${c.repo}.`)
@@ -122,7 +123,7 @@ export function buildSplitPlan({ parent, children, targets, requestKey }) {
     parent: { repo: parent.repo, number: parent.number, nodeId: parent.nodeId, url: parent.url, title: parent.title },
     parentStays: true,
     progress: { total: out.length, completed: 0, percent: 0 },
-    planHash: runId,
+    planHash: createHash('sha256').update(JSON.stringify({ parent: [parent.repo, parent.number, parent.nodeId], children: out })).digest('hex'),
   }
 }
 

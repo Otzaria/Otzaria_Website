@@ -15,6 +15,7 @@ import BlockersAndWarnings from './BlockersAndWarnings'
 export default function ClonePanel({ plan, digest, onPreview, onExecute, busy = false, result = null }) {
   const [title, setTitle] = useState(plan.draft.title)
   const [body, setBody] = useState(plan.draft.body)
+  const dirty = title !== plan.draft.title || body !== plan.draft.body
   const field = 'w-full rounded-(--radius-control) border border-outline-variant bg-surface px-3 py-2 text-body-md text-on-surface'
   return (
     <Card as="section" tone="raised" padding="md" className="flex flex-col gap-3" aria-label="שכפול issue">
@@ -24,10 +25,10 @@ export default function ClonePanel({ plan, digest, onPreview, onExecute, busy = 
       </div>
       <Notice tone="info">המקור נשאר פתוח, התגובות של אחרים לא מועתקות, והקשר למדווח לא עובר לשכפול (כדי שלא יישלחו הודעות כפולות). {plan.distinction}</Notice>
       <label className="flex flex-col gap-1 text-label-md text-on-surface">כותרת
-        <input className={field} value={title} onChange={(e) => setTitle(e.target.value)} />
+        <input className={field} disabled={busy} value={title} onChange={(e) => setTitle(e.target.value)} />
       </label>
       <label className="flex flex-col gap-1 text-label-md text-on-surface">גוף
-        <textarea className={field} rows={8} value={body} onChange={(e) => setBody(e.target.value)} />
+        <textarea className={field} disabled={busy} rows={8} value={body} onChange={(e) => setBody(e.target.value)} />
       </label>
       <dl className="grid gap-1 text-body-sm text-on-surface">
         <div><dt className="inline font-medium">תוויות שיועתקו: </dt><dd className="inline">{plan.draft.labels.join(', ') || 'אין'}</dd></div>
@@ -40,11 +41,12 @@ export default function ClonePanel({ plan, digest, onPreview, onExecute, busy = 
           {plan.dropped.assignees.map((a) => <li key={`a-${a.login}`}>מטפל {a.login}: {a.reason}</li>)}
         </ul>
       )}
+      {dirty && <Notice tone="info">הטיוטה השתנתה. רעננו את התצוגה המקדימה לפני השכפול.</Notice>}
       <BlockersAndWarnings blockers={plan.blockers} warnings={plan.warnings} />
       {result && <Notice tone={result.tone} role={result.tone === 'error' ? 'alert' : 'status'}>{result.message}</Notice>}
       <div className="flex flex-wrap gap-2">
         {onPreview && <Button size="sm" variant="tonal" disabled={busy} onClick={() => onPreview({ title, body })}>רענן תצוגה מקדימה</Button>}
-        {onExecute && <Button size="sm" variant="filled" loading={busy} disabled={!plan.ok || busy} onClick={() => onExecute({ digest })}>שכפלו</Button>}
+        {onExecute && <Button size="sm" variant="filled" loading={busy} disabled={!plan.ok || busy || dirty} onClick={() => onExecute({ digest })}>שכפלו</Button>}
       </div>
     </Card>
   )

@@ -169,3 +169,10 @@ test('route:* אינה יכולה להיות תווית מראה של סטטוס
   assert.deepEqual(plan.remove, ['awaiting-triage'])
   assert.ok(![...plan.add, ...plan.remove].some((l) => l.startsWith('route:')))
 })
+
+
+test('status mirror cannot disguise an existing operational label with different casing', () => {
+  assert.throws(() => validateStatusLabelMap({ 'בעבודה': 'RUN-CI' }))
+  assert.throws(() => validateStatusLabelMap({ 'בעבודה': 'Route:private' }))
+  assert.throws(() => validateStatusLabelMap({ 'בעבודה': 'Bug' }))
+})

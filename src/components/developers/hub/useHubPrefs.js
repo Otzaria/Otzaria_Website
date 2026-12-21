@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { defaultPrefs, parsePrefs, prefsKey, serializePrefs } from '@/lib/devhub/hub/views'
 
 export const PREFS_ENDPOINT = '/api/developers/hub/prefs'
@@ -34,100 +34,107 @@ export function useHubPrefs(userId) {
   const [ready, setReady] = useState(false)
   const [settled, setSettled] = useState(false)
   const [sync, setSync] = useState('local')
-  const current = useRef(prefs)
-  const rev = useRef(null) // null = החשבון לא נקרא עדיין / לא זמין
-  const pending = useRef([]) // שינויים מקומיים שעוד לא אושרו בחשבון, לפי הסדר
-  const timer = useRef(null)
-  const flushing = useRef(false)
-  const dirtyMigration = useRef(false)
+  // Each identity owns its queue and revision. In-flight requests must never update a later identity.
+  const identity = useMemo(() => ({ key, userId }), [key, userId])
+  const sessionRef = useRef(null)
+  const active = useRef(identity)
+  useLayoutEffect(() => { active.current = identity }, [identity])
 
   const commit = useCallback((next) => {
-    current.current = next
+    if (active.current !== identity || sessionRef.current?.identity !== identity) return
+    sessionRef.current.prefs = next
     setPrefs(next)
     try { window.localStorage.setItem(key, serializePrefs(next)) } catch { /* אחסון חסום או מלא */ }
-  }, [key])
+  }, [key, identity])
 
   const flush = useCallback(async (opts) => {
-    if (flushing.current || rev.current === null || !userId) return
-    flushing.current = true
+    const session = sessionRef.current
+    if (active.current !== identity || session?.identity !== identity || session.flushing || session.rev === null || !userId) return
+    session.flushing = true
     setSync('syncing')
     try {
       for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
-        const sent = pending.current.length
-        const { status, json } = await request('PUT', { prefs: current.current, rev: rev.current }, opts)
+        const sent = session.pending.length
+        const { status, json } = await request('PUT', { prefs: session.prefs, rev: session.rev }, opts)
+        if (active.current !== identity || sessionRef.current !== session) return
         if (status === 200 && json?.ok) {
-          rev.current = json.rev
-          pending.current.splice(0, sent)
-          dirtyMigration.current = false
-          if (pending.current.length === 0) { setSync('synced'); return }
+          session.rev = json.rev
+          session.pending.splice(0, sent)
+          session.dirtyMigration = false
+          if (session.pending.length === 0) { setSync('synced'); return }
           continue
         }
         if (status === 409 && json?.prefs) {
           // rebase: מצב החשבון הנוכחי + השינויים המקומיים שעוד לא נשמרו
-          rev.current = json.rev
-          commit(pending.current.reduce((p, fn) => parsePrefs(fn(p)), parsePrefs(json.prefs)))
-          if (pending.current.length === 0) { setSync('synced'); return }
+          session.rev = json.rev
+          commit(session.pending.reduce((p, fn) => parsePrefs(fn(p)), parsePrefs(json.prefs)))
+          if (session.pending.length === 0) { setSync('synced'); return }
           continue
         }
         break
       }
       setSync('offline')
     } catch {
-      setSync('offline')
+      if (active.current === identity && sessionRef.current === session) setSync('offline')
     } finally {
-      flushing.current = false
+      session.flushing = false
     }
-  }, [userId, commit])
+  }, [userId, commit, identity])
 
   const schedule = useCallback(() => {
-    if (rev.current === null || !userId) return
-    clearTimeout(timer.current)
-    timer.current = setTimeout(() => { flush() }, FLUSH_DELAY_MS)
-  }, [userId, flush])
+    if (active.current !== identity || sessionRef.current?.identity !== identity || sessionRef.current.rev === null || !userId) return
+    clearTimeout(sessionRef.current.timer)
+    sessionRef.current.timer = setTimeout(() => { flush() }, FLUSH_DELAY_MS)
+  }, [userId, flush, identity])
 
   useEffect(() => {
     let cancelled = false
+    sessionRef.current = { identity, prefs: defaultPrefs(), rev: null, pending: [], timer: null, flushing: false, dirtyMigration: false }
+    const session = sessionRef.current
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Reset readiness when the external account changes.
+    setSettled(false)
+    setSync('local')
     let stored = null
     try { stored = window.localStorage.getItem(key) } catch { /* אחסון חסום */ }
     const local = parsePrefs(stored)
-    current.current = local
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage לא קיים ברינדור השרת; קריאה בעליה מונעת hydration mismatch
+    session.prefs = local
     setPrefs(local)
     setReady(true)
     if (!userId || typeof fetch !== 'function') { setSettled(true); return undefined }
     request('GET').then(({ status, json }) => {
       if (cancelled) return
       if (status === 200 && json?.ok && Number.isInteger(json.rev) && json.prefs && typeof json.prefs === 'object') {
-        rev.current = json.rev
+        session.rev = json.rev
         if (json.rev > 0) {
-          commit(pending.current.reduce((p, fn) => parsePrefs(fn(p)), parsePrefs(json.prefs)))
+          commit(session.pending.reduce((p, fn) => parsePrefs(fn(p)), parsePrefs(json.prefs)))
           setSync('synced')
-          if (pending.current.length) schedule()
-        } else if (stored !== null && serializePrefs(current.current) !== serializePrefs(defaultPrefs())) {
-          dirtyMigration.current = true
+          if (session.pending.length) schedule()
+        } else if (stored !== null && serializePrefs(session.prefs) !== serializePrefs(defaultPrefs())) {
+          session.dirtyMigration = true
           schedule()
         } else {
           setSync('synced')
+          if (session.pending.length) schedule()
         }
       } else {
         setSync('offline')
       }
     }).catch(() => { if (!cancelled) setSync('offline') }).finally(() => { if (!cancelled) setSettled(true) })
-    const queue = pending
     return () => {
       cancelled = true
-      clearTimeout(timer.current)
+      clearTimeout(session.timer)
       // שינוי שעוד לא נשלח לא הולך לאיבוד: שליחה אחרונה (best-effort) ביציאה מהעמוד
-      if (rev.current !== null && (queue.current.length || dirtyMigration.current)) flush({ keepalive: true })
+      if (active.current === identity && session.rev !== null && (session.pending.length || session.dirtyMigration)) flush({ keepalive: true })
     }
-  }, [key, userId, commit, schedule, flush])
+  }, [key, userId, commit, schedule, flush, identity])
 
   const update = useCallback((fn) => {
-    const next = parsePrefs(fn(current.current))
-    pending.current.push(fn)
+    if (active.current !== identity || sessionRef.current?.identity !== identity) return
+    const next = parsePrefs(fn(sessionRef.current.prefs))
+    sessionRef.current.pending.push(fn)
     commit(next)
     schedule()
-  }, [commit, schedule])
+  }, [commit, schedule, identity])
 
   return { prefs, update, ready, settled, sync }
 }

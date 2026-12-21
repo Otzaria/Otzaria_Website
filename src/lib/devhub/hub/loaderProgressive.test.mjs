@@ -15,7 +15,7 @@ const NOW = Date.parse('2026-12-01T00:00:00Z')
 const REPOS = [{ name: 'otzaria', private: false, archived: false }, { name: 'secret-plan', private: true, archived: false }, { name: 'old', private: false, archived: true }]
 const CATALOG = [{ repo: 'otzaria', heName: 'אוצריא', area: '', kind: 'פעיל', maintainersUnconfirmed: [] }]
 const issuesOf = (repo, n, over = () => ({})) => Array.from({ length: n }, (_, i) => issueNode({ id: `I_${repo}_${i}`, number: i + 1, repository: { name: repo }, ...over(i) }))
-const linked = (repo) => ({ closedByPullRequestsReferences: { nodes: [{ id: `PR_${repo}_0`, number: 1, state: 'OPEN', merged: false, isDraft: false, repository: { name: repo } }] } })
+const linked = (repo) => ({ closedByPullRequestsReferences: { nodes: [{ id: `PR_${repo}_0`, number: 1, state: 'OPEN', merged: false, isDraft: false, repository: { name: repo, owner: { login: 'Otzaria' } } }] } })
 const STORE = {
   otzaria: { issues: issuesOf('otzaria', 70, (i) => (i === 0 ? linked('otzaria') : {})), prs: [prNode({ id: 'PR_otzaria_0', number: 1, repository: { name: 'otzaria', isPrivate: false } })] },
   'secret-plan': { issues: issuesOf('secret-plan', 70), prs: [] },

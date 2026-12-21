@@ -130,3 +130,31 @@ test('writer של #330: רק מעבר Status של לוח העבודה, עם expe
   const conflict = createActionsStatusWriter(async () => ({ status: 409, body: { ok: false, error: 'conflict' } }))
   assert.equal((await conflict.applyTransition({ field: 'project', from: 'x', to: 'בעבודה' }, { key: 'otzaria#7' })).ok, false)
 })
+
+test('action idempotency distinguishes changed source and facts for the same destination', async () => {
+  const bodies = []
+  const w = createActionsStatusWriter(async (body) => { bodies.push(body); return { status: 200, body: { ok: true } } })
+  const t = { field: 'project', from: 'one', to: 'בעבודה' }
+  await w.applyTransition(t, facts())
+  await w.applyTransition(t, facts())
+  await w.applyTransition({ ...t, from: 'two' }, facts())
+  await w.applyTransition(t, facts({ assignees: ['dev'] }))
+  assert.equal(bodies[0].idempotencyKey, bodies[1].idempotencyKey)
+  assert.notEqual(bodies[0].idempotencyKey, bodies[2].idempotencyKey)
+  assert.notEqual(bodies[0].idempotencyKey, bodies[3].idempotencyKey)
+})
+
+test('kill switch enabled by the first transition stops later status writes', async () => {
+  const store = createMemoryStore()
+  const calls = []
+  const w = { async applyTransition(t) {
+    calls.push(t)
+    await setKillSwitch(store, { on: true, actor: 'admin' })
+    return { ok: true }
+  } }
+  const result = await run({ store, writer: w, facts: facts({ capabilities: { nativeStatuses: true } }) })
+  assert.equal(result.transitions.length, 2)
+  assert.equal(calls.length, 1)
+  assert.equal(result.outcome, 'killed')
+  assert.equal(result.results.length, 1)
+})

@@ -59,6 +59,15 @@ export default function TransferScreen({ cloneEnabled = false, dryRun = true, ac
   // התצוגה המקדימה ארוכה והכפתור בתחתיתה, וההודעה מעל הטופס: בלי גלילה המשתמש רואה כאילו לא קרה כלום
   useEffect(() => { if (message) messageRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }) }, [message])
 
+  const changeContext = (setter) => (value) => {
+    setter(value)
+    setPreview(null)
+    setClone(null)
+    setVerification(null)
+    setCloneResult(null)
+    setMessage(null)
+  }
+
   const n = Number(number)
   const valid = REPO_RE.test(repo) && Number.isInteger(n) && n > 0 && REPO_RE.test(targetRepo)
   const fail = (res) => setMessage({ tone: res.status === 0 || res.status >= 500 ? 'error' : 'warning', text: res.body.message || 'הפעולה נכשלה.' })
@@ -88,11 +97,11 @@ export default function TransferScreen({ cloneEnabled = false, dryRun = true, ac
     setCloneResult(null)
     const res = await post(TRANSFER_ENDPOINT, { op: 'clone-preview', repo, number: n, targetRepo, ...(edits ? { edits } : {}) })
     if (!res.body.ok) { setClone(null); return fail(res) }
-    setClone({ plan: res.body.plan, digest: res.body.digest, version: (clone?.version ?? 0) + 1 })
+    setClone({ plan: res.body.plan, digest: res.body.digest, edits: edits || null, version: (clone?.version ?? 0) + 1 })
   })
 
   const doClone = ({ digest }) => run(async () => {
-    const res = await post(TRANSFER_ENDPOINT, { op: 'clone', repo, number: n, targetRepo, digest })
+    const res = await post(TRANSFER_ENDPOINT, { op: 'clone', repo, number: n, targetRepo, digest, ...(clone?.edits ? { edits: clone.edits } : {}) })
     if (res.body.ok) setCloneResult({ tone: 'info', message: res.body.message || (res.body.result === 'dry-run' ? 'תוכנית בלבד: לא נשלח דבר ל-GitHub (dry-run).' : 'בוצע.') })
     else setCloneResult({ tone: res.status >= 500 || res.status === 0 ? 'error' : 'warning', message: res.body.message || 'הפעולה נכשלה.' })
   })
@@ -107,9 +116,9 @@ export default function TransferScreen({ cloneEnabled = false, dryRun = true, ac
       {tools.length > 1 && <SegmentedControl label="כלי" options={tools} value={tool} onChange={(t) => { setTool(t); setMessage(null) }} />}
 
       <form className="grid gap-3 sm:grid-cols-3" onSubmit={(e) => { e.preventDefault(); if (!valid || busy) return; if (tool === 'clone') doClonePreview(); else doPreview() }}>
-        <Field label="מאגר המקור" dir="ltr" value={repo} onChange={setRepo} placeholder="otzaria" autoComplete="off" />
-        <Field label="מספר ה-issue" dir="ltr" type="number" min="1" value={number} onChange={setNumber} placeholder="123" />
-        <Field label={tool === 'clone' ? 'מאגר היעד לשכפול' : 'מאגר היעד'} dir="ltr" value={targetRepo} onChange={setTargetRepo} placeholder="otzaria-library" autoComplete="off" />
+        <Field label="מאגר המקור" dir="ltr" value={repo} onChange={changeContext(setRepo)} disabled={busy} placeholder="otzaria" autoComplete="off" />
+        <Field label="מספר ה-issue" dir="ltr" type="number" min="1" value={number} onChange={changeContext(setNumber)} disabled={busy} placeholder="123" />
+        <Field label={tool === 'clone' ? 'מאגר היעד לשכפול' : 'מאגר היעד'} dir="ltr" value={targetRepo} onChange={changeContext(setTargetRepo)} disabled={busy} placeholder="otzaria-library" autoComplete="off" />
         <div className="sm:col-span-3"><Button type="submit" variant="filled" disabled={!valid || busy} loading={busy}>תצוגה מקדימה</Button></div>
       </form>
 

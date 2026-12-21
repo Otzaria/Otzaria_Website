@@ -15,7 +15,7 @@
  */
 import { writeAudit } from './audit.js'
 import { isAutomationDryRun, isAutomationFeatureEnabled } from './flags.js'
-import { createIdempotentRunner } from './idempotent.js'
+import { createIdempotentRunner, sha256, stableStringify } from './idempotent.js'
 import { classifyEvent, isKilled, recordOwnWrite } from './loopGuard.js'
 import { computeIssueStatus } from './issueStatus.js'
 import { nativeKeyFromId, isClosingNative } from './statusLabels.js'
@@ -36,7 +36,7 @@ export function createActionsStatusWriter(runAction) {
       const [repo, num] = String(facts.key).split('#')
       const body = transitionToAction(transition, { repo, number: Number(num) })
       if (!body) return { ok: false, error: 'native_unsupported', message: 'כתיבת סטטוס מובנה אינה נתמכת כאן' }
-      const idem = `engine_${facts.nodeId || facts.key}_${transition.to}`.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 100)
+      const idem = `engine_${sha256(stableStringify({ transition, facts }))}`
       const res = await runAction({ ...body, idempotencyKey: idem.length >= 8 ? idem : `${idem}_____` })
       return { ok: res.status === 200 && res.body?.ok === true, status: res.status, result: res.body?.result, error: res.body?.error, message: res.body?.message, uncertain: Boolean(res.body?.uncertain) }
     },
@@ -71,6 +71,11 @@ export async function runStatusEngine({ facts, store, env = process.env, writer 
   const runner = createIdempotentRunner({ store, ns: 'engine-idem' })
   const results = []
   for (const t of computed.transitions) {
+    const currentKill = await isKilled({ env, store })
+    if (currentKill.killed) {
+      await audit({ outcome: 'killed', reason: currentKill.reason })
+      return { ...base, outcome: 'killed', reason: currentKill.reason, results }
+    }
     const key = `transition:${facts.nodeId || facts.key}:${t.field}:${t.from ?? ''}->${t.to}:${computed.digest}`
     const r = await runner.run(key, { nodeId: facts.nodeId, t }, async () => {
       await recordOwnWrite(store, { nodeId: facts.nodeId || facts.key, field: t.field === 'native' ? 'nativeStatus' : 'projectStatus', value: t.to, transitionKey: key, now })

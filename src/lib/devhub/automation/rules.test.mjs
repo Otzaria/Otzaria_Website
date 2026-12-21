@@ -244,3 +244,20 @@ test('מלאי קיים: בלי אישור נפרד — needs-approval ולא נ
   assert.equal((await applyRules(d, { rules: [r], items: old, mode: 'inventory' })).outcome, 'needs-approval', 'האישור נוצל')
   assert.equal((await approveInventory(d, { actor: maint, rules: [r], preview: { ...preview, ops: [], perItem: [] } })).outcome, 'nothing_to_approve')
 })
+
+test('downstream action idempotency includes expected labels after a concurrent edit', async () => {
+  const d = applyDeps()
+  await applyRules(d, { rules: [rule()], items: [issue()] })
+  await applyRules(d, { rules: [rule()], items: [issue({ labels: ['bug', 'new-label'] })] })
+  assert.equal(d.sent.length, 2)
+  assert.notEqual(d.sent[0].idempotencyKey, d.sent[1].idempotencyKey)
+})
+
+test('kill switch enabled during a batch stops subsequent writes', async () => {
+  const d = applyDeps()
+  d.runAction = async (body) => { d.sent.push(body); await setKillSwitch(d.store, { on: true, actor: 'admin' }); return { status: 200, body: { ok: true } } }
+  const result = await applyRules(d, { rules: [rule()], items: [issue(), issue({ number: 2, key: 'otzaria#2', nodeId: 'I_2' })] })
+  assert.equal(d.sent.length, 1)
+  assert.equal(result.outcome, 'killed')
+  assert.equal(result.results.length, 1)
+})
