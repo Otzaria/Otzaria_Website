@@ -121,7 +121,8 @@ export function createTransferGithub({ readToken, writeToken = null, fetchImpl =
   async function findCommentByMarker(repo, number, marker) {
     for (let page = 1; page <= 5; page += 1) {
       const list = await read.rest(`${repoPath(repo)}/issues/${number}/comments?per_page=100&page=${page}`)
-      const arr = Array.isArray(list) ? list : []
+      if (!Array.isArray(list)) throw new DevhubGithubError('GitHub returned an invalid comment list', 0, { kind: 'unavailable' })
+      const arr = list
       const hit = arr.find((c) => String(c.body || '').includes(marker))
       if (hit) return { id: hit.id, url: hit.html_url }
       if (arr.length < 100) return null
