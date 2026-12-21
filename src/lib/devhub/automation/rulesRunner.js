@@ -130,7 +130,7 @@ export async function applyRules(deps, { rules, items, ctx = {}, mode = 'incomin
         const field = op.action === 'set-labels' ? 'labels' : op.action
         await recordOwnWrite(deps.store, { nodeId: r.nodeId, field: `rule-${field}`, value: op.add ?? op.assignee ?? op.value, now: deps.now })
         const { ruleIds, simulated, ...body } = op
-        const response = await deps.runAction({ ...body, idempotencyKey: `rule_${digestOf([r.nodeId, op.action, op.add, op.assignee, op.value])}` })
+        const response = await deps.runAction({ ...body, idempotencyKey: `rule_${digestOf([r.nodeId, body])}` })
         return { status: response.status, ok: response.status === 200 && response.body?.ok === true, error: response.body?.error, result: response.body?.result, uncertain: Boolean(response.body?.uncertain) }
       })
       results.push({ itemKey: r.itemKey, action: op.action, state: out.state, ok: out.result?.ok ?? false })
