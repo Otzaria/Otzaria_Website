@@ -32,6 +32,7 @@ export const DEVHUB_SECTIONS = Object.freeze([
   { id: 'logs', href: `${DEVHUB_BASE}/queues/logs`, label: 'לוגים ואבחון', shortLabel: 'לוגים', icon: 'terminal', audience: 'developer' },
   { id: 'actions', href: `${DEVHUB_BASE}/actions`, label: 'פעולות', shortLabel: 'פעולות', icon: 'edit', audience: 'developer', requires: 'actions' },
   { id: 'rules', href: `${DEVHUB_BASE}/rules`, label: 'כללי הקצאה', shortLabel: 'כללים', icon: 'rule', audience: 'developer', requires: 'rules' },
+  { id: 'queue-config', href: `${DEVHUB_BASE}/queue-config`, label: 'תורי אחריות', shortLabel: 'תורים', icon: 'inbox_customize', audience: 'developer', requires: 'rules' },
   { id: 'transfer-tools', href: `${DEVHUB_BASE}/transfer`, label: 'העברה ושכפול', shortLabel: 'העברה', icon: 'swap_horiz', audience: 'developer', requires: 'transfer' },
 ])
 
