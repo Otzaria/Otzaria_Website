@@ -147,11 +147,18 @@ export async function handleTransferOperation({ request, body }, deps) {
   const writeDryRun = isTransferDryRun(env) || body.dryRun === true || !actionsWriteToken(env)
 
   try {
-    const source = await gh.loadIssueFacts(v.repo, v.number)
-    if (!source) return done(fail(404, 'issue_not_found'))
+    // Authorize before fetching facts with the service token, including previews.
+    const sourceDenied = await need([v.repo], 'read')
+    if (sourceDenied) return done(sourceDenied)
+    // After a transfer GraphQL no longer finds the issue in the original repository.
+    // Verification resolves the saved source location instead of requiring that old issue to exist.
+    const source = op === 'transfer-verify' ? null : await gh.loadIssueFacts(v.repo, v.number)
+    if (!source && op !== 'transfer-verify') return done(fail(404, 'issue_not_found'))
 
     // ===== העברה: תצוגה מקדימה ואימות =====
     if (op === 'transfer-preview') {
+      const targetDenied = await need([v.targetRepo], 'read')
+      if (targetDenied) return done(targetDenied)
       const target = await gh.loadRepoFacts(v.targetRepo, { assigneesToCheck: source.assignees })
       const [src, tgt] = [await gh.permission(v.repo, identity.login), await gh.permission(v.targetRepo, identity.login)]
       const report = await deps.reports?.byLocation?.(v.repo, v.number)
@@ -171,7 +178,14 @@ export async function handleTransferOperation({ request, body }, deps) {
       const rec = await deps.store.get(SNAP_NS, v.snapshotKey)
       if (!rec) return done(fail(404, 'snapshot_missing'))
       const snap = rec.value
+      if (snap.sourceRepo.toLowerCase() !== v.repo.toLowerCase() || snap.sourceNumber !== v.number) return done(fail(409, 'conflict'))
+      const targetDenied = await need([snap.expected.targetRepo], 'read')
+      if (targetDenied) return done(targetDenied)
       const loc = await gh.resolveIssueLocation(snap.sourceRepo, snap.sourceNumber)
+      if (loc) {
+        const locationDenied = await need([loc.repo], 'read')
+        if (locationDenied) return done(locationDenied)
+      }
       const after = loc ? await gh.loadIssueFacts(loc.repo, loc.number) : null
       const data = snap.reportId ? await deps.reports?.verificationData?.(snap, loc) : null
       if (snap.reportId && !data) return done(fail(503, 'report_data_missing'))

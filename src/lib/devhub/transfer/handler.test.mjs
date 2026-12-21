@@ -212,3 +212,50 @@ test('יומן: כל תוצאה נרשמת (גם דחיות), בלי תוכן is
   assert.ok(rows.every((r) => !JSON.stringify(r.value).includes('ספר חסר')))
   assert.deepEqual(rows.map((r) => r.value.outcome).sort(), ['dry-run', 'forbidden_role'])
 })
+
+test('previews and parent checks authorize source before loading any private issue facts', async () => {
+  for (const op of ['transfer-preview', 'transfer-verify', 'clone-preview', 'parent-close-check']) {
+    const gh = fakeGithub()
+    gh.permission = async () => null
+    gh.loadIssueFacts = async () => assert.fail('unauthorized facts read')
+    const r = await call({ op, repo: 'xfer-a', number: 5, targetRepo: 'xfer-b', snapshotKey: 'snapshot-123' }, mkDeps({ github: gh }))
+    assert.equal(r.status, 403, op)
+  }
+})
+
+test('transfer preview checks target permission before reading its metadata', async () => {
+  const gh = fakeGithub()
+  gh.permission = async (repo) => repo === 'xfer-a' ? 'write' : null
+  gh.loadRepoFacts = async () => assert.fail('unauthorized target read')
+  const r = await call({ op: 'transfer-preview', repo: 'xfer-a', number: 5, targetRepo: 'xfer-b' }, mkDeps({ github: gh }))
+  assert.equal(r.status, 403)
+})
+
+test('verification binds snapshot to requested source and authorizes snapshot target and resolved location', async () => {
+  for (const variant of ['mismatch', 'target', 'resolved']) {
+    const gh = fakeGithub()
+    const deps = mkDeps({ github: gh })
+    const preview = await call({ op: 'transfer-preview', repo: 'xfer-a', number: 5, targetRepo: 'xfer-b' }, deps)
+    assert.equal(preview.status, 200)
+    if (variant === 'target') gh.permission = async (repo) => repo === 'xfer-b' ? null : 'write'
+    if (variant === 'resolved') {
+      gh.resolveIssueLocation = async () => ({ repo: 'secret', number: 9 })
+      gh.permission = async (repo) => repo === 'secret' ? null : 'write'
+    }
+    const read = gh.loadIssueFacts
+    gh.loadIssueFacts = async (repo, n) => { assert.equal(repo, 'xfer-a'); return read(repo, n) }
+    const r = await call({ op: 'transfer-verify', repo: 'xfer-a', number: variant === 'mismatch' ? 6 : 5, snapshotKey: preview.body.snapshotKey }, deps)
+    assert.equal(r.status, variant === 'mismatch' ? 409 : 403, variant)
+  }
+})
+
+test('verification works when the original GraphQL issue is gone after transfer', async () => {
+  const gh = fakeGithub()
+  const deps = mkDeps({ github: gh })
+  const preview = await call({ op: 'transfer-preview', repo: 'xfer-a', number: 5, targetRepo: 'xfer-b' }, deps)
+  const originalLoad = gh.loadIssueFacts
+  gh.loadIssueFacts = async (repo, number) => repo === 'xfer-a' ? null : originalLoad(repo, number)
+  const r = await call({ op: 'transfer-verify', repo: 'xfer-a', number: 5, snapshotKey: preview.body.snapshotKey }, deps)
+  assert.equal(r.status, 200)
+  assert.equal(r.body.result, 'verification')
+})
