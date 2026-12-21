@@ -10,6 +10,8 @@
  *
  * העברת דיווח אמיתי מהתוכנה (gate.js): DEVELOPER_HUB_TRANSFER_FIX_DEPLOYED (התיקון נפרס) +
  * DEVELOPER_HUB_TRANSFER_FIX_VERIFIED (אומת בפיילוט) + DEVELOPER_HUB_TRANSFER_REAL_REPORTS (החלטה מפורשת של הבעלים).
+ * דגל האימות הוא החלטת בעלים, לא הוכחה: השער דורש גם ראיית פיילוט שנרשמה במסד (pilotEvidence.js) — תוצאת transfer-verify שעברה
+ * במלואה על דיווח בדיקה בין מאגרי בדיקה. תהליך: תצוגה מקדימה (transfer-preview) ← העברה בפיילוט ← transfer-verify ← נרשמת ראיה ← הבעלים מדליק את הדגל.
  */
 import { isDevhubEnabled } from '../flags.js'
 

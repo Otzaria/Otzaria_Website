@@ -26,10 +26,10 @@ const has = (list, x) => (list || []).some((y) => lc(y) === lc(x))
  *  target: { repo:string, found:boolean, archived:boolean, visibility:string, issuesEnabled:boolean, labels:string[], assignableLogins:string[], issueTypes:string[], milestones:string[] },
  *  viewer: { login?:string, sourcePermission:string|null, targetPermission:string|null },
  *  history?: { repo:string, number:number, movedAt?:string }[],
- *  env?: object, now?: number,
+ *  env?: object, now?: number, pilotEvidence?: { ok: boolean }|null,
  * }} input
  */
-export function buildTransferPreview({ source, target, viewer, history = [], env = process.env, now = Date.now() }) {
+export function buildTransferPreview({ source, target, viewer, history = [], env = process.env, now = Date.now(), pilotEvidence = null }) {
   const blockers = []
   const warnings = []
   const block = (code, he) => blockers.push({ code, he })
@@ -46,7 +46,7 @@ export function buildTransferPreview({ source, target, viewer, history = [], env
 
   // שער #322
   const reportBearing = isReportBearing({ labels: source.labels, reportLink: source.reportLink })
-  const gate = evaluateTransferGate({ issue: { labels: source.labels, reportLink: source.reportLink }, sourceRepo: source.repo, targetRepo: target?.repo, env })
+  const gate = evaluateTransferGate({ issue: { labels: source.labels, reportLink: source.reportLink }, sourceRepo: source.repo, targetRepo: target?.repo, env, pilotEvidence })
   for (const b of gate.blockers) block(b.code, b.he)
 
   // העברות קודמות

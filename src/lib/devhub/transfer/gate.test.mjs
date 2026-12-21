@@ -6,6 +6,8 @@ import { evaluateTransferGate, isReportBearing } from './gate.js'
 import { isTransferFixDeployed } from '../transferQueue.js'
 
 const ON = { DEVELOPER_HUB_ENABLED: '1', DEVELOPER_HUB_TRANSFER_ENABLED: '1' }
+// ראיית פיילוט שנרשמה (pilotEvidence.js): דגל האימות לבדו אינו מספיק — ראו pilotEvidence.test.mjs
+const PILOT = { ok: true }
 const ALL_THREE = { DEVELOPER_HUB_TRANSFER_FIX_DEPLOYED: '1', DEVELOPER_HUB_TRANSFER_FIX_VERIFIED: '1', DEVELOPER_HUB_TRANSFER_REAL_REPORTS: '1' }
 const reportIssue = { labels: ['from-app', 'bug'], hasReportLink: false }
 
@@ -60,12 +62,12 @@ test('דיווח אמיתי: דורש נפרס + אומת + דגל מפורש, �
   for (const missing of Object.keys(ALL_THREE)) {
     const env = { ...ALL_THREE }
     delete env[missing]
-    const g = evaluateTransferGate({ issue: reportIssue, sourceRepo: 'otzaria', targetRepo: 'otzaria-library', env })
+    const g = evaluateTransferGate({ issue: reportIssue, sourceRepo: 'otzaria', targetRepo: 'otzaria-library', env, pilotEvidence: PILOT })
     assert.equal(g.allowed, false, missing)
     assert.equal(g.blockers.length, 1, missing)
     assert.match(g.blockers[0].he, /[א-ת]/)
   }
-  const ok = evaluateTransferGate({ issue: reportIssue, sourceRepo: 'otzaria', targetRepo: 'otzaria-library', env: ALL_THREE })
+  const ok = evaluateTransferGate({ issue: reportIssue, sourceRepo: 'otzaria', targetRepo: 'otzaria-library', env: ALL_THREE, pilotEvidence: PILOT })
   assert.equal(ok.allowed, true)
   assert.equal(ok.mode, 'report-real')
 })
