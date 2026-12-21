@@ -8,8 +8,8 @@ export const TRAINING_CANCELLABLE_QUERY = Object.freeze({
   taskType: 'training', method: 'local', active: true, decision: null,
   $or: [
     { status: 'preparing' },
-    { status: 'queued', progressPhase: { $in: [null, '', TRAINING_WAITING_PHASE] } },
-    { status: { $in: ['running', 'paused_runner'] }, progressPhase: TRAINING_WAITING_PHASE },
+    { status: 'queued', trainingWorkStarted: false, progressPhase: { $in: [null, '', TRAINING_WAITING_PHASE] } },
+    { status: { $in: ['running', 'paused_runner'] }, trainingWorkStarted: false, progressPhase: TRAINING_WAITING_PHASE },
   ],
 });
 
@@ -17,6 +17,8 @@ export function trainingCancellable(job) {
   if (!job || job.taskType !== 'training' || job.method !== 'local' || job.active !== true || job.decision != null) return false;
   const phase = job.progressPhase ?? '';
   if (job.status === 'preparing') return true;
+  // Missing history on legacy jobs cannot establish that the model is unchanged.
+  if (job.trainingWorkStarted !== false) return false;
   if (job.status === 'queued') return phase === '' || phase === TRAINING_WAITING_PHASE;
   return ['running', 'paused_runner'].includes(job.status) && phase === TRAINING_WAITING_PHASE;
 }

@@ -51,7 +51,7 @@ rightColumn ואחריו leftColumn, ומסיר תגי עיצוב. קובצי מ
 **ביטול אימון שעוד לא התחיל.** `POST /api/admin/model-training/{id}/cancel` (אותה הרשאת מנהל OCR) מבטל אימון רק
 כל עוד התחנה לא עשתה בו דבר: `preparing`, `queued` (בלי שלב, או `waiting_gpu`), או `running`/`paused_runner` בשלב
 `waiting_gpu` (ממתין לכרטיס). התנאי הוא עדכון מותנה אחד (`TRAINING_CANCELLABLE_QUERY` ב-`modelTraining.pure.js`), ולכן
-דיווח של התחנה שמגיע באותו רגע ומקדם את השלב גובר, והביטול נדחה. הסגירה זהה לביטול OCR מקומי (`cancelLocalJob`):
+אם דיווח התחנה שמקדם את השלב נשמר ראשון, הביטול נדחה; אם הביטול נשמר ראשון, הדיווח אינו פותח את העבודה מחדש. הסגירה זהה לביטול OCR מקומי (`cancelLocalJob`):
 `cancelled`, `active:false`, `decision:'cancel'`, `cancelRequested:true`. התחנה רואה `siteState=cancelled`, ותוצאה
 שתגיע בכל זאת מקבלת `ack=cancelled` בלי שדבר נכתב. מהשלב `snapshot_before` ואילך מוחזר `409 already_started`,
 והעצירה נעשית בתחנה עצמה. בלוח האימון מופיע כפתור "בטל את האימון" רק כשהשרת מסמן `cancellable`.
@@ -72,3 +72,5 @@ inputSha256, העמודים ומצב ה-layout לכל אחד). הארכיון ש
 ה־ZIP כולו לזיכרון; ניתוק הלקוח עוצר את הקריאה וסוגר את הקובץ. תשובת ההורדה אינה מצהירה על `Content-Length`.
 
 פרטי מנגנון האימון וההתאוששות: docs/automated-training.md במאגר Otzaria/OCR.
+
+ביטול מהאתר נשען גם על חותם מונוטוני `trainingWorkStarted`: מרגע דיווח על שמירת המודל הקודם ואילך (או `delivery_pending`), חזרה לתור או איפוס השלב אינם מאפשרים ביטול. עבודות ישנות ללא היסטוריה זו אינן ניתנות לביטול מהאתר, פרט לעבודות שעדיין בהכנה.

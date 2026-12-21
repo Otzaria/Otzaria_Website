@@ -18,6 +18,7 @@ import {
   OcrApplyInProgressError,
   isOcrApplyInProgress,
 } from './localCancel.js';
+import { statusUpdateFilter, statusUpdateSet } from './localStatusReport.js';
 import { startMongo } from '../corrections/testing/mongo.js';
 
 let db;
@@ -272,4 +273,41 @@ test('cancelQueuedTraining לא נוגע בעבודת OCR רגילה ובאימ�
   const done = await localJob(oid(), { taskType: 'training', status: 'completed', active: false });
   assert.deepEqual(await cancelQueuedTraining(done._id), { ok: false, code: 'not_active' });
   assert.deepEqual(await cancelQueuedTraining(oid()), { ok: false, code: 'not_active' });
+});
+
+test('training work history survives empty attention phases and requeues, and blocks legacy jobs without history', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  for (const phase of ['snapshot_before', 'training', 'publish_after', 'activate']) {
+    const job = await localJob(oid(), { taskType: 'training', status: 'running', progressPhase: 'waiting_gpu' });
+    await OcrJob.updateOne(statusUpdateFilter(job._id, 'worker-1', 1), { $set: statusUpdateSet({
+      reportSeq: 1, state: 'running', attempt: 1, phase, pagesDone: 0, pagesTotal: 5 }, new Date()) });
+    for (const state of ['needs_attention', 'queued', 'running']) {
+      await OcrJob.updateOne({ _id: job._id }, { $set: statusUpdateSet({
+        reportSeq: 2, state, attempt: 2, phase: state === 'running' ? 'waiting_gpu' : '',
+        message: state === 'needs_attention' ? 'pipeline_misconfigured: x' : '', pagesDone: 0, pagesTotal: 5 }, new Date()) });
+      assert.deepEqual(await cancelQueuedTraining(job._id), { ok: false, code: 'already_started' });
+      assert.equal((await raw(job._id)).trainingWorkStarted, true);
+    }
+  }
+  const legacy = await localJob(oid(), { taskType: 'training' });
+  await OcrJob.collection.updateOne({ _id: legacy._id }, { $unset: { trainingWorkStarted: '' } });
+  assert.deepEqual(await cancelQueuedTraining(legacy._id), { ok: false, code: 'already_started' });
+});
+
+test('training cancellation and a first work report serialize on the same document', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const job = await localJob(oid(), { taskType: 'training', status: 'running', progressPhase: 'waiting_gpu' });
+  const [cancelled] = await Promise.all([
+    cancelQueuedTraining(job._id),
+    OcrJob.updateOne(statusUpdateFilter(job._id, 'worker-1', 1), { $set: statusUpdateSet({
+      reportSeq: 1, state: 'running', attempt: 1, phase: 'training', pagesDone: 0, pagesTotal: 5 }, new Date()) }),
+  ]);
+  const after = await raw(job._id);
+  if (cancelled.ok) {
+    assert.equal(after.status, 'cancelled');
+    assert.equal(after.trainingWorkStarted, false);
+  } else {
+    assert.equal(after.active, true);
+    assert.equal(after.trainingWorkStarted, true);
+  }
 });
