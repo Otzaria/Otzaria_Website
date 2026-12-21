@@ -215,3 +215,12 @@ test('changing a clone draft during partial resumption is a conflict', async () 
   assert.equal((await executeClone({ plan: plan(), github, store })).state, 'partial')
   assert.equal((await executeClone({ plan: plan({ edits: { title: 'changed' } }), github, store })).state, 'conflict')
 })
+
+test('refreshing the editable clone body keeps exactly one provenance banner and marker', () => {
+  const first = plan()
+  const refreshed = plan({ edits: { title: first.draft.title, body: first.draft.body } })
+  const repeated = plan({ edits: { title: refreshed.draft.title, body: refreshed.draft.body } })
+  assert.equal(refreshed.draft.body, first.draft.body)
+  assert.equal(repeated.draft.body, first.draft.body)
+  assert.equal(repeated.planHash, first.planHash)
+})

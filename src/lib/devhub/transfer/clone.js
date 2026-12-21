@@ -92,8 +92,11 @@ export function buildClonePlan({ source, target, edits = {}, ordinal = 1, existi
   if (!title || title.length > MAX_TITLE) block('title_invalid', `הכותרת חייבת להכיל 1 עד ${MAX_TITLE} תווים.`)
 
   // גוף: ערוך או מקורי, אחרי הסרת מידע מוגן
-  const scrubbed = scrubCloneText(edits.body ?? source.body ?? '', { sourceRepo: source.repo })
   const banner = `> שוכפל מ-[Otzaria/${source.repo}#${source.number}](${source.url}). המקור נשאר פתוח, וההתקדמות כאן נפרדת ממנו.`
+  // The editable draft includes our provenance banner. Refreshing that draft must not prepend it again.
+  const rawBody = edits.body ?? source.body ?? ''
+  const editableBody = edits.body != null && rawBody.startsWith(`${banner}\n\n`) ? rawBody.slice(banner.length + 2) : rawBody
+  const scrubbed = scrubCloneText(editableBody, { sourceRepo: source.repo })
   const body = `${banner}\n\n${scrubbed.text}\n\n${marker}`.replace(/\n{3,}/g, '\n\n')
   if (body.length > MAX_BODY) block('body_too_long', 'הגוף ארוך מדי.')
 

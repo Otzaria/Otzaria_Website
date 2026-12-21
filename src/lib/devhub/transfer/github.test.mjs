@@ -111,3 +111,8 @@ test('recovery follows issue pages and fails closed when scan bounds leave unkno
   await assert.rejects(() => capped.findIssueByMarker('xfer-b', '<!-- wanted -->'), /scan limit/)
   await assert.rejects(() => capped.findCommentByMarker('xfer-b', 1, '<!-- wanted -->'), /scan limit/)
 })
+
+test('malformed recovery responses are unknown, never evidence of an absent comment', async () => {
+  const gh = mk(() => ({ body: { unexpected: true } })).gh
+  await assert.rejects(() => gh.findCommentByMarker('xfer-b', 1, '<!-- wanted -->'), /invalid comment list/)
+})
