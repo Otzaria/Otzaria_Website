@@ -150,7 +150,7 @@ test('מסך PR: טוען PR עם סיווג, ללא שאילתת issues', async
 })
 
 test('מסך issues: מצב הבדיקות של PR מקושר נלקח מ-PR הפתוחים; כשטעינת ה-PR נכשלת — "לא ידוע" והרשימה עדיין שלמה', async () => {
-  const issue = issueNode({ id: 'I_1', number: 1, closedByPullRequestsReferences: { nodes: [{ id: 'PR_otzaria_0', number: 1, state: 'OPEN', merged: false, isDraft: false, repository: { name: 'otzaria' } }] } })
+  const issue = issueNode({ id: 'I_1', number: 1, closedByPullRequestsReferences: { nodes: [{ id: 'PR_otzaria_0', number: 1, state: 'OPEN', merged: false, isDraft: false, repository: { name: 'otzaria', owner: { login: 'Otzaria' } } }] } })
   const ok = fakeServer({ otzaria: { issues: [issue], prs: manyPrs('otzaria', 1) }, 'otzaria-library': { issues: [], prs: [] } })
   const r1 = await run(ok)
   assert.equal(r1.items[0].linkedPrs[0].ci, 'passing')
