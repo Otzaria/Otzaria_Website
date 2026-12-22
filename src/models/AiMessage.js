@@ -53,6 +53,8 @@ const AiMessageSchema = new mongoose.Schema({
   stopReason: { type: String, default: null },
   error: { type: String, default: null },
   actions: { type: [ActionSchema], default: undefined },
+  // תוצאות של כלי קריאה מאותו תור, שמחכות עד שכל פעולות הכתיבה יוכרעו (כל התוצאות חוזרות למודל יחד)
+  toolResultsDraft: { type: mongoose.Schema.Types.Mixed, default: undefined },
   usage: { type: UsageSchema, default: undefined },
   runId: { type: String, default: null },
   // מניעת שליחה כפולה: אותו clientRequestId באותה שיחה — אותה הודעה

@@ -35,6 +35,12 @@ const AiConversationSchema = new mongoose.Schema({
   lastMessageAt: { type: Date, default: Date.now },
   lastModel: { type: String, default: null },
   activeRun: { type: ActiveRunSchema, default: null },
+  // ה-container של כלי הרשת בצד Anthropic (סינון דינמי של חיפוש/קריאת דפים): נשלח שוב בבקשות הבאות
+  // כל עוד לא פג, כדי שתור שהושהה (pause_turn) ימשיך באותו container
+  container: {
+    id: { type: String, default: null },
+    expiresAt: { type: Date, default: null },
+  },
 }, { timestamps: true });
 
 AiConversationSchema.index({ lastMessageAt: -1 });
