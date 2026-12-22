@@ -29,7 +29,10 @@ userName, status, model, error, stopReason, createdAt, updatedAt, copiedFrom }`.
 - `github_commit_changes`: `{ repo, repoPrivate, branch, newBranch, baseBranch, isDefaultBranch, message,
   files: [{ path, action: 'create'|'update'|'delete', added, removed, diff, truncated }] }` — `diff` הוא unified diff.
 - `github_create_pull_request`: `{ repo, head, base, title, body, draft, ahead, files: [{ path, status, added, removed }] }`
-`result` של פעולה שבוצעה: קומיט `{ commitSha, branch, newBranch, url }`; PR `{ number, url }`; שגיאה `{ error }`.
+`result` של פעולה שבוצעה: קומיט `{ commitSha, branch, newBranch, url, summary }`; PR `{ number, url, summary }`
+(`summary` — הטקסט באנגלית שחזר למודל); שגיאה `{ error }` (ביצוע שנקטע בקריסת השרת: `{ error, interrupted: true }`,
+סטטוס `failed` — לא ידוע אם הושלם). פעולה שנדחתה אוטומטית כי נשלחה הודעה חדשה: `{ autoRejected: true, note }`;
+דחייה ידנית: `result` ריק.
 
 `Quota` (לממשק המשתמש): `{ session: { percent, resetsAt, resetText }, week: { percent, resetsAt, resetText },
 blocked, exceeded: 'blocked'|'week'|'session'|null, message: string|null }` — אחוזים בלבד; למנהל כללי
@@ -88,9 +91,15 @@ blocked, exceeded: 'blocked'|'week'|'session'|null, message: string|null }` — 
 סדר: הרשאה → קלט → מכסה ותקרה → `touchUserWindows` → נעילת ריצה → אם בהודעה האחרונה יש פעולות ממתינות —
 נדחות אוטומטית (`decidedByName` = השולח) ונוספת הודעת `tool_results` עם `toolResultsDraft` + תוצאות הדחייה →
 שמירת הודעת המשתמש ושיוך הקבצים → `message.send` ביומן → `runAgentTurn` ברקע → זרם האירועים.
+בזרם: `accepted` (`userMessage` חסר ב-`retry`), ואם היו פעולות שנדחו אוטומטית — `message` להודעת ה-assistant
+המעודכנת ולהודעת ה-`tool_results`, ואז אירועי הריצה.
 
 ### `POST /api/ai/conversations/[id]/actions` → SSE
-גוף: `{ messageId, toolUseId, decision: 'approve'|'reject' }`. הכרעה אטומית (רק פעולה ב-`pending`; הכרעה כפולה → 409).
+גוף: `{ messageId, toolUseId, decision: 'approve'|'reject' }`. הכרעה אטומית (רק פעולה ב-`pending`; הכרעה כפולה →
+409 `{ code: 'already_decided' }`). שגיאות JSON (לפני פתיחת הזרם): 400; 404 (שיחה/הודעה/פעולה);
+409 `{ code: 'busy', holder }` (ריצה או ביצוע אחר בשיחה). נעילת הריצה נלקחת **לפני** ההכרעה ומוחזקת גם בזמן
+הביצוע בגיטהאב — כך שהודעה חדשה (שדוחה פעולות ממתינות) לא נשלחת באמצע ביצוע. הזרם נפתח מיד אחרי ההכרעה:
+`accepted` (`{ conversation }`) → ביצוע (יכול לקחת כמה שניות) → `decided`.
 אישור: `executeWriteAction` → `done` + `result`, או `failed` + `{ error }`. מתעד `github.approve`/`github.reject`.
 כשכל הפעולות בהודעה הוכרעו: נעילת ריצה, הודעת `tool_results` (טיוטה + תוצאות הפעולות), סטטוס ההודעה `complete`,
 והסוכן ממשיך — באותו זרם. אם נשארו פעולות ממתינות: `decided` ואז `done` עם `awaiting_approval`.
