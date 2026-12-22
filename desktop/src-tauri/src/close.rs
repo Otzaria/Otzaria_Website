@@ -18,6 +18,8 @@
 //!    שם האתר שולח את מה שעוד לא הגיע לשרת (useAutoSave, ‏useDeferredActions), ובגלל זה הוא גם
 //!    לא מזהיר ב-beforeunload כשיש שמירה בדרך. ה-beforeunload של העזיבה הזו מנוטרל (כבר שאלנו),
 //!    ורק כשהדף התחלף החלון נהרס. בלי זה — destroy בלבד — pagehide לא רץ, והשמירה הזו אבדה בשקט.
+//! 6. ביציאה (החלון האחרון, "יציאה") מוצג חלון "עורך הספרים נסגר… נא להמתין" לפני שהחלונות
+//!    נהרסים, והוא נשאר עד שתהליכי ה-webview יצאו (shutdown.rs).
 //!
 //! יציאה (תפריט "יציאה", ‏Cmd+Q) עוברת על כל החלונות: שאלה אחת אם יש באחד מהם שינויים,
 //! וביטול משאיר את כולם פתוחים. בבדיקה העצמית (`--self-test`) לא מוצג חלון: ההחלטה נרשמת
@@ -34,7 +36,7 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, WebviewWindow, Window, WindowEvent};
 
 use crate::urls::{self, UrlKind};
-use crate::{self_test, AppState};
+use crate::{self_test, shutdown, AppState};
 
 /// כמה מחכים לתשובת הדף. דף חי עונה בתוך אלפיות שנייה; זה רק לדף תקוע.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
@@ -239,6 +241,11 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
             if confirm(&app, &window, decision, Scope::Window, probe, started) {
                 let left = leave(std::slice::from_ref(&window), &[probe]);
                 self_test::record_leave(&app, left);
+                // החלון האחרון: אחריו האפליקציה יוצאת. חלון ההמתנה (shutdown.rs) מוצג לפני שהחלון
+                // נעלם, כדי שלא ייראה לרגע כאילו התוכנה כבר נסגרה
+                if app.webview_windows().len() <= 1 {
+                    shutdown::show_indicator(&app);
+                }
                 let _ = window.destroy();
             }
         }

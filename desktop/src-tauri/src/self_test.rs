@@ -64,7 +64,8 @@ pub fn start_watchdog(app: AppHandle, path: PathBuf) {
             let _ = std::fs::write(&path, br#"{"kind":"timeout"}"#);
         }
         app.exit(2);
-        std::thread::sleep(Duration::from_secs(5));
+        // היציאה המסודרת מחכה לתהליכי ה-webview עד 10 שניות (shutdown.rs)
+        std::thread::sleep(Duration::from_secs(15));
         std::process::exit(2);
     });
 }
@@ -212,6 +213,15 @@ pub fn record_leave(app: &AppHandle, left: bool) {
     let Some(mut result) = std::fs::read(&path).ok().and_then(|raw| serde_json::from_slice::<serde_json::Value>(&raw).ok()) else { return };
     result["left"] = left.into();
     let _ = std::fs::write(&path, serde_json::to_vec_pretty(&result).unwrap_or_default());
+}
+
+/// נקרא מ-shutdown.rs לפני היציאה: האם חלון ההמתנה הוצג, והאם תהליכי ה-webview יצאו לפני
+/// התהליך שלנו (null — אין לכך סימן בפלטפורמה הזו, או שלא נוצר webview). נוסף לדוח שכבר נכתב.
+pub fn record_shutdown(app: &AppHandle, indicator: bool, browser_exited: Option<bool>) {
+    let Some(path) = app.try_state::<AppState>().and_then(|state| state.self_test.clone()) else { return };
+    let Some(mut report) = std::fs::read(&path).ok().and_then(|raw| serde_json::from_slice::<serde_json::Value>(&raw).ok()) else { return };
+    report["shutdown"] = serde_json::json!({ "indicator": indicator, "browserExited": browser_exited });
+    let _ = std::fs::write(&path, serde_json::to_vec_pretty(&report).unwrap_or_default());
 }
 
 /// בדיקת הסגירה: נרשם ל-beforeunload לפי המצב, ול-pagehide (לידיעה: האם הדף שומע על

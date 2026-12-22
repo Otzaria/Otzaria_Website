@@ -14,6 +14,7 @@ mod menu;
 mod offline;
 mod portable;
 mod self_test;
+mod shutdown;
 mod storage;
 mod urls;
 #[cfg(any(windows, test))]
@@ -76,6 +77,10 @@ fn main() {
     // אחסון. בבדיקה העצמית מדלגים — היא רצה לבד ממילא.
     if self_test.is_none() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            // בזמן היציאה לא פותחים חלון חדש בתהליך שעומד להסתיים (חלון ההמתנה מוצג)
+            if shutdown::is_shutting_down() {
+                return;
+            }
             window::focus_or_create(app);
         }));
     }
@@ -103,6 +108,8 @@ fn main() {
             }
             Ok(())
         })
-        .run(context)
-        .expect("הפעלת עורך הספרים נכשלה");
+        .build(context)
+        .expect("הפעלת עורך הספרים נכשלה")
+        // יציאה מסודרת: סוגרים את החלונות ומחכים לתהליכי ה-webview לפני שהתהליך יוצא (shutdown.rs)
+        .run(|app, event| shutdown::on_run_event(app, &event));
 }

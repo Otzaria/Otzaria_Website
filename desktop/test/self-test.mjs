@@ -11,7 +11,7 @@
 //   node test/self-test.mjs <קובץ ההפעלה> close-dirty|close-clean|close-hung|close-quit-dirty
 //     סגירת חלון (src-tauri/src/close.rs): הדף נרשם ל-beforeunload לפי המצב, והאפליקציה סוגרת
 //     את החלון (או יוצאת מהתפריט) באותו מסלול כמו לחיצה על X. בודק את ההחלטה (לשאול או לסגור),
-//     שהדף קיבל pagehide לפני שנסגר (שם האתר שולח שמירות אחרונות), ושהתהליך יצא.
+//     שהדף עזב וקיבל pagehide לפני שנסגר (שם האתר שולח שמירות אחרונות), ושהתהליך יצא.
 //
 //   node test/self-test.mjs <קובץ ההפעלה> webview2-too-old|webview2-downgrade   (Windows)
 //     בדיקת גרסת WebView2 בהפעלה (src-tauri/src/webview2.rs). too-old: האפליקציה מדמה גרסה ישנה
@@ -23,7 +23,7 @@
 //     עם תיקיית OtzariaEditorData לידו. בודק שהאפליקציה שמרה את נתוני ה-webview בתיקייה הזו,
 //     ושלא נוצר ולא השתנה דבר בתיקיות הנתונים של המשתמש (%LOCALAPPDATA%, ~/.local/share, ~/.cache).
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -145,6 +145,27 @@ try {
 }
 console.log(JSON.stringify(report, null, 2))
 
+// תהליכים שתיקיית העבודה שלהם או קובץ פתוח שלהם נמצאים בתוך dir (Linux, דרך /proc)
+function processesHolding(dir) {
+  const holders = []
+  const inside = path => path === dir || path.startsWith(dir + '/')
+  for (const pid of readdirSync('/proc').filter(name => /^\d+$/.test(name))) {
+    const paths = []
+    try { paths.push(readlinkSync(`/proc/${pid}/cwd`)) } catch {}
+    try {
+      for (const fd of readdirSync(`/proc/${pid}/fd`)) {
+        try { paths.push(readlinkSync(`/proc/${pid}/fd/${fd}`)) } catch {}
+      }
+    } catch {}
+    const held = paths.filter(inside)
+    if (!held.length) continue
+    let name = '?'
+    try { name = readFileSync(`/proc/${pid}/comm`, 'utf8').trim() } catch {}
+    holders.push(`${name} (pid ${pid}): ${held[0]}`)
+  }
+  return holders
+}
+
 const failures = []
 if (webview2) {
   if (report.kind !== 'fatal') failures.push(`expected a fatal report, got ${report.kind}`)
@@ -180,6 +201,12 @@ if (webview2) {
   }
   for (const key of required) if (report.result?.[key] !== true) failures.push(`${key} = ${JSON.stringify(report.result?.[key])}${report.result?.[key + 'Error'] ? ` (${report.result[key + 'Error']})` : ''}`)
 }
+// היציאה (src-tauri/src/shutdown.rs): בזמן שמחכים לתהליכי WebView2 מוצג חלון "עורך הספרים נסגר…",
+// והאפליקציה יוצאת רק אחרי שהם יצאו. בבדיקות הגרסה האפליקציה נעצרת לפני שנפתח webview
+if (process.platform === 'win32' && !webview2) {
+  if (report.shutdown?.indicator !== true) failures.push(`shutdown.indicator = ${JSON.stringify(report.shutdown?.indicator)}: the closing window was not shown`)
+  if (report.shutdown?.browserExited !== true) failures.push(`shutdown.browserExited = ${JSON.stringify(report.shutdown?.browserExited)}: the app exited before the WebView2 processes did`)
+}
 if (portable && !webview2) {
   const webviewDir = join(portableDir, 'webview')
   if (mode === 'features' && report.webviewDataDir !== webviewDir) failures.push(`webviewDataDir = ${JSON.stringify(report.webviewDataDir)}, expected ${JSON.stringify(webviewDir)}`)
@@ -187,6 +214,30 @@ if (portable && !webview2) {
   console.log(`portable data folder ${webviewDir}: ${written.join(', ') || '(empty)'}`)
   if (!written.length) failures.push(`nothing was written to ${webviewDir}`)
   if (process.platform === 'win32' && !written.includes('EBWebView')) failures.push(`WebView2 did not use ${webviewDir} (no EBWebView)`)
+  // האפליקציה יוצאת רק אחרי שתהליכי WebView2 יצאו (src-tauri/src/shutdown.rs), ולכן התיקייה כבר
+  // פנויה: ב-Windows אי אפשר לשנות שם של תיקייה שתהליך מחזיק בה קובץ פתוח. אם היא תפוסה — מי
+  // שמוציא את הדיסק-און-קי מיד אחרי הסגירה עלול להשחית את הנתונים
+  if (process.platform === 'win32' && written.length) {
+    try {
+      renameSync(webviewDir, `${webviewDir}-moved`)
+      renameSync(`${webviewDir}-moved`, webviewDir)
+    } catch (error) {
+      failures.push(`${webviewDir} is still in use after the app exited (${error.code}): the WebView2 processes outlived the app`)
+    }
+  }
+  // ב-Linux אין חסימה של קבצים פתוחים, ולכן בודקים ישירות: האם תהליך כלשהו (למשל תהליכי WebKit
+  // שנשארו אחרי האפליקציה) עדיין מחזיק קובץ או תיקייה בתוך הנתונים הניידים
+  if (process.platform === 'linux') {
+    const started = Date.now()
+    let holders = processesHolding(portableDir)
+    while (holders.length && Date.now() - started < 5000) {
+      await new Promise(resolve => setTimeout(resolve, 100))
+      holders = processesHolding(portableDir)
+    }
+    const lingered = Date.now() - started
+    if (holders.length) failures.push(`${portableDir} is still in use ${lingered} ms after the app exited: ${holders.join('; ')}`)
+    else console.log(`no process holds ${portableDir} (checked for ${lingered} ms after the app exited)`)
+  }
 }
 if (portable) {
   if (decoyDir && readdirSync(decoyDir).length) failures.push(`WEBVIEW2_USER_DATA_FOLDER (${decoyDir}) was used: ${readdirSync(decoyDir).join(', ')}`)

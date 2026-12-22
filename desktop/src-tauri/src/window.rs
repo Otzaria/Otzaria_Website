@@ -7,7 +7,7 @@ use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBui
 use tauri_plugin_opener::OpenerExt;
 
 use crate::urls::{self, UrlKind};
-use crate::{close, offline, self_test, storage, AppState};
+use crate::{close, offline, self_test, shutdown, storage, AppState};
 
 pub const TITLE: &str = "עורך הספרים של אוצריא";
 
@@ -166,5 +166,6 @@ pub fn create(app: &AppHandle, target: Option<String>) -> tauri::Result<WebviewW
         self_test::watch_permissions(&window);
     }
     offline::install(&window, origin);
+    shutdown::watch(&window);
     Ok(window)
 }
