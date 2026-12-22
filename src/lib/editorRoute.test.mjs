@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { isPageEditorPath, libraryLoadingHasHeader } from './editorRoute.js'
+import { isAiChatPath, isFullScreenAppPath, isPageEditorPath, libraryLoadingHasHeader } from './editorRoute.js'
 
 test('עורך העמוד מזוהה', () => {
   assert.equal(isPageEditorPath('/library/books/abc/12'), true)
@@ -25,4 +25,19 @@ test('מסך הטעינה של הספרייה מציג כותרת — חוץ מ�
   for (const path of ['/library/books/abc/12', '/library/books/abc/example', '/library/auth/register', '/library/dicta-edit/64a0c0ffee']) {
     assert.equal(libraryLoadingHasHeader(path), false, path)
   }
+})
+
+test('צ\'אט ה-AI מזוהה כמסך מלא', () => {
+  for (const path of ['/library/ai', '/library/ai/', '/library/ai/abc123', '/library/ai/abc123?x=1']) {
+    assert.equal(isAiChatPath(path), true, path)
+    assert.equal(isFullScreenAppPath(path), true, path)
+  }
+  for (const path of ['/library', '/library/aid', '/library/ai/a/b', '/library/admin/ai', '/ai', undefined]) {
+    assert.equal(isAiChatPath(path), false, String(path))
+  }
+  // עורך העמוד — גם הוא מסך מלא; שאר הספרייה — לא
+  assert.equal(isFullScreenAppPath('/library/books/abc/12'), true)
+  assert.equal(isFullScreenAppPath('/library/books/abc'), false)
+  // בצ'אט יש כותרת אתר, ולכן גם במסך הטעינה
+  assert.equal(libraryLoadingHasHeader('/library/ai/abc'), true)
 })
