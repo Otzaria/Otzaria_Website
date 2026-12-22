@@ -12,7 +12,7 @@ use windows::Win32::UI::Controls::{
     TASKDIALOGCONFIG, TASKDIALOGCONFIG_0, TASKDIALOG_BUTTON, TASKDIALOG_FLAGS, TDF_ALLOW_DIALOG_CANCELLATION,
     TDF_POSITION_RELATIVE_TO_WINDOW, TDF_RTL_LAYOUT,
 };
-pub use windows::Win32::UI::Controls::TD_WARNING_ICON;
+pub use windows::Win32::UI::Controls::{TD_ERROR_ICON, TD_WARNING_ICON};
 use windows::Win32::UI::WindowsAndMessaging::{
     MessageBoxW, MB_RIGHT, MB_RTLREADING, MB_SETFOREGROUND, MESSAGEBOX_RESULT, MESSAGEBOX_STYLE,
 };
@@ -31,7 +31,7 @@ pub struct Button<'a> {
 pub struct TaskDialog<'a> {
     /// החלון שהשאלה שייכת לו (מושבת עד שעונים). None — לפני שיש חלון
     pub owner: Option<HWND>,
-    /// למשל TD_WARNING_ICON
+    /// TD_WARNING_ICON או TD_ERROR_ICON
     pub icon: PCWSTR,
     /// השורה המודגשת בראש החלון
     pub instruction: Option<&'a str>,

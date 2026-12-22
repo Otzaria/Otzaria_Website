@@ -13,6 +13,8 @@
 use std::path::{Path, PathBuf};
 
 use crate::fatal::Fatal;
+#[cfg(any(windows, test))]
+use crate::webview2::major_version;
 
 /// התיקייה ליד קובץ התוכנה שמפעילה את הגרסה הניידת ומחזיקה את כל הנתונים
 pub const DATA_DIR_NAME: &str = "OtzariaEditorData";
@@ -46,14 +48,10 @@ pub fn instance_suffix(data_dir: &Path) -> String {
     format!("portable-{hash:016x}")
 }
 
-/// הגרסה הראשית של רכיב התצוגה ("159.0.4402.78" או "159.0.4402.78 beta" ← 159)
-pub fn major_version(version: &str) -> Option<u32> {
-    version.trim().split(['.', ' ']).next()?.parse().ok()
-}
-
 /// האם פתיחת הנתונים ברכיב הנוכחי היא שנמוך לגרסה ראשית ישנה יותר. מבני האחסון (IndexedDB,
 /// localStorage, cookies) משתנים בין גרסאות ראשיות של Chromium, וגרסה ישנה שפוגשת מבנה חדש
 /// ממנה מוחקת אותו (Microsoft: "Downgrade can cause corruption ... User data loss").
+#[cfg(any(windows, test))]
 pub fn is_downgrade(recorded: Option<&str>, current: &str) -> bool {
     match (recorded.and_then(major_version), major_version(current)) {
         (Some(recorded), Some(current)) => current < recorded,
@@ -91,10 +89,8 @@ fn ensure_writable(dir: &Path) -> std::io::Result<()> {
 /// כשהתיקייה קיימת אבל אי אפשר לכתוב בה — שגיאה, ולעולם לא נפילה בשקט לתיקיית המשתמש
 /// (המשתמש היה בטוח שהנתונים נמצאים עם התוכנה, והם לא).
 pub fn prepare() -> Result<Option<Portable>, Fatal> {
-    let exe = std::env::current_exe().map_err(|error| Fatal {
-        code: "exe-path",
-        message: format!("לא ניתן לאתר את קובץ התוכנה.\n\nפרטים: {error}"),
-    })?;
+    let exe = std::env::current_exe()
+        .map_err(|error| Fatal::new("exe-path", format!("לא ניתן לאתר את קובץ התוכנה.\n\nפרטים: {error}")))?;
     let appimage = std::env::var_os("APPIMAGE");
     let Some(home) = app_home(&exe, appimage.as_deref()) else { return Ok(None) };
     let data_dir = home.join(DATA_DIR_NAME);
@@ -102,17 +98,19 @@ pub fn prepare() -> Result<Option<Portable>, Fatal> {
         return Ok(None);
     }
     let portable = Portable { data_dir };
-    ensure_writable(&portable.webview_dir()).map_err(|error| Fatal {
-        code: "data-dir-not-writable",
-        message: format!(
-            "לא ניתן לשמור נתונים בתיקייה:\n{}\n\n\
-             הגרסה הניידת שומרת את כל הנתונים בתיקייה הזו, ליד קובץ התוכנה. ייתכן שהכונן מוגן \
-             מפני כתיבה (דיסק-און-קי נעול, תקליטור) או שאין הרשאת כתיבה לתיקייה.\n\n\
-             העבירו את תיקיית התוכנה כולה למקום שאפשר לכתוב בו, או שחררו את הנעילה, ונסו שוב.\n\n\
-             התוכנה לא תשמור את הנתונים במקום אחר, כדי שלא תחשבו בטעות שהם נמצאים עם התוכנה.\n\n\
-             פרטים: {error}",
-            portable.data_dir.display()
-        ),
+    ensure_writable(&portable.webview_dir()).map_err(|error| {
+        Fatal::new(
+            "data-dir-not-writable",
+            format!(
+                "לא ניתן לשמור נתונים בתיקייה:\n{}\n\n\
+                 הגרסה הניידת שומרת את כל הנתונים בתיקייה הזו, ליד קובץ התוכנה. ייתכן שהכונן מוגן \
+                 מפני כתיבה (דיסק-און-קי נעול, תקליטור) או שאין הרשאת כתיבה לתיקייה.\n\n\
+                 העבירו את תיקיית התוכנה כולה למקום שאפשר לכתוב בו, או שחררו את הנעילה, ונסו שוב.\n\n\
+                 התוכנה לא תשמור את הנתונים במקום אחר, כדי שלא תחשבו בטעות שהם נמצאים עם התוכנה.\n\n\
+                 פרטים: {error}",
+                portable.data_dir.display()
+            ),
+        )
     })?;
     // משתנה סביבה שמפנה את נתוני WebView2 למקום אחר גובר על התיקייה שהאפליקציה מעבירה
     // (תיעוד CreateCoreWebView2EnvironmentWithOptions) — בגרסה הניידת מתעלמים ממנו. (גם ערך
@@ -125,27 +123,6 @@ pub fn prepare() -> Result<Option<Portable>, Fatal> {
     Ok(Some(portable))
 }
 
-/// הגרסה של WebView2 שמותקנת במחשב. בלי רכיב — שגיאה ברורה, במקום קריסה שקטה ביצירת החלון.
-#[cfg(windows)]
-pub fn webview2_version() -> Result<String, Fatal> {
-    use webview2_com::Microsoft::Web::WebView2::Win32::GetAvailableCoreWebView2BrowserVersionString;
-    use windows_core::{PCWSTR, PWSTR};
-    let mut version = PWSTR::null();
-    let result = unsafe { GetAvailableCoreWebView2BrowserVersionString(PCWSTR::null(), &mut version) };
-    let version = if version.is_null() { String::new() } else { webview2_com::take_pwstr(version) };
-    let details = match result {
-        Ok(()) if !version.is_empty() => return Ok(version),
-        Ok(()) => "לא נמצאה גרסה".to_string(),
-        Err(error) => error.to_string(),
-    };
-    let message = format!(
-        "רכיב התצוגה Microsoft Edge WebView2 אינו מותקן במחשב הזה, והתוכנה צריכה אותו כדי לפעול.\n\n\
-         התקינו את \"WebView2 Runtime\" מאתר Microsoft.\n\n\
-         פרטים: {details}"
-    );
-    Err(Fatal { code: "webview2-missing", message })
-}
-
 /// מונע פתיחה של נתונים ניידים ברכיב ישן מזה שכבר פתח אותם (ראו `is_downgrade`), ורושם את
 /// הגרסה הנוכחית אם היא החדשה ביותר עד כה.
 #[cfg(windows)]
@@ -154,9 +131,9 @@ pub fn guard_runtime_version(portable: &Portable, current: &str) -> Result<(), F
     let recorded = std::fs::read_to_string(&file).ok();
     let recorded = recorded.as_deref().map(str::trim).filter(|value| !value.is_empty());
     if is_downgrade(recorded, current) {
-        return Err(Fatal {
-            code: "webview2-downgrade",
-            message: format!(
+        return Err(Fatal::new(
+            "webview2-downgrade",
+            format!(
                 "הנתונים בתיקייה הזו כבר נפתחו בגרסה חדשה יותר של רכיב התצוגה (WebView2) מזו שבמחשב הזה.\n\
                  הגרסה שפתחה אותם: {recorded}\n\
                  הגרסה במחשב הזה: {current}\n\n\
@@ -165,7 +142,7 @@ pub fn guard_runtime_version(portable: &Portable, current: &str) -> Result<(), F
                  מה עושים: פותחים את התוכנה שוב במחשב שבו היא עבדה ומסנכרנים את הטיוטות.",
                 recorded = recorded.unwrap_or_default(),
             ),
-        });
+        ));
     }
     // רושמים רק גרסה ראשית חדשה יותר (או ראשונה) — שנמוך כבר נעצר למעלה
     if recorded.and_then(major_version) != major_version(current) {
@@ -200,15 +177,6 @@ mod tests {
         if cfg!(windows) {
             assert_eq!(a, instance_suffix(Path::new("e:\\otzaria\\otzariaeditordata")));
         }
-    }
-
-    #[test]
-    fn major_version_parses_webview2_versions() {
-        assert_eq!(major_version("159.0.4402.78"), Some(159));
-        assert_eq!(major_version("160.0.4450.0 beta"), Some(160));
-        assert_eq!(major_version(" 98.0.1108.50\n"), Some(98));
-        assert_eq!(major_version(""), None);
-        assert_eq!(major_version("garbage"), None);
     }
 
     #[test]

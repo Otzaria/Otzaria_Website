@@ -16,6 +16,8 @@ mod portable;
 mod self_test;
 mod storage;
 mod urls;
+#[cfg(any(windows, test))]
+mod webview2;
 #[cfg(windows)]
 mod win_dialog;
 mod window;
@@ -53,7 +55,8 @@ fn main() {
     let portable = portable::prepare().unwrap_or_else(|fatal| fatal::report_fatal(&fatal, self_test.as_deref()));
     #[cfg(windows)]
     {
-        let version = portable::webview2_version().unwrap_or_else(|fatal| fatal::report_fatal(&fatal, self_test.as_deref()));
+        // WebView2 חסר או ישן מדי — הודעה שמסבירה איך לעדכן אותו, לפני שנוצר חלון (webview2.rs)
+        let version = webview2::check().unwrap_or_else(|fatal| fatal::report_fatal(&fatal, self_test.as_deref()));
         if let Some(portable) = &portable {
             if let Err(fatal) = portable::guard_runtime_version(portable, &version) {
                 fatal::report_fatal(&fatal, self_test.as_deref());
@@ -95,7 +98,7 @@ fn main() {
             }
             // בלי חלון אין אפליקציה: הודעה ברורה במקום קריסה שקטה (panic=abort בלי מסוף)
             if let Err(error) = window::create(app.handle(), None) {
-                let fatal = fatal::Fatal { code: "window", message: format!("פתיחת חלון העורך נכשלה.\n\nפרטים: {error}") };
+                let fatal = fatal::Fatal::new("window", format!("פתיחת חלון העורך נכשלה.\n\nפרטים: {error}"));
                 fatal::report_fatal(&fatal, self_test.as_deref());
             }
             Ok(())
