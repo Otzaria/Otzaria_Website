@@ -7,7 +7,7 @@ use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBui
 use tauri_plugin_opener::OpenerExt;
 
 use crate::urls::{self, UrlKind};
-use crate::{offline, self_test, AppState};
+use crate::{offline, self_test, storage, AppState};
 
 pub const TITLE: &str = "עורך הספרים של אוצריא";
 
@@ -162,6 +162,7 @@ pub fn create(app: &AppHandle, target: Option<String>) -> tauri::Result<WebviewW
     }
 
     let window = builder.build()?;
+    storage::allow_persistent(&window, &origin);
     if self_testing {
         self_test::watch_permissions(&window);
     }

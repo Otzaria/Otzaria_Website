@@ -10,6 +10,7 @@ mod close;
 mod menu;
 mod offline;
 mod self_test;
+mod storage;
 mod urls;
 mod window;
 
