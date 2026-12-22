@@ -73,6 +73,19 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&MenuItemBuilder::new(version).enabled(false).build(app)?)
         .build()?;
 
+    // כפתור בולט בשורת התפריט עצמה, מחוץ לתפריט "קובץ", כדי שיהיה קל למצוא את דרך החזרה למרכז העבודה.
+    // ב-Windows (WM_COMMAND) וב-Linux (GTK activate) muda שולחת אירוע לחיצה גם לפריט רגיל שמחובר ישירות
+    // לשורת התפריט. ב-macOS שורת התפריט הראשית מציגה רק תפריטי-משנה, ולכן שם זה תפריט-משנה עם פריט אחד.
+    // הפריט "home" שבתפריט "קובץ" (Ctrl+Shift+H) נשאר. ל-muda כל מזהה חייב להיות ייחודי, ולכן לכפתור
+    // מזהה משלו ("home-bar"), ו-`handle` מטפל בו כמו ב-"home".
+    #[cfg(target_os = "macos")]
+    menu.append(
+        &SubmenuBuilder::new(app, "מרכז העבודה המקומי")
+            .item(&item("home-bar", "מעבר למרכז העבודה", None)?)
+            .build()?,
+    )?;
+    #[cfg(not(target_os = "macos"))]
+    menu.append(&item("home-bar", "מרכז העבודה המקומי", None)?)?;
     menu.append(&file.build()?)?;
     menu.append(&edit)?;
     menu.append(&view)?;
@@ -82,7 +95,11 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
 
 pub fn handle(app: &AppHandle, event: MenuEvent) {
     let origin = app.state::<AppState>().origin.clone();
-    let id = event.id().as_ref();
+    // הכפתור שבשורת התפריט ("home-bar") והפריט שבתפריט "קובץ" ("home") עושים אותו דבר
+    let id = match event.id().as_ref() {
+        "home-bar" => "home",
+        other => other,
+    };
     match id {
         "new-window" => {
             let _ = window::create(app, None);
