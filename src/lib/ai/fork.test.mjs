@@ -41,6 +41,10 @@ test('copyMessage: seq חדש, הפניה למקור, פעולה ממתינה נ
   assert.equal(c.actions[0].status, 'rejected')
   assert.equal(c.actions[1].status, 'done')
   assert.equal(copyMessage({ _id: 'b', kind: 'assistant', status: 'streaming' }, 'c', 0).status, 'stopped')
+  // טיוטת תוצאות הכלים מועתקת (history.js משתמש בה בשיחה החדשה)
+  const draft = [{ type: 'tool_result', tool_use_id: 'r', content: 'x' }]
+  assert.deepEqual(copyMessage({ _id: 'd', kind: 'assistant', status: 'awaiting_approval', toolResultsDraft: draft }, 'c', 0).toolResultsDraft, draft)
+  assert.equal(copyMessage({ _id: 'e', kind: 'assistant', status: 'complete' }, 'c', 0).toolResultsDraft, undefined)
   // עותק של עותק — מצביע למקור הראשון
   assert.equal(copyMessage({ _id: 'b', copiedFrom: 'orig', kind: 'user', status: 'complete' }, 'c', 0).copiedFrom, 'orig')
 })

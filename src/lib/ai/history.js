@@ -75,7 +75,7 @@ export function assistantText(content) {
 }
 
 /**
- * @typedef {{ kind: 'user'|'assistant'|'tool_results', text?: string, content?: any, userName?: string, attachmentBlocks?: any[], stopReason?: string|null }} StoredMessage
+ * @typedef {{ kind: 'user'|'assistant'|'tool_results', text?: string, content?: any, userName?: string, attachmentBlocks?: any[], stopReason?: string|null, toolResultsDraft?: any[]|null }} StoredMessage
  * attachmentBlocks — בלוקי הקבצים שכבר נבנו (lib/ai/attachments.js), לפני הטקסט.
  */
 
@@ -90,6 +90,14 @@ export function buildApiMessages(messages) {
   const list = withoutTrailingAnswers(messages || [])
   for (let i = 0; i < list.length; i++) {
     const m = list[i]
+    if (m.kind === 'assistant' && Array.isArray(m.toolResultsDraft) && m.toolResultsDraft.length && list[i + 1]?.kind !== 'tool_results') {
+      // תשובה שהמתינה לאישור ולא נסגרה בשיחה הזו (הועתקה בהסתעפות): תוצאות כלי הקריאה שכבר רצו נשמרות;
+      // הפעולות שלא בוצעו מקבלות "לא בוצע" ב-repairToolPairs
+      const content = replayAssistantContent(m.content)
+      if (content.length) push(out, 'assistant', content)
+      push(out, 'user', m.toolResultsDraft)
+      continue
+    }
     if (m.kind === 'user') {
       const blocks = [...(Array.isArray(m.attachmentBlocks) ? m.attachmentBlocks : [])]
       blocks.push({ type: 'text', text: `${senderLine(m.userName)}\n${m.text || ''}` })

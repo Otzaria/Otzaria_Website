@@ -68,6 +68,29 @@ test('buildApiMessages: תשובות בסוף ההיסטוריה (ניסיון �
   assert.deepEqual(out.map((m) => m.role), ['user', 'assistant', 'user'])
 })
 
+test('buildApiMessages: תשובה עם toolResultsDraft בלי הודעת תוצאות (הועתקה בהסתעפות) — תוצאות הקריאה נשמרות', () => {
+  const read = { type: 'tool_use', id: 'r1', name: 'github_read_file', input: {} }
+  const write = { type: 'tool_use', id: 'w1', name: 'github_commit_changes', input: {} }
+  const draft = [{ type: 'tool_result', tool_use_id: 'r1', content: 'קובץ' }]
+  const out = buildApiMessages([
+    { kind: 'user', text: 'א', userName: 'x' },
+    { kind: 'assistant', content: [read, write], stopReason: 'tool_use', toolResultsDraft: draft },
+    { kind: 'user', text: 'ב', userName: 'x' },
+  ])
+  assert.deepEqual(out.map((m) => m.role), ['user', 'assistant', 'user'])
+  const results = out[2].content.filter((b) => b.type === 'tool_result')
+  assert.deepEqual(results.map((r) => [r.tool_use_id, Boolean(r.is_error)]), [['r1', false], ['w1', true]])
+  assert.equal(results[0].content, 'קובץ')
+  assert.equal(out[2].content.at(-1).text, '[מאת: x]\nב')
+  // כשכבר יש הודעת תוצאות (נסגרה בשיחה עצמה) — הטיוטה לא נשלחת פעמיים
+  const closed = buildApiMessages([
+    { kind: 'user', text: 'א', userName: 'x' },
+    { kind: 'assistant', content: [read, write], stopReason: 'tool_use', toolResultsDraft: draft },
+    { kind: 'tool_results', content: [...draft, { type: 'tool_result', tool_use_id: 'w1', is_error: true, content: 'נדחה' }] },
+  ])
+  assert.equal(closed[2].content.length, 2)
+})
+
 test('repairToolPairs: tool_use בלי תוצאה מקבל שגיאה; תוצאה יתומה נזרקת; תוצאות קודמות לטקסט', () => {
   const out = repairToolPairs([
     { role: 'user', content: [{ type: 'text', text: 'q' }] },

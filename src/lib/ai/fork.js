@@ -60,6 +60,8 @@ export function copyMessage(m, conversationId, seq) {
     stopReason: m.stopReason ?? null,
     error: m.error ?? null,
     actions,
+    // תוצאות כלי הקריאה מתור שהמתין לאישור — כדי שבשיחה החדשה הן לא יהפכו ל"לא בוצע" (history.js)
+    toolResultsDraft: m.toolResultsDraft ?? undefined,
     usage: m.usage,
     copiedFrom: m.copiedFrom || m._id,
     createdAt: m.createdAt,
