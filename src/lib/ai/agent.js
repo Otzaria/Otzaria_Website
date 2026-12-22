@@ -27,6 +27,8 @@ const MAX_ITERATIONS = 40
 const MAX_TOKENS = 64000
 const FLUSH_MS = 700
 const HEARTBEAT_EVERY = 2 // כל 2 שמירות ביניים (~1.4 שניות)
+// בזמן הרצת הכלים (גיטהאב יכול לקחת דקות) — heartbeat כדי שהנעילה לא תיחשב מתה (STALE_MS ב-runLock.js)
+const TOOLS_HEARTBEAT_MS = 20_000
 
 /** שגיאת API → הודעה ידידותית בעברית (בלי פרטים טכניים ובלי המפתח) */
 export function friendlyError(err) {
@@ -256,12 +258,7 @@ async function runOneCall({ client, settings, model, system, tools, conversation
     const costUsd = await chargeUsage({ user, conversationId, messageId, model, usage, servedModel: partial?.model })
     const error = aborted ? null : friendlyError(err)
     if (!aborted) console.error('[ai] stream error:', err?.status || '', err?.message || err)
-    const updated = await AiMessage.findOneAndUpdate(
-      { _id: messageId },
-      { $set: { content, text: assistantText(content), status: aborted ? 'stopped' : 'error', error, usage: { ...usage, costUsd } } },
-      { returnDocument: 'after' }
-    ).lean()
-    publish(runId, 'message', { message: serializeMessage(updated) })
+    await finalizeMessage(runId, messageId, { content, text: assistantText(content), status: aborted ? 'stopped' : 'error', error, usage: { ...usage, costUsd } })
     if (!aborted) publish(runId, 'error', { message: error })
     if (lost) return 'stopped'
     return aborted ? 'stopped' : 'error'
@@ -281,9 +278,18 @@ async function runOneCall({ client, settings, model, system, tools, conversation
   const set = { content, text: assistantText(content), stopReason: reason, model: final.model || model.id, usage: { ...usage, costUsd }, status: 'complete' }
 
   if (reason === 'tool_use') {
-    const outcome = await handleTools({ content, settings, set })
-    const updated = await AiMessage.findOneAndUpdate({ _id: messageId }, { $set: set }, { returnDocument: 'after' }).lean()
-    publish(runId, 'message', { message: serializeMessage(updated) })
+    const ran = await runToolsWithHeartbeat({ content, settings, conversationId, runId })
+    // הנעילה אבדה בזמן הכלים: ריצה אחרת כבר לקחה את השיחה (וסגרה את ההודעה הזו) — לא כותבים יותר כלום
+    if (ran.lost) return 'stopped'
+    if (ran.stopped) {
+      // עצירה באמצע הכלים: התשובה נשמרת כמו שהיא, בלי תוצאות (בהיסטוריה הכלים יקבלו "לא בוצע" — repairToolPairs)
+      await finalizeMessage(runId, messageId, { ...set, status: 'stopped' })
+      return 'stopped'
+    }
+    const { outcome } = ran
+    if (outcome.pending) Object.assign(set, { status: 'awaiting_approval', actions: outcome.actions, toolResultsDraft: outcome.results })
+    // ההודעה כבר לא "בכתיבה" (ריצה אחרת סגרה אותה) — הנעילה לא שלנו, ואין להוסיף תוצאות להיסטוריה
+    if (!(await finalizeMessage(runId, messageId, set))) return 'stopped'
     if (outcome.pending) {
       publish(runId, 'approval', { messageId })
       return 'awaiting_approval'
@@ -296,9 +302,59 @@ async function runOneCall({ client, settings, model, system, tools, conversation
   if (reason === 'max_tokens') set.error = 'התשובה נקטעה כי הגיעה לאורך המרבי. אפשר לכתוב "המשך".'
   else if (reason === 'refusal') set.error = 'המודל סירב להשיב על הבקשה הזו.'
   else if (reason === 'model_context_window_exceeded') set.error = 'השיחה ארוכה מדי למודל. אפשר להתחיל שיחה חדשה או להסתעף מהודעה מוקדמת יותר.'
-  const updated = await AiMessage.findOneAndUpdate({ _id: messageId }, { $set: set }, { returnDocument: 'after' }).lean()
-  publish(runId, 'message', { message: serializeMessage(updated) })
+  if (!(await finalizeMessage(runId, messageId, set))) return 'stopped'
   return reason === 'pause_turn' ? 'continue' : 'complete'
+}
+
+/**
+ * העדכון הסופי של הודעת ה-assistant — רק כל עוד היא "בכתיבה": אם הנעילה אבדה וריצה אחרת כבר סגרה אותה
+ * (acquireRun מסמן אותה כשגיאה), לא דורסים. מפרסם את המצב השמור בפועל; מחזיר את ההודעה המעודכנת או null.
+ */
+async function finalizeMessage(runId, messageId, set) {
+  const updated = await AiMessage.findOneAndUpdate({ _id: messageId, status: 'streaming' }, { $set: set }, { returnDocument: 'after' }).lean()
+  const current = updated || (await AiMessage.findById(messageId).lean())
+  if (current) publish(runId, 'message', { message: serializeMessage(current) })
+  return updated
+}
+
+/**
+ * הרצת הכלים כשה-heartbeat ממשיך (כך שהנעילה לא נלקחת באמצע). עצירה או אובדן נעילה בזמן הכלים — מפסיקים
+ * לחכות להם מיד (אין להם ביטול; הם רק קוראים מגיטהאב, ותוצאתם נזרקת). בסוף — בדיקה שהנעילה עדיין שלנו,
+ * לפני כל כתיבה.
+ * @returns {Promise<{ lost: true } | { stopped: true } | { outcome: { pending: boolean, results: any[], actions: any[] } }>}
+ */
+async function runToolsWithHeartbeat({ content, settings, conversationId, runId }) {
+  const work = handleTools({ content, settings })
+  let interrupt
+  const interrupted = new Promise((resolve) => {
+    interrupt = resolve
+  })
+  let busy = false
+  const timer = setInterval(async () => {
+    if (busy) return
+    busy = true
+    try {
+      const hb = await heartbeat(conversationId, runId)
+      if (hb.lost || hb.stopRequested) interrupt(hb)
+    } catch {
+      // heartbeat שנכשל — ננסה שוב בפעם הבאה (ובבדיקה שאחרי הכלים)
+    } finally {
+      busy = false
+    }
+  }, TOOLS_HEARTBEAT_MS)
+  try {
+    const first = await Promise.race([work.then((outcome) => ({ outcome, hb: null })), interrupted.then((hb) => ({ outcome: null, hb }))])
+    if (first.hb) {
+      work.catch(() => {}) // הכלים ממשיכים ברקע עד שיסתיימו; שגיאה שלהם כבר לא רלוונטית
+      return first.hb.lost ? { lost: true } : { stopped: true }
+    }
+    const hb = await heartbeat(conversationId, runId)
+    if (hb.lost) return { lost: true }
+    // עצירה שהתבקשה ממש בסוף הכלים — התוצאות נשמרות, והלולאה עוצרת לפני הקריאה הבאה
+    return { outcome: first.outcome }
+  } finally {
+    clearInterval(timer)
+  }
 }
 
 /** חישוב ורישום הצריכה (גם בעצירה/שגיאה); מחזיר את העלות */
@@ -314,8 +370,9 @@ async function chargeUsage({ user, conversationId, messageId, model, usage, serv
 /**
  * הרצת כלי הקריאה (במקביל) והכנת כלי הכתיבה לאישור.
  * כשיש פעולה שממתינה לאישור — התוצאות האחרות נשמרות ב-toolResultsDraft עד שכל הפעולות יוכרעו.
+ * לא כותב כלום — מי שקורא מחליט מה לשמור (ייתכן שהנעילה אבדה בינתיים).
  */
-async function handleTools({ content, settings, set }) {
+async function handleTools({ content, settings }) {
   const uses = effectiveToolUses(content)
   const actions = []
   const results = await Promise.all(
@@ -336,10 +393,7 @@ async function handleTools({ content, settings, set }) {
     // סדר הפעולות כסדר ה-tool_use
     const order = new Map(uses.map((u, i) => [u.id, i]))
     actions.sort((a, b) => order.get(a.toolUseId) - order.get(b.toolUseId))
-    set.status = 'awaiting_approval'
-    set.actions = actions
-    set.toolResultsDraft = done
-    return { pending: true, results: done }
+    return { pending: true, results: done, actions }
   }
-  return { pending: false, results: done }
+  return { pending: false, results: done, actions }
 }

@@ -745,7 +745,9 @@ describe('runAgentTurn — לולאת כלים', () => {
     expect(getUserQuota).toHaveBeenCalledTimes(1)
     expect(getUserQuota).toHaveBeenCalledWith(USER.id, settings)
     expect(getMonthlySpend).toHaveBeenCalledTimes(1)
-    expect(heartbeat).toHaveBeenCalledTimes(2)
+    // לפני כל קריאה, ובדיקה שהנעילה עדיין שלנו אחרי הכלים (לפני כתיבת התוצאות)
+    expect(heartbeat).toHaveBeenCalledTimes(3)
+    expect(heartbeat.mock.invocationCallOrder[1]).toBeGreaterThan(runReadTool.mock.invocationCallOrder[0])
     expect(recordUsage).toHaveBeenCalledTimes(2)
     expect(maybeGenerateTitle).toHaveBeenCalledTimes(1)
     expectRunEnded('complete')
@@ -999,6 +1001,168 @@ describe('runAgentTurn — עצירה', () => {
     expect(maybeGenerateTitle).not.toHaveBeenCalled()
     // התור לא הושלם — הוא נקטע כמו עצירה (כמו אובדן נעילה באמצע ההזרמה)
     expectRunEnded('stopped')
+  })
+})
+
+// ===== הנעילה בזמן הרצת הכלים =====
+
+describe('runAgentTurn — הנעילה בזמן הרצת הכלים', () => {
+  const TAKEOVER_ERROR = 'התשובה נקטעה (השרת הופעל מחדש). אפשר לנסות שוב.'
+  const readTool = () => response({ blocks: [{ text: 'בודק.' }, { tool: { id: 't1', name: 'github_get_tree', input: { repo: 'otzaria' } } }], stop: 'tool_use' })
+  const OK = { lost: false, stopRequested: false }
+
+  /** מה ש-acquireRun של ריצה אחרת עושה כשהוא לוקח נעילה "מתה": ההודעות שבכתיבה של הריצה הזו נסגרות כשגיאה */
+  const takeOver = () => {
+    for (const m of h.db.messages) if (m.runId === RUN && m.status === 'streaming') Object.assign(m, { status: 'error', error: TAKEOVER_ERROR })
+  }
+
+  /** כלי קריאה שממתין עד ששחררו אותו */
+  const slowTool = (content = 'tree') => {
+    const started = deferred()
+    const gate = deferred()
+    runReadTool.mockImplementation(async () => {
+      started.resolve()
+      await gate.promise
+      return { content }
+    })
+    return { started, gate }
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] })
+    githubConfigured.mockReturnValue(true)
+  })
+
+  it('כלים איטיים: heartbeat כל 20 שניות בזמן הכלים, והתוצאות נשמרות כרגיל', async () => {
+    const { calls } = setup([readTool(), response({ blocks: [{ text: 'סיימתי' }] })])
+    const { started, gate } = slowTool()
+
+    const p = run()
+    await started.promise
+    expect(heartbeat).toHaveBeenCalledTimes(1) // לפני הקריאה
+    await vi.advanceTimersByTimeAsync(19_999)
+    expect(heartbeat).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(heartbeat).toHaveBeenCalledTimes(2)
+    // 100 שניות — יותר מ-STALE_MS (90 שניות) — והנעילה מתעדכנת לאורך כל הדרך
+    await vi.advanceTimersByTimeAsync(80_000)
+    expect(heartbeat).toHaveBeenCalledTimes(6)
+    expect(heartbeat.mock.calls.every((c) => c[0] === CONV && c[1] === RUN)).toBe(true)
+    expect(toolResultsMsgs()).toHaveLength(0)
+
+    gate.resolve()
+    await p
+
+    expect(calls).toHaveLength(2)
+    expect(toolResultsMsgs()[0].content).toEqual([{ type: 'tool_result', tool_use_id: 't1', content: 'tree' }])
+    expect(assistants().map((m) => m.status)).toEqual(['complete', 'complete'])
+    // + בדיקה אחרי הכלים + לפני הקריאה השנייה; ה-heartbeat של הכלים כבר לא רץ
+    expect(heartbeat).toHaveBeenCalledTimes(8)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(heartbeat).toHaveBeenCalledTimes(8)
+    expectRunEnded('complete')
+  })
+
+  it('הנעילה אבדה בזמן הכלים (ריצה אחרת לקחה את השיחה): מפסיקים לחכות, בלי tool_results ובלי לדרוס את ההודעה, done stopped', async () => {
+    const { calls } = setup([readTool(), response({ blocks: [{ text: 'לא יגיע' }] })])
+    const { started, gate } = slowTool()
+    heartbeat.mockResolvedValueOnce(OK).mockImplementation(async () => {
+      takeOver()
+      return { lost: true, stopRequested: false }
+    })
+
+    const p = run()
+    await started.promise
+    await vi.advanceTimersByTimeAsync(20_000)
+    await p // הריצה הסתיימה בלי לחכות לכלי
+
+    expect(calls).toHaveLength(1)
+    expect(toolResultsMsgs()).toHaveLength(0)
+    const [msg] = assistants()
+    // ההודעה נשארת כפי שהריצה החדשה סגרה אותה — בלי התוכן, הסטטוס וה-stopReason של הריצה הישנה
+    expect(msg).toMatchObject({ status: 'error', error: TAKEOVER_ERROR, stopReason: null, content: [] })
+    expect(eventsOf('message').map((d) => d.message.status)).toEqual(['streaming'])
+    expect(maybeGenerateTitle).not.toHaveBeenCalled()
+    expectRunEnded('stopped')
+
+    // הכלי שהסתיים מאוחר יותר לא כותב כלום
+    const opsBefore = h.db.ops.length
+    const eventsBefore = events.length
+    gate.resolve()
+    await flush()
+    await flush()
+    expect(h.db.ops.length).toBe(opsBefore)
+    expect(events.length).toBe(eventsBefore)
+  })
+
+  it('הנעילה אבדה עד סוף הכלים (נבדק לפני הכתיבה): בלי פעולות לאישור, בלי טיוטה ובלי דריסה', async () => {
+    const commitInput = { repo: 'otzaria', branch: 'ai/x', message: 'x', changes: [{ path: 'a', content: 'b' }] }
+    const { calls } = setup([
+      response({ blocks: [{ tool: { id: 't_read', name: 'github_read_file', input: { repo: 'otzaria', path: 'a' } } }, { tool: { id: 't_commit', name: 'github_commit_changes', input: commitInput } }], stop: 'tool_use' }),
+    ])
+    heartbeat.mockResolvedValueOnce(OK).mockImplementation(async () => {
+      takeOver()
+      return { lost: true, stopRequested: false }
+    })
+
+    await run()
+
+    expect(calls).toHaveLength(1)
+    expect(prepareWriteAction).toHaveBeenCalledTimes(1)
+    const [msg] = assistants()
+    expect(msg).toMatchObject({ status: 'error', error: TAKEOVER_ERROR, stopReason: null })
+    expect(msg.actions).toBeUndefined()
+    expect(msg.toolResultsDraft).toBeUndefined()
+    expect(toolResultsMsgs()).toHaveLength(0)
+    expect(eventNames()).not.toContain('approval')
+    expectRunEnded('stopped')
+  })
+
+  it('ההודעה נסגרה בידי ריצה אחרת אחרי בדיקת הנעילה: העדכון המותנה לא דורס, ואין tool_results', async () => {
+    const { calls } = setup([readTool(), response({ blocks: [{ text: 'לא יגיע' }] })])
+    heartbeat.mockResolvedValueOnce(OK).mockImplementationOnce(async () => {
+      takeOver() // הנעילה נלקחה ממש אחרי שה-heartbeat הצליח
+      return OK
+    })
+
+    await run()
+
+    expect(calls).toHaveLength(1)
+    const [msg] = assistants()
+    expect(msg).toMatchObject({ status: 'error', error: TAKEOVER_ERROR, stopReason: null })
+    expect(toolResultsMsgs()).toHaveLength(0)
+    const finalUpdate = h.db.ops.find(([c, op, f]) => c === 'messages' && op === 'findOneAndUpdate' && f._id === msg._id)
+    expect(finalUpdate[2]).toEqual({ _id: msg._id, status: 'streaming' })
+    // לדפדפן מתפרסם המצב השמור בפועל
+    expect(eventsOf('message').at(-1).message).toMatchObject({ id: msg._id, status: 'error', error: TAKEOVER_ERROR })
+    expectRunEnded('stopped')
+  })
+
+  it('בקשת עצירה בזמן הכלים: מפסיקים לחכות, התשובה נשמרת כ-stopped בלי תוצאות, ואין קריאה נוספת', async () => {
+    const { calls } = setup([readTool(), response({ blocks: [{ text: 'לא יגיע' }] })])
+    const { started, gate } = slowTool()
+    heartbeat.mockResolvedValueOnce(OK).mockResolvedValue({ lost: false, stopRequested: true })
+
+    const p = run()
+    await started.promise
+    await vi.advanceTimersByTimeAsync(20_000)
+    await p
+
+    expect(calls).toHaveLength(1)
+    expect(toolResultsMsgs()).toHaveLength(0)
+    const [msg] = assistants()
+    expect(msg).toMatchObject({ status: 'stopped', stopReason: 'tool_use', text: 'בודק.' })
+    expect(msg.content.map((b) => b.type)).toEqual(['text', 'tool_use'])
+    expect(msg.usage.costUsd).toBeGreaterThan(0)
+    expect(eventsOf('message').at(-1).message).toMatchObject({ id: msg._id, status: 'stopped' })
+    expect(maybeGenerateTitle).not.toHaveBeenCalled()
+    expectRunEnded('stopped')
+
+    const opsBefore = h.db.ops.length
+    gate.resolve()
+    await flush()
+    await flush()
+    expect(h.db.ops.length).toBe(opsBefore)
   })
 })
 
