@@ -96,11 +96,16 @@ export async function listReports({ user, query = {}, now = new Date() }) {
     : await ErrorReport.find(sort === 'version' ? { ...pageFilter, libraryVersionSortSchema: LIBRARY_VERSION_SORT_SCHEMA } : pageFilter)
       .select(fields).sort(sortSpec(sort)).skip(pageSkip).limit(limit + 1).lean();
   const pageRows = rows.slice(0, limit);
-  const total = await ErrorReport.countDocuments(filter);
+  // mineCount — כל מה שמשויך למשתמש, בכל לשונית ובלי הסינון הפעיל: המונה שליד "בטיפולי".
+  const [total, mineCount] = await Promise.all([
+    ErrorReport.countDocuments(filter),
+    ErrorReport.countDocuments(LIST_FILTERS.mine(user)),
+  ]);
   return ok({
     view,
     sort,
     total,
+    mineCount,
     hasMore: rows.length > limit,
     nextCursor: pageRows.length ? reportCursor(pageRows.at(-1), sort) : null,
     items: pageRows.map((r) => ({

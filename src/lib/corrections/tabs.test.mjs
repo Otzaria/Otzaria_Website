@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { correctionsTabs, activeCorrectionsTab } from './tabs.js'
+import { correctionsTabs, activeCorrectionsTab, mineCountLabel } from './tabs.js'
 
 const ids = (user) => correctionsTabs(user).map((t) => t.id)
 
@@ -35,4 +35,9 @@ test('לשונית פעילה: התור גם בדף דיווח בודד, ניה�
   }
   for (const [path, expected] of Object.entries(cases)) assert.equal(activeCorrectionsTab(path), expected, path)
   assert.equal(activeCorrectionsTab(undefined), null)
+})
+
+test('המונה שליד "בטיפולי": נוסח ליחיד ולרבים', () => {
+  assert.equal(mineCountLabel(1), ', דיווח אחד ממתין לטיפולך')
+  assert.equal(mineCountLabel(3), ', 3 דיווחים ממתינים לטיפולך')
 })

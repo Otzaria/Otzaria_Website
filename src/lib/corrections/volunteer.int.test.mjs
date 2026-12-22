@@ -418,6 +418,21 @@ test('התור מציג פנויים ואת דיווחי המשתמש, ומסת�
   assert.deepEqual(new Set(expired.body.items.map((i) => i.id)), new Set([free, mine, other]));
 });
 
+test('mineCount: מה ש"בטיפולי" מציגה, בכל לשונית ובכל סינון, לכל משתמש בנפרד, ויורד אחרי סגירה', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const own = await ingest('count-own');
+  const assigned = await ingest('count-assigned');
+  await ingest('count-free');
+  const c = await act(users.a, own, { action: 'claim' });
+  assert.equal((await act(users.admin, assigned, { action: 'reassign', generation: await gen(assigned), targetUserId: String(users.a._id) })).status, 200);
+  const count = async (user, query) => (await listReports({ user, query, now: T0 })).body.mineCount;
+  assert.equal((await listReports({ user: users.a, query: { view: 'mine' }, now: T0 })).body.total, 2);
+  for (const query of [{}, { view: 'mine' }, { view: 'closed' }, { view: 'queued', book: 'אין ספר כזה' }]) assert.equal(await count(users.a, query), 2, JSON.stringify(query));
+  assert.equal(await count(users.b, {}), 0);
+  assert.equal((await act(users.a, own, { action: 'close_manual', generation: c.body.generation })).status, 200);
+  assert.equal(await count(users.a, {}), 1);
+});
+
 test('דיווח ישן נסתר עד ה-migration ומתריע בבריאות; אחריה בתור הידני וניתן לסגירה', async (t) => {
   if (db.skip) return t.skip(db.skip);
   const { migrateLegacyReports } = await import('./migrate.js');
