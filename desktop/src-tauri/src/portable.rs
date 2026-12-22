@@ -7,9 +7,8 @@
 //! שבתוך מערכת הקבצים הזמנית שלו. ב-macOS אין דרך ציבורית לשמור את נתוני WKWebView בנתיב
 //! שרירותי, ולכן אין שם גרסה ניידת.
 //!
-//! הגרסה הניידת המלאה ל-Windows כוללת גם את רכיב התצוגה (WebView2 Fixed Version) בתיקייה
-//! `WebView2Runtime` ליד קובץ התוכנה. כך היא עובדת גם במחשב בלי WebView2, ובאותה גרסה
-//! בכל מחשב — פתיחת נתונים בגרסה ישנה יותר של WebView2 עלולה למחוק אותם (ראו README).
+//! ב-Windows הגרסה הניידת משתמשת ב-WebView2 שמותקן בכל מחשב, ולכן הגרסה שלו משתנה בין
+//! מחשבים — ופתיחת נתונים בגרסה ישנה יותר עלולה למחוק אותם (ראו `is_downgrade` ו-README).
 
 use std::path::{Path, PathBuf};
 
@@ -20,9 +19,6 @@ const WEBVIEW_DIR_NAME: &str = "webview";
 /// הגרסה הגבוהה ביותר של WebView2 שפתחה את הנתונים (ראו `is_downgrade`)
 #[cfg(windows)]
 const RUNTIME_VERSION_FILE: &str = "webview2-version.txt";
-/// רכיב התצוגה המצורף בגרסה הניידת המלאה (WebView2 Fixed Version)
-#[cfg(windows)]
-pub const RUNTIME_DIR_NAME: &str = "WebView2Runtime";
 
 #[cfg(any(windows, target_os = "linux"))]
 const DIALOG_TITLE: &str = "עורך הספרים של אוצריא";
@@ -136,45 +132,9 @@ pub fn prepare() -> Result<Option<Portable>, Fatal> {
     Ok(Some(portable))
 }
 
-/// רכיב התצוגה המצורף (גרסה ניידת מלאה), אם יש — ליד קובץ התוכנה, גם בלי תיקיית נתונים.
-/// מחזיר את התיקייה, אם קיימת. תיקייה פגומה (חילוץ חלקי) לא נופלת בשקט לרכיב המותקן:
-/// `webview2_version` תדווח עליה.
+/// הגרסה של WebView2 שמותקנת במחשב. בלי רכיב — שגיאה ברורה, במקום קריסה שקטה ביצירת החלון.
 #[cfg(windows)]
-pub fn use_bundled_runtime() -> Option<PathBuf> {
-    let dir = std::env::current_exe().ok()?.parent()?.join(RUNTIME_DIR_NAME);
-    if !dir.is_dir() {
-        return None;
-    }
-    // Windows 10 ו-Fixed Version 120 ומעלה: תהליך התצוגה רץ ב-App Container וצריך הרשאת קריאה
-    // לתיקיית הרכיב (תיעוד WebView2 "Distribute your app": icacls ... /grant *S-1-15-2-2 ו-*S-1-15-2-1).
-    // בכונן FAT32/exFAT אין הרשאות בכלל והפקודה נכשלת בלי נזק. ב-Windows 11 אין צורך, ולא מזיק.
-    grant_app_container_access(&dir);
-    // כמו webviewInstallMode=fixedRuntime של Tauri: המשתנה חייב להיות מוגדר לפני יצירת ה-runtime
-    // SAFETY: עדיין לא רצים תהליכונים אחרים
-    unsafe { std::env::set_var("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", &dir) };
-    Some(dir)
-}
-
-#[cfg(windows)]
-fn grant_app_container_access(dir: &Path) {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let icacls = std::env::var_os("SystemRoot")
-        .map(|root| PathBuf::from(root).join("System32").join("icacls.exe"))
-        .unwrap_or_else(|| PathBuf::from("icacls.exe"));
-    let _ = std::process::Command::new(icacls)
-        .arg(dir)
-        .args(["/grant", "*S-1-15-2-2:(OI)(CI)(RX)", "/grant", "*S-1-15-2-1:(OI)(CI)(RX)", "/Q"])
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .creation_flags(CREATE_NO_WINDOW)
-        .status();
-}
-
-/// הגרסה של WebView2 שתשמש (המצורפת, אם יש, או המותקנת). בלי רכיב — שגיאה ברורה,
-/// במקום קריסה שקטה ביצירת החלון.
-#[cfg(windows)]
-pub fn webview2_version(bundled: Option<&Path>) -> Result<String, Fatal> {
+pub fn webview2_version() -> Result<String, Fatal> {
     use webview2_com::Microsoft::Web::WebView2::Win32::GetAvailableCoreWebView2BrowserVersionString;
     use windows_core::{PCWSTR, PWSTR};
     let mut version = PWSTR::null();
@@ -185,22 +145,11 @@ pub fn webview2_version(bundled: Option<&Path>) -> Result<String, Fatal> {
         Ok(()) => "לא נמצאה גרסה".to_string(),
         Err(error) => error.to_string(),
     };
-    let message = match bundled {
-        Some(dir) => format!(
-            "רכיב התצוגה שמצורף לתוכנה פגום או חסר:\n{}\n\n\
-             חלצו מחדש את כל קובץ ה-zip של הגרסה הניידת המלאה (בלי לדלג על קבצים), והעבירו את התיקייה \
-             OtzariaEditorData הקיימת אל התיקייה החדשה.\n\n\
-             פרטים: {details}",
-            dir.display()
-        ),
-        None => format!(
-            "רכיב התצוגה Microsoft Edge WebView2 אינו מותקן במחשב הזה, והתוכנה צריכה אותו כדי לפעול.\n\n\
-             אפשר:\n\
-             • להשתמש בגרסה הניידת המלאה (הקובץ שמסתיים ב-portable-full.zip), שכוללת את הרכיב ואינה צריכה התקנה;\n\
-             • או להתקין את \"WebView2 Runtime\" מאתר Microsoft.\n\n\
-             פרטים: {details}"
-        ),
-    };
+    let message = format!(
+        "רכיב התצוגה Microsoft Edge WebView2 אינו מותקן במחשב הזה, והתוכנה צריכה אותו כדי לפעול.\n\n\
+         התקינו את \"WebView2 Runtime\" מאתר Microsoft.\n\n\
+         פרטים: {details}"
+    );
     Err(Fatal { code: "webview2-missing", message })
 }
 
@@ -220,9 +169,7 @@ pub fn guard_runtime_version(portable: &Portable, current: &str) -> Result<(), F
                  הגרסה במחשב הזה: {current}\n\n\
                  גרסה ישנה יותר עלולה למחוק את העותקים המקומיים ואת הטיוטות שלא סונכרנו, ולכן התוכנה \
                  לא תפתח אותם כאן.\n\n\
-                 מה עושים: פותחים את התוכנה שוב במחשב שבו היא עבדה ומסנכרנים את הטיוטות. לעבודה במחשבים \
-                 שונים מומלצת הגרסה הניידת המלאה (portable-full.zip), שכוללת רכיב תצוגה משלה ועובדת \
-                 באותה גרסה בכל מחשב.",
+                 מה עושים: פותחים את התוכנה שוב במחשב שבו היא עבדה ומסנכרנים את הטיוטות.",
                 recorded = recorded.unwrap_or_default(),
             ),
         });

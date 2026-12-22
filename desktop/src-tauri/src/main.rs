@@ -50,8 +50,7 @@ fn main() {
     let portable = portable::prepare().unwrap_or_else(|fatal| portable::report_fatal(&fatal, self_test.as_deref()));
     #[cfg(windows)]
     {
-        let bundled = portable::use_bundled_runtime();
-        let version = portable::webview2_version(bundled.as_deref()).unwrap_or_else(|fatal| portable::report_fatal(&fatal, self_test.as_deref()));
+        let version = portable::webview2_version().unwrap_or_else(|fatal| portable::report_fatal(&fatal, self_test.as_deref()));
         if let Some(portable) = &portable {
             if let Err(fatal) = portable::guard_runtime_version(portable, &version) {
                 portable::report_fatal(&fatal, self_test.as_deref());

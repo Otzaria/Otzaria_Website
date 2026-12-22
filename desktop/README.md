@@ -26,8 +26,7 @@
 
 | קובץ | מה יש בו | מתי |
 |---|---|---|
-| `…-win-x64-portable-full.zip`, `…-win-arm64-portable-full.zip` | התוכנה + רכיב התצוגה WebView2 (גרסה קבועה) | **מומלץ.** עובד גם במחשב שאין בו WebView2, ובאותה גרסה בכל מחשב. כ-400 מגה-בייט להורדה, כמיליארד בייט אחרי החילוץ |
-| `…-win-x64-portable.zip`, `…-win-arm64-portable.zip` | התוכנה בלבד (כמה מגה-בייטים) | כשבכל המחשבים יש WebView2 מעודכן |
+| `…-win-x64-portable.zip`, `…-win-arm64-portable.zip` | התוכנה (כמה מגה-בייטים) | Windows. משתמשת ב-WebView2 שמותקן במחשב |
 | `…-linux-x64-portable.zip`, `…-linux-arm64-portable.zip` | ה-AppImage | Linux |
 
 ### שימוש
@@ -53,11 +52,7 @@
 
 ### רכיב התצוגה וגרסאות (Windows)
 
-פתיחת הנתונים ב-WebView2 ישן יותר מזה שכבר פתח אותם עלולה למחוק אותם: Microsoft מציינת ש"downgrade" עלול לגרום ל"corruption or incompatibility ... (cookies, IndexedDB, Local Storage)" ול-"User data loss", ושב-WebView2 אין גיבוי אוטומטי ([תיעוד](https://learn.microsoft.com/en-us/deployedge/webview2-downgrade-runtime)). במחשבים לא מחוברים WebView2 לא מתעדכן, ולכן זה בדיוק המצב הצפוי. לכן:
-
-- **הגרסה המלאה** אורזת את WebView2 Fixed Version בתיקייה `WebView2Runtime` ליד קובץ התוכנה, ומשתמשת בו בכל מחשב (כמו `webviewInstallMode: fixedRuntime` של Tauri, דרך `WEBVIEW2_BROWSER_EXECUTABLE_FOLDER`). כך הגרסה לא משתנה בין מחשבים, והתוכנה עובדת גם בלי WebView2 מותקן. בכל הפעלה התוכנה נותנת לתיקיית הרכיב את ההרשאות ש-Microsoft דורשת ב-Windows 10 מגרסה 120 ומעלה (`icacls … /grant *S-1-15-2-2:(OI)(CI)(RX)` ו-`*S-1-15-2-1`, [תיעוד](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution)). Microsoft לא מאפשרת להריץ את הרכיב מכונן רשת (UNC).
-- **הגרסה הקטנה** רושמת בתיקיית הנתונים (`webview2-version.txt`) את הגרסה הראשית הגבוהה ביותר של WebView2 שפתחה אותם. במחשב עם גרסה ראשית ישנה יותר היא מסרבת לפתוח את הנתונים ומסבירה מה לעשות.
-- הרכיב הארוז לא מקבל עדכוני אבטחה מעצמו. הגרסה שלו (`WEBVIEW2_FIXED_VERSION` וכתובות ההורדה ב-workflow) צריכה להתעדכן לפני כל גרסה של האפליקציה; Microsoft משאירה להורדה רק את הגרסאות האחרונות.
+פתיחת הנתונים ב-WebView2 ישן יותר מזה שכבר פתח אותם עלולה למחוק אותם: Microsoft מציינת ש"downgrade" עלול לגרום ל"corruption or incompatibility ... (cookies, IndexedDB, Local Storage)" ול-"User data loss", ושב-WebView2 אין גיבוי אוטומטי ([תיעוד](https://learn.microsoft.com/en-us/deployedge/webview2-downgrade-runtime)). במחשבים לא מחוברים WebView2 לא מתעדכן, ולכן זה בדיוק המצב הצפוי. לכן הגרסה הניידת רושמת בתיקיית הנתונים (`webview2-version.txt`) את הגרסה הראשית הגבוהה ביותר של WebView2 שפתחה אותם. במחשב עם גרסה ראשית ישנה יותר היא מסרבת לפתוח את הנתונים ומסבירה מה לעשות.
 
 ### מגבלות
 
@@ -68,7 +63,7 @@
 
 ## דרישות מערכת
 
-- **Windows 10/11**: WebView2 מותקן כבר ברוב המחשבים. אם חסר, המתקין מוריד ומתקין אותו (נדרש חיבור בהתקנה). אם הוא חסר בכל זאת (למשל בגרסה הניידת הקטנה), מופיעה הודעה שמסבירה מה לעשות.
+- **Windows 10/11**: WebView2 מותקן כבר ברוב המחשבים. אם חסר, המתקין מוריד ומתקין אותו (נדרש חיבור בהתקנה). אם הוא חסר בכל זאת (למשל בגרסה הניידת), מופיעה הודעה שמסבירה מה לעשות.
 - **macOS 10.15 ומעלה.**
 - **Linux**: ‏AppImage כולל הכל. חבילת ה-deb תלויה ב-`libwebkit2gtk-4.1-0` (Ubuntu 22.04 ומעלה, Debian 12 ומעלה).
 
@@ -87,7 +82,7 @@ node test/self-test.mjs <קובץ ההפעלה> features|offline|close-dirty|clo
 node test/self-test.mjs <קובץ ההפעלה> features --portable # כשליד הקובץ יש OtzariaEditorData
 ```
 
-מבנה הקוד (`src-tauri/src/`): `main.rs` — הפעלה ומופע יחיד; `portable.rs` — הגרסה הניידת, רכיב התצוגה המצורף והודעות שגיאה בהפעלה; `window.rs` — יצירת חלון, גבולות ניווט והרשאות; `downloads.rs` — הורדות ב-macOS וב-Linux; `offline.rs` — מסך "אין חיבור"; `close.rs` — סגירת חלון ויציאה ששואלות על שינויים שלא נשמרו; `storage.rs` — אישור אחסון קבוע ב-Windows; `menu.rs` — התפריט; `urls.rs` — לוגיקת הכתובות (עם בדיקות); `self_test.rs` — הבדיקה העצמית ל-CI. הדף המקומי היחיד הוא `web/offline.html`.
+מבנה הקוד (`src-tauri/src/`): `main.rs` — הפעלה ומופע יחיד; `portable.rs` — הגרסה הניידת, גרסת WebView2 והודעות שגיאה בהפעלה; `window.rs` — יצירת חלון, גבולות ניווט והרשאות; `downloads.rs` — הורדות ב-macOS וב-Linux; `offline.rs` — מסך "אין חיבור"; `close.rs` — סגירת חלון ויציאה ששואלות על שינויים שלא נשמרו; `storage.rs` — אישור אחסון קבוע ב-Windows; `menu.rs` — התפריט; `urls.rs` — לוגיקת הכתובות (עם בדיקות); `self_test.rs` — הבדיקה העצמית ל-CI. הדף המקומי היחיד הוא `web/offline.html`.
 
 האייקון: המקור הוא `src-tauri/icons/source.svg` (1024×1024, אריח עם שוליים שקופים של 100 פיקסלים לפי רשת macOS). אחרי שינוי מייצרים ממנו PNG של 1024 ומריצים `npx tauri icon` לתיקייה זמנית. מעתיקים רק את ששת הקבצים שכבר נמצאים ב-`src-tauri/icons/`. את `icon.icns` מייצרים מהמאסטר עם השוליים. את שאר הקבצים מייצרים מאותו אריח חתוך מקצה לקצה (חיתוך 100,100 ברוחב 824 והגדלה ל-1024), כדי שהאייקון בשורת המשימות של Windows לא יקטן בגלל השוליים.
 
@@ -99,11 +94,11 @@ node test/self-test.mjs <קובץ ההפעלה> features --portable # כשליד
 
 | מערכת | קבצים | ארכיטקטורות |
 |---|---|---|
-| Windows | `.exe` (NSIS), `-portable.zip`, `-portable-full.zip` | x64, arm64 |
+| Windows | `.exe` (NSIS), `-portable.zip` | x64, arm64 |
 | macOS | `.dmg` | אוניברסלי (Intel ו-Apple Silicon) |
 | Linux | `.AppImage`, `.deb`, `-portable.zip` | x64, arm64 |
 
-כל בנייה רצה על מכונה מהארכיטקטורה שלה, ואחריה בדיקה עצמית שמריצה את האפליקציה הבנויה ב-webview האמיתי של המערכת: מול אתר מקומי עם ה-Service Worker האמיתי של האתר (Service Worker, Cache Storage, Web Locks, localStorage, הורדת קובץ), ומול שרת שלא עונה (מסך "אין חיבור"). את הגרסאות הניידות הבדיקה מריצה מתוך ה-zip שנבנה, ובודקת שהנתונים נשמרו ליד קובץ התוכנה ולא בתיקיות המשתמש, ובגרסה המלאה — שהאפליקציה השתמשה ברכיב המצורף. את קובץ ה-cab של WebView2 ה-workflow מוריד מ-Microsoft, ומאמת את החתימה הדיגיטלית של Microsoft עליו ועל `msedgewebview2.exe` ואת הגרסה שבתוכו (אין רשימת checksums רשמית). גודלי הקבצים מופיעים בסיכום של כל ריצה.
+כל בנייה רצה על מכונה מהארכיטקטורה שלה, ואחריה בדיקה עצמית שמריצה את האפליקציה הבנויה ב-webview האמיתי של המערכת: מול אתר מקומי עם ה-Service Worker האמיתי של האתר (Service Worker, Cache Storage, Web Locks, localStorage, הורדת קובץ), ומול שרת שלא עונה (מסך "אין חיבור"). את הגרסאות הניידות הבדיקה מריצה מתוך ה-zip שנבנה, ובודקת שהנתונים נשמרו ליד קובץ התוכנה ולא בתיקיות המשתמש. גודלי הקבצים מופיעים בסיכום של כל ריצה.
 
 ב-PR וב-push ל-master המתקינים נשמרים כ-artifacts. תגית `desktop-vX.Y.Z` יוצרת גם GitHub Release. לפני תגית יש לעדכן את `version` ב-`desktop/package.json`.
 
