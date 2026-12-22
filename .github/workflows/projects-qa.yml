@@ -1,0 +1,39 @@
+name: Projects config QA
+
+# src/lib/projects/** לא היה מכוסה בשום workflow (שאר ה-QA מוגבלים ב-paths), ולכן ל-PR של התצורה לא נרשמו בדיקות כלל.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/projects-qa.yml'
+      - 'package*.json'
+      - 'src/lib/projects/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: projects-qa-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  projects:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '24'
+          cache: npm
+      - name: התקנת התלויות הנעולות
+        run: npm ci --no-audit --no-fund
+      - name: תצורה מרכזית של שני הלוחות
+        run: |
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/projects/*.test.mjs
+      - name: בדיקת הקוד
+        run: |
+          node node_modules/eslint/bin/eslint.js src/lib/projects
