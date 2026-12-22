@@ -15,7 +15,7 @@
 /** @typedef {'add'|'del'|'context'|'hunk'|'meta'|'note'} DiffLineType */
 /** @typedef {{ type: DiffLineType, text: string, oldNo: number|null, newNo: number|null }} DiffLine */
 
-const HUNK_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/
+const HUNK_RE = /^@@ -([\d,]+) \+([\d,]+) @@/
 const META_PREFIXES = [
   'diff ', 'index ', 'new file mode', 'deleted file mode', 'old mode', 'new mode',
   'similarity index', 'dissimilarity index', 'rename from', 'rename to', 'copy from', 'copy to', 'Binary files ',
@@ -93,11 +93,13 @@ export function parseUnifiedDiff(diff) {
 
     if (line.startsWith('@@')) {
       const m = HUNK_RE.exec(line)
-      if (m) {
-        oldNo = Number(m[1])
-        newNo = Number(m[3])
-        oldLeft = m[2] === undefined ? 1 : Number(m[2])
-        newLeft = m[4] === undefined ? 1 : Number(m[4])
+      const from = m && parseRange(m[1])
+      const to = m && parseRange(m[2])
+      if (from && to) {
+        oldNo = from.start
+        newNo = to.start
+        oldLeft = from.count
+        newLeft = to.count
       } else {
         oldNo = null
         newNo = null
@@ -135,6 +137,13 @@ export function parseUnifiedDiff(diff) {
     push('meta', line)
   }
   return out
+}
+
+/** "12,5" / "12" (ספירה 1 כברירת מחדל) מכותרת @@; לא תקין — null */
+function parseRange(s) {
+  const parts = s.split(',')
+  if (parts.length > 2 || parts.some((p) => p === '')) return null
+  return { start: Number(parts[0]), count: parts.length === 2 ? Number(parts[1]) : 1 }
 }
 
 /**
