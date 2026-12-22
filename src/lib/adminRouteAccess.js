@@ -81,9 +81,12 @@ const BOOKS_ADMIN_BLOCKED_PAGES = [
   '/library/admin/page-proof',
   '/library/admin/private-sources',
   '/library/admin/search-feedback',
+  // ניהול ה-AI (מפתח API, מכסות, מודלים) — מנהל כללי בלבד
+  '/library/admin/ai',
 ];
 const BOOKS_ADMIN_BLOCKED_API = [
   '/api/admin/users',
+  '/api/admin/ai',
   '/api/admin/private-sources',
   '/api/admin/institute-outreach',
   '/api/admin/plugins',

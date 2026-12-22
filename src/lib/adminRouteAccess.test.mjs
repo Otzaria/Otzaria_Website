@@ -59,3 +59,12 @@ test('OCR לספרים אישיים (private_ocr) — אין גישה לשום �
   assert.equal(allowed(['private_ocr', 'admin_ocr'], '/library/admin/ocr-lines'), true)
   assert.equal(allowed(['private_ocr', 'admin_ocr'], '/library/admin/books'), false)
 })
+
+test('ניהול ה-AI: מנהל כללי בלבד — מנהל ספרים (רשימת חסימה) ומפתח חסומים', () => {
+  assert.equal(allowed('admin', '/library/admin/ai'), true)
+  assert.equal(allowed('admin', '/api/admin/ai/settings'), true)
+  for (const role of ['admin_books', 'admin_books_only', 'admin_plugins', 'admin_ocr', 'model_trainer', 'developer']) {
+    assert.equal(allowed(role, '/library/admin/ai'), false, role)
+    assert.equal(allowed(role, '/api/admin/ai/settings'), false, role)
+  }
+})
