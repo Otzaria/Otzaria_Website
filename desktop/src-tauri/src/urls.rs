@@ -86,7 +86,9 @@ pub fn is_same_origin(value: &str, origin: &str) -> bool {
 
 /// סטטוסים של WebView2 (COREWEBVIEW2_WEB_ERROR_STATUS) שבהם מציגים את מסך "אין חיבור" המקומי
 /// (אם גם ה-Service Worker לא עזר). UNKNOWN נחשב כשל רשת רק כשלא התקבלה תשובת HTTP בכלל —
-/// כך נראה כשל של Service Worker (net::ERR_FAILED), ולא דף 404 של האתר.
+/// כך נראים כשל של Service Worker (net::ERR_FAILED) ושרת שדוחה את החיבור (נבדק ב-WebView2 159),
+/// ולא דף 404 של האתר. ניווט שבוטל לטובת ניווט חדש מגיע לפעמים כ-CONNECTION_ABORTED; אותו
+/// מסננים ב-offline.rs לפי דף השגיאה, ולא כאן.
 pub fn is_network_failure_webview2(status: i32, http_status: i32) -> bool {
     const SERVER_UNREACHABLE: i32 = 6;
     const TIMEOUT: i32 = 7;
@@ -185,7 +187,7 @@ mod tests {
         assert!(is_network_failure_webview2(12, 0)); // CANNOT_CONNECT
         assert!(is_network_failure_webview2(13, 0)); // HOST_NAME_NOT_RESOLVED
         assert!(is_network_failure_webview2(11, 0)); // DISCONNECTED
-        assert!(is_network_failure_webview2(0, 0)); // Service Worker נכשל, אין תשובה
+        assert!(is_network_failure_webview2(0, 0)); // Service Worker נכשל / החיבור נדחה, אין תשובה
         assert!(!is_network_failure_webview2(0, 404)); // דף שגיאה של האתר
         assert!(!is_network_failure_webview2(14, 0)); // OPERATION_CANCELED (ניווט שנחסם/הורדה)
         assert!(!is_network_failure_webview2(2, 0)); // תעודה פגה — לא מסתירים
