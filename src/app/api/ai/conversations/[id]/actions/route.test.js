@@ -86,7 +86,7 @@ async function setup() {
       { type: 'tool_use', id: 'toolu_p', name: 'github_create_pull_request', input: { repo: 'r' } },
     ],
     actions: [
-      { toolUseId: 'toolu_c', name: 'github_commit_changes', input: { repo: 'r' }, preview: { repo: 'r' }, status: 'pending' },
+      { toolUseId: 'toolu_c', name: 'github_commit_changes', input: { repo: 'r' }, preview: { repo: 'r', headSha: 'c0ffee1' }, status: 'pending' },
       { toolUseId: 'toolu_p', name: 'github_create_pull_request', input: { repo: 'r' }, preview: { repo: 'r' }, status: 'pending' },
     ],
     toolResultsDraft: [{ type: 'tool_result', tool_use_id: 'toolu_r', content: 'body' }],
@@ -102,7 +102,8 @@ describe('POST /api/ai/conversations/[id]/actions', () => {
     expect(events[2][1]).toEqual({ status: 'awaiting_approval' })
     const action = events[1][1].message.actions[0]
     expect(action).toMatchObject({ status: 'done', decidedByName: 'לוי', result: { commitSha: 'abc1234', summary: 'Committed abc1234 to repo@ai/x' } })
-    expect(executeMock).toHaveBeenCalledWith('github_commit_changes', { repo: 'r' }, expect.any(Object))
+    // התצוגה השמורה (עם headSha) עוברת לביצוע — ענף שהשתנה מאז האישור נכשל שם
+    expect(executeMock).toHaveBeenCalledWith('github_commit_changes', { repo: 'r' }, expect.any(Object), { expected: { repo: 'r', headSha: 'c0ffee1' } })
     expect(agentMock).not.toHaveBeenCalled()
     expect((await AiConversation.findById(c._id).lean()).activeRun).toBeNull()
     expect(await AiAuditLog.countDocuments({ action: 'github.approve', 'details.repo': 'r', 'details.status': 'done' })).toBe(1)

@@ -111,7 +111,8 @@ async function continueAfterDecision({ stream, conversationId, runId, user, mess
     if (decision === 'approve') {
       let r
       try {
-        r = await executeWriteAction(action.name, action.input, settings)
+        // expected: המצב שעליו חושבה התצוגה שאושרה — ענף שהשתנה מאז נכשל בלי כתיבה
+        r = await executeWriteAction(action.name, action.input, settings, { expected: action.preview || null })
       } catch (err) {
         r = { ok: false, error: `GitHub request failed: ${err?.message || err}` }
       }

@@ -397,6 +397,7 @@ function createFakeGithub() {
       return sha
     },
     head: (name, branch) => stores.get(name).refs.get(branch) || null,
+    deleteRef: (name, branch) => stores.get(name).refs.delete(branch),
     setRef: (name, branch, sha) => stores.get(name).refs.set(branch, sha),
     treeOf: (name, commitSha) => stores.get(name).objects.get(commitSha).tree,
     commitOf: (name, sha) => stores.get(name).objects.get(sha),
@@ -857,6 +858,7 @@ describe('prepareWriteAction: github_commit_changes', () => {
         branch: 'ai/fix',
         newBranch: true,
         baseBranch: 'main',
+        headSha: mainHead,
         isDefaultBranch: false,
         message: 'Fix the readme',
         // unifiedDiff (githubEdits.js) רואה ב-"\n" שבסוף הקובץ שורה ריקה נוספת — מכאן שורת ההקשר הריקה האחרונה
@@ -874,7 +876,7 @@ describe('prepareWriteAction: github_commit_changes', () => {
   it('ענף חדש מ-base_branch', async () => {
     const r = await tools.prepareWriteAction('github_commit_changes', commitInput({ base_branch: 'feature', changes: [{ path: 'README.md', action: 'update', edits: [{ old_text: 'feature', new_text: 'F' }] }] }), SETTINGS)
     expect(r.ok).toBe(true)
-    expect(r.preview).toMatchObject({ newBranch: true, baseBranch: 'feature', isDefaultBranch: false })
+    expect(r.preview).toMatchObject({ newBranch: true, baseBranch: 'feature', headSha: featureHead, isDefaultBranch: false })
     expect(fake.calls.find((c) => c.segs.includes('contents')).query).toEqual({ ref: featureHead })
   })
 
@@ -884,7 +886,7 @@ describe('prepareWriteAction: github_commit_changes', () => {
 
   it('ענף קיים: newBranch=false, הבסיס הוא הענף עצמו (base_branch לא משפיע)', async () => {
     const r = await tools.prepareWriteAction('github_commit_changes', commitInput({ branch: 'feature', base_branch: 'main', changes: [{ path: 'README.md', action: 'update', edits: [{ old_text: 'feature', new_text: 'F' }] }] }), SETTINGS)
-    expect(r.preview).toMatchObject({ branch: 'feature', newBranch: false, baseBranch: 'feature', isDefaultBranch: false })
+    expect(r.preview).toMatchObject({ branch: 'feature', newBranch: false, baseBranch: 'feature', headSha: featureHead, isDefaultBranch: false })
     expect(fake.calls.find((c) => c.segs.includes('contents')).query).toEqual({ ref: featureHead })
   })
 
@@ -1083,6 +1085,64 @@ describe('executeWriteAction: github_commit_changes', () => {
     expect(fake.head('pub', 'main')).toBe(pushed)
   })
 
+  it('לפי התצוגה שאושרה: אותו מצב → מבוצע; כולל headSha של התצוגה', async () => {
+    const prep = await tools.prepareWriteAction('github_commit_changes', commitInput(), SETTINGS)
+    const r = await tools.executeWriteAction('github_commit_changes', commitInput(), SETTINGS, { expected: prep.preview })
+    expect(r.ok).toBe(true)
+    expect(fake.writes().find((c) => c.path.endsWith('/git/commits')).body.parents).toEqual([prep.preview.headSha])
+  })
+
+  it('לפי התצוגה שאושרה: הענף התקדם (תוכן מלא היה דורס את הדחיפה של האחר) → נכשל בלי שום כתיבה', async () => {
+    const input = commitInput({ branch: 'feature', changes: [{ path: 'README.md', action: 'update', content: 'mine\n' }] })
+    const prep = await tools.prepareWriteAction('github_commit_changes', input, SETTINGS)
+    const pushed = fake.push('pub', 'feature', { 'README.md': 'newer work by someone\n' })
+    const r = await tools.executeWriteAction('github_commit_changes', input, SETTINGS, { expected: prep.preview })
+    expect(r).toEqual({
+      ok: false,
+      error: `The branch "feature" changed since this change was proposed (expected ${prep.preview.headSha.slice(0, 7)}, now ${pushed.slice(0, 7)}). Re-read the files and propose the change again.`,
+    })
+    expect(fake.writes()).toEqual([])
+    expect(fake.files('pub', 'feature')['README.md'].text).toBe('newer work by someone\n')
+  })
+
+  it('לפי התצוגה שאושרה: ענף חדש — הבסיס התקדם / הענף נוצר בינתיים → נכשל בלי כתיבה', async () => {
+    const prep = await tools.prepareWriteAction('github_commit_changes', commitInput(), SETTINGS)
+    const moved = fake.push('pub', 'main', { 'src/a.js': 'other\n' })
+    expect(await tools.executeWriteAction('github_commit_changes', commitInput(), SETTINGS, { expected: prep.preview })).toEqual({
+      ok: false,
+      error: `The branch "main" changed since this change was proposed (expected ${mainHead.slice(0, 7)}, now ${moved.slice(0, 7)}). Re-read the files and propose the change again.`,
+    })
+    fake.setRef('pub', 'ai/fix', mainHead)
+    expect(await tools.executeWriteAction('github_commit_changes', commitInput(), SETTINGS, { expected: prep.preview })).toEqual({
+      ok: false,
+      error: 'Branch "ai/fix" was created since this change was proposed (it was going to be a new branch). Re-read the files and propose the change again.',
+    })
+    expect(fake.writes()).toEqual([])
+  })
+
+  it('לפי התצוגה שאושרה: ענף קיים שנמחק בינתיים → נכשל (לא נוצר מחדש מ-main)', async () => {
+    const input = commitInput({ branch: 'feature', changes: [{ path: 'src/a.js', action: 'update', content: 'z\n' }] })
+    const prep = await tools.prepareWriteAction('github_commit_changes', input, SETTINGS)
+    fake.deleteRef('pub', 'feature')
+    expect(await tools.executeWriteAction('github_commit_changes', input, SETTINGS, { expected: prep.preview })).toEqual({
+      ok: false,
+      error: 'Branch "feature" no longer exists (it was deleted since this change was proposed). Re-read the files and propose the change again.',
+    })
+    expect(fake.writes()).toEqual([])
+    expect(fake.head('pub', 'feature')).toBeNull()
+  })
+
+  it('בלי expected (או תצוגה ישנה בלי headSha) — כמו קודם: מחושב מחדש מול הראש הנוכחי', async () => {
+    const pushed = fake.push('pub', 'main', { 'src/a.js': 'other change\n' })
+    for (const opts of [undefined, { expected: null }, { expected: { repo: 'pub', newBranch: true } }]) {
+      fake.deleteRef('pub', 'ai/fix')
+      const r = await tools.executeWriteAction('github_commit_changes', commitInput(), SETTINGS, opts)
+      expect(r.ok, JSON.stringify(opts)).toBe(true)
+      expect(fake.commitOf('pub', fake.head('pub', 'ai/fix')).parents).toEqual([pushed])
+    }
+    expect(fake.files('pub', 'ai/fix')['src/a.js'].text).toBe('other change\n')
+  })
+
   it('מרוץ: מישהו דחף בין הקומיט לעדכון הענף → GitHub דוחה (לא fast-forward) והענף לא נדרס', async () => {
     let pushed = null
     fake.before.push((call) => {
@@ -1151,6 +1211,8 @@ describe('github_create_pull_request', () => {
         repoPrivate: false,
         head: 'ai/fix',
         base: 'main',
+        headSha: fake.head('pub', 'ai/fix'),
+        baseSha: fake.head('pub', 'main'),
         title: 'Fix readme',
         body: '',
         draft: false,
@@ -1201,6 +1263,25 @@ describe('github_create_pull_request', () => {
     const r = await tools.executeWriteAction('github_create_pull_request', prInput({ repo: 'web', base: 'master' }), SETTINGS)
     expect(r.ok).toBe(true)
     expect(fake.writes()[0].body).toEqual({ title: 'Fix readme', body: `---\n${AI_TRAILER}`, head: 'ai/fix', base: 'master', draft: false, maintainer_can_modify: true })
+  })
+
+  it('לפי התצוגה שאושרה: קומיט חדש ב-head אחרי התצוגה → נכשל בלי POST; התקדמות של base — לא חוסמת', async () => {
+    const prep = await tools.prepareWriteAction('github_create_pull_request', prInput(), SETTINGS)
+    const before = prep.preview.headSha
+    fake.push('pub', 'main', { 'other.txt': 'merged elsewhere\n' })
+    const pushed = fake.push('pub', 'ai/fix', { 'unreviewed.txt': 'x\n' })
+    expect(await tools.executeWriteAction('github_create_pull_request', prInput(), SETTINGS, { expected: prep.preview })).toEqual({
+      ok: false,
+      error: `Branch "ai/fix" changed since this pull request was proposed (expected ${before.slice(0, 7)}, now ${pushed.slice(0, 7)}). Review the branch and propose the pull request again.`,
+    })
+    expect(fake.writes()).toEqual([])
+    const again = await tools.prepareWriteAction('github_create_pull_request', prInput(), SETTINGS)
+    fake.push('pub', 'main', { 'more.txt': 'y\n' })
+    expect((await tools.executeWriteAction('github_create_pull_request', prInput(), SETTINGS, { expected: again.preview })).ok).toBe(true)
+  })
+
+  it('base שלא קיים → שגיאה ברורה', async () => {
+    expect(await tools.prepareWriteAction('github_create_pull_request', prInput({ base: 'nope' }), SETTINGS)).toEqual({ ok: false, error: 'Base branch "nope" does not exist' })
   })
 
   it('ביצוע מחושב מחדש: PR נפתח בינתיים → נכשל בלי POST', async () => {

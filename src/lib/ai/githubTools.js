@@ -331,10 +331,26 @@ async function fileAt(repoName, path, commitSha) {
   }
 }
 
+const short = (sha) => String(sha || '').slice(0, 7)
+
 /**
- * מחשב את הקומיט המבוקש מול מצב הענף הנוכחי: קבצים חדשים, diff לכל קובץ. משמש גם לתצוגה וגם לביצוע.
+ * בביצוע: המצב שעליו חושבה התצוגה המקדימה שאושרה (headSha / newBranch מה-preview השמור) מול המצב עכשיו.
+ * אישור יכול לחכות ימים — בלי זה, תוכן מלא היה דורס דחיפה חדשה יותר של מישהו אחר, "ענף חדש" היה הופך לקומיט
+ * על ענף שנוצר בינתיים, ו-PR היה כולל קומיטים שנדחפו אחרי התצוגה. תצוגה ישנה בלי headSha — בלי בדיקה.
  */
-async function planCommit(data, settings) {
+function assertCommitUnchanged(expected, { head, newBranch, baseBranch }, branch) {
+  if (typeof expected?.headSha !== 'string') return
+  const again = 'Re-read the files and propose the change again.'
+  if (expected.newBranch && !newBranch) throw new GithubError(`Branch "${branch}" was created since this change was proposed (it was going to be a new branch). ${again}`, 409)
+  if (expected.newBranch === false && newBranch) throw new GithubError(`Branch "${branch}" no longer exists (it was deleted since this change was proposed). ${again}`, 409)
+  if (head !== expected.headSha) throw new GithubError(`The branch "${baseBranch}" changed since this change was proposed (expected ${short(expected.headSha)}, now ${short(head)}). ${again}`, 409)
+}
+
+/**
+ * מחשב את הקומיט המבוקש מול מצב הענף הנוכחי: קבצים חדשים, diff לכל קובץ. משמש גם לתצוגה וגם לביצוע
+ * (בביצוע — עם expected, המצב שבתצוגה שאושרה).
+ */
+async function planCommit(data, settings, expected) {
   const r = await resolveRepo(data.repo, settings, { forWrite: true })
   if (!isSafeBranchName(data.branch)) throw new GithubError(`Invalid branch name "${data.branch}"`, 400)
   if (data.base_branch && !isSafeBranchName(data.base_branch)) throw new GithubError(`Invalid branch name "${data.base_branch}"`, 400)
@@ -349,6 +365,7 @@ async function planCommit(data, settings) {
     if (!head) throw new GithubError(`Base branch "${baseBranch}" does not exist`, 400)
     newBranch = true
   }
+  assertCommitUnchanged(expected, { head, newBranch, baseBranch }, data.branch)
   const files = []
   for (const c of data.changes) {
     const current = await fileAt(r.name, c.path, head)
@@ -372,11 +389,18 @@ async function planCommit(data, settings) {
   return { repo: r, head, newBranch, baseBranch, files }
 }
 
-async function planPull(data, settings) {
+async function planPull(data, settings, expected) {
   const r = await resolveRepo(data.repo, settings, { forWrite: true })
   const base = data.base || r.defaultBranch
   if (!isSafeBranchName(data.head) || !isSafeBranchName(base)) throw new GithubError('Invalid branch name', 400)
-  if (!(await branchHead(r.name, data.head))) throw new GithubError(`Branch "${data.head}" does not exist — commit to it first`, 400)
+  const headSha = await branchHead(r.name, data.head)
+  if (!headSha) throw new GithubError(`Branch "${data.head}" does not exist — commit to it first`, 400)
+  // ה-PR כולל את מה שב-head: קומיט שנדחף אחרי התצוגה לא אושר. התקדמות של base לא מוסיפה תוכן — לא נבדקת.
+  if (typeof expected?.headSha === 'string' && headSha !== expected.headSha) {
+    throw new GithubError(`Branch "${data.head}" changed since this pull request was proposed (expected ${short(expected.headSha)}, now ${short(headSha)}). Review the branch and propose the pull request again.`, 409)
+  }
+  const baseSha = await branchHead(r.name, base)
+  if (!baseSha) throw new GithubError(`Base branch "${base}" does not exist`, 400)
   const existing = await gh(`${repoPath(r.name)}/pulls?head=${encodeURIComponent(`${GITHUB_ORG}:${data.head}`)}&state=open&per_page=1`)
   if (existing?.length) throw new GithubError(`An open pull request already exists for ${data.head}: ${existing[0].html_url}`, 409)
   const cmp = await gh(`${repoPath(r.name)}/compare/${encodePath(base)}...${encodePath(data.head)}`)
@@ -384,6 +408,8 @@ async function planPull(data, settings) {
   return {
     repo: r,
     base,
+    headSha,
+    baseSha,
     ahead: cmp.ahead_by,
     files: (cmp.files || []).slice(0, 100).map((f) => ({ path: f.filename, status: f.status, added: f.additions, removed: f.deletions })),
   }
@@ -409,6 +435,7 @@ export async function prepareWriteAction(name, input, settings) {
           branch: data.branch,
           newBranch: plan.newBranch,
           baseBranch: plan.baseBranch,
+          headSha: plan.head,
           isDefaultBranch: data.branch === plan.repo.defaultBranch,
           message: data.message,
           files: plan.files.map(({ after, ...f }) => f),
@@ -417,7 +444,7 @@ export async function prepareWriteAction(name, input, settings) {
     }
     if (name === 'github_create_pull_request') {
       const plan = await planPull(data, settings)
-      return { ok: true, preview: { repo: plan.repo.name, repoPrivate: plan.repo.private, head: data.head, base: plan.base, title: data.title, body: data.body || '', draft: Boolean(data.draft), ahead: plan.ahead, files: plan.files } }
+      return { ok: true, preview: { repo: plan.repo.name, repoPrivate: plan.repo.private, head: data.head, base: plan.base, headSha: plan.headSha, baseSha: plan.baseSha, title: data.title, body: data.body || '', draft: Boolean(data.draft), ahead: plan.ahead, files: plan.files } }
     }
     return { ok: false, error: `Unknown write tool ${name}` }
   } catch (err) {
@@ -426,16 +453,21 @@ export async function prepareWriteAction(name, input, settings) {
 }
 
 /**
- * ביצוע פעולה שאושרה — מחושבת מחדש מול המצב הנוכחי (הענף אולי התקדם מאז התצוגה המקדימה).
+ * ביצוע פעולה שאושרה — מחושבת מחדש מול המצב הנוכחי. expected — התצוגה המקדימה שאושרה (actions[].preview):
+ * אם הענף השתנה מאז (headSha / newBranch) — נכשל בלי לכתוב כלום.
+ * @param {string} name
+ * @param {any} input
+ * @param {any} settings
+ * @param {{ expected?: { headSha?: string, newBranch?: boolean } | null }} [opts]
  * @returns {Promise<{ ok: true, result: any, summary: string } | { ok: false, error: string }>}
  */
-export async function executeWriteAction(name, input, settings) {
+export async function executeWriteAction(name, input, settings, { expected = null } = {}) {
   const parsed = parseToolInput(name, input)
   if (!parsed.ok) return { ok: false, error: parsed.error }
   const data = parsed.data
   try {
     if (name === 'github_commit_changes') {
-      const plan = await planCommit(data, settings)
+      const plan = await planCommit(data, settings, expected)
       const rp = repoPath(plan.repo.name)
       const base = await gh(`${rp}/git/commits/${plan.head}`)
       const tree = []
@@ -458,7 +490,7 @@ export async function executeWriteAction(name, input, settings) {
       }
     }
     if (name === 'github_create_pull_request') {
-      const plan = await planPull(data, settings)
+      const plan = await planPull(data, settings, expected)
       const body = `${data.body || ''}\n\n---\n${AI_TRAILER}`.trim()
       const pr = await gh(`${repoPath(plan.repo.name)}/pulls`, { method: 'POST', body: { title: data.title, body, head: data.head, base: plan.base, draft: Boolean(data.draft), maintainer_can_modify: true } })
       return { ok: true, result: { number: pr.number, url: pr.html_url }, summary: `Opened pull request #${pr.number}: ${pr.html_url}` }

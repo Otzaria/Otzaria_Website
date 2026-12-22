@@ -26,9 +26,14 @@ userName, status, model, error, stopReason, createdAt, updatedAt, copiedFrom }`.
   כדי לסמן ליד הכלי המתאים (לפי `toolUseId`) אם הצליח, ולהציג את הקטע בפירוט מתקפל.
 
 `preview` של פעולה (`actions[].preview`), לפי `name`:
-- `github_commit_changes`: `{ repo, repoPrivate, branch, newBranch, baseBranch, isDefaultBranch, message,
-  files: [{ path, action: 'create'|'update'|'delete', added, removed, diff, truncated }] }` — `diff` הוא unified diff.
-- `github_create_pull_request`: `{ repo, repoPrivate, head, base, title, body, draft, ahead, files: [{ path, status, added, removed }] }`
+- `github_commit_changes`: `{ repo, repoPrivate, branch, newBranch, baseBranch, headSha, isDefaultBranch, message,
+  files: [{ path, action: 'create'|'update'|'delete', added, removed, diff, truncated }] }` — `diff` הוא unified diff;
+  `headSha` — הקומיט שעליו חושבה התצוגה (ראש `branch`, או ראש `baseBranch` כש-`newBranch`).
+- `github_create_pull_request`: `{ repo, repoPrivate, head, base, headSha, baseSha, title, body, draft, ahead, files: [{ path, status, added, removed }] }`
+
+הביצוע אחרי אישור (`executeWriteAction(name, input, settings, { expected: preview })`) מחשב שוב מול המצב הנוכחי
+ונכשל בלי לכתוב כלום אם הענף השתנה מאז התצוגה: בקומיט — `headSha` או `newBranch` שונים; ב-PR — `headSha` של `head`
+(התקדמות של `base` לא מוסיפה תוכן ולא נבדקת). תצוגה ישנה בלי `headSha` — בלי הבדיקה הזו.
 `result` של פעולה שבוצעה: קומיט `{ commitSha, branch, newBranch, url, summary }`; PR `{ number, url, summary }`
 (`summary` — הטקסט באנגלית שחזר למודל); שגיאה `{ error }` (ביצוע שנקטע בקריסת השרת: `{ error, interrupted: true }`,
 סטטוס `failed` — לא ידוע אם הושלם). פעולה שנדחתה אוטומטית כי נשלחה הודעה חדשה: `{ autoRejected: true, note }`;
