@@ -1,49 +1,40 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#1d6f8c"/>
-      <stop offset="1" stop-color="#0d3b55"/>
+      <stop offset="0" stop-color="#6e4b2a"/>
+      <stop offset="1" stop-color="#2a1a0b"/>
     </linearGradient>
-    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ffffff"/>
-      <stop offset="1" stop-color="#e8eef2"/>
+    <linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="150" y1="160" x2="870" y2="840">
+      <stop offset="0" stop-color="#ffe9a8"/>
+      <stop offset="0.45" stop-color="#e2b34a"/>
+      <stop offset="0.7" stop-color="#f6d67e"/>
+      <stop offset="1" stop-color="#b07d22"/>
     </linearGradient>
-    <linearGradient id="pen" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#ffcf6b"/>
-      <stop offset="1" stop-color="#f29e38"/>
+    <linearGradient id="deep" gradientUnits="userSpaceOnUse" x1="312" y1="310" x2="712" y2="640">
+      <stop offset="0" stop-color="#d9a63c"/>
+      <stop offset="1" stop-color="#9a6a17"/>
     </linearGradient>
-    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#04202f" flood-opacity="0.45"/>
-    </filter>
   </defs>
-  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#bg)"/>
-  <!-- הדף -->
-  <g filter="url(#shadow)">
-    <path d="M300 220 H620 L740 340 V800 Q740 820 720 820 H300 Q280 820 280 800 V240 Q280 220 300 220 Z" fill="url(#paper)"/>
-    <path d="M620 220 V320 Q620 340 640 340 H740 Z" fill="#c9d6de"/>
+  <rect x="32" y="32" width="960" height="960" rx="220" fill="url(#bg)"/>
+  <g fill="none" stroke="url(#gold)" stroke-width="36" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M200 268 H150 Q124 268 124 294 V742 Q124 768 150 768 H400 Q440 768 462 796 Q482 824 512 824 Q542 824 562 796 Q584 768 624 768 H874 Q900 768 900 742 V294 Q900 268 874 268 H824"/>
+    <path fill="#fbf5e8" d="M212 204 Q212 184 232 182 C345 170 445 188 512 250 C579 188 679 170 792 182 Q812 184 812 204 V686 Q812 710 788 708 C684 700 588 714 512 766 C436 714 340 700 236 708 Q212 710 212 686 Z"/>
   </g>
-  <!-- שורות טקסט (מיושרות לימין, כמו עברית) -->
-  <g fill="#7f97a6">
-    <rect x="400" y="410" width="270" height="26" rx="13"/>
-    <rect x="350" y="475" width="320" height="26" rx="13"/>
-    <rect x="430" y="540" width="240" height="26" rx="13"/>
-    <rect x="380" y="605" width="290" height="26" rx="13"/>
+  <g fill="none" stroke="url(#deep)" stroke-width="38" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M378 330 H312 V628 H378"/>
+    <path d="M646 330 H712 V628 H646"/>
   </g>
-  <!-- עט -->
-  <g transform="rotate(-45 560 640)" filter="url(#shadow)">
-    <rect x="520" y="430" width="80" height="330" rx="18" fill="url(#pen)"/>
-    <rect x="520" y="430" width="80" height="60" rx="18" fill="#e0e7ec"/>
-    <path d="M520 760 L600 760 L560 840 Z" fill="#f6dcb0"/>
-    <path d="M548 816 L572 816 L560 840 Z" fill="#0d3b55"/>
+  <g fill="url(#deep)">
+    <rect x="414" y="312" width="196" height="94" rx="34"/>
+    <rect x="398" y="450" width="228" height="38" rx="19"/>
+    <rect x="398" y="524" width="228" height="38" rx="19"/>
+    <rect x="398" y="598" width="228" height="38" rx="19"/>
   </g>
-  <!-- תג סנכרון -->
-  <g filter="url(#shadow)">
-    <circle cx="760" cy="760" r="140" fill="#2fb57d"/>
-    <g fill="none" stroke="#ffffff" stroke-width="30" stroke-linecap="round">
-      <path d="M690 740 A75 75 0 0 1 820 715"/>
-      <path d="M830 780 A75 75 0 0 1 700 805"/>
-    </g>
-    <path d="M845 690 L832 745 L785 720 Z" fill="#ffffff"/>
-    <path d="M675 830 L688 775 L735 800 Z" fill="#ffffff"/>
+  <!-- קולמוס -->
+  <g transform="translate(104 920) rotate(45) scale(0.8)">
+    <path d="M0 0 L-66 -132 V-452 Q-66 -500 0 -500 Q66 -500 66 -452 V-132 Z" fill="#2a1a0b" stroke="#fbf5e8" stroke-width="30" stroke-linejoin="round"/>
+    <path d="M0 -6 L-62 -132 H62 Z" fill="url(#gold)"/>
+    <path d="M0 -6 V-84" stroke="#2a1a0b" stroke-width="10" stroke-linecap="round"/>
+    <rect x="-66" y="-398" width="132" height="34" fill="url(#gold)"/>
   </g>
 </svg>
