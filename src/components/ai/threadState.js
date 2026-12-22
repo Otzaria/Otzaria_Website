@@ -105,7 +105,10 @@ export function upsertMessage(state, incoming, { live = false } = {}) {
   }
 
   let merged = { ...existing, ...incoming }
-  if (streaming && existing.status === 'streaming') {
+  // הודעה שהופכת עכשיו ל"חיה" (ה-message הראשון שלה בזרם ה-POST) — הטקסט שלה הוא נקודת הבסיס של הקטעים
+  // שיבואו אחריו בזרם; צילום DB קודם (אולי ארוך יותר) לא נשמר, אחרת הקטעים היו מוכפלים מעליו.
+  const becomingLive = live && !isLive
+  if (streaming && existing.status === 'streaming' && !becomingLive) {
     merged = {
       ...merged,
       text: longer(existing.text, incoming.text),

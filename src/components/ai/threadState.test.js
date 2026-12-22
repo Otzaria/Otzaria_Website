@@ -64,6 +64,13 @@ describe('upsertMessage', () => {
     expect(s.messages[0].status).toBe('complete')
   })
 
+  it('צילום DB שהגיע לפני ה-message הראשון של זרם ה-POST — הזרם קובע את הבסיס (בלי כפילות)', () => {
+    let s = upsertMessage(emptyThread(), assistant({ text: 'abc', updatedAt: T(3) }))
+    s = upsertMessage(s, assistant({ text: '', updatedAt: T(3) }), { live: true })
+    s = applyDelta(s, 'a1', 'text', 'abc')
+    expect(s.messages[0].text).toBe('abc')
+  })
+
   it('הודעה בכתיבה שאינה חיה כאן — צילום לא מקצר טקסט ארוך יותר', () => {
     let s = upsertMessage(emptyThread(), assistant({ text: 'abcdef', updatedAt: T(4) }))
     s = upsertMessage(s, assistant({ text: 'abc', updatedAt: T(4) }))
