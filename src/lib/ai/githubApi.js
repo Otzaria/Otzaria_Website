@@ -29,6 +29,11 @@ export function githubConfigured() {
  * @param {{ method?: string, body?: any, accept?: string, raw?: boolean }} [opts]
  */
 export async function gh(path, { method = 'GET', body, accept = 'application/vnd.github+json', raw = false } = {}) {
+  // מקטע "." / ".." (גם מקודד כ-%2e) מנורמל ע"י URL ב-fetch לנתיב אחר — גם של מאגר אחר, פרטי ולא מורשה
+  const pathname = path.split('?')[0]
+  if (pathname.split('/').some((seg) => /^(?:\.|%2e){1,2}$/i.test(seg))) {
+    throw new GithubError(`Invalid path "${pathname}" — "." and ".." segments are not allowed`, 400)
+  }
   const token = await resolveGithubToken(getGithubToken(), `${API}/repos/${GITHUB_ORG}/x`)
   const res = await fetch(`${API}${path}`, {
     method,

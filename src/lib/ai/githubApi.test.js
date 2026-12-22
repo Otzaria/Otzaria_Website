@@ -191,6 +191,26 @@ describe('gh: שגיאות → GithubError עם status', () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('fetch failed') }))
     await expect(api.gh('/x')).rejects.toThrow('fetch failed')
   })
+
+  it('מקטעי "." / ".." בנתיב נחסמים לפני הבקשה (URL היה מנרמל אותם לנתיב של מאגר אחר)', async () => {
+    const calls = stubFetch(() => json(200, { content: 'secret' }))
+    for (const p of [
+      '/repos/Otzaria/pub/contents/../../secret-no/contents/a.txt',
+      '/repos/Otzaria/pub/contents/%2e%2e/%2E%2e/secret-no/contents/a.txt',
+      '/repos/Otzaria/pub/contents/.%2e/x',
+      '/repos/Otzaria/pub/contents/./a.txt?ref=main',
+      '/repos/Otzaria/pub/git/trees/..?recursive=1',
+    ]) {
+      const err = await api.gh(p).catch((e) => e)
+      expect(err, p).toBeInstanceOf(api.GithubError)
+      expect(err.status).toBe(400)
+      expect(err.message).toMatch(/"\." and "\.\." segments are not allowed/)
+    }
+    expect(calls).toHaveLength(0)
+    // נקודות בתוך שם (לא מקטע שלם) — תקינות
+    await api.gh('/repos/Otzaria/pub/contents/.github/a..b/.env?ref=a/../b')
+    expect(calls).toHaveLength(1)
+  })
 })
 
 describe('listOrgRepos', () => {
