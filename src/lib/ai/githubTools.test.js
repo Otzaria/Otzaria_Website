@@ -10,6 +10,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createHash } from 'crypto'
+import { AI_TRAILER } from './githubEdits.js'
 
 vi.mock('@/lib/github/botToken', () => ({
   getGithubToken: () => 'test-token',
@@ -396,6 +397,7 @@ function createFakeGithub() {
       return sha
     },
     head: (name, branch) => stores.get(name).refs.get(branch) || null,
+    setRef: (name, branch, sha) => stores.get(name).refs.set(branch, sha),
     treeOf: (name, commitSha) => stores.get(name).objects.get(commitSha).tree,
     commitOf: (name, sha) => stores.get(name).objects.get(sha),
     /** הקבצים בענף: path → { mode, text } */
@@ -823,3 +825,377 @@ function issueItem(repoName, number, title, owner = 'Otzaria') {
     labels: [{ name: 'bug' }],
   }
 }
+
+// ===== כלי כתיבה: קומיט =====
+
+const commitInput = (extra = {}) => ({
+  repo: 'pub',
+  branch: 'ai/fix',
+  message: 'Fix the readme',
+  changes: [{ path: 'README.md', action: 'update', edits: [{ old_text: 'line2', new_text: 'LINE-2' }] }],
+  ...extra,
+})
+
+describe('prepareWriteAction: github_commit_changes', () => {
+  let mainHead
+  let featureHead
+  beforeEach(() => {
+    mainHead = fake.seed('pub', PUB_FILES)
+    featureHead = fake.seed('pub', { ...PUB_FILES, 'README.md': 'feature\nline2\n' }, { branch: 'feature', parent: mainHead })
+    fake.seed('priv-ok', { 'a.txt': 'a\n' })
+    fake.seed('old', { 'a.txt': 'a\n' })
+    fake.seed('priv-no', { 'a.txt': 'a\n' })
+  })
+
+  it('ענף חדש מענף ברירת המחדל: תצוגה מלאה, בלי התוכן החדש ובלי שום כתיבה', async () => {
+    const r = await tools.prepareWriteAction('github_commit_changes', commitInput(), SETTINGS)
+    expect(r).toEqual({
+      ok: true,
+      preview: {
+        repo: 'pub',
+        repoPrivate: false,
+        branch: 'ai/fix',
+        newBranch: true,
+        baseBranch: 'main',
+        isDefaultBranch: false,
+        message: 'Fix the readme',
+        // unifiedDiff (githubEdits.js) רואה ב-"\n" שבסוף הקובץ שורה ריקה נוספת — מכאן שורת ההקשר הריקה האחרונה
+        files: [{ path: 'README.md', action: 'update', added: 1, removed: 1, diff: ' line1\n-line2\n+LINE-2\n line3\n ', truncated: false }],
+      },
+    })
+    expect(fake.writes()).toEqual([])
+    // הקובץ נקרא בדיוק בקומיט של ראש הענף הבסיסי
+    const read = fake.calls.find((c) => c.segs.includes('contents'))
+    expect(read.path).toBe('/repos/Otzaria/pub/contents/README.md')
+    expect(read.query).toEqual({ ref: mainHead })
+    expect(fake.calls.map((c) => c.path)).toContain('/repos/Otzaria/pub/git/ref/heads/ai/fix')
+  })
+
+  it('ענף חדש מ-base_branch', async () => {
+    const r = await tools.prepareWriteAction('github_commit_changes', commitInput({ base_branch: 'feature', changes: [{ path: 'README.md', action: 'update', edits: [{ old_text: 'feature', new_text: 'F' }] }] }), SETTINGS)
+    expect(r.ok).toBe(true)
+    expect(r.preview).toMatchObject({ newBranch: true, baseBranch: 'feature', isDefaultBranch: false })
+    expect(fake.calls.find((c) => c.segs.includes('contents')).query).toEqual({ ref: featureHead })
+  })
+
+  it('base_branch שלא קיים → שגיאה', async () => {
+    expect(await tools.prepareWriteAction('github_commit_changes', commitInput({ base_branch: 'nope' }), SETTINGS)).toEqual({ ok: false, error: 'Base branch "nope" does not exist' })
+  })
+
+  it('ענף קיים: newBranch=false, הבסיס הוא הענף עצמו (base_branch לא משפיע)', async () => {
+    const r = await tools.prepareWriteAction('github_commit_changes', commitInput({ branch: 'feature', base_branch: 'main', changes: [{ path: 'README.md', action: 'update', edits: [{ old_text: 'feature', new_text: 'F' }] }] }), SETTINGS)
+    expect(r.preview).toMatchObject({ branch: 'feature', newBranch: false, baseBranch: 'feature', isDefaultBranch: false })
+    expect(fake.calls.find((c) => c.segs.includes('contents')).query).toEqual({ ref: featureHead })
+  })
+
+  it('ענף ברירת המחדל: isDefaultBranch=true', async () => {
+    const r = await tools.prepareWriteAction('github_commit_changes', commitInput({ branch: 'main' }), SETTINGS)
+    expect(r.preview).toMatchObject({ branch: 'main', newBranch: false, baseBranch: 'main', isDefaultBranch: true })
+  })
+
+  it('create / update בתוכן מלא / delete (גם של קובץ בינארי) — diff ומונים', async () => {
+    const r = await tools.prepareWriteAction(
+      'github_commit_changes',
+      commitInput({
+        changes: [
+          { path: 'new/file.txt', action: 'create', content: 'a\nb\n' },
+          { path: 'src/a.js', action: 'update', content: 'const a = 1\nconst b = 3\n' },
+          { path: 'src/dup.txt', action: 'delete' },
+          { path: 'img/logo.png', action: 'delete' },
+        ],
+      }),
+      SETTINGS
+    )
+    expect(r.ok).toBe(true)
+    // ידוע (githubEdits.js, unifiedDiff): ה-"\n" שבסוף הקובץ נספר כשורה ריקה — ביצירה/מחיקה המונה גבוה ב-1
+    expect(r.preview.files).toEqual([
+      { path: 'new/file.txt', action: 'create', added: 3, removed: 0, diff: '+a\n+b\n+', truncated: false },
+      { path: 'src/a.js', action: 'update', added: 1, removed: 1, diff: ' const a = 1\n-const b = 2\n+const b = 3\n ', truncated: false },
+      { path: 'src/dup.txt', action: 'delete', added: 0, removed: 4, diff: '-x\n-y\n-x\n-', truncated: false },
+      { path: 'img/logo.png', action: 'delete', added: 0, removed: 0, diff: '', truncated: false },
+    ])
+    // אין שדה after (התוכן החדש) בתצוגה
+    for (const f of r.preview.files) expect(Object.keys(f).sort()).toEqual(['action', 'added', 'diff', 'path', 'removed', 'truncated'])
+    expect(fake.writes()).toEqual([])
+  })
+
+  it('מאגר פרטי מורשה: repoPrivate=true', async () => {
+    const r = await tools.prepareWriteAction('github_commit_changes', commitInput({ repo: 'priv-ok', changes: [{ path: 'a.txt', action: 'update', content: 'b\n' }] }), SETTINGS)
+    expect(r.ok).toBe(true)
+    expect(r.preview.repoPrivate).toBe(true)
+  })
+
+  const ERRORS = [
+    ['create על קובץ קיים', { changes: [{ path: 'README.md', action: 'create', content: 'x' }] }, 'README.md already exists — use action "update"'],
+    ['update לקובץ חסר', { changes: [{ path: 'nope.txt', action: 'update', content: 'x' }] }, 'nope.txt does not exist on main — use action "create"'],
+    ['delete לקובץ חסר', { changes: [{ path: 'nope.txt', action: 'delete' }] }, 'nope.txt does not exist on main — use action "create"'],
+    ['עריכת קובץ בינארי', { changes: [{ path: 'img/logo.png', action: 'update', content: 'x' }] }, 'img/logo.png is a binary file — it cannot be edited as text'],
+    ['עריכה שלא משנה כלום', { changes: [{ path: 'README.md', action: 'update', edits: [{ old_text: 'line2', new_text: 'line2' }] }] }, 'README.md: the change leaves the file unchanged'],
+    ['תוכן מלא זהה', { changes: [{ path: 'README.md', action: 'update', content: 'line1\nline2\nline3\n' }] }, 'README.md: the change leaves the file unchanged'],
+    ['old_text לא נמצא', { changes: [{ path: 'README.md', action: 'update', edits: [{ old_text: 'zzz', new_text: 'y' }] }] }, 'README.md: edit 1: old_text not found in the file (read the file again and copy the exact text)'],
+    ['old_text לא ייחודי', { changes: [{ path: 'src/dup.txt', action: 'update', edits: [{ old_text: 'x', new_text: 'z' }] }] }, 'src/dup.txt: edit 1: old_text appears more than once — include more surrounding lines to make it unique'],
+    ['עריכה שנייה תלויה בראשונה', { changes: [{ path: 'README.md', action: 'update', edits: [{ old_text: 'line2', new_text: 'A' }, { old_text: 'line2', new_text: 'B' }] }] }, 'README.md: edit 2: old_text not found in the file (read the file again and copy the exact text)'],
+  ]
+  for (const [title, extra, error] of ERRORS) {
+    it(`שגיאה: ${title}`, async () => {
+      expect(await tools.prepareWriteAction('github_commit_changes', commitInput(extra), SETTINGS)).toEqual({ ok: false, error })
+      expect(fake.writes()).toEqual([])
+    })
+  }
+
+  it('שגיאה: נתיב לא בטוח — לפני שנוגעים בקבצי המאגר', async () => {
+    for (const path of ['../x', 'a/../../b', '/abs.txt', '.git/config', 'a/.GIT/hooks/x', 'a/./b', 'dir/', 'a\\b', '']) {
+      const r = await tools.prepareWriteAction('github_commit_changes', commitInput({ changes: [{ path, action: 'create', content: 'x' }] }), SETTINGS)
+      expect(r, path).toEqual({ ok: false, error: `invalid path: ${path}` })
+    }
+    expect(fake.calls.filter((c) => c.segs.includes('contents') || c.segs.includes('git'))).toEqual([])
+  })
+
+  it('שגיאה: שם ענף לא בטוח — בלי בקשה עם השם', async () => {
+    for (const branch of ['-x', 'a b', 'x.lock', 'a~1', 'a..b', 'a:b', 'end/', '../../priv-no']) {
+      const r = await tools.prepareWriteAction('github_commit_changes', commitInput({ branch }), SETTINGS)
+      expect(r, branch).toEqual({ ok: false, error: `Invalid branch name "${branch}"` })
+    }
+    expect(fake.calls.filter((c) => c.segs.includes('git'))).toEqual([])
+  })
+
+  it('שגיאה: יותר מ-50 קבצים / נתיב כפול / קלט לא תקין', async () => {
+    const many = Array.from({ length: 51 }, (_, i) => ({ path: `f${i}.txt`, action: 'create', content: 'x' }))
+    expect(await tools.prepareWriteAction('github_commit_changes', commitInput({ changes: many }), SETTINGS)).toEqual({ ok: false, error: 'too many files in one commit (max 50)' })
+    const fifty = Array.from({ length: 50 }, (_, i) => ({ path: `f${i}.txt`, action: 'create', content: 'x' }))
+    expect((await tools.prepareWriteAction('github_commit_changes', commitInput({ changes: fifty }), SETTINGS)).ok).toBe(true)
+    expect(await tools.prepareWriteAction('github_commit_changes', commitInput({ changes: [{ path: 'a', action: 'delete' }, { path: 'a', action: 'delete' }] }), SETTINGS)).toEqual({ ok: false, error: 'duplicate path: a' })
+    const bad = await tools.prepareWriteAction('github_commit_changes', commitInput({ changes: [] }), SETTINGS)
+    expect(bad.ok).toBe(false)
+    expect(bad.error).toMatch(/^Invalid input: changes: /)
+    expect(await tools.prepareWriteAction('github_commit_changes', commitInput({ changes: [{ path: 'a', action: 'update', content: 'x', edits: [{ old_text: 'a', new_text: 'b' }] }] }), SETTINGS)).toEqual({ ok: false, error: 'update a: provide either content (full file) or edits, not both' })
+    expect(fake.writes()).toEqual([])
+  })
+
+  it('שגיאה: מאגר בארכיון / פרטי שלא ברשימה / לא קיים — בלי לגעת במאגר', async () => {
+    expect(await tools.prepareWriteAction('github_commit_changes', commitInput({ repo: 'old', changes: [{ path: 'a.txt', action: 'delete' }] }), SETTINGS)).toEqual({ ok: false, error: 'Repository "old" is archived (read-only)' })
+    expect(await tools.prepareWriteAction('github_commit_changes', commitInput({ repo: 'priv-no', changes: [{ path: 'a.txt', action: 'delete' }] }), SETTINGS)).toEqual({
+      ok: false,
+      error: 'Repository "priv-no" is private and not enabled for the AI. An administrator can enable it in the AI admin screen.',
+    })
+    expect(await tools.prepareWriteAction('github_commit_changes', commitInput({ repo: 'ghost' }), SETTINGS)).toEqual({ ok: false, error: 'Repository "ghost" was not found in Otzaria (or otzaria-bot has no access to it)' })
+    expect((await tools.prepareWriteAction('github_commit_changes', commitInput({ repo: 'evil/pub' }), SETTINGS)).error).toMatch(/^Invalid repository/)
+    expect(fake.callsTo('old')).toEqual([])
+    expect(fake.callsTo('priv-no')).toEqual([])
+  })
+
+  it('כלי שאינו כלי כתיבה', async () => {
+    expect(await tools.prepareWriteAction('github_list_repos', {}, SETTINGS)).toEqual({ ok: false, error: 'Unknown write tool github_list_repos' })
+  })
+})
+
+describe('executeWriteAction: github_commit_changes', () => {
+  let mainHead
+  beforeEach(() => {
+    mainHead = fake.seed('pub', PUB_FILES)
+    fake.seed('pub', { ...PUB_FILES, 'README.md': 'feature\nline2\n' }, { branch: 'feature', parent: mainHead })
+    fake.seed('old', { 'a.txt': 'a\n' })
+    fake.seed('priv-no', { 'a.txt': 'a\n' })
+  })
+
+  it('ענף חדש: blobs → tree (base_tree של ראש הבסיס, sha:null למחיקה) → commit עם השורה של ה-AI → POST refs', async () => {
+    const input = commitInput({
+      changes: [
+        { path: 'README.md', action: 'update', edits: [{ old_text: 'line2', new_text: 'LINE-2' }] },
+        { path: 'docs/חדש.md', action: 'create', content: '# כותרת\n' },
+        { path: 'src/dup.txt', action: 'delete' },
+      ],
+    })
+    const r = await tools.executeWriteAction('github_commit_changes', input, SETTINGS)
+    expect(r.ok).toBe(true)
+    const commitSha = fake.head('pub', 'ai/fix')
+    const writes = fake.writes().map(({ method, path, body }) => ({ method, path, body }))
+    expect(writes).toEqual([
+      { method: 'POST', path: '/repos/Otzaria/pub/git/blobs', body: { content: 'line1\nLINE-2\nline3\n', encoding: 'utf-8' } },
+      { method: 'POST', path: '/repos/Otzaria/pub/git/blobs', body: { content: '# כותרת\n', encoding: 'utf-8' } },
+      {
+        method: 'POST',
+        path: '/repos/Otzaria/pub/git/trees',
+        body: {
+          base_tree: fake.treeOf('pub', mainHead),
+          tree: [
+            { path: 'README.md', mode: '100644', type: 'blob', sha: fake.blobSha('line1\nLINE-2\nline3\n') },
+            { path: 'docs/חדש.md', mode: '100644', type: 'blob', sha: fake.blobSha('# כותרת\n') },
+            { path: 'src/dup.txt', mode: '100644', type: 'blob', sha: null },
+          ],
+        },
+      },
+      { method: 'POST', path: '/repos/Otzaria/pub/git/commits', body: { message: `Fix the readme\n\n${AI_TRAILER}`, tree: fake.commitOf('pub', commitSha).tree, parents: [mainHead] } },
+      { method: 'POST', path: '/repos/Otzaria/pub/git/refs', body: { ref: 'refs/heads/ai/fix', sha: commitSha } },
+    ])
+    expect(r).toEqual({
+      ok: true,
+      result: { commitSha, branch: 'ai/fix', newBranch: true, url: `https://github.com/Otzaria/pub/commit/${commitSha}` },
+      summary: `Committed ${commitSha.slice(0, 7)} to pub@ai/fix (new branch from main): https://github.com/Otzaria/pub/commit/${commitSha}`,
+    })
+    // התוצאה בגיטהאב: הענף החדש עם השינויים, main לא השתנה
+    const files = fake.files('pub', 'ai/fix')
+    expect(files['README.md'].text).toBe('line1\nLINE-2\nline3\n')
+    expect(files['docs/חדש.md'].text).toBe('# כותרת\n')
+    expect(files['src/dup.txt']).toBeUndefined()
+    expect(files['src/a.js'].text).toBe(PUB_FILES['src/a.js'])
+    expect(fake.head('pub', 'main')).toBe(mainHead)
+    expect(fake.commitOf('pub', commitSha).parents).toEqual([mainHead])
+  })
+
+  it('ענף קיים: PATCH עם force:false (לעולם לא true), parents = הראש הנוכחי', async () => {
+    const featureHead = fake.head('pub', 'feature')
+    const r = await tools.executeWriteAction('github_commit_changes', commitInput({ branch: 'feature', changes: [{ path: 'README.md', action: 'update', edits: [{ old_text: 'feature', new_text: 'F' }] }] }), SETTINGS)
+    expect(r.ok).toBe(true)
+    const commitSha = fake.head('pub', 'feature')
+    const writes = fake.writes()
+    expect(writes.map((c) => `${c.method} ${c.path}`)).toEqual([
+      'POST /repos/Otzaria/pub/git/blobs',
+      'POST /repos/Otzaria/pub/git/trees',
+      'POST /repos/Otzaria/pub/git/commits',
+      'PATCH /repos/Otzaria/pub/git/refs/heads/feature',
+    ])
+    expect(writes[2].body.parents).toEqual([featureHead])
+    expect(writes[1].body.base_tree).toBe(fake.treeOf('pub', featureHead))
+    expect(writes[3].body).toEqual({ sha: commitSha, force: false })
+    expect(r.result).toEqual({ commitSha, branch: 'feature', newBranch: false, url: `https://github.com/Otzaria/pub/commit/${commitSha}` })
+    expect(r.summary).toBe(`Committed ${commitSha.slice(0, 7)} to pub@feature: https://github.com/Otzaria/pub/commit/${commitSha}`)
+    expect(fake.files('pub', 'feature')['README.md'].text).toBe('F\nline2\n')
+  })
+
+  it('מחושב מחדש בביצוע: הענף התקדם והעריכה כבר לא חלה → נכשל בלי שום כתיבה', async () => {
+    expect((await tools.prepareWriteAction('github_commit_changes', commitInput({ branch: 'main' }), SETTINGS)).ok).toBe(true)
+    const pushed = fake.push('pub', 'main', { 'README.md': 'line1\nchanged by someone\nline3\n' })
+    const r = await tools.executeWriteAction('github_commit_changes', commitInput({ branch: 'main' }), SETTINGS)
+    expect(r).toEqual({ ok: false, error: 'README.md: edit 1: old_text not found in the file (read the file again and copy the exact text)' })
+    expect(fake.writes()).toEqual([])
+    expect(fake.head('pub', 'main')).toBe(pushed)
+  })
+
+  it('מרוץ: מישהו דחף בין הקומיט לעדכון הענף → GitHub דוחה (לא fast-forward) והענף לא נדרס', async () => {
+    let pushed = null
+    fake.before.push((call) => {
+      if (!pushed && call.method === 'POST' && call.path.endsWith('/git/commits')) pushed = fake.push('pub', 'feature', { 'other.txt': 'x\n' })
+    })
+    const r = await tools.executeWriteAction('github_commit_changes', commitInput({ branch: 'feature', changes: [{ path: 'README.md', action: 'update', content: 'mine\n' }] }), SETTINGS)
+    expect(r).toEqual({ ok: false, error: 'GitHub PATCH /repos/Otzaria/pub/git/refs/heads/feature → 422: Update is not a fast forward' })
+    expect(fake.head('pub', 'feature')).toBe(pushed)
+    expect(fake.writes().every((c) => c.body?.force !== true)).toBe(true)
+  })
+
+  it('מרוץ: הענף החדש נוצר בינתיים → POST refs נכשל ולא דורס', async () => {
+    let other = null
+    fake.before.push((call) => {
+      if (!other && call.method === 'POST' && call.path.endsWith('/git/commits')) other = fake.seed('pub', { 'z.txt': 'z' }, { branch: 'ai/fix', parent: mainHead })
+    })
+    const r = await tools.executeWriteAction('github_commit_changes', commitInput(), SETTINGS)
+    expect(r).toEqual({ ok: false, error: 'GitHub POST /repos/Otzaria/pub/git/refs → 422: Reference already exists' })
+    expect(fake.head('pub', 'ai/fix')).toBe(other)
+  })
+
+  it('בביצוע: מאגר בארכיון / פרטי שלא ברשימה / קלט לא תקין → בלי שום כתיבה', async () => {
+    const del = { changes: [{ path: 'a.txt', action: 'delete' }] }
+    expect(await tools.executeWriteAction('github_commit_changes', commitInput({ repo: 'old', ...del }), SETTINGS)).toEqual({ ok: false, error: 'Repository "old" is archived (read-only)' })
+    expect((await tools.executeWriteAction('github_commit_changes', commitInput({ repo: 'priv-no', ...del }), SETTINGS)).error).toMatch(/is private and not enabled/)
+    // הוסר מרשימת ההיתר בין התצוגה לאישור — הביצוע נחסם
+    fake.seed('priv-ok', { 'a.txt': 'a\n' })
+    expect((await tools.prepareWriteAction('github_commit_changes', commitInput({ repo: 'priv-ok', ...del }), SETTINGS)).ok).toBe(true)
+    expect((await tools.executeWriteAction('github_commit_changes', commitInput({ repo: 'priv-ok', ...del }), { privateRepoAllowlist: [] })).error).toMatch(/is private and not enabled/)
+    expect((await tools.executeWriteAction('github_commit_changes', { ...commitInput(), message: '' }, SETTINGS)).error).toMatch(/^Invalid input: message/)
+    expect((await tools.executeWriteAction('github_commit_changes', commitInput({ changes: [{ path: '../x', action: 'create', content: 'x' }] }), SETTINGS)).error).toBe('invalid path: ../x')
+    expect(await tools.executeWriteAction('github_get_tree', { repo: 'pub' }, SETTINGS)).toEqual({ ok: false, error: 'Unknown write tool github_get_tree' })
+    expect(fake.writes()).toEqual([])
+  })
+
+  it('שגיאת רשת באמצע → ok:false עם "GitHub request failed"', async () => {
+    fake.before.push((call) => {
+      if (call.method === 'POST' && call.path.endsWith('/git/trees')) throw new TypeError('socket hang up')
+    })
+    expect(await tools.executeWriteAction('github_commit_changes', commitInput(), SETTINGS)).toEqual({ ok: false, error: 'GitHub request failed: socket hang up' })
+    expect(fake.head('pub', 'ai/fix')).toBeNull()
+  })
+})
+
+// ===== כלי כתיבה: Pull request =====
+
+const prInput = (extra = {}) => ({ repo: 'pub', head: 'ai/fix', title: 'Fix readme', ...extra })
+
+describe('github_create_pull_request', () => {
+  beforeEach(() => {
+    const main = fake.seed('pub', PUB_FILES)
+    fake.seed('pub', { ...PUB_FILES, 'README.md': 'fixed\n', 'new.txt': 'n\n' }, { branch: 'ai/fix', parent: main })
+    fake.setRef('pub', 'same', main) // ענף בלי שום קומיט שלא ב-main
+    const webMain = fake.seed('web', { 'a.txt': 'a\n' }, { branch: 'master' })
+    fake.seed('web', { 'a.txt': 'b\n' }, { branch: 'ai/fix', parent: webMain })
+    fake.seed('old', { 'a.txt': 'a\n' })
+    fake.seed('priv-no', { 'a.txt': 'a\n' })
+  })
+
+  it('הכנה: תצוגה מקדימה, base = ענף ברירת המחדל, בלי כתיבה', async () => {
+    const r = await tools.prepareWriteAction('github_create_pull_request', prInput(), SETTINGS)
+    expect(r).toEqual({
+      ok: true,
+      preview: {
+        repo: 'pub',
+        repoPrivate: false,
+        head: 'ai/fix',
+        base: 'main',
+        title: 'Fix readme',
+        body: '',
+        draft: false,
+        ahead: 1,
+        files: [
+          { path: 'README.md', status: 'modified', added: 1, removed: 3 },
+          { path: 'new.txt', status: 'added', added: 1, removed: 0 },
+        ],
+      },
+    })
+    expect(fake.writes()).toEqual([])
+    expect(fake.calls.find((c) => c.segs.includes('pulls')).query).toEqual({ head: 'Otzaria:ai/fix', state: 'open', per_page: '1' })
+    expect(fake.calls.find((c) => c.segs.includes('compare')).path).toBe('/repos/Otzaria/pub/compare/main...ai/fix')
+
+    const web = await tools.prepareWriteAction('github_create_pull_request', prInput({ repo: 'web', draft: true, body: 'desc' }), SETTINGS)
+    expect(web.preview).toMatchObject({ repo: 'web', base: 'master', draft: true, body: 'desc', ahead: 1 })
+  })
+
+  it('שגיאות: ענף חסר, אין קומיטים חדשים, שמות ענפים, ארכיון, פרטי לא מורשה, PR פתוח קיים', async () => {
+    expect(await tools.prepareWriteAction('github_create_pull_request', prInput({ head: 'ghost' }), SETTINGS)).toEqual({ ok: false, error: 'Branch "ghost" does not exist — commit to it first' })
+    expect(await tools.prepareWriteAction('github_create_pull_request', prInput({ head: 'same' }), SETTINGS)).toEqual({ ok: false, error: 'same has no commits that are not in main' })
+    for (const extra of [{ head: 'a..b' }, { base: '../x' }, { head: 'a b' }]) {
+      expect(await tools.prepareWriteAction('github_create_pull_request', prInput(extra), SETTINGS)).toEqual({ ok: false, error: 'Invalid branch name' })
+    }
+    expect(await tools.prepareWriteAction('github_create_pull_request', prInput({ repo: 'old' }), SETTINGS)).toEqual({ ok: false, error: 'Repository "old" is archived (read-only)' })
+    expect((await tools.prepareWriteAction('github_create_pull_request', prInput({ repo: 'priv-no' }), SETTINGS)).error).toMatch(/is private and not enabled/)
+    expect((await tools.prepareWriteAction('github_create_pull_request', prInput({ title: '' }), SETTINGS)).error).toMatch(/^Invalid input: title/)
+    fake.pulls.push({ repo: 'pub', number: 5, head: 'ai/fix', base: 'main', state: 'open', html_url: 'https://github.com/Otzaria/pub/pull/5' })
+    expect(await tools.prepareWriteAction('github_create_pull_request', prInput(), SETTINGS)).toEqual({ ok: false, error: 'An open pull request already exists for ai/fix: https://github.com/Otzaria/pub/pull/5' })
+    expect(fake.writes()).toEqual([])
+    expect(fake.callsTo('old')).toEqual([])
+    expect(fake.callsTo('priv-no')).toEqual([])
+  })
+
+  it('ביצוע: POST pulls עם השורה של ה-AI, draft ו-maintainer_can_modify', async () => {
+    const r = await tools.executeWriteAction('github_create_pull_request', prInput({ body: 'Fixes the readme.', draft: true }), SETTINGS)
+    expect(r).toEqual({ ok: true, result: { number: 100, url: 'https://github.com/Otzaria/pub/pull/100' }, summary: 'Opened pull request #100: https://github.com/Otzaria/pub/pull/100' })
+    expect(fake.writes().map(({ method, path, body }) => ({ method, path, body }))).toEqual([
+      {
+        method: 'POST',
+        path: '/repos/Otzaria/pub/pulls',
+        body: { title: 'Fix readme', body: `Fixes the readme.\n\n---\n${AI_TRAILER}`, head: 'ai/fix', base: 'main', draft: true, maintainer_can_modify: true },
+      },
+    ])
+  })
+
+  it('ביצוע בלי תיאור: הגוף הוא רק השורה של ה-AI; base מפורש נשמר', async () => {
+    const r = await tools.executeWriteAction('github_create_pull_request', prInput({ repo: 'web', base: 'master' }), SETTINGS)
+    expect(r.ok).toBe(true)
+    expect(fake.writes()[0].body).toEqual({ title: 'Fix readme', body: `---\n${AI_TRAILER}`, head: 'ai/fix', base: 'master', draft: false, maintainer_can_modify: true })
+  })
+
+  it('ביצוע מחושב מחדש: PR נפתח בינתיים → נכשל בלי POST', async () => {
+    expect((await tools.prepareWriteAction('github_create_pull_request', prInput(), SETTINGS)).ok).toBe(true)
+    fake.pulls.push({ repo: 'pub', number: 6, head: 'ai/fix', base: 'main', state: 'open', html_url: 'https://github.com/Otzaria/pub/pull/6' })
+    expect(await tools.executeWriteAction('github_create_pull_request', prInput(), SETTINGS)).toEqual({ ok: false, error: 'An open pull request already exists for ai/fix: https://github.com/Otzaria/pub/pull/6' })
+    expect(fake.writes()).toEqual([])
+  })
+})
