@@ -162,6 +162,9 @@ pub fn create(app: &AppHandle, target: Option<String>) -> tauri::Result<WebviewW
     }
 
     let window = builder.build()?;
+    if self_testing {
+        self_test::watch_permissions(&window);
+    }
     offline::install(&window, origin);
     Ok(window)
 }

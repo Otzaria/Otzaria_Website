@@ -11,15 +11,18 @@
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use tauri::{AppHandle, Manager, Url};
+use tauri::{AppHandle, Manager, Url, WebviewWindow};
 
 use crate::close::{self, Decision, Probe};
 use crate::AppState;
 
 const TIMEOUT: Duration = Duration::from_secs(150);
 static REPORTED: AtomicBool = AtomicBool::new(false);
+/// בקשות ההרשאה שה-webview העלה בזמן הבדיקה (לידיעה בלבד, ראו watch_permissions)
+static PERMISSION_REQUESTS: Mutex<Vec<serde_json::Value>> = Mutex::new(Vec::new());
 
 pub fn requested(args: &[String]) -> Option<PathBuf> {
     args.iter()
@@ -57,8 +60,46 @@ pub fn report_probe(app: &AppHandle, url: &Url) {
     let result = raw
         .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
         .unwrap_or(serde_json::Value::Null);
-    report(app, serde_json::json!({ "kind": "probe", "result": result }));
+    let permissions = PERMISSION_REQUESTS.lock().map(|list| list.clone()).unwrap_or_default();
+    report(app, serde_json::json!({ "kind": "probe", "result": result, "permissionRequests": permissions }));
 }
+
+/// לידיעה בלבד: רושם כל בקשת הרשאה ש-WebView2 מעלה, עם הסוג הגולמי (wry ממפה סוגים לא
+/// מוכרים ל-Other), כדי לראות בדוח אם navigator.storage.persist() עובר בכלל דרך המארח.
+/// לא מכריע בבקשה — ההחלטה נשארת של on_permission_request (window.rs).
+#[cfg(windows)]
+pub fn watch_permissions(window: &WebviewWindow) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_PERMISSION_KIND;
+    use webview2_com::PermissionRequestedEventHandler;
+    use windows_core::{BOOL, PWSTR};
+
+    let _ = window.with_webview(|platform| unsafe {
+        let Ok(core) = platform.controller().CoreWebView2() else { return };
+        let handler = PermissionRequestedEventHandler::create(Box::new(|_, args| {
+            let Some(args) = args else { return Ok(()) };
+            let mut kind = COREWEBVIEW2_PERMISSION_KIND::default();
+            args.PermissionKind(&mut kind)?;
+            let mut uri = PWSTR::null();
+            args.Uri(&mut uri)?;
+            let mut user_initiated = BOOL::default();
+            args.IsUserInitiated(&mut user_initiated)?;
+            let entry = serde_json::json!({
+                "kind": kind.0,
+                "uri": webview2_com::take_pwstr(uri),
+                "userInitiated": user_initiated.as_bool(),
+            });
+            if let Ok(mut list) = PERMISSION_REQUESTS.lock() {
+                list.push(entry);
+            }
+            Ok(())
+        }));
+        let mut token = 0i64;
+        let _ = core.add_PermissionRequested(&handler, &mut token);
+    });
+}
+
+#[cfg(not(windows))]
+pub fn watch_permissions(_window: &WebviewWindow) {}
 
 /// מסך "אין חיבור" (web/offline.html) הופיע, או שדף בדיקת הסגירה מוכן
 pub fn observe_title(app: &AppHandle, title: &str) {
@@ -200,6 +241,14 @@ pub fn probe_script(origin: &str) -> String {
     // לידיעה בלבד (לא תנאי): האתר מבקש אחסון קבוע אחרי הכנת עמוד (src/lib/offlineBooks/prepare.js)
     await attempt(r, 'storagePersist', () => navigator.storage.persist())
     await attempt(r, 'storagePersisted', () => navigator.storage.persisted())
+    // לידיעה בלבד: מכסה, מצב ההרשאה, והאם הרשאת התראות (שהאפליקציה מאשרת לאתר) משנה את persist().
+    // עם מגבלת זמן, כדי שבקשה שלא נענית לא תכשיל את הבדיקה
+    const briefly = promise => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 10000))])
+    await attempt(r, 'storageEstimate', async () => {{ const {{ quota, usage }} = await briefly(navigator.storage.estimate()); return {{ quota, usage }} }})
+    await attempt(r, 'persistentStoragePermission', async () => (await briefly(navigator.permissions.query({{ name: 'persistent-storage' }}))).state)
+    await attempt(r, 'notificationPermission', () => typeof Notification === 'undefined' ? 'unsupported' : briefly(Notification.requestPermission()))
+    await attempt(r, 'storagePersistAfterNotification', () => briefly(navigator.storage.persist()))
+    await attempt(r, 'persistentStoragePermissionAfterNotification', async () => (await briefly(navigator.permissions.query({{ name: 'persistent-storage' }}))).state)
     location.href = 'https://otzaria-self-test.invalid/?r=' + encodeURIComponent(JSON.stringify(r))
   }}, {{ once: true }})
 }})()"#
