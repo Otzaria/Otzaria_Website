@@ -47,6 +47,20 @@ function ShellLayout({ children }) {
     }
   }, [])
 
+  // קובץ שנגרר ושוחרר מחוץ לתיבת הכתיבה — הדפדפן היה פותח אותו במקום הצ'אט (ומאבד את השיחה)
+  useEffect(() => {
+    const hasFiles = (e) => Array.from(e.dataTransfer?.types || []).includes('Files')
+    const guard = (e) => {
+      if (hasFiles(e) && !e.defaultPrevented) e.preventDefault()
+    }
+    window.addEventListener('dragover', guard)
+    window.addEventListener('drop', guard)
+    return () => {
+      window.removeEventListener('dragover', guard)
+      window.removeEventListener('drop', guard)
+    }
+  }, [])
+
   const toggleDesktop = useCallback(() => {
     setDesktopOpen((open) => {
       try {

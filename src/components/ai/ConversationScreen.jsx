@@ -171,6 +171,8 @@ export default function ConversationScreen({ id }) {
             sending={thread.request === 'sending'}
             blockedReason={blockedReason}
             focusKey={id}
+            // הגענו מ"שיחה חדשה" באמצע שליחה — הפוקוס חוזר לתיבת הכתיבה (הוא היה שם לפני המעבר)
+            autoFocus={thread.request !== 'idle'}
             aboveSlot={
               (thread.requestError || actionError) && (
                 <div className="flex flex-col gap-2">
