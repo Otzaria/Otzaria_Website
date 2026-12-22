@@ -8,6 +8,7 @@ import Skeleton from '@/components/ui/Skeleton'
 import Tabs, { tabPanelProps } from '@/components/ui/Tabs'
 import AdminScreenHeader from '@/components/admin/list/AdminScreenHeader'
 import LoadError from '@/components/admin/list/LoadError'
+import { adminScreenTitle } from '@/lib/adminNav'
 import AuditTab from './AuditTab'
 import GeneralTab from './GeneralTab'
 import ModelsTab from './ModelsTab'
@@ -72,7 +73,7 @@ export default function AiAdminScreen({ initialTab = 'overview' }) {
   return (
     <div className="flex flex-col gap-5">
       <AdminScreenHeader
-        title="ניהול AI"
+        title={adminScreenTitle('ai-admin')}
         description="צ'אט ה-AI של אוצריא: שימוש ועלויות, מכסות למשתמשים, מודלים, מפתח ה-API, מאגרים והגדרות."
       />
       <Tabs label="אזורי ניהול ה-AI" idPrefix={ID} items={AI_ADMIN_TABS} value={tab} onChange={choose} />
