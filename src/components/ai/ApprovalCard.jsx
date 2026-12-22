@@ -245,6 +245,13 @@ function DecidedCard({ action, className }) {
           <span dir="auto" className="min-w-0 break-words">{r.error}</span>
         </p>
       )}
+      {/* ביצוע שנקטע בקריסת השרת (docs/ai-chat/API.md): לא ידוע אם השינוי נכתב */}
+      {action.status === 'failed' && r.interrupted && (
+        <p className="text-body-sm text-on-surface-variant">הביצוע נקטע באמצע, ולא ידוע אם השינוי נכתב בגיטהאב. כדאי לבדוק במאגר לפני שמנסים שוב.</p>
+      )}
+      {action.status === 'rejected' && r.autoRejected && (
+        <p className="text-body-sm text-on-surface-variant">נדחתה אוטומטית, כי נשלחה הודעה חדשה לפני ההכרעה.</p>
+      )}
 
       {action.preview && (
         <div className="flex flex-col gap-3">

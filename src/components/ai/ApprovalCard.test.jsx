@@ -210,6 +210,14 @@ describe('ApprovalCard — אחרי הכרעה', () => {
     expect(screen.queryByRole('link')).not.toBeInTheDocument()
   })
 
+  test('failed שנקטע / rejected אוטומטית — הסבר', () => {
+    const { unmount } = render(<ApprovalCard action={commitAction({}, { status: 'failed', result: { error: 'x', interrupted: true } })} />)
+    expect(screen.getByText(/לא ידוע אם השינוי נכתב/)).toBeInTheDocument()
+    unmount()
+    render(<ApprovalCard action={commitAction({}, { status: 'rejected', result: { autoRejected: true, note: 'n' }, decidedByName: 'משה' })} />)
+    expect(screen.getByText(/נדחתה אוטומטית/)).toBeInTheDocument()
+  })
+
   test('rejected / approved — תוויות', () => {
     const { unmount } = render(<ApprovalCard action={commitAction({}, { status: 'rejected', decidedByName: 'משה' })} />)
     expect(screen.getByText('נדחה')).toBeInTheDocument()
