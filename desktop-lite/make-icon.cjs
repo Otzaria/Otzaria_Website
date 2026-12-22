@@ -1,6 +1,7 @@
-// מצייר את icon.png: ספר הזהב של אוצריא (assets/logo-master.png) עם העט ותג הסנכרון
+// מצייר את icon.ico: ספר הזהב של אוצריא (assets/logo-master.png) עם העט ותג הסנכרון
 // של עורך הספרים. הרצה משורש הריפו: node desktop-lite/make-icon.cjs
 const fs = require('fs')
+const zlib = require('zlib')
 const path = require('path')
 const { createCanvas, loadImage } = require('@napi-rs/canvas')
 
@@ -46,6 +47,93 @@ function visibleBounds(image) {
     }
   }
   return [left, top, right - left + 1, bottom - top + 1]
+}
+
+// PNG עם לוח של עד 256 צבעים: קטן פי כמה מ-32 ביט, וכך קובץ ההפעלה נשאר זעיר
+function quantize(pixels) {
+  let boxes = [pixels]
+  const widest = box => {
+    let best = { range: 0, channel: 0 }
+    for (let c = 0; c < 4; c++) {
+      let min = 255, max = 0
+      for (const p of box) { min = Math.min(min, p[c]); max = Math.max(max, p[c]) }
+      if (max - min > best.range) best = { range: max - min, channel: c }
+    }
+    return best
+  }
+  const measure = box => ({ box, ...widest(box) })
+  boxes = [measure(pixels)]
+  while (boxes.length < 256) {
+    // מפצלים את הקבוצה שבה הפיזור כפול מספר הפיקסלים הגדול ביותר
+    boxes.sort((a, b) => b.range * Math.sqrt(b.box.length) - a.range * Math.sqrt(a.box.length))
+    const { box, range, channel } = boxes[0]
+    if (!range) break
+    box.sort((a, b) => a[channel] - b[channel])
+    const middle = box.length >> 1
+    boxes.splice(0, 1, measure(box.slice(0, middle)), measure(box.slice(middle)))
+  }
+  return boxes.map(({ box }) => [0, 1, 2, 3].map(c => Math.round(box.reduce((sum, p) => sum + p[c], 0) / box.length)))
+}
+
+function chunk(type, data) {
+  const body = Buffer.concat([Buffer.from(type), data])
+  const out = Buffer.alloc(body.length + 8)
+  out.writeUInt32BE(data.length, 0)
+  body.copy(out, 4)
+  out.writeUInt32BE(zlib.crc32(body), body.length + 4)
+  return out
+}
+
+function indexedPng(source) {
+  const size = source.width
+  const { data } = source.getContext('2d').getImageData(0, 0, size, size)
+  const pixels = []
+  for (let i = 0; i < data.length; i += 4) pixels.push(data[i + 3] ? [...data.subarray(i, i + 4)] : [0, 0, 0, 0])
+  const palette = quantize([...pixels])
+  const distance = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2 + (a[3] - b[3]) ** 2
+  const rows = Buffer.alloc(size * (size + 1))
+  pixels.forEach((p, i) => {
+    let best = 0
+    for (let k = 1; k < palette.length; k++) if (distance(p, palette[k]) < distance(p, palette[best])) best = k
+    rows[Math.floor(i / size) * (size + 1) + 1 + (i % size)] = best
+  })
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(size, 0)
+  header.writeUInt32BE(size, 4)
+  header.set([8, 3, 0, 0, 0], 8)
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', header),
+    chunk('PLTE', Buffer.from(palette.flatMap(c => c.slice(0, 3)))),
+    chunk('tRNS', Buffer.from(palette.map(c => c[3]))),
+    chunk('IDAT', zlib.deflateSync(rows, { level: 9 })),
+    chunk('IEND', Buffer.alloc(0)),
+  ])
+}
+
+// קובץ ICO שמכיל תמונות PNG בכמה גדלים
+function ico(source, sizes) {
+  const images = sizes.map(size => {
+    const small = createCanvas(size, size)
+    const smallCtx = small.getContext('2d')
+    smallCtx.imageSmoothingQuality = 'high'
+    smallCtx.drawImage(source, 0, 0, size, size)
+    return indexedPng(small)
+  })
+  const head = Buffer.alloc(6 + 16 * sizes.length)
+  head.writeUInt16LE(1, 2)
+  head.writeUInt16LE(sizes.length, 4)
+  let offset = head.length
+  sizes.forEach((size, i) => {
+    const at = 6 + 16 * i
+    head.set([size % 256, size % 256], at) // 256 נכתב כ-0
+    head.writeUInt16LE(1, at + 4)
+    head.writeUInt16LE(8, at + 6)
+    head.writeUInt32LE(images[i].length, at + 8)
+    head.writeUInt32LE(offset, at + 12)
+    offset += images[i].length
+  })
+  return Buffer.concat([head, ...images])
 }
 
 async function main() {
@@ -94,7 +182,7 @@ async function main() {
     ctx.restore()
   }
 
-  fs.writeFileSync(path.join(__dirname, 'icon.png'), canvas.toBuffer('image/png'))
+  fs.writeFileSync(path.join(__dirname, 'icon.ico'), ico(canvas, [16, 32, 48, 256]))
 }
 
 main()

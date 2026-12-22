@@ -24,4 +24,4 @@ powershell -ExecutionPolicy Bypass -File desktop-lite\build.ps1
 
 ## האייקון
 
-`icon.png` נוצר מלוגו אוצריא (`assets/logo-master.png`) בפקודה `node desktop-lite/make-icon.cjs`.
+`icon.ico` נוצר מלוגו אוצריא (`assets/logo-master.png`) בפקודה `node desktop-lite/make-icon.cjs`.
