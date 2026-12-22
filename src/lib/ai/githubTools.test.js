@@ -100,7 +100,7 @@ function createFakeGithub() {
     }
     const write = (node) => {
       const entries = []
-      for (const [name, e] of node.files) entries.push({ name, mode: e.mode, type: 'blob', sha: e.sha })
+      for (const [name, e] of node.files) entries.push({ name, mode: e.mode, type: e.mode === '160000' ? 'commit' : 'blob', sha: e.sha })
       for (const [name, child] of node.dirs) entries.push({ name, mode: '040000', type: 'tree', sha: write(child) })
       return putTree(store, entries)
     }
@@ -117,12 +117,13 @@ function createFakeGithub() {
     return out
   }
 
-  /** קבצים: path → מחרוזת | Buffer | { content, mode } | { symlink: יעד } */
+  /** קבצים: path → מחרוזת | Buffer | { content, mode } | { symlink: יעד } | { submodule: sha של קומיט } */
   const flatFromFiles = (store, files) => {
     const flat = new Map()
     for (const [path, v] of Object.entries(files)) {
       if (v && typeof v === 'object' && !Buffer.isBuffer(v)) {
         if (v.symlink) flat.set(path, { mode: '120000', sha: putBlob(store, Buffer.from(v.symlink)) })
+        else if (v.submodule) flat.set(path, { mode: '160000', sha: v.submodule })
         else flat.set(path, { mode: v.mode || '100644', sha: putBlob(store, Buffer.from(v.content)) })
       } else flat.set(path, { mode: '100644', sha: putBlob(store, Buffer.from(v)) })
     }
@@ -159,7 +160,7 @@ function createFakeGithub() {
 
   const dirListing = (store, treeSha, prefix) =>
     store.objects.get(treeSha).entries.map((e) => ({
-      type: e.type === 'tree' ? 'dir' : e.mode === '120000' ? 'symlink' : 'file',
+      type: e.type === 'tree' ? 'dir' : e.type === 'commit' ? 'submodule' : e.mode === '120000' ? 'symlink' : 'file',
       name: e.name,
       path: prefix ? `${prefix}/${e.name}` : e.name,
       sha: e.sha,
@@ -172,6 +173,7 @@ function createFakeGithub() {
     const e = entryAt(store, commitSha, path)
     if (!e) return null
     if (e.type === 'tree') return dirListing(store, e.sha, path)
+    if (e.type === 'commit') return { type: 'submodule', name: e.name, path, sha: e.sha, size: 0, submodule_git_url: 'https://github.com/Otzaria/other.git' }
     if (e.mode === '120000') {
       const target = store.objects.get(e.sha).content.toString()
       const dir = path.split('/').slice(0, -1)
@@ -206,6 +208,8 @@ function createFakeGithub() {
     }
     return out
   }
+  /** תוכן blob (submodule — אין blob: ריק) */
+  const blobBuf = (store, sha) => store.objects.get(sha)?.content || Buffer.alloc(0)
   const lineCount = (buf) => (buf.length ? buf.toString().replace(/\n$/, '').split('\n').length : 0)
 
   function handleGit(call, name, store, obj, p) {
@@ -316,10 +320,10 @@ function createFakeGithub() {
       const files = []
       for (const [p, e] of afterFiles) {
         const old = beforeFiles.get(p)
-        if (!old) files.push({ filename: p, status: 'added', additions: lineCount(store.objects.get(e.sha).content), deletions: 0 })
-        else if (old.sha !== e.sha) files.push({ filename: p, status: 'modified', additions: lineCount(store.objects.get(e.sha).content), deletions: lineCount(store.objects.get(old.sha).content) })
+        if (!old) files.push({ filename: p, status: 'added', additions: lineCount(blobBuf(store, e.sha)), deletions: 0 })
+        else if (old.sha !== e.sha) files.push({ filename: p, status: 'modified', additions: lineCount(blobBuf(store, e.sha)), deletions: lineCount(blobBuf(store, old.sha)) })
       }
-      for (const [p, e] of beforeFiles) if (!afterFiles.has(p)) files.push({ filename: p, status: 'removed', additions: 0, deletions: lineCount(store.objects.get(e.sha).content) })
+      for (const [p, e] of beforeFiles) if (!afterFiles.has(p)) files.push({ filename: p, status: 'removed', additions: 0, deletions: lineCount(blobBuf(store, e.sha)) })
       return jsonRes(200, { ahead_by: ahead, behind_by: 0, files })
     }
     if (kind === 'pulls' && !tail) {
@@ -405,7 +409,7 @@ function createFakeGithub() {
     files(name, branch) {
       const store = stores.get(name)
       const out = {}
-      for (const [p, e] of flatten(store, store.objects.get(store.refs.get(branch)).tree)) out[p] = { mode: e.mode, text: store.objects.get(e.sha).content.toString('utf8') }
+      for (const [p, e] of flatten(store, store.objects.get(store.refs.get(branch)).tree)) out[p] = { mode: e.mode, text: blobBuf(store, e.sha).toString('utf8') }
       return out
     },
     blobSha: (text) => sha1('blob ', Buffer.from(text, 'utf8')),
@@ -428,6 +432,7 @@ const PUB_FILES = {
   'img/logo.png': PNG,
   'scripts/run.sh': { content: '#!/bin/sh\necho hi\n', mode: '100755' },
   'link.md': { symlink: 'README.md' },
+  'vendor/lib': { submodule: 'c0ffee0000000000000000000000000000000000' },
 }
 
 let fake
@@ -997,6 +1002,21 @@ describe('prepareWriteAction: github_commit_changes', () => {
     expect(fake.callsTo('priv-no')).toEqual([])
   })
 
+  it('שגיאה: עריכת קישור סמלי (Contents API מחזיר את קובץ היעד — כתיבה הייתה מחליפה את הקישור בקובץ) ושל submodule', async () => {
+    for (const change of [
+      { path: 'link.md', action: 'update', content: 'new\n' },
+      { path: 'link.md', action: 'update', edits: [{ old_text: 'line2', new_text: 'X' }] },
+    ]) {
+      expect(await tools.prepareWriteAction('github_commit_changes', commitInput({ changes: [change] }), SETTINGS)).toEqual({ ok: false, error: 'link.md is a symbolic link — edit the file it points to instead' })
+    }
+    for (const action of ['update', 'delete']) {
+      const r = await tools.prepareWriteAction('github_commit_changes', commitInput({ changes: [{ path: 'vendor/lib', action, ...(action === 'update' ? { content: 'x' } : {}) }] }), SETTINGS)
+      // Contents API מחזיר type: 'submodule' — נדחה כבר בקריאה (ה-mode 160000 נבדק גם הוא, כהגנה נוספת)
+      expect(r).toEqual({ ok: false, error: '"vendor/lib" is not a regular file (submodule)' })
+    }
+    expect(fake.writes()).toEqual([])
+  })
+
   it('כלי שאינו כלי כתיבה', async () => {
     expect(await tools.prepareWriteAction('github_list_repos', {}, SETTINGS)).toEqual({ ok: false, error: 'Unknown write tool github_list_repos' })
   })
@@ -1074,6 +1094,33 @@ describe('executeWriteAction: github_commit_changes', () => {
     expect(r.result).toEqual({ commitSha, branch: 'feature', newBranch: false, url: `https://github.com/Otzaria/pub/commit/${commitSha}` })
     expect(r.summary).toBe(`Committed ${commitSha.slice(0, 7)} to pub@feature: https://github.com/Otzaria/pub/commit/${commitSha}`)
     expect(fake.files('pub', 'feature')['README.md'].text).toBe('F\nline2\n')
+  })
+
+  it('קובץ הרצה (100755) שומר על ההרשאה אחרי עדכון; קובץ חדש 100644', async () => {
+    const r = await tools.executeWriteAction(
+      'github_commit_changes',
+      commitInput({ changes: [{ path: 'scripts/run.sh', action: 'update', edits: [{ old_text: 'echo hi', new_text: 'echo bye' }] }, { path: 'scripts/new.sh', action: 'create', content: '#!/bin/sh\n' }] }),
+      SETTINGS
+    )
+    expect(r.ok).toBe(true)
+    const tree = fake.writes().find((c) => c.path.endsWith('/git/trees')).body.tree
+    expect(tree.map((e) => [e.path, e.mode])).toEqual([
+      ['scripts/run.sh', '100755'],
+      ['scripts/new.sh', '100644'],
+    ])
+    const files = fake.files('pub', 'ai/fix')
+    expect(files['scripts/run.sh']).toEqual({ mode: '100755', text: '#!/bin/sh\necho bye\n' })
+    expect(files['scripts/new.sh'].mode).toBe('100644')
+    expect(files['link.md'].mode).toBe('120000')
+  })
+
+  it('מחיקת קישור סמלי — מוחקת את הקישור בלבד, לא את קובץ היעד', async () => {
+    const r = await tools.executeWriteAction('github_commit_changes', commitInput({ changes: [{ path: 'link.md', action: 'delete' }] }), SETTINGS)
+    expect(r.ok).toBe(true)
+    expect(fake.writes().find((c) => c.path.endsWith('/git/trees')).body.tree).toEqual([{ path: 'link.md', mode: '120000', type: 'blob', sha: null }])
+    const files = fake.files('pub', 'ai/fix')
+    expect(files['link.md']).toBeUndefined()
+    expect(files['README.md'].text).toBe(PUB_FILES['README.md'])
   })
 
   it('מחושב מחדש בביצוע: הענף התקדם והעריכה כבר לא חלה → נכשל בלי שום כתיבה', async () => {

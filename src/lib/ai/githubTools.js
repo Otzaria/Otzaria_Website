@@ -331,6 +331,30 @@ async function fileAt(repoName, path, commitSha) {
   }
 }
 
+/**
+ * mode של נתיב בעץ של קומיט (100644 / 100755 / 120000 קישור סמלי / 160000 submodule), או null. עובר תיקייה אחר
+ * תיקייה (git/trees בלי recursive — לא נחתך במאגר גדול), עם מטמון לכל עץ.
+ */
+function treeModes(repoName, rootTreeSha) {
+  const trees = new Map()
+  const entries = (sha) => {
+    if (!trees.has(sha)) trees.set(sha, gh(`${repoPath(repoName)}/git/trees/${sha}`).then((t) => t?.tree || []))
+    return trees.get(sha)
+  }
+  return async (path) => {
+    const parts = path.split('/')
+    let sha = rootTreeSha
+    for (let i = 0; i < parts.length; i++) {
+      const entry = (await entries(sha)).find((e) => e.path === parts[i])
+      if (!entry) return null
+      if (i === parts.length - 1) return entry.mode
+      if (entry.type !== 'tree') return null
+      sha = entry.sha
+    }
+    return null
+  }
+}
+
 const short = (sha) => String(sha || '').slice(0, 7)
 
 /**
@@ -366,9 +390,20 @@ async function planCommit(data, settings, expected) {
     newBranch = true
   }
   assertCommitUnchanged(expected, { head, newBranch, baseBranch }, data.branch)
+  const baseTreeSha = (await gh(`${repoPath(r.name)}/git/commits/${head}`)).tree.sha
+  const modeOf = treeModes(r.name, baseTreeSha)
   const files = []
   for (const c of data.changes) {
     const current = await fileAt(r.name, c.path, head)
+    // קובץ קיים שומר על ה-mode שלו (הרשאת הרצה). Contents API מחזיר לקישור סמלי את תוכן קובץ היעד — כתיבה
+    // בנתיב הקישור הייתה מחליפה אותו בקובץ רגיל, ולכן עריכה שלו נדחית.
+    let mode = '100644'
+    if (current) {
+      mode = await modeOf(c.path)
+      if (!mode) throw new GithubError(`${c.path}: not found in the tree of ${short(head)}`, 400)
+      if (mode === '120000' && c.action !== 'delete') throw new GithubError(`${c.path} is a symbolic link — edit the file it points to instead`, 400)
+      if (mode === '160000') throw new GithubError(`${c.path} is a submodule — it cannot be changed here`, 400)
+    }
     if (current && current.text == null && c.action !== 'delete') throw new GithubError(`${c.path} is a binary file — it cannot be edited as text`, 400)
     if (c.action === 'create' && current) throw new GithubError(`${c.path} already exists — use action "update"`, 400)
     if (c.action !== 'create' && !current) throw new GithubError(`${c.path} does not exist on ${baseBranch} — use action "create"`, 400)
@@ -384,9 +419,9 @@ async function planCommit(data, settings, expected) {
       if (after === current.text) throw new GithubError(`${c.path}: the change leaves the file unchanged`, 400)
     }
     const d = unifiedDiff(current?.text ?? '', after ?? '')
-    files.push({ path: c.path, action: c.action, after, added: d.added, removed: d.removed, diff: d.diff, truncated: d.truncated })
+    files.push({ path: c.path, action: c.action, mode, after, added: d.added, removed: d.removed, diff: d.diff, truncated: d.truncated })
   }
-  return { repo: r, head, newBranch, baseBranch, files }
+  return { repo: r, head, baseTreeSha, newBranch, baseBranch, files }
 }
 
 async function planPull(data, settings, expected) {
@@ -438,7 +473,7 @@ export async function prepareWriteAction(name, input, settings) {
           headSha: plan.head,
           isDefaultBranch: data.branch === plan.repo.defaultBranch,
           message: data.message,
-          files: plan.files.map(({ after, ...f }) => f),
+          files: plan.files.map(({ after, mode, ...f }) => f),
         },
       }
     }
@@ -469,16 +504,15 @@ export async function executeWriteAction(name, input, settings, { expected = nul
     if (name === 'github_commit_changes') {
       const plan = await planCommit(data, settings, expected)
       const rp = repoPath(plan.repo.name)
-      const base = await gh(`${rp}/git/commits/${plan.head}`)
       const tree = []
       for (const f of plan.files) {
-        if (f.action === 'delete') tree.push({ path: f.path, mode: '100644', type: 'blob', sha: null })
+        if (f.action === 'delete') tree.push({ path: f.path, mode: f.mode, type: 'blob', sha: null })
         else {
           const blob = await gh(`${rp}/git/blobs`, { method: 'POST', body: { content: f.after, encoding: 'utf-8' } })
-          tree.push({ path: f.path, mode: '100644', type: 'blob', sha: blob.sha })
+          tree.push({ path: f.path, mode: f.mode, type: 'blob', sha: blob.sha })
         }
       }
-      const newTree = await gh(`${rp}/git/trees`, { method: 'POST', body: { base_tree: base.tree.sha, tree } })
+      const newTree = await gh(`${rp}/git/trees`, { method: 'POST', body: { base_tree: plan.baseTreeSha, tree } })
       const commit = await gh(`${rp}/git/commits`, { method: 'POST', body: { message: `${data.message}\n\n${AI_TRAILER}`, tree: newTree.sha, parents: [plan.head] } })
       if (plan.newBranch) await gh(`${rp}/git/refs`, { method: 'POST', body: { ref: `refs/heads/${data.branch}`, sha: commit.sha } })
       else await gh(`${rp}/git/refs/heads/${encodePath(data.branch)}`, { method: 'PATCH', body: { sha: commit.sha, force: false } })
