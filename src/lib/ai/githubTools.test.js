@@ -959,6 +959,17 @@ describe('prepareWriteAction: github_commit_changes', () => {
     expect(fake.calls.filter((c) => c.segs.includes('git'))).toEqual([])
   })
 
+  it('שגיאה: base_branch לא בטוח — בלי בקשה עם השם (גם כשהענף עצמו חדש)', async () => {
+    for (const base of ['a..b', '../../../priv-no/git/ref/heads/main', 'a b', '-x']) {
+      const r = await tools.prepareWriteAction('github_commit_changes', commitInput({ base_branch: base }), SETTINGS)
+      expect(r, base).toEqual({ ok: false, error: `Invalid branch name "${base}"` })
+    }
+    expect(fake.calls.filter((c) => c.segs.includes('git'))).toEqual([])
+    expect(fake.callsTo('priv-no')).toEqual([])
+    // ריק = ברירת המחדל
+    expect((await tools.prepareWriteAction('github_commit_changes', commitInput({ base_branch: '' }), SETTINGS)).preview.baseBranch).toBe('main')
+  })
+
   it('שגיאה: יותר מ-50 קבצים / נתיב כפול / קלט לא תקין', async () => {
     const many = Array.from({ length: 51 }, (_, i) => ({ path: `f${i}.txt`, action: 'create', content: 'x' }))
     expect(await tools.prepareWriteAction('github_commit_changes', commitInput({ changes: many }), SETTINGS)).toEqual({ ok: false, error: 'too many files in one commit (max 50)' })

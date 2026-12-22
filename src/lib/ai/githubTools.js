@@ -337,6 +337,7 @@ async function fileAt(repoName, path, commitSha) {
 async function planCommit(data, settings) {
   const r = await resolveRepo(data.repo, settings, { forWrite: true })
   if (!isSafeBranchName(data.branch)) throw new GithubError(`Invalid branch name "${data.branch}"`, 400)
+  if (data.base_branch && !isSafeBranchName(data.base_branch)) throw new GithubError(`Invalid branch name "${data.base_branch}"`, 400)
   const err = validateChanges(data.changes)
   if (err) throw new GithubError(err, 400)
   let head = await branchHead(r.name, data.branch)
