@@ -18,8 +18,10 @@
 //!    שם האתר שולח את מה שעוד לא הגיע לשרת (useAutoSave, ‏useDeferredActions), ובגלל זה הוא גם
 //!    לא מזהיר ב-beforeunload כשיש שמירה בדרך. ה-beforeunload של העזיבה הזו מנוטרל (כבר שאלנו),
 //!    ורק כשהדף התחלף החלון נהרס. בלי זה — destroy בלבד — pagehide לא רץ, והשמירה הזו אבדה בשקט.
-//! 6. ביציאה (החלון האחרון, "יציאה") מוצג חלון "עורך הספרים נסגר… נא להמתין" לפני שהחלונות
-//!    נהרסים, והוא נשאר עד שתהליכי ה-webview יצאו (shutdown.rs).
+//! 6. החלון נהרס רק אחרי PAGEHIDE_GRACE, כדי שהבקשות שהדף שלח ב-pagehide יספיקו לצאת לרשת לפני
+//!    שתהליכי ה-webview נסגרים. ביציאה (החלון האחרון, "יציאה") מוצג בינתיים חלון "עורך הספרים
+//!    נסגר… נא להמתין", שנשאר עד שתהליכי ה-webview יצאו (shutdown.rs); בסגירת חלון אחד מתוך כמה
+//!    החלון פשוט נעלם.
 //!
 //! יציאה (תפריט "יציאה", ‏Cmd+Q) עוברת על כל החלונות: שאלה אחת אם יש באחד מהם שינויים,
 //! וביטול משאיר את כולם פתוחים. בבדיקה העצמית (`--self-test`) לא מוצג חלון: ההחלטה נרשמת
@@ -42,6 +44,15 @@ use crate::{self_test, shutdown, AppState};
 const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
 /// כמה מחכים שהדף יעזוב (pagehide ירוץ והמסמך יתחלף) לפני שהורסים את החלון בכל מקרה
 const LEAVE_TIMEOUT: Duration = Duration::from_secs(3);
+/// אחרי שהדף עזב: כמה זמן נותנים לבקשות שהוא שלח ב-pagehide (fetch עם keepalive, sendBeacon)
+/// לצאת לרשת, לפני שהחלון נהרס. בקשות כאלה ממשיכות אחרי שהמסמך התחלף, אבל רק כל עוד תהליכי
+/// ה-webview חיים — וכשהחלון האחרון נהרס הם נסגרים ומבטלים אותן. אין סימן אמין לסיום שלהן:
+/// נבדק ב-WebView2 ש-DevTools Protocol של הדף (Network.enable) מדווח על בקשות רגילות, אבל לא על
+/// בקשות שנשלחו בזמן העזיבה (לא requestWillBeSent ולא requestWillBeSentExtraInfo), ול-WKWebView
+/// ול-WebKitGTK אין ממשק כזה בכלל. לכן זמן קצוב: מספיק לפתיחת חיבור חדש לשרת ולשליחת הבקשה.
+/// בזמן הזה החלון כבר מוסתר: ביציאה — אחרי שחלון ההמתנה הוצג במקומו (shutdown.rs), ובסגירת
+/// חלון אחד מתוך כמה — מיד.
+const PAGEHIDE_GRACE: Duration = Duration::from_millis(1500);
 
 /// מה ענה הדף לשאלה "יש שינויים שלא נשמרו?"
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -239,13 +250,11 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
             let probe = ask_pages(&app, std::slice::from_ref(&window))[0];
             let decision = decide(probe);
             if confirm(&app, &window, decision, Scope::Window, probe, started) {
-                let left = leave(std::slice::from_ref(&window), &[probe]);
+                // החלון האחרון: אחריו האפליקציה יוצאת (shutdown.rs)
+                let exiting = app.webview_windows().len() <= 1;
+                let (asked, left) = leave(std::slice::from_ref(&window), &[probe]);
                 self_test::record_leave(&app, left);
-                // החלון האחרון: אחריו האפליקציה יוצאת. חלון ההמתנה (shutdown.rs) מוצג לפני שהחלון
-                // נעלם, כדי שלא ייראה לרגע כאילו התוכנה כבר נסגרה
-                if app.webview_windows().len() <= 1 {
-                    shutdown::show_indicator(&app);
-                }
+                settle(&app, std::slice::from_ref(&window), exiting, asked);
                 let _ = window.destroy();
             }
         }
@@ -278,8 +287,9 @@ pub fn quit(app: &AppHandle) {
             }
         };
         if proceed {
-            let left = leave(&windows, &probes);
+            let (asked, left) = leave(&windows, &probes);
             self_test::record_leave(&app, left);
+            settle(&app, &windows, true, asked);
             app.exit(0);
         }
         QUITTING.store(false, Ordering::SeqCst);
@@ -325,17 +335,18 @@ fn ask_pages(app: &AppHandle, windows: &[WebviewWindow]) -> Vec<Probe> {
 }
 
 /// מבקש מכל דף שענה לעזוב, ומחכה (עד LEAVE_TIMEOUT) שכולם התחלפו ב-about:blank — אז pagehide
-/// כבר רץ בכולם. רץ בחוט של הסגירה, לא בחוט הראשי (url() ממתין לחוט הראשי). מחזיר אם כל הדפים
-/// שהתבקשו לעזוב אכן עזבו בזמן.
-fn leave(windows: &[WebviewWindow], probes: &[Probe]) -> bool {
+/// כבר רץ בכולם. רץ בחוט של הסגירה, לא בחוט הראשי (url() ממתין לחוט הראשי). מחזיר אם דף כלשהו
+/// התבקש לעזוב, ואם כל הדפים שהתבקשו לעזוב אכן עזבו בזמן.
+fn leave(windows: &[WebviewWindow], probes: &[Probe]) -> (bool, bool) {
     let leaving: Vec<&WebviewWindow> = windows
         .iter()
         .zip(probes)
         .filter(|(window, probe)| can_leave(**probe) && window.eval(LEAVE_SCRIPT).is_ok())
         .map(|(window, _)| window)
         .collect();
+    let asked = !leaving.is_empty();
     let deadline = Instant::now() + LEAVE_TIMEOUT;
-    leaving.into_iter().all(|window| loop {
+    let all_left = leaving.into_iter().all(|window| loop {
         if window.url().is_ok_and(|url| url.scheme() == "about") {
             break true;
         }
@@ -343,7 +354,23 @@ fn leave(windows: &[WebviewWindow], probes: &[Probe]) -> bool {
             break false;
         }
         std::thread::sleep(Duration::from_millis(20));
-    })
+    });
+    (asked, all_left)
+}
+
+/// אחרי העזיבה, לפני שהחלונות נהרסים. ביציאה: קודם חלון ההמתנה (shutdown.rs), ורק כשהוא מוצג
+/// החלונות נעלמים — המשתמש לא רואה רגע שבו התוכנה כאילו כבר נסגרה. בסגירת חלון אחד מתוך כמה:
+/// החלון נעלם מיד. אם דף התבקש לעזוב — מחכים PAGEHIDE_GRACE לבקשות שהוא שלח ב-pagehide.
+fn settle(app: &AppHandle, windows: &[WebviewWindow], exiting: bool, asked: bool) {
+    let hide = !exiting || shutdown::show_indicator(app);
+    if hide {
+        for window in windows {
+            let _ = window.hide();
+        }
+    }
+    if asked {
+        std::thread::sleep(PAGEHIDE_GRACE);
+    }
 }
 
 /// true = להמשיך בסגירה. בבדיקה העצמית לא שואלים: רושמים את ההחלטה וממשיכים.
