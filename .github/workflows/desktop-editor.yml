@@ -101,9 +101,6 @@ jobs:
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked
       - name: Build installers
         run: npx tauri build --ci --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
-        env:
-          # בלי תעודת חתימה: macOS נחתם חתימה מקומית (signingIdentity "-"), Windows יוצר מתקין לא חתום
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       # חתימה חלקית (רק של ה-linker) גורמת ל-macOS להכריז שהיישום פגום
       - name: Verify the macOS signature
         if: runner.os == 'macOS'
@@ -165,7 +162,8 @@ jobs:
           esac
           ${run[@]+"${run[@]}"} node test/self-test.mjs "$app" features --portable
           ${run[@]+"${run[@]}"} node test/self-test.mjs "$app" offline --portable
-          rm -rf "$test_dir"
+          # תהליכי WebView2 נסגרים קצת אחרי האפליקציה ועוד מחזיקים קבצים; ניקוי שנכשל אינו כישלון
+          rm -rf "$test_dir" || true
       # גרסה ניידת מלאה: אותה פריסה, ובנוסף רכיב התצוגה (WebView2 Fixed Version) בתיקייה
       # WebView2Runtime. אין רשימת checksums רשמית לקבצים האלה, ולכן מאמתים את החתימה הדיגיטלית
       # של Microsoft על קובץ ה-cab ועל msedgewebview2.exe, ואת הגרסה שבתוכו.
@@ -223,7 +221,7 @@ jobs:
           echo "WebView2 used by the app: $used (bundled: $WEBVIEW2_FIXED_VERSION, installed on the runner: ${installed:-none})"
           if [ "$used" != "$WEBVIEW2_FIXED_VERSION" ]; then echo "::error::the app did not use the bundled WebView2 runtime"; exit 1; fi
           if [ "$installed" = "$WEBVIEW2_FIXED_VERSION" ]; then echo "::warning::the runner has the same WebView2 version installed, so this run cannot tell the two apart"; fi
-          rm -rf "$test_dir"
+          rm -rf "$test_dir" || true
       - name: Collect installers
         run: |
           set -euo pipefail
@@ -285,6 +283,8 @@ jobs:
             --title "עורך הספרים לשולחן העבודה ${TAG#desktop-v}" \
             --notes-file - <<'NOTES'
           **התקנה:** Windows — קובץ ‎.exe (x64 או arm64); macOS — ‎.dmg (אוניברסלי, Intel ו-Apple Silicon); Linux — ‎.AppImage או ‎.deb. ב-macOS בפתיחה הראשונה: הגדרות המערכת ← פרטיות ואבטחה ← "פתח בכל זאת".
+
+          **שדרוג מגרסה 1.0:** הנתונים המקומיים לא עוברים לגרסה הזו. לפני השדרוג פותחים את הגרסה הישנה עם חיבור לרשת ומחכים שכל הטיוטות יסונכרנו. אחרי ההתקנה מתחברים מחדש ולוחצים "הכנת כל העמודים". ב-Windows הגרסה הישנה נשארת מותקנת לצד החדשה, ומסירים אותה בנפרד.
 
           **גרסה ניידת (בלי התקנה)** — למי שעובד במחשב מחובר שאינו שלו ומעביר את העבודה בדיסק-און-קי למחשב לא מחובר. מחלצים את ה-zip ומפעילים את קובץ התוכנה שבתיקייה. כל הנתונים (העמודים שהוכנו והטיוטות) נשמרים בתיקייה `OtzariaEditorData` שליד קובץ התוכנה, ועוברים יחד עם התיקייה. בכל מחשב מחובר צריך להתחבר לחשבון מחדש.
           - `portable-full.zip` (Windows, מומלץ): כולל את רכיב התצוגה WebView2. עובד גם במחשב שאין בו את הרכיב, ובאותה גרסה בכל מחשב. גדול (כ-400 מגה-בייט להורדה, כמיליארד בייט אחרי החילוץ).
