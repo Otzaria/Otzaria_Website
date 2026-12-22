@@ -1,7 +1,15 @@
 //! יצירת חלון עורך: גבולות ניווט, חלונות חדשים, הרשאות, הורדות ומסך "אין חיבור".
 
+#[cfg(not(windows))]
+use std::collections::HashMap;
+#[cfg(not(windows))]
+use std::path::PathBuf;
 use std::sync::atomic::Ordering;
+#[cfg(not(windows))]
+use std::sync::Mutex;
 
+#[cfg(not(windows))]
+use tauri::webview::DownloadEvent;
 use tauri::webview::{NewWindowResponse, PermissionKind, PermissionResponse};
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_opener::OpenerExt;
@@ -146,9 +154,21 @@ pub fn create(app: &AppHandle, target: Option<String>) -> tauri::Result<WebviewW
     #[cfg(not(windows))]
     {
         let download_app = app.clone();
+        // ב-macOS אירוע הסיום מגיע תמיד בלי נתיב (מגבלה של wry), ולכן זוכרים אותו מתחילת ההורדה
+        let destinations = Mutex::new(HashMap::<Url, PathBuf>::new());
         builder = builder.on_download(move |_webview, event| {
-            if let tauri::webview::DownloadEvent::Finished { path: Some(path), success: true, .. } = event {
-                let _ = download_app.opener().reveal_item_in_dir(path);
+            let mut destinations = destinations.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            match event {
+                DownloadEvent::Requested { url, destination } => {
+                    destinations.insert(url, destination.clone());
+                }
+                DownloadEvent::Finished { url, path, success } => {
+                    let started = destinations.remove(&url);
+                    if let (true, Some(path)) = (success, path.or(started)) {
+                        let _ = download_app.opener().reveal_item_in_dir(path);
+                    }
+                }
+                _ => {}
             }
             true
         });

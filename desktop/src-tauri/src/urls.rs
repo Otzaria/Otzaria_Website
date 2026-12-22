@@ -64,7 +64,9 @@ pub fn is_local_app_url(url: &Url) -> bool {
 pub fn classify_url(raw: &str, origin: &str) -> UrlKind {
     let Ok(url) = Url::parse(raw) else { return UrlKind::Blocked };
     let web = matches!(url.scheme(), "https" | "http");
-    if web && origin_of(&url) == origin {
+    // blob: שהאתר עצמו יצר (גיבוי טיוטה, תמונת עמוד) — ה-origin שלו הוא של האתר. ב-WebKitGTK גם
+    // הורדה דרך <a download> עוברת במטפל הניווט, וחסימה שלה מבטלת את ההורדה בשקט.
+    if (web || url.scheme() == "blob") && origin_of(&url) == origin {
         return UrlKind::App;
     }
     if is_local_app_url(&url) {
@@ -163,6 +165,13 @@ mod tests {
         assert_eq!(classify_url("javascript:alert(1)", ORIGIN), UrlKind::Blocked);
         assert_eq!(classify_url("data:text/html,x", ORIGIN), UrlKind::Blocked);
         assert_eq!(classify_url("::", ORIGIN), UrlKind::Blocked);
+    }
+
+    #[test]
+    fn classify_allows_only_blobs_of_the_site() {
+        assert_eq!(classify_url("blob:https://otzaria.org/3f2a-11", ORIGIN), UrlKind::App);
+        assert_eq!(classify_url("blob:https://otzaria.org.evil.com/3f2a-11", ORIGIN), UrlKind::Blocked);
+        assert_eq!(classify_url("blob:null/3f2a-11", ORIGIN), UrlKind::Blocked);
     }
 
     #[test]
