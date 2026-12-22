@@ -114,7 +114,9 @@ export function auditSummary(entry) {
 export function parseMoneyInput(text, max) {
   const s = String(text ?? '').trim().replace(/^\$/, '')
   if (!s) return null
-  if (!/^\d+(\.\d+)?$/.test(s)) return Number.NaN
+  // ספרות, ואולי נקודה עשרונית אחת (בלי ביטוי עם כמת מקונן — detect-unsafe-regex)
+  const [whole, fraction, ...rest] = s.split('.')
+  if (rest.length || !/^\d+$/.test(whole) || (fraction !== undefined && !/^\d+$/.test(fraction))) return Number.NaN
   const v = Number(s)
   return v <= max ? v : Number.NaN
 }
