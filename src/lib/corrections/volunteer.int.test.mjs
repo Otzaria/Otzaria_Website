@@ -279,6 +279,10 @@ test('[T22] טקסט חוזר: רק השורה באינדקס; מקור חסר/�
   assert.equal(d.body.source.status, 'not_found');
   const c = await act(users.a, id2, { action: 'claim' });
   assert.equal((await act(users.a, id2, { action: 'approve', generation: c.body.generation, revision: 1 })).status, 409);
+  // המתנדב אינו יודע את הנתיב החדש: מוצא את הספר לפי שמו
+  const s = await act(users.a, id2, { action: 'search_source_books', query: 'מהדורה בראשית' });
+  assert.deepEqual(s.body, { books: [{ path: renamed, name: 'בראשית (מהדורה)', folder: 'ToratEmetToOtzaria/ספרים/אוצריא/תנך/תורה' }], total: 1, incomplete: false });
+  assert.equal((await act(users.plain, id2, { action: 'search_source_books', query: 'בראשית' })).status, 403);
   const p = await act(users.a, id2, { action: 'preview_source', path: renamed, lineIndex: 2 });
   assert.equal(p.status, 200);
   assert.equal(p.body.line, LINE);
