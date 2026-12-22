@@ -570,6 +570,24 @@ describe('runReadTool', () => {
     expect(next.content).not.toContain('file continues')
   })
 
+  it('github_read_file: שורה אחת ארוכה מהתקרה (קובץ מכווץ) — מוחזרת תחילתה, וההמשך מהשורה הבאה', async () => {
+    fake.seed('pub', { 'min.js': `${'m'.repeat(250_000)}\ntail` }, { branch: 'min' })
+    const r = await tools.runReadTool('github_read_file', { repo: 'pub', path: 'min.js', ref: 'min' }, SETTINGS)
+    expect(r.isError).toBe(false)
+    const [header, body, more] = r.content.split('\n')
+    expect(header).toBe('pub/min.js@min — line 1 of 2 (first 200000 of 250000 characters; the line is too long to show in full)')
+    expect(body).toBe('m'.repeat(200_000))
+    expect(more).toBe('… (file continues — read from start_line=2)')
+    expect((await tools.runReadTool('github_read_file', { repo: 'pub', path: 'min.js', ref: 'min', start_line: 2 }, SETTINGS)).content).toBe('pub/min.js@min — lines 2-2 of 2\ntail')
+    // שורה ארוכה שאינה הראשונה בטווח — הטווח נעצר לפניה, וההמשך מתחיל בה
+    fake.seed('pub', { 'mid.js': `a\n${'m'.repeat(250_000)}` }, { branch: 'mid' })
+    const mid = await tools.runReadTool('github_read_file', { repo: 'pub', path: 'mid.js', ref: 'mid' }, SETTINGS)
+    expect(mid.content).toBe('pub/mid.js@mid — lines 1-1 of 2\na\n… (file continues — read from start_line=2)')
+    const last = await tools.runReadTool('github_read_file', { repo: 'pub', path: 'mid.js', ref: 'mid', start_line: 2 }, SETTINGS)
+    expect(last.content.split('\n')[0]).toBe('pub/mid.js@mid — line 2 of 2 (first 200000 of 250000 characters; the line is too long to show in full)')
+    expect(last.content).not.toContain('file continues')
+  })
+
   it('github_read_file: קובץ בינארי — הודעה בלי התוכן', async () => {
     const r = await tools.runReadTool('github_read_file', { repo: 'pub', path: 'img/logo.png' }, SETTINGS)
     expect(r).toEqual({ isError: false, content: `img/logo.png is a binary file (${PNG.length} bytes) and cannot be shown as text.` })

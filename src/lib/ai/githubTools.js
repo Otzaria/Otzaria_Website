@@ -200,6 +200,11 @@ const READ_TOOLS = {
     for (let i = from - 1; i < to; i++) {
       chars += lines[i].length + 1
       if (chars > MAX_FILE_CHARS) {
+        if (i === from - 1) {
+          // השורה הראשונה לבדה ארוכה מהתקרה (קובץ מכווץ) — בלי זה התשובה ריקה ו"המשך" מפנה לאותה שורה שוב ושוב
+          const more = from < lines.length ? `\n… (file continues — read from start_line=${from + 1})` : ''
+          return `${r.name}/${path}@${refName || r.defaultBranch} — line ${from} of ${lines.length} (first ${MAX_FILE_CHARS} of ${lines[i].length} characters; the line is too long to show in full)\n${lines[i].slice(0, MAX_FILE_CHARS)}${more}`
+        }
         to = i
         break
       }
