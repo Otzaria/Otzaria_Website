@@ -15,6 +15,8 @@ mod portable;
 mod self_test;
 mod storage;
 mod urls;
+#[cfg(windows)]
+mod win_dialog;
 mod window;
 
 use std::collections::HashMap;

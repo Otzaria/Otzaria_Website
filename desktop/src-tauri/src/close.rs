@@ -353,81 +353,38 @@ fn confirm(app: &AppHandle, window: &WebviewWindow, decision: Decision, scope: S
 
 #[cfg(windows)]
 mod dialog {
-    //! TaskDialog עם פריסה מימין לשמאל (TDF_RTL_LAYOUT) וכפתורים בעברית. נטען דינמית: הפונקציה
-    //! קיימת רק ב-comctl32 גרסה 6 (שה-manifest של Tauri מבקש); בלעדיה — MessageBox מימין לשמאל.
+    //! TaskDialog מימין לשמאל עם כפתורים בעברית (win_dialog.rs); בלעדיו — MessageBox.
     use tauri::{AppHandle, WebviewWindow};
-    use windows::core::{s, w, BOOL, HRESULT, PCWSTR};
-    use windows::Win32::Foundation::HWND;
-    use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
-    use windows::Win32::UI::Controls::{
-        TASKDIALOGCONFIG, TASKDIALOGCONFIG_0, TASKDIALOG_BUTTON, TDF_ALLOW_DIALOG_CANCELLATION, TDF_POSITION_RELATIVE_TO_WINDOW,
-        TDF_RTL_LAYOUT, TD_WARNING_ICON,
-    };
-    use windows::Win32::UI::WindowsAndMessaging::{
-        MessageBoxW, IDOK, MB_DEFBUTTON2, MB_ICONWARNING, MB_OKCANCEL, MB_RIGHT, MB_RTLREADING,
-    };
+    use windows::Win32::UI::WindowsAndMessaging::{IDOK, MB_DEFBUTTON2, MB_ICONWARNING, MB_OKCANCEL};
 
     use super::Message;
+    use crate::win_dialog::{self, Button, TaskDialog, TD_WARNING_ICON};
 
     const CONFIRM_ID: i32 = 1000;
     const CANCEL_ID: i32 = 1001;
 
-    type TaskDialogIndirect = unsafe extern "system" fn(*const TASKDIALOGCONFIG, *mut i32, *mut i32, *mut BOOL) -> HRESULT;
-
-    fn wide(text: &str) -> Vec<u16> {
-        text.encode_utf16().chain(std::iter::once(0)).collect()
-    }
-
     /// רץ בחוט של בדיקת הסגירה (לא בחוט הראשי, שממשיך לצייר את החלון). החלון של האפליקציה
     /// הוא הבעלים של השאלה, ולכן הוא מושבת עד שעונים.
     pub fn ask(_app: &AppHandle, window: &WebviewWindow, message: &Message) -> bool {
-        let owner = window.hwnd().unwrap_or_default();
-        let app_title = wide(crate::window::TITLE);
-        let title = wide(message.title);
-        let body = wide(&message.body);
-        let confirm = wide(message.confirm);
-        let cancel = wide(message.cancel);
-        unsafe {
-            let task_dialog = LoadLibraryW(w!("comctl32.dll"))
-                .ok()
-                .and_then(|module| GetProcAddress(module, s!("TaskDialogIndirect")))
-                .map(|address| std::mem::transmute::<_, TaskDialogIndirect>(address));
-            let Some(task_dialog) = task_dialog else { return message_box(owner, &app_title, message) };
-            let buttons = [
-                TASKDIALOG_BUTTON { nButtonID: CONFIRM_ID, pszButtonText: PCWSTR(confirm.as_ptr()) },
-                TASKDIALOG_BUTTON { nButtonID: CANCEL_ID, pszButtonText: PCWSTR(cancel.as_ptr()) },
-            ];
-            let config = TASKDIALOGCONFIG {
-                cbSize: std::mem::size_of::<TASKDIALOGCONFIG>() as u32,
-                hwndParent: owner,
-                dwFlags: TDF_RTL_LAYOUT | TDF_ALLOW_DIALOG_CANCELLATION | TDF_POSITION_RELATIVE_TO_WINDOW,
-                pszWindowTitle: PCWSTR(app_title.as_ptr()),
-                Anonymous1: TASKDIALOGCONFIG_0 { pszMainIcon: TD_WARNING_ICON },
-                pszMainInstruction: PCWSTR(title.as_ptr()),
-                pszContent: PCWSTR(body.as_ptr()),
-                cButtons: buttons.len() as u32,
-                pButtons: buttons.as_ptr(),
-                // ברירת המחדל (Enter) — ביטול, כמו בכל שאלה שעלולה לאבד נתונים
-                nDefaultButton: CANCEL_ID,
-                ..Default::default()
-            };
-            let mut pressed = 0;
-            let result = task_dialog(&config, &mut pressed, std::ptr::null_mut(), std::ptr::null_mut());
-            if result.is_err() {
-                return message_box(owner, &app_title, message);
-            }
+        let owner = window.hwnd().ok();
+        let buttons = [Button { id: CONFIRM_ID, text: message.confirm }, Button { id: CANCEL_ID, text: message.cancel }];
+        let dialog = TaskDialog {
+            owner,
+            icon: TD_WARNING_ICON,
+            instruction: Some(message.title),
+            content: &message.body,
+            buttons: &buttons,
+            // ברירת המחדל (Enter) — ביטול, כמו בכל שאלה שעלולה לאבד נתונים
+            default_button: CANCEL_ID,
+        };
+        match win_dialog::task_dialog(&dialog) {
             // Esc וכפתור הסגירה של השאלה מחזירים IDCANCEL — כמו "ביטול"
-            pressed == CONFIRM_ID
-        }
-    }
-
-    /// גיבוי בלי comctl32 גרסה 6: הכפתורים הם "אישור"/"ביטול" בשפת המערכת
-    unsafe fn message_box(owner: HWND, app_title: &[u16], message: &Message) -> bool {
-        let text = wide(&format!("{}\n\n{}\n\n\"אישור\" = {}", message.title, message.body, message.confirm));
-        let owner = (!owner.is_invalid()).then_some(owner);
-        unsafe {
-            MessageBoxW(owner, PCWSTR(text.as_ptr()), PCWSTR(app_title.as_ptr()), MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2 | MB_RTLREADING | MB_RIGHT)
-                == IDOK
+            Some(pressed) => pressed == CONFIRM_ID,
+            // הכפתורים הם "אישור"/"ביטול" בשפת המערכת
+            None => {
+                let text = format!("{}\n\n{}\n\n\"אישור\" = {}", message.title, message.body, message.confirm);
+                win_dialog::message_box(owner, &text, MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2) == IDOK
+            }
         }
     }
 }
