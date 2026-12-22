@@ -1,11 +1,13 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import UnifiedDiff from '@/components/corrections/UnifiedDiff'
+import ChangeDiff from '@/components/corrections/ChangeDiff'
+import TextDiff from '@/components/corrections/TextDiff'
 import ManualSourcePicker from '@/components/corrections/ManualSourcePicker'
 import PrCloseNote from '@/components/corrections/PrCloseNote'
 import { rebaseLineChange } from '@/lib/corrections/rebase-change'
 import { gluedWords } from '@/lib/corrections/glued-words'
+import { VERIFY_DECISION_LABELS } from '@/lib/corrections/states'
 
 const btn = 'px-3 py-2 rounded-lg font-medium text-sm disabled:opacity-50 flex items-center gap-1'
 const PUBLISHING = new Set(['ready', 'in_progress', 'unknown_needs_reconcile', 'pr_opened'])
@@ -53,6 +55,7 @@ function GluedWarning({ before, after }) {
 export default function ReportActions({ detail, meId, busy, run, probe, sourcePick = null }) {
   const { report, source, permissions } = detail
   const g = report.generation
+  const decision = report.verification?.decision
   const rev = report.proposals.find((p) => p.revision === report.currentRevision) || null
   const claimedByMe = report.manual?.status === 'claimed' && String(report.manual.assignee) === String(meId)
     && new Date(report.manual.leaseExpiresAt) > new Date()
@@ -82,6 +85,11 @@ export default function ReportActions({ detail, meId, busy, run, probe, sourcePi
     fetch('/api/corrections/handlers').then((r) => r.json()).then((b) => setHandlers(b.users || [])).catch(() => {})
   }, [mode, handlers.length])
 
+  // כשנפתח טופס הסרגל מפסיק להיות דביק וחוזר למקומו — אולי מתחת לקצה המסך (אחרי השוואה ארוכה); גוללים אליו.
+  useEffect(() => {
+    if (mode) box.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })
+  }, [mode])
+
   useEffect(() => {
     if (sourcePick) box.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }, [sourcePick])
@@ -90,6 +98,8 @@ export default function ReportActions({ detail, meId, busy, run, probe, sourcePi
 
   const usable = source && (source.status === 'exact' || source.status === 'relocated')
   const baseLine = preview?.line ?? source?.currentLine ?? rev?.originalLine ?? ''
+  const unlocatedNote = 'המקור לא אותר בוודאות, ולכן אין הקשר מהקובץ — מוצגת רק השורה.'
+  const editBeforeLabel = preview ? 'לפני (השורה שנבחרה במקור)' : typeof source?.currentLine === 'string' ? 'לפני (במקור)' : 'לפני (העותק מהתוכנה)'
   // ה-diff של מה שיישמר בפועל: הקשר רק מיעד שנטען בוודאות (בחירה ידנית או מקור שאותר בדיוק).
   const editTarget = preview
     ? { context: preview.context ?? null, lineIndex: preview.lineIndex, path: preview.path }
@@ -189,12 +199,20 @@ export default function ReportActions({ detail, meId, busy, run, probe, sourcePi
     : !usable ? 'המקור לא אותר בוודאות — אפשר לבחור אותו ב"בחירת מקור ידנית".' : null
 
   return (
-    <div ref={box} className="glass rounded-xl p-4 space-y-3">
+    // דביק בתחתית המסך כל עוד לא נפתח טופס, כדי שהאישור יהיה בהישג יד גם כשההשוואה ארוכה מהמסך. בטלפון הכפתורים נשברים לכמה שורות ומסתירים — לא דביק.
+    <div ref={box} className={`rounded-xl p-4 space-y-3 scroll-mt-36 ${mode ? 'glass' : 'glass-strong md:sticky md:bottom-2 md:z-(--z-raised) md:max-h-[50dvh] md:overflow-y-auto'}`}>
       <div className="text-sm">
         {claimedByMe
           ? <>בטיפולך עד {leaseText}</>
           : <>{claimed ? <>הטיפול של <b>{report.manual.assigneeName}</b> פג ב-{leaseText}. </> : 'הדיווח אינו משויך למטפל. '}<span className="text-on-surface/60">כל פעולה תשייך אותו אליך.</span></>}
       </div>
+      {/* הממצאים עצמם מוצגים מתחת לפעולות; ההחלטה נשארת מול העיניים בזמן האישור */}
+      {decision && (
+        <p className="text-sm">
+          <b>{VERIFY_DECISION_LABELS[decision] || decision}</b>{' · '}
+          <a href="#verification-evidence" className="text-primary underline">לממצאים</a>
+        </p>
+      )}
       <PrCloseNote publish={report.publish} />
       <div className="flex flex-wrap gap-2">
         <button
@@ -251,15 +269,19 @@ export default function ReportActions({ detail, meId, busy, run, probe, sourcePi
           {/[\r\n]/.test(newLine) && <p className="text-xs text-danger-700">שורה אחת בלבד — פיצול שורות הוא שינוי מבני שאינו נתמך כאן.</p>}
           <GluedWarning before={baseLine} after={newLine} />
           {newLine !== baseLine && !/[\r\n]/.test(newLine) && (
-            <div className="space-y-1">
-              <p className="text-xs font-bold text-on-surface/70">כך ייראה השינוי שיישמר</p>
-              <UnifiedDiff
-                before={baseLine}
-                after={newLine}
-                {...editTarget}
-                contextNote="המקור לא אותר בוודאות, ולכן אין הקשר מהקובץ — מוצגת רק השורה."
-              />
-            </div>
+            <ChangeDiff
+              title="כך ייראה השינוי שיישמר"
+              before={baseLine}
+              after={newLine}
+              {...editTarget}
+              contextNote={unlocatedNote}
+              split={(
+                <>
+                  {!preview && !usable && <p className="text-xs text-on-surface/60">{unlocatedNote}</p>}
+                  <TextDiff before={baseLine} after={newLine} beforeLabel={editBeforeLabel} afterLabel="אחרי (הנוסח הערוך)" />
+                </>
+              )}
+            />
           )}
         </div>
       )}
