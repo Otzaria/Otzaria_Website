@@ -6,6 +6,10 @@
 //! ב-Linux "קובץ התוכנה" הוא קובץ ה-AppImage (משתנה הסביבה APPIMAGE), ולא קובץ ההפעלה
 //! שבתוך מערכת הקבצים הזמנית שלו. ב-macOS אין דרך ציבורית לשמור את נתוני WKWebView בנתיב
 //! שרירותי, ולכן אין שם גרסה ניידת.
+//!
+//! הגרסה הניידת המלאה ל-Windows כוללת גם את רכיב התצוגה (WebView2 Fixed Version) בתיקייה
+//! `WebView2Runtime` ליד קובץ התוכנה. כך היא עובדת גם במחשב בלי WebView2, ובאותה גרסה
+//! בכל מחשב — פתיחת נתונים בגרסה ישנה יותר של WebView2 עלולה למחוק אותם (ראו README).
 
 use std::path::{Path, PathBuf};
 
@@ -13,6 +17,12 @@ use std::path::{Path, PathBuf};
 pub const DATA_DIR_NAME: &str = "OtzariaEditorData";
 /// נתוני ה-webview, בתת-תיקייה (כדי שקובץ ההסבר וקובץ הגרסה יישארו גלויים בראש התיקייה)
 const WEBVIEW_DIR_NAME: &str = "webview";
+/// הגרסה הגבוהה ביותר של WebView2 שפתחה את הנתונים (ראו `is_downgrade`)
+#[cfg(windows)]
+const RUNTIME_VERSION_FILE: &str = "webview2-version.txt";
+/// רכיב התצוגה המצורף בגרסה הניידת המלאה (WebView2 Fixed Version)
+#[cfg(windows)]
+pub const RUNTIME_DIR_NAME: &str = "WebView2Runtime";
 
 #[cfg(any(windows, target_os = "linux"))]
 const DIALOG_TITLE: &str = "עורך הספרים של אוצריא";
@@ -39,6 +49,21 @@ pub fn instance_suffix(data_dir: &Path) -> String {
         hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
     }
     format!("portable-{hash:016x}")
+}
+
+/// הגרסה הראשית של רכיב התצוגה ("159.0.4402.78" או "159.0.4402.78 beta" ← 159)
+pub fn major_version(version: &str) -> Option<u32> {
+    version.trim().split(['.', ' ']).next()?.parse().ok()
+}
+
+/// האם פתיחת הנתונים ברכיב הנוכחי היא שנמוך לגרסה ראשית ישנה יותר. מבני האחסון (IndexedDB,
+/// localStorage, cookies) משתנים בין גרסאות ראשיות של Chromium, וגרסה ישנה שפוגשת מבנה חדש
+/// ממנה מוחקת אותו (Microsoft: "Downgrade can cause corruption ... User data loss").
+pub fn is_downgrade(recorded: Option<&str>, current: &str) -> bool {
+    match (recorded.and_then(major_version), major_version(current)) {
+        (Some(recorded), Some(current)) => current < recorded,
+        _ => false,
+    }
 }
 
 /// מצב הגרסה הניידת אחרי ההכנה
@@ -111,9 +136,45 @@ pub fn prepare() -> Result<Option<Portable>, Fatal> {
     Ok(Some(portable))
 }
 
-/// הגרסה של WebView2 המותקנת. בלי רכיב — שגיאה ברורה, במקום קריסה שקטה ביצירת החלון.
+/// רכיב התצוגה המצורף (גרסה ניידת מלאה), אם יש — ליד קובץ התוכנה, גם בלי תיקיית נתונים.
+/// מחזיר את התיקייה, אם קיימת. תיקייה פגומה (חילוץ חלקי) לא נופלת בשקט לרכיב המותקן:
+/// `webview2_version` תדווח עליה.
 #[cfg(windows)]
-pub fn webview2_version() -> Result<String, Fatal> {
+pub fn use_bundled_runtime() -> Option<PathBuf> {
+    let dir = std::env::current_exe().ok()?.parent()?.join(RUNTIME_DIR_NAME);
+    if !dir.is_dir() {
+        return None;
+    }
+    // Windows 10 ו-Fixed Version 120 ומעלה: תהליך התצוגה רץ ב-App Container וצריך הרשאת קריאה
+    // לתיקיית הרכיב (תיעוד WebView2 "Distribute your app": icacls ... /grant *S-1-15-2-2 ו-*S-1-15-2-1).
+    // בכונן FAT32/exFAT אין הרשאות בכלל והפקודה נכשלת בלי נזק. ב-Windows 11 אין צורך, ולא מזיק.
+    grant_app_container_access(&dir);
+    // כמו webviewInstallMode=fixedRuntime של Tauri: המשתנה חייב להיות מוגדר לפני יצירת ה-runtime
+    // SAFETY: עדיין לא רצים תהליכונים אחרים
+    unsafe { std::env::set_var("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", &dir) };
+    Some(dir)
+}
+
+#[cfg(windows)]
+fn grant_app_container_access(dir: &Path) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let icacls = std::env::var_os("SystemRoot")
+        .map(|root| PathBuf::from(root).join("System32").join("icacls.exe"))
+        .unwrap_or_else(|| PathBuf::from("icacls.exe"));
+    let _ = std::process::Command::new(icacls)
+        .arg(dir)
+        .args(["/grant", "*S-1-15-2-2:(OI)(CI)(RX)", "/grant", "*S-1-15-2-1:(OI)(CI)(RX)", "/Q"])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW)
+        .status();
+}
+
+/// הגרסה של WebView2 שתשמש (המצורפת, אם יש, או המותקנת). בלי רכיב — שגיאה ברורה,
+/// במקום קריסה שקטה ביצירת החלון.
+#[cfg(windows)]
+pub fn webview2_version(bundled: Option<&Path>) -> Result<String, Fatal> {
     use webview2_com::Microsoft::Web::WebView2::Win32::GetAvailableCoreWebView2BrowserVersionString;
     use windows_core::{PCWSTR, PWSTR};
     let mut version = PWSTR::null();
@@ -124,12 +185,53 @@ pub fn webview2_version() -> Result<String, Fatal> {
         Ok(()) => "לא נמצאה גרסה".to_string(),
         Err(error) => error.to_string(),
     };
-    let message = format!(
-        "רכיב התצוגה Microsoft Edge WebView2 אינו מותקן במחשב הזה, והתוכנה צריכה אותו כדי לפעול.\n\n\
-         אפשר להתקין את \"WebView2 Runtime\" מאתר Microsoft.\n\n\
-         פרטים: {details}"
-    );
+    let message = match bundled {
+        Some(dir) => format!(
+            "רכיב התצוגה שמצורף לתוכנה פגום או חסר:\n{}\n\n\
+             חלצו מחדש את כל קובץ ה-zip של הגרסה הניידת המלאה (בלי לדלג על קבצים), והעבירו את התיקייה \
+             OtzariaEditorData הקיימת אל התיקייה החדשה.\n\n\
+             פרטים: {details}",
+            dir.display()
+        ),
+        None => format!(
+            "רכיב התצוגה Microsoft Edge WebView2 אינו מותקן במחשב הזה, והתוכנה צריכה אותו כדי לפעול.\n\n\
+             אפשר:\n\
+             • להשתמש בגרסה הניידת המלאה (הקובץ שמסתיים ב-portable-full.zip), שכוללת את הרכיב ואינה צריכה התקנה;\n\
+             • או להתקין את \"WebView2 Runtime\" מאתר Microsoft.\n\n\
+             פרטים: {details}"
+        ),
+    };
     Err(Fatal { code: "webview2-missing", message })
+}
+
+/// מונע פתיחה של נתונים ניידים ברכיב ישן מזה שכבר פתח אותם (ראו `is_downgrade`), ורושם את
+/// הגרסה הנוכחית אם היא החדשה ביותר עד כה.
+#[cfg(windows)]
+pub fn guard_runtime_version(portable: &Portable, current: &str) -> Result<(), Fatal> {
+    let file = portable.data_dir.join(RUNTIME_VERSION_FILE);
+    let recorded = std::fs::read_to_string(&file).ok();
+    let recorded = recorded.as_deref().map(str::trim).filter(|value| !value.is_empty());
+    if is_downgrade(recorded, current) {
+        return Err(Fatal {
+            code: "webview2-downgrade",
+            message: format!(
+                "הנתונים בתיקייה הזו כבר נפתחו בגרסה חדשה יותר של רכיב התצוגה (WebView2) מזו שבמחשב הזה.\n\
+                 הגרסה שפתחה אותם: {recorded}\n\
+                 הגרסה במחשב הזה: {current}\n\n\
+                 גרסה ישנה יותר עלולה למחוק את העותקים המקומיים ואת הטיוטות שלא סונכרנו, ולכן התוכנה \
+                 לא תפתח אותם כאן.\n\n\
+                 מה עושים: פותחים את התוכנה שוב במחשב שבו היא עבדה ומסנכרנים את הטיוטות. לעבודה במחשבים \
+                 שונים מומלצת הגרסה הניידת המלאה (portable-full.zip), שכוללת רכיב תצוגה משלה ועובדת \
+                 באותה גרסה בכל מחשב.",
+                recorded = recorded.unwrap_or_default(),
+            ),
+        });
+    }
+    // רושמים רק גרסה ראשית חדשה יותר (או ראשונה) — שנמוך כבר נעצר למעלה
+    if recorded.and_then(major_version) != major_version(current) {
+        let _ = std::fs::write(&file, current.trim());
+    }
+    Ok(())
 }
 
 /// הודעת שגיאה מקומית (לפני שיש חלון). בבדיקה העצמית — לקובץ התוצאה, בלי חלון שחוסם את ה-CI.
@@ -207,6 +309,24 @@ mod tests {
         if cfg!(windows) {
             assert_eq!(a, instance_suffix(Path::new("e:\\otzaria\\otzariaeditordata")));
         }
+    }
+
+    #[test]
+    fn major_version_parses_webview2_versions() {
+        assert_eq!(major_version("159.0.4402.78"), Some(159));
+        assert_eq!(major_version("160.0.4450.0 beta"), Some(160));
+        assert_eq!(major_version(" 98.0.1108.50\n"), Some(98));
+        assert_eq!(major_version(""), None);
+        assert_eq!(major_version("garbage"), None);
+    }
+
+    #[test]
+    fn downgrade_is_only_an_older_major_version() {
+        assert!(is_downgrade(Some("160.0.1.2"), "159.0.4402.78"));
+        assert!(!is_downgrade(Some("159.0.4402.80"), "159.0.4402.78")); // אותה גרסה ראשית
+        assert!(!is_downgrade(Some("158.0.4370.61"), "159.0.4402.78")); // שדרוג — מותר
+        assert!(!is_downgrade(None, "159.0.4402.78")); // נתונים חדשים
+        assert!(!is_downgrade(Some("garbage"), "159.0.4402.78"));
     }
 
     #[test]

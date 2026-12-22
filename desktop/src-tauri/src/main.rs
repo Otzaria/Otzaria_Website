@@ -47,8 +47,14 @@ fn main() {
 
     let portable = portable::prepare().unwrap_or_else(|fatal| portable::report_fatal(&fatal, self_test.as_deref()));
     #[cfg(windows)]
-    if let Err(fatal) = portable::webview2_version() {
-        portable::report_fatal(&fatal, self_test.as_deref());
+    {
+        let bundled = portable::use_bundled_runtime();
+        let version = portable::webview2_version(bundled.as_deref()).unwrap_or_else(|fatal| portable::report_fatal(&fatal, self_test.as_deref()));
+        if let Some(portable) = &portable {
+            if let Err(fatal) = portable::guard_runtime_version(portable, &version) {
+                portable::report_fatal(&fatal, self_test.as_deref());
+            }
+        }
     }
     let mut context = tauri::generate_context!();
     if let Some(portable) = &portable {
