@@ -158,6 +158,22 @@ function CorrectionReport({ id }) {
     setContextLines((source?.context?.contextLines ?? 3) + 10)
   }
 
+  const hasProposal = targetLine !== null
+  const reporterTexts = (
+    <section className="grid gap-4 md:grid-cols-2">
+      <div className="glass rounded-xl p-4">
+        <h3 className="font-bold mb-2">הסבר המשתמש</h3>
+        <p className="whitespace-pre-wrap break-words">{report.errorDetails}</p>
+      </div>
+      <div className="glass rounded-xl p-4">
+        <h3 className="font-bold">הנוסח שראה המשתמש</h3>
+        <p className="text-xs text-on-surface/60 mb-2">צילום תצוגה מהתוכנה (אחרי עיבוד) — אינו המקור</p>
+        <p className="whitespace-pre-wrap break-words">{report.selectedText}</p>
+        {report.contextText && <p className="whitespace-pre-wrap break-words text-sm text-on-surface/60 mt-2">{report.contextText}</p>}
+      </div>
+    </section>
+  )
+
   return (
     <div className="space-y-4">
       {/* נשאר גלוי בגלילה, מתחת לכותרת האתר (sticky top-0, h-16) — כולל הודעת התוצאה/השגיאה של הפעולה האחרונה */}
@@ -198,20 +214,8 @@ function CorrectionReport({ id }) {
         </div>
       </header>
 
-      <section className="grid gap-4 md:grid-cols-2">
-        <div className="glass rounded-xl p-4">
-          <h3 className="font-bold mb-2">הסבר המשתמש</h3>
-          <p className="whitespace-pre-wrap break-words">{report.errorDetails}</p>
-        </div>
-        <div className="glass rounded-xl p-4">
-          <h3 className="font-bold">הנוסח שראה המשתמש</h3>
-          <p className="text-xs text-on-surface/60 mb-2">צילום תצוגה מהתוכנה (אחרי עיבוד) — אינו המקור</p>
-          <p className="whitespace-pre-wrap break-words">{report.selectedText}</p>
-          {report.contextText && <p className="whitespace-pre-wrap break-words text-sm text-on-surface/60 mt-2">{report.contextText}</p>}
-        </div>
-      </section>
-
-      <VerificationEvidence verification={report.verification} source={source} />
+      {/* ההבדל והפעולות קודם, כדי שדיווח פשוט ייסגר בלי גלילה; בדיווח בלי הצעה אין הבדל, וההסבר הוא העיקר. */}
+      {!hasProposal && reporterTexts}
 
       {rev && (
         <>
@@ -300,6 +304,8 @@ function CorrectionReport({ id }) {
       )}
 
       <ReportActions detail={detail} meId={session?.user?.id} busy={busy} run={run} probe={probe} sourcePick={sourcePick} />
+      {hasProposal && reporterTexts}
+      <VerificationEvidence verification={report.verification} source={source} />
       <HistoryPanel detail={detail} />
     </div>
   )
