@@ -102,11 +102,20 @@ describe('parseUnifiedDiff', () => {
   })
 
   test('פלט של unifiedDiff לקובץ חדש — כל השורות נוספו, ממוספרות מ-1', () => {
-    const { diff } = unifiedDiff('', 'a\nb')
+    const { diff } = unifiedDiff('', 'a\nb\n')
     const lines = parseUnifiedDiff(diff)
     expect(lines).toEqual([
       { type: 'add', text: 'a', oldNo: null, newNo: 1 },
       { type: 'add', text: 'b', oldNo: null, newNo: 2 },
+    ])
+  })
+
+  test('פלט של unifiedDiff לקובץ בלי ירידת שורה בסוף — ההערה מוצגת כהערה, לא כשורת תוכן', () => {
+    const lines = parseUnifiedDiff(unifiedDiff('', 'a\nb').diff)
+    expect(lines).toEqual([
+      { type: 'add', text: 'a', oldNo: null, newNo: 1 },
+      { type: 'add', text: 'b', oldNo: null, newNo: 2 },
+      { type: 'note', text: '\\ No newline at end of file', oldNo: null, newNo: null },
     ])
   })
 

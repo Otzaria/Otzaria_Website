@@ -129,7 +129,7 @@ export function unifiedDiff(before, after, { context = 3, maxLines = 400 } = {})
   for (let i = a.length - suf; i < Math.min(a.length, a.length - suf + context); i++) ops.push([' ', a[i]])
   const added = ops.filter((o) => o[0] === '+').length
   const removed = ops.filter((o) => o[0] === '-').length
-  const lines = collapseContext(ops, context)
+  const lines = expandNoEol(collapseContext(ops, context))
   // שורות שלא נכללו כלל לפני ההקשר הראשון / אחרי האחרון
   if (pre > context && lines[0] !== '…') lines.unshift('…')
   if (suf > context && lines[lines.length - 1] !== '…') lines.push('…')
@@ -137,9 +137,26 @@ export function unifiedDiff(before, after, { context = 3, maxLines = 400 } = {})
   return { diff: (truncated ? lines.slice(0, maxLines) : lines).join('\n'), added, removed, truncated }
 }
 
+/** סימון פנימי לשורה אחרונה בלי ירידת שורה (NUL לא מופיע בקובץ טקסט — קובץ עם NUL נחשב בינארי ונדחה) */
+const NO_EOL = '\u0000'
+const NO_EOL_NOTE = '\\ No newline at end of file'
+
+/**
+ * שורות הקובץ. ה-"\n" שבסוף הקובץ מסיים את השורה האחרונה ואינו שורה ריקה נוספת; שורה אחרונה בלי "\n"
+ * מסומנת, כך ש-"a" מול "a\n" נראים שונים (כמו ב-git) ושינוי של ירידת השורה בלבד לא נעלם מה-diff.
+ */
 function splitLines(s) {
   const t = String(s ?? '').replace(/\r\n/g, '\n')
-  return t === '' ? [] : t.split('\n')
+  if (t === '') return []
+  const lines = t.split('\n')
+  if (lines[lines.length - 1] === '') lines.pop()
+  else lines[lines.length - 1] += NO_EOL
+  return lines
+}
+
+/** שורת פלט עם סימון "בלי ירידת שורה" → השורה עצמה ואחריה הערה בסגנון git */
+function expandNoEol(lines) {
+  return lines.flatMap((l) => (l.endsWith(NO_EOL) ? [l.slice(0, -1), NO_EOL_NOTE] : [l]))
 }
 
 function lcsOps(a, b) {

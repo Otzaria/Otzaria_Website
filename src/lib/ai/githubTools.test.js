@@ -866,8 +866,7 @@ describe('prepareWriteAction: github_commit_changes', () => {
         headSha: mainHead,
         isDefaultBranch: false,
         message: 'Fix the readme',
-        // unifiedDiff (githubEdits.js) רואה ב-"\n" שבסוף הקובץ שורה ריקה נוספת — מכאן שורת ההקשר הריקה האחרונה
-        files: [{ path: 'README.md', action: 'update', added: 1, removed: 1, diff: ' line1\n-line2\n+LINE-2\n line3\n ', truncated: false }],
+        files: [{ path: 'README.md', action: 'update', added: 1, removed: 1, diff: ' line1\n-line2\n+LINE-2\n line3', truncated: false }],
       },
     })
     expect(fake.writes()).toEqual([])
@@ -914,11 +913,11 @@ describe('prepareWriteAction: github_commit_changes', () => {
       SETTINGS
     )
     expect(r.ok).toBe(true)
-    // ידוע (githubEdits.js, unifiedDiff): ה-"\n" שבסוף הקובץ נספר כשורה ריקה — ביצירה/מחיקה המונה גבוה ב-1
+    // ה-"\n" שבסוף הקובץ אינו שורה נוספת: המונים = מספר השורות בפועל
     expect(r.preview.files).toEqual([
-      { path: 'new/file.txt', action: 'create', added: 3, removed: 0, diff: '+a\n+b\n+', truncated: false },
-      { path: 'src/a.js', action: 'update', added: 1, removed: 1, diff: ' const a = 1\n-const b = 2\n+const b = 3\n ', truncated: false },
-      { path: 'src/dup.txt', action: 'delete', added: 0, removed: 4, diff: '-x\n-y\n-x\n-', truncated: false },
+      { path: 'new/file.txt', action: 'create', added: 2, removed: 0, diff: '+a\n+b', truncated: false },
+      { path: 'src/a.js', action: 'update', added: 1, removed: 1, diff: ' const a = 1\n-const b = 2\n+const b = 3', truncated: false },
+      { path: 'src/dup.txt', action: 'delete', added: 0, removed: 3, diff: '-x\n-y\n-x', truncated: false },
       { path: 'img/logo.png', action: 'delete', added: 0, removed: 0, diff: '', truncated: false },
     ])
     // אין שדה after (התוכן החדש) בתצוגה

@@ -49,8 +49,8 @@ test('applyEdits: החלפה מדויקת, פעם אחת בדיוק, ברצף; C
 })
 
 test('unifiedDiff: הוספה והסרה עם הקשר, וקיצור הקשר רחוק', () => {
-  const before = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'].join('\n')
-  const after = ['1', '2', '3', '4', 'חמש', '6', '7', '8', '9', '10', '11'].join('\n')
+  const before = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'].join('\n') + '\n'
+  const after = ['1', '2', '3', '4', 'חמש', '6', '7', '8', '9', '10', '11'].join('\n') + '\n'
   const d = unifiedDiff(before, after, { context: 1 })
   assert.equal(d.added, 2)
   assert.equal(d.removed, 1)
@@ -58,10 +58,25 @@ test('unifiedDiff: הוספה והסרה עם הקשר, וקיצור הקשר ר
   assert.equal(d.truncated, false)
 })
 
+test('unifiedDiff: קובץ בלי ירידת שורה בסוף — הערה בסגנון git, ושינוי של ירידת השורה בלבד נראה', () => {
+  const note = '\\ No newline at end of file'
+  assert.deepEqual(unifiedDiff('', 'a\nb'), { diff: `+a\n+b\n${note}`, added: 2, removed: 0, truncated: false })
+  // הוספת ירידת שורה בלבד: השורה האחרונה "משתנה", כמו ב-git
+  assert.deepEqual(unifiedDiff('a\nb', 'a\nb\n'), { diff: ` a\n-b\n${note}\n+b`, added: 1, removed: 1, truncated: false })
+  assert.deepEqual(unifiedDiff('a\nb\n', 'a\nb'), { diff: ` a\n-b\n+b\n${note}`, added: 1, removed: 1, truncated: false })
+  // שינוי באמצע קובץ בלי ירידת שורה — השורה האחרונה (בלי שינוי) מוצגת כהקשר עם ההערה
+  assert.equal(unifiedDiff('a\nb\nc', 'a\nB\nc').diff, ` a\n-b\n+B\n c\n${note}`)
+  // הסימון הפנימי לא דולף לפלט
+  assert.ok(!unifiedDiff('x', 'y').diff.includes('\u0000'))
+})
+
 test('unifiedDiff: קובץ חדש, קובץ שנמחק, וחיתוך', () => {
-  assert.deepEqual(unifiedDiff('', 'a\nb'), { diff: '+a\n+b', added: 2, removed: 0, truncated: false })
-  assert.equal(unifiedDiff('a\nb', '').removed, 2)
-  const big = unifiedDiff('', Array.from({ length: 50 }, (_, i) => String(i)).join('\n'), { maxLines: 10 })
+  // ה-"\n" שבסוף הקובץ אינו שורה ריקה נוספת
+  assert.deepEqual(unifiedDiff('', 'a\nb\n'), { diff: '+a\n+b', added: 2, removed: 0, truncated: false })
+  assert.deepEqual(unifiedDiff('a\nb\n', ''), { diff: '-a\n-b', added: 0, removed: 2, truncated: false })
+  assert.deepEqual(unifiedDiff('a\n\n', ''), { diff: '-a\n-', added: 0, removed: 2, truncated: false })
+  assert.equal(unifiedDiff('a\nb\n', 'a\nB\n').diff, ' a\n-b\n+B')
+  const big = unifiedDiff('', Array.from({ length: 50 }, (_, i) => String(i)).join('\n') + '\n', { maxLines: 10 })
   assert.equal(big.truncated, true)
   assert.equal(big.diff.split('\n').length, 10)
 })
