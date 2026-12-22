@@ -64,6 +64,16 @@ function unlinkAttachments(messageId) {
   return AiAttachment.updateMany({ messageId }, { $set: { messageId: null, conversationId: null } })
 }
 
+/**
+ * כישלון לפני תחילת הריצה: אם הודעת המשתמש לא נשמרה — הקבצים ששויכו אליה משתחררים (אחרת הם מצביעים על
+ * הודעה שאינה קיימת, וכל שליחה חוזרת שלהם נדחית). אם ההודעה כן נשמרה (גם כשצעד מאוחר יותר נכשל, ואפילו
+ * בתוך appendMessage אחרי היצירה) — הקבצים נשארים משויכים אליה. נבדק מול ה-DB, לא לפי מה שהספקנו לראות.
+ */
+async function releaseUnsavedAttachments(messageId) {
+  if (await AiMessage.exists({ _id: messageId })) return
+  await unlinkAttachments(messageId)
+}
+
 export async function POST(request, { params }) {
   const auth = await requireAiAccess()
   if (!auth.ok) return auth.response
@@ -113,19 +123,16 @@ export async function POST(request, { params }) {
     const lock = await acquireRun(id, user)
     if (!lock.ok) return aiJson(busyBody(lock.holder), 409)
     const runId = lock.runId
+    const messageId = new mongoose.Types.ObjectId()
     let started = false
     try {
-      const messageId = new mongoose.Types.ObjectId()
-      // שיוך הקבצים קודם (אטומי: רק קבצים של השולח שעוד לא שויכו), כדי שכישלון כאן לא ישאיר תופעות לוואי
+      // שיוך הקבצים קודם (אטומי: רק קבצים של השולח שעוד לא שויכו); כל כישלון עד שמירת ההודעה משחרר אותם
       if (attachments.length) {
         const claim = await AiAttachment.updateMany(
           { _id: { $in: body.attachments }, uploadedBy: user.id, messageId: null },
           { $set: { messageId, conversationId: id } }
         )
-        if (claim.modifiedCount !== attachments.length) {
-          await unlinkAttachments(messageId)
-          throw new SendError(400, { error: ATTACHMENTS_INVALID })
-        }
+        if (claim.modifiedCount !== attachments.length) throw new SendError(400, { error: ATTACHMENTS_INVALID })
       }
 
       // פעולות שממתינות לאישור בתשובה האחרונה — נדחות אוטומטית (השולח בחר לכתוב במקום לאשר)
@@ -155,7 +162,6 @@ export async function POST(request, { params }) {
           })
           userMessage = doc.toObject()
         } catch (err) {
-          if (attachments.length) await unlinkAttachments(messageId).catch(() => {})
           if (isDuplicateKey(err)) throw new SendError(409, { error: DUPLICATE, code: 'duplicate' })
           throw err
         }
@@ -182,7 +188,10 @@ export async function POST(request, { params }) {
       runAgentTurn({ conversationId: id, runId, user, modelId: body.model }).catch((err) => console.error('[ai] runAgentTurn crashed:', err?.message || err))
       return new Response(stream.stream, { headers: SSE_HEADERS })
     } catch (err) {
-      if (!started) await releaseRun(id, runId).catch(() => {})
+      if (!started) {
+        if (attachments.length) await releaseUnsavedAttachments(messageId).catch(() => {})
+        await releaseRun(id, runId).catch(() => {})
+      }
       if (err instanceof SendError) return aiJson(err.body, err.status)
       throw err
     }

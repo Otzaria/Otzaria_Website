@@ -3,7 +3,18 @@
 // הסוכן עצמו (agent.js) מוחלף בריצה מדומה שמפרסמת אירועים ומשחררת את הנעילה, כמו המקור.
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest'
 
-const { accessMock, agentMock } = vi.hoisted(() => ({ accessMock: vi.fn(), agentMock: vi.fn() }))
+const { accessMock, agentMock, closeMock, logMock } = vi.hoisted(() => ({ accessMock: vi.fn(), agentMock: vi.fn(), closeMock: vi.fn(), logMock: vi.fn() }))
+// השירותים האמיתיים, עטופים כדי שטסט יוכל להכשיל קריאה אחת (mockRejectedValueOnce)
+vi.mock('@/lib/ai/approvalService', async (importOriginal) => {
+  const orig = await importOriginal()
+  closeMock.mockImplementation(orig.closeAwaitingApproval)
+  return { ...orig, closeAwaitingApproval: closeMock }
+})
+vi.mock('@/lib/ai/audit', async (importOriginal) => {
+  const orig = await importOriginal()
+  logMock.mockImplementation(orig.logAiAction)
+  return { ...orig, logAiAction: logMock }
+})
 vi.mock('@/lib/db', () => ({ default: vi.fn().mockResolvedValue(undefined) }))
 vi.mock('next-auth', () => ({ getServerSession: vi.fn() }))
 vi.mock('@/app/api/auth/[...nextauth]/route', () => ({ authOptions: {} }))
@@ -181,6 +192,68 @@ describe('POST /api/ai/conversations/[id]/messages', () => {
     expect(String(linked.messageId)).toBe(userMessage.id)
     // אותו קובץ שוב — כבר שויך
     expect((await send(c._id, { text: 'x', attachments: [String(mine._id)], clientRequestId: 'f3' })).status).toBe(400)
+  })
+
+  const newTextAttachment = (filename = 'a.txt') =>
+    AiAttachment.create({ uploadedBy: USER.id, filename, contentType: 'text/plain', kind: 'text', size: 3, gridfsId: new mongoose.Types.ObjectId(), extractedText: 'abc' })
+
+  /** שיחה שהתשובה האחרונה בה ממתינה לאישור (כך שהשליחה עוברת דרך closeAwaitingApproval) */
+  async function conversationAwaitingApproval() {
+    const c = await newConversation({ nextSeq: 2, messageCount: 2 })
+    await AiMessage.create({ conversationId: c._id, seq: 0, kind: 'user', text: 'תקן', userId: USER.id, userName: USER.name })
+    await AiMessage.create({
+      conversationId: c._id,
+      seq: 1,
+      kind: 'assistant',
+      status: 'awaiting_approval',
+      content: [{ type: 'tool_use', id: 'toolu_w', name: 'github_commit_changes', input: {} }],
+      actions: [{ toolUseId: 'toolu_w', name: 'github_commit_changes', input: {}, preview: { repo: 'r' }, status: 'pending' }],
+    })
+    return c
+  }
+
+  it('כישלון אחרי שיוך הקבצים ולפני שמירת ההודעה: השיוך מבוטל (בלי מחיקה), הנעילה משתחררת ושליחה חוזרת מצליחה', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const c = await conversationAwaitingApproval()
+      const att = await newTextAttachment()
+      closeMock.mockRejectedValueOnce(new Error('db write failed'))
+      const res = await send(c._id, { text: 'עם קובץ', attachments: [String(att._id)], clientRequestId: 'fail-1' })
+      expect(res.status).toBe(500)
+      expect(agentMock).not.toHaveBeenCalled()
+      expect(await AiMessage.countDocuments({ conversationId: c._id, kind: 'user' })).toBe(1)
+      const unlinked = await AiAttachment.findById(att._id).lean()
+      expect(unlinked).toMatchObject({ messageId: null, conversationId: null })
+      expect((await AiConversation.findById(c._id).lean()).activeRun).toBeNull()
+
+      // אותו קובץ נשלח שוב — עובר ומשויך להודעה החדשה
+      const events = await readEvents(await send(c._id, { text: 'עם קובץ', attachments: [String(att._id)], clientRequestId: 'fail-2' }))
+      expect(events[0][0]).toBe('accepted')
+      const userMessage = events[0][1].userMessage
+      expect(String((await AiAttachment.findById(att._id).lean()).messageId)).toBe(userMessage.id)
+    } finally {
+      errorSpy.mockRestore()
+    }
+  })
+
+  it('כישלון אחרי שמירת ההודעה (רישום ביומן): הקבצים נשארים משויכים להודעה שנשמרה', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const c = await newConversation()
+      const att = await newTextAttachment()
+      logMock.mockRejectedValueOnce(new Error('audit failed'))
+      const res = await send(c._id, { text: 'עם קובץ', attachments: [String(att._id)], clientRequestId: 'log-1' })
+      expect(res.status).toBe(500)
+      expect(agentMock).not.toHaveBeenCalled()
+      const saved = await AiMessage.findOne({ conversationId: c._id, kind: 'user' }).lean()
+      expect(saved.attachments.map(String)).toEqual([String(att._id)])
+      const linked = await AiAttachment.findById(att._id).lean()
+      expect(String(linked.messageId)).toBe(String(saved._id))
+      expect(String(linked.conversationId)).toBe(String(c._id))
+      expect((await AiConversation.findById(c._id).lean()).activeRun).toBeNull()
+    } finally {
+      errorSpy.mockRestore()
+    }
   })
 
   it('retry: בלי הודעת משתמש חדשה; בשיחה בלי הודעות → 400', async () => {
