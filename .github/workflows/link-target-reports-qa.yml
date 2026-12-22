@@ -64,7 +64,7 @@ jobs:
           set -euo pipefail
           npx vitest run src/lib/errorReportLogic.test.js \
             2>&1 | tee build/link-target-qa/email.log
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: link-target-reports-qa-${{ github.run_id }}-${{ github.run_attempt }}
