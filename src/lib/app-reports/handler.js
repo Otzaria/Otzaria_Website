@@ -21,6 +21,7 @@ export function createAppReportAdmission({
   maxInflightBytes = MAX_BODY_BYTES,
   minReservationBytes = APP_REPORT_MIN_RESERVATION_BYTES,
   maxConcurrent = APP_REPORT_MAX_CONCURRENT,
+  maxBodyBytes = MAX_BODY_BYTES,
 } = {}) {
   let inflightBytes = 0;
   let active = 0;
@@ -28,8 +29,8 @@ export function createAppReportAdmission({
     acquire(request) {
       const header = request.headers.get('content-length');
       const parsed = header !== null && /^\d+$/.test(header) ? Number(header) : NaN;
-      if (Number.isFinite(parsed) && parsed > MAX_BODY_BYTES) return { tooLarge: true };
-      const estimated = Number.isFinite(parsed) ? parsed : MAX_BODY_BYTES;
+      if (Number.isFinite(parsed) && parsed > maxBodyBytes) return { tooLarge: true };
+      const estimated = Number.isFinite(parsed) ? parsed : maxBodyBytes;
       const reservation = Math.max(minReservationBytes, estimated);
       if (active >= maxConcurrent || inflightBytes + reservation > maxInflightBytes) return null;
       active += 1;
