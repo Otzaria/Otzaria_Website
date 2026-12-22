@@ -57,7 +57,7 @@ export function createAiChatStore({
   const me = String(viewerName || '').trim() || 'משתמש'
   /** @type {Map<string, ThreadView>} */
   const threads = new Map()
-  let list = { items: [], nextCursor: null, q: '', loading: false, loadingMore: false, error: null, loaded: false }
+  let list = { items: [], nextCursor: null, q: '', loading: false, loadingMore: false, error: null, loaded: false, fetchedAt: 0 }
   let listRequest = 0
   const listeners = new Set()
   /** זרמי הצופים: id → { count, es, timer, attempt } */
@@ -85,7 +85,8 @@ export function createAiChatStore({
   }
 
   function setList(patch) {
-    list = { ...list, ...patch }
+    // fetchedAt — "עכשיו" של הקיבוץ לתקופות (היום / אתמול…), מתעדכן עם כל שינוי ברשימה
+    list = { ...list, ...patch, ...('items' in patch ? { fetchedAt: Date.now() } : {}) }
     emit()
   }
 
