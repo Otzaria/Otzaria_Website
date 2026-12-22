@@ -6,8 +6,36 @@ pub const DEFAULT_ORIGIN: &str = "https://otzaria.org";
 pub const WORKSPACE_PATH: &str = "/library/books/offline-workspace";
 
 /// מארחים של התחברות עם Google: ההתחברות חייבת לקרות בתוך חלון האפליקציה, כדי שה-cookie
-/// יישמר באחסון של האפליקציה (ולא בדפדפן החיצוני).
-const AUTH_HOSTS: [&str; 2] = ["accounts.google.com", "accounts.youtube.com"];
+/// יישמר באחסון של האפליקציה (ולא בדפדפן החיצוני). מלבד accounts.youtube.com, כל המארחים הם
+/// accounts.google.<דומיין> — ראו GOOGLE_DOMAINS.
+const YOUTUBE_AUTH_HOST: &str = "accounts.youtube.com";
+
+/// הדומיינים של Google (google.<כאן>), מהרשימה הרשמית https://www.google.com/supported_domains
+/// (נלקחה ב-2026-12-22). אחרי הסיסמה Google עוברת ב-/accounts/SetSID גם בדומיין של המדינה
+/// (בישראל accounts.google.co.il), כדי לחבר את המשתמש גם שם. כשהמארח הזה לא היה ברשימה, הניווט
+/// נפתח בדפדפן החיצוני (שם הוא הסתיים ב-400, כי ההתחברות לא התחילה שם) והחלון נשאר תקוע בדף
+/// הסיסמה. רשימה סגורה ולא "accounts.google.*", כי accounts.google.evil.com אינו של Google.
+const GOOGLE_DOMAINS: &[&str] = &[
+    "com", "ad", "ae", "com.af", "com.ag", "al", "am", "co.ao", "com.ar", "as", "at", "com.au", "az", "ba",
+    "com.bd", "be", "bf", "bg", "com.bh", "bi", "bj", "com.bn", "com.bo", "com.br", "bs", "bt", "co.bw", "by",
+    "com.bz", "ca", "cd", "cf", "cg", "ch", "ci", "co.ck", "cl", "cm", "cn", "com.co", "co.cr", "com.cu", "cv",
+    "com.cy", "cz", "de", "dj", "dk", "dm", "com.do", "dz", "com.ec", "ee", "com.eg", "es", "com.et", "fi",
+    "com.fj", "fm", "fr", "ga", "ge", "gg", "com.gh", "com.gi", "gl", "gm", "gr", "com.gt", "gy", "com.hk", "hn",
+    "hr", "ht", "hu", "co.id", "ie", "co.il", "im", "co.in", "iq", "is", "it", "je", "com.jm", "jo", "co.jp",
+    "co.ke", "com.kh", "ki", "kg", "co.kr", "com.kw", "kz", "la", "com.lb", "li", "lk", "co.ls", "lt", "lu",
+    "lv", "com.ly", "co.ma", "md", "me", "mg", "mk", "ml", "com.mm", "mn", "com.mt", "mu", "mv", "mw", "com.mx",
+    "com.my", "co.mz", "com.na", "com.ng", "com.ni", "ne", "nl", "no", "com.np", "nr", "nu", "co.nz", "com.om",
+    "com.pa", "com.pe", "com.pg", "com.ph", "com.pk", "pl", "pn", "com.pr", "ps", "pt", "com.py", "com.qa", "ro",
+    "ru", "rw", "com.sa", "com.sb", "sc", "se", "com.sg", "sh", "si", "sk", "com.sl", "sn", "so", "sm", "sr",
+    "st", "com.sv", "td", "tg", "co.th", "com.tj", "tl", "tm", "tn", "to", "com.tr", "tt", "com.tw", "co.tz",
+    "com.ua", "co.ug", "co.uk", "com.uy", "co.uz", "com.vc", "co.ve", "co.vi", "com.vn", "vu", "ws", "rs",
+    "co.za", "co.zm", "co.zw", "cat",
+];
+
+/// מארח של זרימת ההתחברות של Google (ראו GOOGLE_DOMAINS)
+fn is_google_auth_host(host: &str) -> bool {
+    host == YOUTUBE_AUTH_HOST || host.strip_prefix("accounts.google.").is_some_and(|domain| GOOGLE_DOMAINS.contains(&domain))
+}
 
 /// כתובת "מלכודת" לבדיקה העצמית ב-CI: הדף מנווט אליה עם התוצאה, והאפליקציה עוצרת את הניווט.
 pub const SELF_TEST_HOST: &str = "otzaria-self-test.invalid";
@@ -72,7 +100,7 @@ pub fn classify_url(raw: &str, origin: &str) -> UrlKind {
     if is_local_app_url(&url) {
         return UrlKind::Local;
     }
-    if url.scheme() == "https" && url.port().is_none() && url.host_str().is_some_and(|host| AUTH_HOSTS.contains(&host)) {
+    if url.scheme() == "https" && url.port().is_none() && url.host_str().is_some_and(is_google_auth_host) {
         return UrlKind::App;
     }
     if web || url.scheme() == "mailto" {
@@ -151,6 +179,28 @@ mod tests {
         assert_eq!(classify_url("https://otzaria.org/library/books/x/3", ORIGIN), UrlKind::App);
         assert_eq!(classify_url("https://accounts.google.com/o/oauth2/v2/auth?x=1", ORIGIN), UrlKind::App);
         assert_eq!(classify_url("https://accounts.youtube.com/accounts/SetSID", ORIGIN), UrlKind::App);
+    }
+
+    #[test]
+    fn classify_keeps_google_login_in_every_country_domain_in_the_app() {
+        // השלב שבו ההתחברות עם Google נפתחה בדפדפן ונתקעה
+        assert_eq!(classify_url("https://accounts.google.co.il/accounts/SetSID?ssdc=1&sidt=x", ORIGIN), UrlKind::App);
+        for domain in GOOGLE_DOMAINS {
+            let url = format!("https://accounts.google.{domain}/accounts/SetSID");
+            assert_eq!(classify_url(&url, ORIGIN), UrlKind::App, "{url}");
+        }
+        assert!(GOOGLE_DOMAINS.len() > 150 && GOOGLE_DOMAINS.contains(&"com") && GOOGLE_DOMAINS.contains(&"co.il"));
+    }
+
+    #[test]
+    fn classify_does_not_trust_lookalike_google_hosts() {
+        assert_eq!(classify_url("https://accounts.google.evil/", ORIGIN), UrlKind::External);
+        assert_eq!(classify_url("https://accounts.google.co.il.evil.com/", ORIGIN), UrlKind::External);
+        assert_eq!(classify_url("https://accounts.google.com.evil.com/", ORIGIN), UrlKind::External);
+        assert_eq!(classify_url("https://evilaccounts.google.com/", ORIGIN), UrlKind::External);
+        assert_eq!(classify_url("https://www.google.co.il/", ORIGIN), UrlKind::External);
+        assert_eq!(classify_url("http://accounts.google.co.il/", ORIGIN), UrlKind::External);
+        assert_eq!(classify_url("https://accounts.google.co.il:8443/", ORIGIN), UrlKind::External);
     }
 
     #[test]
