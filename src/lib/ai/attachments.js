@@ -114,7 +114,7 @@ export function extractDocxText(buffer) {
   const xml = strFromU8(xmlBytes)
   // מעבר אחד לפי סדר המסמך: רצי טקסט (<w:t>), טאב, שבירת שורה וסוף פסקה. כל השאר (עיצוב) — מתעלמים.
   // <w:t> בלבד — לא <w:tbl>/<w:tc> (אחרי "w:t" חייב רווח או ">")
-  const token = /<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<w:tab\b[^>]*\/>|<w:(?:br|cr)\b[^>]*\/>|<\/w:p>/g
+  const token = /<w:t(?=[\s>])[^>]*>([^<]*)<\/w:t>|<w:tab\b[^>]*\/>|<w:(?:br|cr)\b[^>]*\/>|<\/w:p>/g
   let out = ''
   for (const m of xml.matchAll(token)) {
     if (m[1] !== undefined) out += decodeXmlEntities(m[1])

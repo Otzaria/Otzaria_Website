@@ -29,7 +29,9 @@ export function messagesToCopy(messages, messageId, { inclusive = true } = {}) {
 
 /** כותרת להסתעפות: "הסתעפות: <כותרת המקור>" (בלי כפילות קידומת) */
 export function forkTitle(sourceTitle) {
-  const base = String(sourceTitle || 'שיחה').replace(/^(הסתעפות:\s*)+/, '').trim() || 'שיחה'
+  let base = String(sourceTitle || '').trim()
+  while (base.startsWith('הסתעפות:')) base = base.slice('הסתעפות:'.length).trim()
+  base = base || 'שיחה'
   return `הסתעפות: ${base}`.slice(0, 200)
 }
 
