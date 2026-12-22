@@ -611,6 +611,43 @@ describe('runReadTool', () => {
     expect((await tools.runReadTool('github_read_file', { repo: 'old', path: 'a.txt' }, SETTINGS)).isError).toBe(false)
   })
 
+  it('מעבר תיקיות (..) בנתיב של כלי קריאה — נדחה לפני כל בקשה (אחרת URL מנרמל אותו למאגר פרטי לא מורשה)', async () => {
+    for (const [name, input] of [
+      ['github_read_file', { repo: 'pub', path: '../../priv-no/contents/secret.txt' }],
+      ['github_read_file', { repo: 'pub', path: 'src/../../../priv-no/contents/secret.txt' }],
+      ['github_read_file', { repo: 'pub', path: './README.md' }],
+      ['github_read_file', { repo: 'pub', path: '.git/config' }],
+      ['github_read_file', { repo: 'pub', path: '' }],
+      ['github_get_tree', { repo: 'pub', path: '../../priv-no/contents/dir', recursive: false }],
+      ['github_get_tree', { repo: 'pub', path: '..', recursive: true }],
+      ['github_list_commits', { repo: 'pub', path: '../x' }],
+    ]) {
+      const r = await tools.runReadTool(name, input, SETTINGS)
+      expect(r, JSON.stringify(input)).toEqual({ isError: true, content: `Invalid path "${input.path}" — use a path relative to the repository root, without "." or ".." segments` })
+    }
+    expect(fake.calls).toHaveLength(0)
+  })
+
+  it('מעבר תיקיות שעוקף את בדיקת הכלי (ref ב-get_tree, %2e%2e) — נחסם גם ב-gh() ואף פעם לא מגיע למאגר אחר', async () => {
+    for (const [name, input] of [
+      ['github_get_tree', { repo: 'pub', ref: '..', recursive: true }],
+      ['github_read_file', { repo: 'pub', path: '%2e%2e/%2e%2e/priv-no/contents/secret.txt' }],
+    ]) {
+      const r = await tools.runReadTool(name, input, SETTINGS)
+      expect(r.isError, JSON.stringify(input)).toBe(true)
+      expect(r.content).not.toContain('TOP-SECRET')
+    }
+    expect(fake.callsTo('priv-no')).toHaveLength(0)
+    expect(fake.calls.filter((c) => c.segs.includes('..'))).toHaveLength(0)
+  })
+
+  it('נתיב עם "/" בקצוות — מנורמל', async () => {
+    expect((await tools.runReadTool('github_read_file', { repo: 'pub', path: '/README.md' }, SETTINGS)).content).toBe('pub/README.md@main — lines 1-4 of 4\nline1\nline2\nline3\n')
+    fake.route('GET', 'repos/Otzaria/pub/commits', [])
+    await tools.runReadTool('github_list_commits', { repo: 'pub', path: '/' }, SETTINGS)
+    expect(fake.calls.at(-1).query).toEqual({ sha: 'main', per_page: '20' })
+  })
+
   it('github_get_tree: רקורסיבי עם גדלים וסינון לפי תיקייה; לא רקורסיבי דרך contents', async () => {
     const all = await tools.runReadTool('github_get_tree', { repo: 'pub' }, SETTINGS)
     expect(all.content.split('\n')[0]).toBe('pub@main')

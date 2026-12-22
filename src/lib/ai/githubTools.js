@@ -7,7 +7,7 @@
  */
 import { z } from 'zod'
 import { gh, GithubError, listOrgRepos, accessibleRepos, resolveRepo, repoPath, encodePath } from './githubApi.js'
-import { validateChanges, applyEdits, unifiedDiff, isSafeBranchName, AI_TRAILER, GITHUB_ORG } from './githubEdits.js'
+import { validateChanges, applyEdits, unifiedDiff, isSafeBranchName, isSafeRepoPath, AI_TRAILER, GITHUB_ORG } from './githubEdits.js'
 
 const MAX_FILE_CHARS = 200_000
 const MAX_TREE_ENTRIES = 600
@@ -136,6 +136,17 @@ async function readFileText(repoName, path, refName) {
   return { text: decodeContent(blob), sha: meta.sha, size: meta.size }
 }
 
+/**
+ * נתיב מהמודל בכלי קריאה, אחרי הסרת "/" בקצוות. "" (שורש המאגר) — רק כש-allowRoot.
+ * נתיב עם ".." / "." / .git — שגיאה: מעבר תיקיות בכתובת ה-API מגיע למאגר אחר (גם פרטי ולא מורשה).
+ */
+function readPath(input, { allowRoot = false } = {}) {
+  const p = String(input ?? '').replace(/^\/+|\/+$/g, '')
+  if (!p && allowRoot) return ''
+  if (!isSafeRepoPath(p)) throw new GithubError(`Invalid path "${input}" — use a path relative to the repository root, without "." or ".." segments`, 400)
+  return p
+}
+
 const READ_TOOLS = {
   async github_list_repos({ query }, settings) {
     const repos = await accessibleRepos(settings)
@@ -148,9 +159,9 @@ const READ_TOOLS = {
   },
 
   async github_get_tree({ repo: repoName, path = '', ref: refName, recursive = true }, settings) {
+    const prefix = readPath(path, { allowRoot: true })
     const r = await resolveRepo(repoName, settings)
     const branch = refName || r.defaultBranch
-    const prefix = path.replace(/^\/+|\/+$/g, '')
     if (!recursive) {
       const items = await gh(`${repoPath(r.name)}/contents/${encodePath(prefix)}?ref=${encodeURIComponent(branch)}`)
       if (!Array.isArray(items)) return `"${prefix}" is a file.`
@@ -164,7 +175,8 @@ const READ_TOOLS = {
     return `${r.name}@${branch}\n${lines.join('\n') || '(no entries)'}`
   },
 
-  async github_read_file({ repo: repoName, path, ref: refName, start_line, end_line }, settings) {
+  async github_read_file({ repo: repoName, path: rawPath, ref: refName, start_line, end_line }, settings) {
+    const path = readPath(rawPath)
     const r = await resolveRepo(repoName, settings)
     const { text, size } = await readFileText(r.name, path, refName || r.defaultBranch)
     if (text == null) return `${path} is a binary file (${size} bytes) and cannot be shown as text.`
@@ -243,7 +255,8 @@ const READ_TOOLS = {
     return `default: ${r.defaultBranch}\n${(branches || []).map((b) => `${b.name}${b.protected ? ' (protected)' : ''}`).join('\n')}`
   },
 
-  async github_list_commits({ repo: repoName, ref: refName, path }, settings) {
+  async github_list_commits({ repo: repoName, ref: refName, path: rawPath }, settings) {
+    const path = readPath(rawPath, { allowRoot: true })
     const r = await resolveRepo(repoName, settings)
     const q = new URLSearchParams({ sha: refName || r.defaultBranch, per_page: '20' })
     if (path) q.set('path', path)
