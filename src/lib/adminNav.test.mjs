@@ -50,6 +50,8 @@ const PREVIOUS_TABS = {
   'app-reports': ['/library/admin/app-reports', ['admin', 'developer']],
   'search-feedback': ['/library/admin/search-feedback', ['admin', 'model_trainer']],
   'private-sources': ['/library/admin/private-sources', ['admin']],
+  ai: ['/library/ai', ['admin', 'developer']],
+  'ai-admin': ['/library/admin/ai', ['admin']],
 }
 
 // מילון השמות של הניהול, טבלה 2 ("הסרגל"): id → [קבוצה, היום, חדש]. העמודה "חדש" היא מקור
@@ -82,6 +84,8 @@ const NAME_DICTIONARY = {
   reminders: ['אנשים', 'תזכורות', 'תזכורות'],
   'app-reports': ['מערכת', 'דיווחי תוכנה', 'דיווחי תקלות'],
   'private-sources': ['מערכת', 'מקורות ספרים פרטיים', 'מקורות פרטיים'],
+  ai: ['מערכת', 'Otzaria AI', 'Otzaria AI'],
+  'ai-admin': ['מערכת', 'ניהול AI', 'ניהול AI'],
 }
 
 const ROLES = ['admin', 'admin_books', 'admin_plugins', 'admin_books_only', 'admin_ocr', 'model_trainer', 'developer']
@@ -147,7 +151,7 @@ test('מנהל כללי: הסדר והקבוצות', () => {
   assert.deepEqual(groups[2].items.map((i) => i.label), ['עמודים לאימון', 'תמלול שורות', 'תיוג מבנה', 'הגהה', 'משוב חיפוש'])
   assert.deepEqual(groups[3].items.map((i) => i.label), ['לאישור', 'בחנות', 'סידור החנות', 'תוספי שירות'])
   assert.deepEqual(groups[4].items.map((i) => i.label), ['משתמשים', 'הודעות', 'תזכורות'])
-  assert.deepEqual(groups[5].items.map((i) => i.label), ['דיווחי תקלות', 'מקורות פרטיים'])
+  assert.deepEqual(groups[5].items.map((i) => i.label), ['דיווחי תקלות', 'מקורות פרטיים', 'Otzaria AI', 'ניהול AI'])
 })
 
 test('קבוצה שנשאר בה פריט אחד מוצגת בלי כותרת', () => {
@@ -166,7 +170,7 @@ test('קבוצה שנשאר בה פריט אחד מוצגת בלי כותרת', 
 })
 
 test('תפקידים מצומצמים: מפתח ומנהל ספרים-בלבד', () => {
-  assert.deepEqual(buildAdminNavGroups('developer').map((g) => [g.id, g.label, g.items.map((i) => i.id)]), [['system', null, ['app-reports']]])
+  assert.deepEqual(buildAdminNavGroups('developer').map((g) => [g.id, g.label, g.items.map((i) => i.id)]), [['system', 'מערכת', ['app-reports', 'ai']]])
   assert.deepEqual(buildAdminNavGroups('admin_books_only').map((g) => [g.id, g.label, g.items.map((i) => i.id)]), [
     ['home', null, ['dashboard']],
     ['books', null, ['books']],
@@ -297,8 +301,8 @@ test('"ממתין לטיפולך" לפי תפקיד: רק מה שהתפקיד ר
   }
 })
 
-test('כל הפריטים בתוך /library/admin, חוץ מתיקוני טקסט ומרחב העריכה (אותה מעטפת, כתובת משלהם)', () => {
-  const outside = { corrections: '/library/corrections', moderation: '/library/dicta-edit/moderation', conflicts: '/library/dicta-edit/conflicts' }
+test('כל הפריטים בתוך /library/admin, חוץ מתיקוני טקסט, מרחב העריכה וצ\'אט ה-AI (אותה מעטפת, כתובת משלהם)', () => {
+  const outside = { corrections: '/library/corrections', moderation: '/library/dicta-edit/moderation', conflicts: '/library/dicta-edit/conflicts', ai: '/library/ai' }
   for (const item of Object.values(ADMIN_NAV_ITEMS)) {
     if (outside[item.id]) assert.equal(item.href, outside[item.id])
     else assert.ok(item.href.startsWith('/library/admin'), item.id)
@@ -377,6 +381,14 @@ test('toAdminViewer: מחרוזת תפקיד, session.user, ודגל רק כש-t
 test('toAdminViewer: כמה תפקידים — מ-roles ומ-role יחד, ממוינים ובלי כפילויות', () => {
   assert.deepEqual(toAdminViewer({ role: 'admin_books', roles: ['admin_ocr', 'admin_books'] }).roles, ['admin_books', 'admin_ocr'])
   assert.deepEqual(toAdminViewer(['admin_ocr', 'developer']).roles, ['admin_ocr', 'developer'])
+})
+
+test('צ\'אט ה-AI: מפתח רואה את הצ\'אט ולא את הניהול, מנהל כללי את שניהם, תפקידי המשנה אף אחד', () => {
+  assert.ok(ids('developer').includes('ai') && !ids('developer').includes('ai-admin'))
+  assert.ok(ids('admin').includes('ai') && ids('admin').includes('ai-admin'))
+  for (const role of ['admin_books', 'admin_books_only', 'admin_plugins', 'admin_ocr']) {
+    assert.ok(!ids(role).includes('ai') && !ids(role).includes('ai-admin'), role)
+  }
 })
 
 test('כמה תפקידים: הסרגל מציג את איחוד הפריטים של כל התפקידים', () => {
