@@ -9,6 +9,7 @@
 mod close;
 #[cfg(not(windows))]
 mod downloads;
+mod fatal;
 mod menu;
 mod offline;
 mod portable;
@@ -49,13 +50,13 @@ fn main() {
     };
     let self_test = self_test::requested(&args);
 
-    let portable = portable::prepare().unwrap_or_else(|fatal| portable::report_fatal(&fatal, self_test.as_deref()));
+    let portable = portable::prepare().unwrap_or_else(|fatal| fatal::report_fatal(&fatal, self_test.as_deref()));
     #[cfg(windows)]
     {
-        let version = portable::webview2_version().unwrap_or_else(|fatal| portable::report_fatal(&fatal, self_test.as_deref()));
+        let version = portable::webview2_version().unwrap_or_else(|fatal| fatal::report_fatal(&fatal, self_test.as_deref()));
         if let Some(portable) = &portable {
             if let Err(fatal) = portable::guard_runtime_version(portable, &version) {
-                portable::report_fatal(&fatal, self_test.as_deref());
+                fatal::report_fatal(&fatal, self_test.as_deref());
             }
         }
     }
@@ -94,8 +95,8 @@ fn main() {
             }
             // בלי חלון אין אפליקציה: הודעה ברורה במקום קריסה שקטה (panic=abort בלי מסוף)
             if let Err(error) = window::create(app.handle(), None) {
-                let fatal = portable::Fatal { code: "window", message: format!("פתיחת חלון העורך נכשלה.\n\nפרטים: {error}") };
-                portable::report_fatal(&fatal, self_test.as_deref());
+                let fatal = fatal::Fatal { code: "window", message: format!("פתיחת חלון העורך נכשלה.\n\nפרטים: {error}") };
+                fatal::report_fatal(&fatal, self_test.as_deref());
             }
             Ok(())
         })

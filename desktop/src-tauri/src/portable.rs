@@ -12,6 +12,8 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::fatal::Fatal;
+
 /// התיקייה ליד קובץ התוכנה שמפעילה את הגרסה הניידת ומחזיקה את כל הנתונים
 pub const DATA_DIR_NAME: &str = "OtzariaEditorData";
 /// נתוני ה-webview, בתת-תיקייה (כדי שקובץ ההסבר וקובץ הגרסה יישארו גלויים בראש התיקייה)
@@ -19,9 +21,6 @@ const WEBVIEW_DIR_NAME: &str = "webview";
 /// הגרסה הגבוהה ביותר של WebView2 שפתחה את הנתונים (ראו `is_downgrade`)
 #[cfg(windows)]
 const RUNTIME_VERSION_FILE: &str = "webview2-version.txt";
-
-#[cfg(any(windows, target_os = "linux"))]
-const DIALOG_TITLE: &str = "עורך הספרים של אוצריא";
 
 /// התיקייה שבה נמצא "קובץ התוכנה" שהמשתמש מעתיק: ה-AppImage ב-Linux, קובץ ההפעלה בשאר.
 pub fn app_home(exe: &Path, appimage: Option<&std::ffi::OsStr>) -> Option<PathBuf> {
@@ -73,12 +72,6 @@ impl Portable {
     pub fn webview_dir(&self) -> PathBuf {
         self.data_dir.join(WEBVIEW_DIR_NAME)
     }
-}
-
-/// שגיאה שעוצרת את ההפעלה: הודעה למשתמש (או לבדיקה העצמית) ויציאה
-pub struct Fatal {
-    pub code: &'static str,
-    pub message: String,
 }
 
 /// מוודא שאפשר לכתוב בתיקייה: יוצר אותה, כותב קובץ בדיקה ומוחק אותו
@@ -180,55 +173,6 @@ pub fn guard_runtime_version(portable: &Portable, current: &str) -> Result<(), F
     }
     Ok(())
 }
-
-/// הודעת שגיאה מקומית (לפני שיש חלון). בבדיקה העצמית — לקובץ התוצאה, בלי חלון שחוסם את ה-CI.
-pub fn report_fatal(fatal: &Fatal, self_test: Option<&Path>) -> ! {
-    eprintln!("{}: {}", fatal.code, fatal.message);
-    if let Some(path) = self_test {
-        let result = serde_json::json!({ "kind": "fatal", "code": fatal.code, "message": fatal.message });
-        let _ = std::fs::write(path, serde_json::to_vec_pretty(&result).unwrap_or_default());
-    } else {
-        show_error(&fatal.message);
-    }
-    std::process::exit(1);
-}
-
-#[cfg(windows)]
-fn show_error(message: &str) {
-    use windows::Win32::UI::WindowsAndMessaging::{
-        MessageBoxW, MB_ICONERROR, MB_OK, MB_RIGHT, MB_RTLREADING, MB_SETFOREGROUND,
-    };
-    use windows_core::HSTRING;
-    unsafe {
-        MessageBoxW(
-            None,
-            &HSTRING::from(message),
-            &HSTRING::from(DIALOG_TITLE),
-            MB_OK | MB_ICONERROR | MB_RTLREADING | MB_RIGHT | MB_SETFOREGROUND,
-        );
-    }
-}
-
-#[cfg(target_os = "linux")]
-fn show_error(message: &str) {
-    use gtk::prelude::*;
-    if gtk::init().is_err() {
-        return;
-    }
-    let dialog = gtk::MessageDialog::new(
-        None::<&gtk::Window>,
-        gtk::DialogFlags::MODAL,
-        gtk::MessageType::Error,
-        gtk::ButtonsType::Close,
-        message,
-    );
-    dialog.set_title(DIALOG_TITLE);
-    dialog.run();
-    dialog.close();
-}
-
-#[cfg(not(any(windows, target_os = "linux")))]
-fn show_error(_message: &str) {}
 
 #[cfg(test)]
 mod tests {
