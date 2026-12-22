@@ -99,6 +99,11 @@ export async function accessibleRepos(settings) {
   return all.filter((r) => isRepoAllowed(r, settings?.privateRepoAllowlist))
 }
 
+/** השגיאה למאגר שאינו זמין למודל (לא קיים, אין לבוט גישה, או פרטי שלא הופעל) */
+export function repoUnavailableMessage(name) {
+  return `Repository "${name}" is not available: it was not found in ${GITHUB_ORG}, otzaria-bot has no access to it, or it is a private repository that is not enabled for the AI (an administrator can enable private repositories in the AI admin screen).`
+}
+
 /**
  * מאגר לפי שם, אחרי בדיקת גישה. זורק שגיאה ברורה (באנגלית — היא חוזרת למודל כתוצאת כלי).
  * @returns {Promise<Awaited<ReturnType<typeof listOrgRepos>>[number]>}
@@ -108,10 +113,8 @@ export async function resolveRepo(input, settings, { forWrite = false } = {}) {
   if (!name) throw new GithubError(`Invalid repository "${input}" — use a repository name from the ${GITHUB_ORG} organization`, 400)
   const all = await listOrgRepos()
   const repo = all.find((r) => r.name.toLowerCase() === name.toLowerCase())
-  if (!repo) throw new GithubError(`Repository "${name}" was not found in ${GITHUB_ORG} (or otzaria-bot has no access to it)`, 404)
-  if (!isRepoAllowed(repo, settings?.privateRepoAllowlist)) {
-    throw new GithubError(`Repository "${repo.name}" is private and not enabled for the AI. An administrator can enable it in the AI admin screen.`, 403)
-  }
+  // מאגר שלא קיים ומאגר פרטי שלא הופעל — אותה תשובה בדיוק, כדי לא לאשר שמאגר פרטי בשם הזה קיים
+  if (!repo || !isRepoAllowed(repo, settings?.privateRepoAllowlist)) throw new GithubError(repoUnavailableMessage(name), 404)
   if (forWrite && repo.archived) throw new GithubError(`Repository "${repo.name}" is archived (read-only)`, 403)
   return repo
 }

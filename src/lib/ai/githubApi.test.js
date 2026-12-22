@@ -341,17 +341,21 @@ describe('resolveRepo', () => {
   it('מאגר שלא קיים (או שהבוט לא רואה) → 404', async () => {
     const err = await api.resolveRepo('nope', settings).catch((e) => e)
     expect(err.status).toBe(404)
-    expect(err.message).toBe('Repository "nope" was not found in Otzaria (or otzaria-bot has no access to it)')
+    expect(err.message).toBe(api.repoUnavailableMessage('nope'))
   })
 
-  it('פרטי שלא ברשימת ההיתר → 403 "not enabled", גם לקריאה; ברשימה — מותר', async () => {
+  it('פרטי שלא ברשימת ההיתר — בדיוק כמו מאגר שלא קיים (לא מאשר שהוא קיים), גם לקריאה; ברשימה — מותר', async () => {
     for (const opts of [undefined, { forWrite: true }]) {
       const err = await api.resolveRepo('SECRET-NO', settings, opts).catch((e) => e)
+      const missing = await api.resolveRepo('NO-SUCH-REPO', settings, opts).catch((e) => e)
       expect(err).toBeInstanceOf(api.GithubError)
-      expect(err.status).toBe(403)
-      expect(err.message).toBe('Repository "secret-no" is private and not enabled for the AI. An administrator can enable it in the AI admin screen.')
+      expect(err.status).toBe(404)
+      expect(err.status).toBe(missing.status)
+      // השם כפי שהמודל כתב אותו (לא השם הקנוני מ-GitHub, שהיה מסגיר שהמאגר קיים)
+      expect(err.message).toBe(api.repoUnavailableMessage('SECRET-NO'))
+      expect(missing.message).toBe(api.repoUnavailableMessage('NO-SUCH-REPO'))
     }
-    await expect(api.resolveRepo('secret-no', undefined)).rejects.toMatchObject({ status: 403 })
+    await expect(api.resolveRepo('secret-no', undefined)).rejects.toMatchObject({ status: 404 })
     expect((await api.resolveRepo('secret-ok', settings, { forWrite: true })).private).toBe(true)
   })
 

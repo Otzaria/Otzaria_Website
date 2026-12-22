@@ -11,6 +11,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createHash } from 'crypto'
 import { AI_TRAILER } from './githubEdits.js'
+import { repoUnavailableMessage } from './githubApi.js'
 
 vi.mock('@/lib/github/botToken', () => ({
   getGithubToken: () => 'test-token',
@@ -627,7 +628,7 @@ describe('runReadTool', () => {
     ]) {
       const r = await tools.runReadTool(name, input, SETTINGS)
       expect(r.isError, name).toBe(true)
-      expect(r.content).toBe('Repository "priv-no" is private and not enabled for the AI. An administrator can enable it in the AI admin screen.')
+      expect(r.content).toBe(repoUnavailableMessage('priv-no'))
     }
     expect(fake.callsTo('priv-no')).toHaveLength(0)
     expect(fake.calls.filter((c) => c.segs[0] === 'search')).toHaveLength(0)
@@ -993,9 +994,9 @@ describe('prepareWriteAction: github_commit_changes', () => {
     expect(await tools.prepareWriteAction('github_commit_changes', commitInput({ repo: 'old', changes: [{ path: 'a.txt', action: 'delete' }] }), SETTINGS)).toEqual({ ok: false, error: 'Repository "old" is archived (read-only)' })
     expect(await tools.prepareWriteAction('github_commit_changes', commitInput({ repo: 'priv-no', changes: [{ path: 'a.txt', action: 'delete' }] }), SETTINGS)).toEqual({
       ok: false,
-      error: 'Repository "priv-no" is private and not enabled for the AI. An administrator can enable it in the AI admin screen.',
+      error: repoUnavailableMessage('priv-no'),
     })
-    expect(await tools.prepareWriteAction('github_commit_changes', commitInput({ repo: 'ghost' }), SETTINGS)).toEqual({ ok: false, error: 'Repository "ghost" was not found in Otzaria (or otzaria-bot has no access to it)' })
+    expect(await tools.prepareWriteAction('github_commit_changes', commitInput({ repo: 'ghost' }), SETTINGS)).toEqual({ ok: false, error: repoUnavailableMessage('ghost') })
     expect((await tools.prepareWriteAction('github_commit_changes', commitInput({ repo: 'evil/pub' }), SETTINGS)).error).toMatch(/^Invalid repository/)
     expect(fake.callsTo('old')).toEqual([])
     expect(fake.callsTo('priv-no')).toEqual([])
@@ -1213,11 +1214,11 @@ describe('executeWriteAction: github_commit_changes', () => {
   it('בביצוע: מאגר בארכיון / פרטי שלא ברשימה / קלט לא תקין → בלי שום כתיבה', async () => {
     const del = { changes: [{ path: 'a.txt', action: 'delete' }] }
     expect(await tools.executeWriteAction('github_commit_changes', commitInput({ repo: 'old', ...del }), SETTINGS)).toEqual({ ok: false, error: 'Repository "old" is archived (read-only)' })
-    expect((await tools.executeWriteAction('github_commit_changes', commitInput({ repo: 'priv-no', ...del }), SETTINGS)).error).toMatch(/is private and not enabled/)
+    expect((await tools.executeWriteAction('github_commit_changes', commitInput({ repo: 'priv-no', ...del }), SETTINGS)).error).toBe(repoUnavailableMessage('priv-no'))
     // הוסר מרשימת ההיתר בין התצוגה לאישור — הביצוע נחסם
     fake.seed('priv-ok', { 'a.txt': 'a\n' })
     expect((await tools.prepareWriteAction('github_commit_changes', commitInput({ repo: 'priv-ok', ...del }), SETTINGS)).ok).toBe(true)
-    expect((await tools.executeWriteAction('github_commit_changes', commitInput({ repo: 'priv-ok', ...del }), { privateRepoAllowlist: [] })).error).toMatch(/is private and not enabled/)
+    expect((await tools.executeWriteAction('github_commit_changes', commitInput({ repo: 'priv-ok', ...del }), { privateRepoAllowlist: [] })).error).toBe(repoUnavailableMessage('priv-ok'))
     expect((await tools.executeWriteAction('github_commit_changes', { ...commitInput(), message: '' }, SETTINGS)).error).toMatch(/^Invalid input: message/)
     expect((await tools.executeWriteAction('github_commit_changes', commitInput({ changes: [{ path: '../x', action: 'create', content: 'x' }] }), SETTINGS)).error).toBe('invalid path: ../x')
     expect(await tools.executeWriteAction('github_get_tree', { repo: 'pub' }, SETTINGS)).toEqual({ ok: false, error: 'Unknown write tool github_get_tree' })
@@ -1284,7 +1285,7 @@ describe('github_create_pull_request', () => {
       expect(await tools.prepareWriteAction('github_create_pull_request', prInput(extra), SETTINGS)).toEqual({ ok: false, error: 'Invalid branch name' })
     }
     expect(await tools.prepareWriteAction('github_create_pull_request', prInput({ repo: 'old' }), SETTINGS)).toEqual({ ok: false, error: 'Repository "old" is archived (read-only)' })
-    expect((await tools.prepareWriteAction('github_create_pull_request', prInput({ repo: 'priv-no' }), SETTINGS)).error).toMatch(/is private and not enabled/)
+    expect((await tools.prepareWriteAction('github_create_pull_request', prInput({ repo: 'priv-no' }), SETTINGS)).error).toBe(repoUnavailableMessage('priv-no'))
     expect((await tools.prepareWriteAction('github_create_pull_request', prInput({ title: '' }), SETTINGS)).error).toMatch(/^Invalid input: title/)
     fake.pulls.push({ repo: 'pub', number: 5, head: 'ai/fix', base: 'main', state: 'open', html_url: 'https://github.com/Otzaria/pub/pull/5' })
     expect(await tools.prepareWriteAction('github_create_pull_request', prInput(), SETTINGS)).toEqual({ ok: false, error: 'An open pull request already exists for ai/fix: https://github.com/Otzaria/pub/pull/5' })
