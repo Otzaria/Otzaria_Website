@@ -1,0 +1,199 @@
+//! גרסה ניידת (Windows ו-Linux): כשליד קובץ התוכנה יש תיקייה בשם `OtzariaEditorData`, כל
+//! הנתונים של ה-webview (העותקים המקומיים, הטיוטות, ה-Service Worker וה-cookies) נשמרים בה,
+//! ולא בתיקיית הנתונים של המשתמש במחשב. כך מעתיקים את תיקיית התוכנה (למשל לדיסק-און-קי)
+//! וכל העבודה עוברת איתה. בלי התיקייה — התנהגות הגרסה המותקנת, בלי שינוי.
+//!
+//! ב-Linux "קובץ התוכנה" הוא קובץ ה-AppImage (משתנה הסביבה APPIMAGE), ולא קובץ ההפעלה
+//! שבתוך מערכת הקבצים הזמנית שלו. ב-macOS אין דרך ציבורית לשמור את נתוני WKWebView בנתיב
+//! שרירותי, ולכן אין שם גרסה ניידת.
+
+use std::path::{Path, PathBuf};
+
+/// התיקייה ליד קובץ התוכנה שמפעילה את הגרסה הניידת ומחזיקה את כל הנתונים
+pub const DATA_DIR_NAME: &str = "OtzariaEditorData";
+/// נתוני ה-webview, בתת-תיקייה (כדי שקובץ ההסבר וקובץ הגרסה יישארו גלויים בראש התיקייה)
+const WEBVIEW_DIR_NAME: &str = "webview";
+
+#[cfg(any(windows, target_os = "linux"))]
+const DIALOG_TITLE: &str = "עורך הספרים של אוצריא";
+
+/// התיקייה שבה נמצא "קובץ התוכנה" שהמשתמש מעתיק: ה-AppImage ב-Linux, קובץ ההפעלה בשאר.
+pub fn app_home(exe: &Path, appimage: Option<&std::ffi::OsStr>) -> Option<PathBuf> {
+    let file = match appimage.filter(|value| !value.is_empty()) {
+        Some(appimage) if cfg!(target_os = "linux") => PathBuf::from(appimage),
+        _ => exe.to_path_buf(),
+    };
+    file.parent().map(Path::to_path_buf)
+}
+
+/// סיומת יציבה למזהה האפליקציה, לפי מיקום תיקיית הנתונים: עותק נייד ועותק מותקן (או שני
+/// עותקים ניידים במקומות שונים) רצים במקביל, כל אחד עם הנתונים שלו; שתי הפעלות של אותו
+/// עותק נייד — לא (המופע השני מעביר את המיקוד לראשון). FNV-1a, כדי שלא תשתנה בין גרסאות Rust.
+pub fn instance_suffix(data_dir: &Path) -> String {
+    let text = data_dir.to_string_lossy();
+    // ב-Windows שמות קבצים אינם תלויי רישיות
+    let text = if cfg!(windows) { text.to_lowercase() } else { text.into_owned() };
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in text.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    format!("portable-{hash:016x}")
+}
+
+/// מצב הגרסה הניידת אחרי ההכנה
+pub struct Portable {
+    /// תיקיית הנתונים (OtzariaEditorData) ליד קובץ התוכנה
+    pub data_dir: PathBuf,
+}
+
+impl Portable {
+    /// תיקיית הנתונים של ה-webview (WebviewWindowBuilder::data_directory)
+    pub fn webview_dir(&self) -> PathBuf {
+        self.data_dir.join(WEBVIEW_DIR_NAME)
+    }
+}
+
+/// שגיאה שעוצרת את ההפעלה: הודעה למשתמש (או לבדיקה העצמית) ויציאה
+pub struct Fatal {
+    pub code: &'static str,
+    pub message: String,
+}
+
+/// מוודא שאפשר לכתוב בתיקייה: יוצר אותה, כותב קובץ בדיקה ומוחק אותו
+fn ensure_writable(dir: &Path) -> std::io::Result<()> {
+    use std::io::Write;
+    std::fs::create_dir_all(dir)?;
+    let probe = dir.join(format!(".write-test-{}", std::process::id()));
+    let result = std::fs::File::create(&probe).and_then(|mut file| {
+        file.write_all(b"ok")?;
+        file.sync_all()
+    });
+    let _ = std::fs::remove_file(&probe);
+    result
+}
+
+/// מזהה את הגרסה הניידת ומכין אותה, לפני שנוצר ה-webview הראשון. `Ok(None)` — גרסה מותקנת.
+/// כשהתיקייה קיימת אבל אי אפשר לכתוב בה — שגיאה, ולעולם לא נפילה בשקט לתיקיית המשתמש
+/// (המשתמש היה בטוח שהנתונים נמצאים עם התוכנה, והם לא).
+pub fn prepare() -> Result<Option<Portable>, Fatal> {
+    let exe = std::env::current_exe().map_err(|error| Fatal {
+        code: "exe-path",
+        message: format!("לא ניתן לאתר את קובץ התוכנה.\n\nפרטים: {error}"),
+    })?;
+    let appimage = std::env::var_os("APPIMAGE");
+    let Some(home) = app_home(&exe, appimage.as_deref()) else { return Ok(None) };
+    let data_dir = home.join(DATA_DIR_NAME);
+    if !cfg!(any(windows, target_os = "linux")) || !data_dir.is_dir() {
+        return Ok(None);
+    }
+    let portable = Portable { data_dir };
+    ensure_writable(&portable.webview_dir()).map_err(|error| Fatal {
+        code: "data-dir-not-writable",
+        message: format!(
+            "לא ניתן לשמור נתונים בתיקייה:\n{}\n\n\
+             הגרסה הניידת שומרת את כל הנתונים בתיקייה הזו, ליד קובץ התוכנה. ייתכן שהכונן מוגן \
+             מפני כתיבה (דיסק-און-קי נעול, תקליטור) או שאין הרשאת כתיבה לתיקייה.\n\n\
+             העבירו את תיקיית התוכנה כולה למקום שאפשר לכתוב בו, או שחררו את הנעילה, ונסו שוב.\n\n\
+             התוכנה לא תשמור את הנתונים במקום אחר, כדי שלא תחשבו בטעות שהם נמצאים עם התוכנה.\n\n\
+             פרטים: {error}",
+            portable.data_dir.display()
+        ),
+    })?;
+    // משתנה סביבה שמפנה את נתוני WebView2 למקום אחר גובר על התיקייה שהאפליקציה מעבירה
+    // (תיעוד CreateCoreWebView2EnvironmentWithOptions) — בגרסה הניידת מתעלמים ממנו. (גם ערך
+    // UserDataFolder במדיניות הרישום, לשם קובץ התוכנה הזה בדיוק, גובר; רק מנהל מערכת מגדיר כזה.)
+    #[cfg(windows)]
+    // SAFETY: עדיין לא רצים תהליכונים אחרים (לפני יצירת ה-runtime של Tauri)
+    unsafe {
+        std::env::remove_var("WEBVIEW2_USER_DATA_FOLDER");
+    }
+    Ok(Some(portable))
+}
+
+/// הודעת שגיאה מקומית (לפני שיש חלון). בבדיקה העצמית — לקובץ התוצאה, בלי חלון שחוסם את ה-CI.
+pub fn report_fatal(fatal: &Fatal, self_test: Option<&Path>) -> ! {
+    eprintln!("{}: {}", fatal.code, fatal.message);
+    if let Some(path) = self_test {
+        let result = serde_json::json!({ "kind": "fatal", "code": fatal.code, "message": fatal.message });
+        let _ = std::fs::write(path, serde_json::to_vec_pretty(&result).unwrap_or_default());
+    } else {
+        show_error(&fatal.message);
+    }
+    std::process::exit(1);
+}
+
+#[cfg(windows)]
+fn show_error(message: &str) {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        MessageBoxW, MB_ICONERROR, MB_OK, MB_RIGHT, MB_RTLREADING, MB_SETFOREGROUND,
+    };
+    use windows_core::HSTRING;
+    unsafe {
+        MessageBoxW(
+            None,
+            &HSTRING::from(message),
+            &HSTRING::from(DIALOG_TITLE),
+            MB_OK | MB_ICONERROR | MB_RTLREADING | MB_RIGHT | MB_SETFOREGROUND,
+        );
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn show_error(message: &str) {
+    use gtk::prelude::*;
+    if gtk::init().is_err() {
+        return;
+    }
+    let dialog = gtk::MessageDialog::new(
+        None::<&gtk::Window>,
+        gtk::DialogFlags::MODAL,
+        gtk::MessageType::Error,
+        gtk::ButtonsType::Close,
+        message,
+    );
+    dialog.set_title(DIALOG_TITLE);
+    dialog.run();
+    dialog.close();
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+fn show_error(_message: &str) {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::ffi::OsStr;
+
+    #[test]
+    fn app_home_is_the_folder_of_the_file_the_user_copies() {
+        let exe = Path::new("/tmp/.mount_abc/usr/bin/otzaria-book-editor");
+        let appimage = OsStr::new("/media/usb/Otzaria.AppImage");
+        let expected = if cfg!(target_os = "linux") { "/media/usb" } else { "/tmp/.mount_abc/usr/bin" };
+        assert_eq!(app_home(exe, Some(appimage)).unwrap(), PathBuf::from(expected));
+        assert_eq!(app_home(exe, None).unwrap(), PathBuf::from("/tmp/.mount_abc/usr/bin"));
+        assert_eq!(app_home(exe, Some(OsStr::new(""))).unwrap(), PathBuf::from("/tmp/.mount_abc/usr/bin"));
+    }
+
+    #[test]
+    fn instance_suffix_is_stable_and_per_folder() {
+        let a = instance_suffix(Path::new("E:\\Otzaria\\OtzariaEditorData"));
+        assert_eq!(a, instance_suffix(Path::new("E:\\Otzaria\\OtzariaEditorData")));
+        assert_ne!(a, instance_suffix(Path::new("F:\\Otzaria\\OtzariaEditorData")));
+        assert!(a.starts_with("portable-") && a.len() == "portable-".len() + 16);
+        // רק תווים שמותרים בשם mutex של Windows ובשם D-Bus
+        assert!(a.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'));
+        if cfg!(windows) {
+            assert_eq!(a, instance_suffix(Path::new("e:\\otzaria\\otzariaeditordata")));
+        }
+    }
+
+    #[test]
+    fn ensure_writable_creates_the_folder_and_leaves_no_probe() {
+        let dir = std::env::temp_dir().join(format!("otzaria-portable-test-{}", std::process::id())).join("a").join("b");
+        ensure_writable(&dir).unwrap();
+        assert!(dir.is_dir());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap().parent().unwrap());
+    }
+}

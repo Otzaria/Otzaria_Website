@@ -9,6 +9,7 @@
 mod close;
 mod menu;
 mod offline;
+mod portable;
 mod self_test;
 mod storage;
 mod urls;
@@ -27,6 +28,9 @@ pub struct AppState {
     pub zoom: Mutex<HashMap<String, f64>>,
     /// --self-test=<קובץ>: בדיקה עצמית ב-CI (ראו self_test.rs)
     pub self_test: Option<PathBuf>,
+    /// גרסה ניידת: תיקיית הנתונים של ה-webview ליד קובץ התוכנה (ראו portable.rs).
+    /// None — הגרסה המותקנת, בתיקיית ברירת המחדל של Tauri.
+    pub webview_data_dir: Option<PathBuf>,
 }
 
 fn main() {
@@ -40,6 +44,15 @@ fn main() {
         }
     };
     let self_test = self_test::requested(&args);
+
+    let portable = portable::prepare().unwrap_or_else(|fatal| portable::report_fatal(&fatal, self_test.as_deref()));
+    let mut context = tauri::generate_context!();
+    if let Some(portable) = &portable {
+        // המזהה קובע את נעילת המופע היחיד (ואת תיקיית ברירת המחדל, שלא בשימוש כאן): עותק נייד
+        // רץ לצד העותק המותקן ולצד עותקים ניידים אחרים, אבל לא פעמיים על אותה תיקיית נתונים.
+        let identifier = format!("{}.{}", context.config().identifier, portable::instance_suffix(&portable.data_dir));
+        context.config_mut().identifier = identifier;
+    }
 
     let mut builder = tauri::Builder::default();
     // מופע יחיד: עותק שני מעביר את המיקוד לחלון הקיים, כך ששתי הפעלות לא נלחמות על אותו
@@ -56,6 +69,7 @@ fn main() {
             next_window: AtomicUsize::new(0),
             zoom: Mutex::new(HashMap::new()),
             self_test: self_test.clone(),
+            webview_data_dir: portable.as_ref().map(portable::Portable::webview_dir),
         })
         .menu(menu::build)
         .on_menu_event(menu::handle)
@@ -68,6 +82,6 @@ fn main() {
             window::create(app.handle(), None)?;
             Ok(())
         })
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("הפעלת עורך הספרים נכשלה");
 }

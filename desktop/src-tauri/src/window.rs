@@ -160,6 +160,10 @@ pub fn create(app: &AppHandle, target: Option<String>) -> tauri::Result<WebviewW
     if self_testing {
         builder = builder.initialization_script(self_test::probe_script(&origin));
     }
+    // גרסה ניידת: כל נתוני ה-webview בתיקייה שליד קובץ התוכנה (ראו portable.rs)
+    if let Some(dir) = &state.webview_data_dir {
+        builder = builder.data_directory(dir.clone());
+    }
 
     let window = builder.build()?;
     storage::allow_persistent(&window, &origin);

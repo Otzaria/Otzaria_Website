@@ -21,7 +21,8 @@ url = "2"
 # אותן גרסאות כמו של wry (tauri 2.13), כדי שהטיפוסים של ה-webview יתאימו
 webview2-com = "0.39"
 windows-core = "0.62"
-# השאלה "יש שינויים שלא נשמרו" בסגירת חלון (close.rs): TaskDialog מימין לשמאל
+# השאלה "יש שינויים שלא נשמרו" בסגירת חלון (close.rs): TaskDialog מימין לשמאל, והודעת שגיאה
+# מקומית לפני שיש חלון (portable.rs, ‏MessageBoxW)
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_Controls", "Win32_UI_WindowsAndMessaging", "Win32_System_LibraryLoader"] }
 
 [target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
@@ -30,6 +31,8 @@ rfd = { version = "0.18", default-features = false, features = ["gtk3"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = { version = "3", features = ["v2_38"] }
+# הודעת שגיאה מקומית לפני שיש חלון (אותה גרסה ש-webkit2gtk ו-tao כבר תלויים בה)
+gtk = "0.19"
 
 [profile.release]
 codegen-units = 1

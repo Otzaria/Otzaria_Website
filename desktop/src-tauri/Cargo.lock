@@ -2208,6 +2208,7 @@ dependencies = [
 name = "otzaria-book-editor"
 version = "1.1.0"
 dependencies = [
+ "gtk",
  "rfd",
  "serde_json",
  "tauri",
