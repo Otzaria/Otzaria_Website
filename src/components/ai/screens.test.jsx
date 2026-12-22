@@ -85,7 +85,7 @@ describe('NewChatScreen', () => {
 
 describe('ConversationScreen', () => {
   it('תשובה של מישהו אחר בכתיבה — שליחה חסומה עם הסבר, וכפתור עצירה לכולם', async () => {
-    const fetchMock = vi.fn(async (url, init = {}) => {
+    const fetchMock = vi.fn(async (url) => {
       if (url === '/api/ai/models') return json({ models: [], defaultModel: null })
       if (url === '/api/ai/conversations/c1/stop') return json({ ok: true })
       if (url === '/api/ai/conversations/c1')
