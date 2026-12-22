@@ -46,6 +46,18 @@ describe('useDraft', () => {
     expect(window.localStorage.getItem('k')).toBe(null)
   })
 
+  it('clear עם מפתח קודם — מוחק אותו ולא נוגע בטיוטה הנוכחית', () => {
+    window.localStorage.setItem('b', 'טיוטה ב')
+    const { result, rerender } = renderHook(({ k }) => useDraft(k), { initialProps: { k: 'a' } })
+    act(() => result.current[1]('נשלח'))
+    rerender({ k: 'b' })
+    expect(window.localStorage.getItem('a')).toBe('נשלח')
+    act(() => result.current[2]('a'))
+    expect(window.localStorage.getItem('a')).toBe(null)
+    expect(window.localStorage.getItem('b')).toBe('טיוטה ב')
+    expect(result.current[0]).toBe('טיוטה ב')
+  })
+
   it('שומר בפירוק הרכיב וב-pagehide', () => {
     const { result, unmount } = renderHook(() => useDraft('k'))
     act(() => result.current[1]('א'))

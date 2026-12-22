@@ -28,7 +28,7 @@ function writeDraft(key, value) {
  * בטוח ל-SSR: אין גישה ל-window בזמן רינדור (בטעינה הראשונה הערך ריק עד שה-effect קורא את הטיוטה).
  *
  * @param {string} key — למשל 'ai-chat:draft:new' או 'ai-chat:draft:<conversationId>'
- * @returns {[string, (value: string | ((prev: string) => string)) => void, () => void]}
+ * @returns {[string, (value: string | ((prev: string) => string)) => void, (targetKey?: string) => void]}
  */
 export function useDraft(key) {
   // הערך שמור יחד עם המפתח שאליו הוא שייך — אחרי החלפת מפתח לא מוצגת לרגע טיוטה של שיחה אחרת
@@ -78,15 +78,20 @@ export function useDraft(key) {
     [flush]
   )
 
-  const clear = useCallback(() => {
-    if (timerRef.current) {
-      clearTimeout(timerRef.current)
-      timerRef.current = null
+  // targetKey — מחיקת טיוטה של מפתח מסוים: שליחה שבזמנה המפתח התחלף (שיחה חדשה שקיבלה מזהה וניווט)
+  // מוחקת את הטיוטה שממנה נשלחה ההודעה, ולא את זו של המפתח החדש
+  const clear = useCallback((targetKey) => {
+    const target = typeof targetKey === 'string' ? targetKey : keyRef.current
+    if (target === keyRef.current) {
+      if (timerRef.current) {
+        clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+      dirtyRef.current = false
+      valueRef.current = ''
+      setState({ key: target, value: '' })
     }
-    dirtyRef.current = false
-    valueRef.current = ''
-    writeDraft(keyRef.current, '')
-    setState({ key: keyRef.current, value: '' })
+    writeDraft(target, '')
   }, [])
 
   return [value, setValue, clear]
