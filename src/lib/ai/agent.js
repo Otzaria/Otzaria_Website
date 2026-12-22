@@ -95,6 +95,7 @@ async function limitReached(user, settings) {
  */
 export async function runAgentTurn({ conversationId, runId, user, modelId = null }) {
   let finalStatus = 'complete'
+  let titleClient = null
   try {
     publish(runId, 'run', { runId, conversationId })
     const settings = await getAiSettings()
@@ -137,16 +138,21 @@ export async function runAgentTurn({ conversationId, runId, user, modelId = null
         finalStatus = 'error'
       }
     }
-    if (finalStatus === 'complete') {
-      const title = await maybeGenerateTitle({ conversationId, user, settings, client }).catch(() => null)
-      if (title) publish(runId, 'title', { title })
-    }
+    if (finalStatus === 'complete') titleClient = client
   } catch (err) {
     console.error('[ai] run failed:', err?.message || err)
     finalStatus = 'error'
-    publish(runId, 'error', { message: 'אירעה שגיאה פנימית בהרצת הסוכן.' })
+    const error = 'אירעה שגיאה פנימית בהרצת הסוכן. אפשר לנסות שוב.'
+    // הודעה שנשארה "בכתיבה" בגלל השגיאה — נסגרת, כדי שלא תוצג כאילו עוד נכתבת
+    await AiMessage.updateMany({ conversationId, runId, status: 'streaming' }, { $set: { status: 'error', error } }).catch(() => {})
+    publish(runId, 'error', { message: error })
   } finally {
     await releaseRun(conversationId, runId).catch(() => {})
+    // הכותרת נוצרת אחרי שחרור הנעילה (אחרים יכולים כבר לשלוח), אבל לפני 'done' — כדי שהשולח יקבל אותה מיד
+    if (titleClient) {
+      const title = await maybeGenerateTitle({ conversationId, user, client: titleClient }).catch(() => null)
+      if (title) publish(runId, 'title', { title })
+    }
     publish(runId, 'done', { status: finalStatus })
   }
 }

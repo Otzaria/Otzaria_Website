@@ -11,7 +11,7 @@ import { assistantText } from './history.js'
 import { recordUsage } from './usageStore.js'
 
 /**
- * @param {{ conversationId: string, user: { id: string, name: string }, settings: any, client: any }} p
+ * @param {{ conversationId: string, user: { id: string, name: string }, client: any }} p
  * @returns {Promise<string|null>} הכותרת החדשה, או null אם לא נקבעה כאן
  */
 export async function maybeGenerateTitle({ conversationId, user, client }) {
