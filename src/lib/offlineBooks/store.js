@@ -71,14 +71,16 @@ export async function removeRecord(key, { ownsEditLock = false } = {}) {
     return remove()
   })
 }
-export function downloadBackup(record) {
-  const blob = new Blob([JSON.stringify(record, null, 2)], { type: 'application/json;charset=utf-8' })
+export function saveBlob(blob, fileName) {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `אוצריא-${record.bookPath}-${record.pageNumber}-גיבוי.json`
+  a.download = fileName
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+export function downloadBackup(record) {
+  saveBlob(new Blob([JSON.stringify(record, null, 2)], { type: 'application/json;charset=utf-8' }), `אוצריא-${record.bookPath}-${record.pageNumber}-גיבוי.json`)
 }
 
 export function patchPreparedPage(userId, bookPath, pageNumber, patch) {
