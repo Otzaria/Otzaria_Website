@@ -103,7 +103,7 @@ node test/self-test.mjs <קובץ ההפעלה> features --portable # כשליד
 | macOS | `.dmg` | אוניברסלי (Intel ו-Apple Silicon) |
 | Linux | `.AppImage`, `.deb`, `-portable.zip` | x64, arm64 |
 
-כל בנייה רצה על מכונה מהארכיטקטורה שלה, ואחריה בדיקה עצמית שמריצה את האפליקציה הבנויה ב-webview האמיתי של המערכת: מול אתר מקומי עם ה-Service Worker האמיתי של האתר (Service Worker, Cache Storage, Web Locks, localStorage), ומול שרת שלא עונה (מסך "אין חיבור"). את הגרסאות הניידות הבדיקה מריצה מתוך ה-zip שנבנה, ובודקת שהנתונים נשמרו ליד קובץ התוכנה ולא בתיקיות המשתמש, ובגרסה המלאה — שהאפליקציה השתמשה ברכיב המצורף. את קובץ ה-cab של WebView2 ה-workflow מוריד מ-Microsoft, ומאמת את החתימה הדיגיטלית של Microsoft עליו ועל `msedgewebview2.exe` ואת הגרסה שבתוכו (אין רשימת checksums רשמית). גודלי הקבצים מופיעים בסיכום של כל ריצה.
+כל בנייה רצה על מכונה מהארכיטקטורה שלה, ואחריה בדיקה עצמית שמריצה את האפליקציה הבנויה ב-webview האמיתי של המערכת: מול אתר מקומי עם ה-Service Worker האמיתי של האתר (Service Worker, Cache Storage, Web Locks, localStorage, הורדת קובץ), ומול שרת שלא עונה (מסך "אין חיבור"). את הגרסאות הניידות הבדיקה מריצה מתוך ה-zip שנבנה, ובודקת שהנתונים נשמרו ליד קובץ התוכנה ולא בתיקיות המשתמש, ובגרסה המלאה — שהאפליקציה השתמשה ברכיב המצורף. את קובץ ה-cab של WebView2 ה-workflow מוריד מ-Microsoft, ומאמת את החתימה הדיגיטלית של Microsoft עליו ועל `msedgewebview2.exe` ואת הגרסה שבתוכו (אין רשימת checksums רשמית). גודלי הקבצים מופיעים בסיכום של כל ריצה.
 
 ב-PR וב-push ל-master המתקינים נשמרים כ-artifacts. תגית `desktop-vX.Y.Z` יוצרת גם GitHub Release. לפני תגית יש לעדכן את `version` ב-`desktop/package.json`.
 

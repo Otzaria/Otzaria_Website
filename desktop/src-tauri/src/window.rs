@@ -15,7 +15,7 @@ use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBui
 use tauri_plugin_opener::OpenerExt;
 
 use crate::urls::{self, UrlKind};
-use crate::{offline, self_test, storage, AppState};
+use crate::{close, offline, self_test, storage, AppState};
 
 pub const TITLE: &str = "עורך הספרים של אוצריא";
 
@@ -103,6 +103,8 @@ pub fn create(app: &AppHandle, target: Option<String>) -> tauri::Result<WebviewW
         .min_inner_size(720.0, 480.0)
         .background_color(tauri::window::Color(255, 255, 255, 255))
         .initialization_script(desktop_marker(&origin, &app.package_info().version.to_string()))
+        // לפני הסקריפטים של הדף, כדי שיהיה המאזין הראשון ל-beforeunload (close.rs)
+        .initialization_script(close::LEAVE_GUARD_SCRIPT)
         .on_navigation(move |url| {
             if url.host_str() == Some(urls::SELF_TEST_HOST) {
                 self_test::report_probe(&nav_app, url);
@@ -165,6 +167,10 @@ pub fn create(app: &AppHandle, target: Option<String>) -> tauri::Result<WebviewW
                 DownloadEvent::Finished { url, path, success } => {
                     let started = destinations.remove(&url);
                     if let (true, Some(path)) = (success, path.or(started)) {
+                        if self_testing {
+                            self_test::record_download(path);
+                            return true;
+                        }
                         let _ = download_app.opener().reveal_item_in_dir(path);
                     }
                 }

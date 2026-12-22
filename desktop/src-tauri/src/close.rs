@@ -120,11 +120,17 @@ pub fn probe_script(origin: &str) -> String {
     )
 }
 
-/// עזיבת הדף אחרי שהוחלט לסגור. מאזין ל-beforeunload בשלב ה-capture על window רץ לפני כל
-/// המאזינים של הדף (באירוע שה-target שלו הוא window, מאזיני capture רצים ראשונים), ועוצר אותם:
-/// בלי זה WebView2 ו-WebKitGTK היו מציגים שאלה משלהם על אותם שינויים. pagehide לא נעצר.
-pub const LEAVE_SCRIPT: &str =
-    "addEventListener('beforeunload', event => event.stopImmediatePropagation(), { capture: true }); location.replace('about:blank')";
+/// רץ בכל דף לפני הסקריפטים שלו (initialization_script, ראו window.rs): כשהדגל של LEAVE_SCRIPT
+/// דלוק, עוצר את beforeunload לפני המאזינים של הדף. בלי זה WebView2 ו-WebKitGTK היו מציגים שאלה
+/// משלהם על אותם שינויים, והעזיבה הייתה נתקעת עד LEAVE_TIMEOUT. pagehide לא נעצר.
+///
+/// חייב להירשם ראשון, ולא ברגע העזיבה: את beforeunload של הדפדפן Chromium שולח ישירות ל-window
+/// (LocalDOMWindow::DispatchEvent), ושם המאזינים רצים לפי סדר ההרשמה גם אם ביקשו capture.
+pub const LEAVE_GUARD_SCRIPT: &str =
+    "addEventListener('beforeunload', event => { if (window[Symbol.for('otzaria.leaving')]) event.stopImmediatePropagation() }, { capture: true })";
+
+/// עזיבת הדף אחרי שהוחלט לסגור: מדליק את הדגל של LEAVE_GUARD_SCRIPT ומנווט החוצה
+pub const LEAVE_SCRIPT: &str = "window[Symbol.for('otzaria.leaving')] = true; location.replace('about:blank')";
 
 /// האם אפשר לבקש מהדף לעזוב: רק כשהוא ענה (כלומר הוא האתר, טעון, ולא תקוע)
 pub fn can_leave(probe: Probe) -> bool {
@@ -231,7 +237,8 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
             let probe = ask_pages(&app, std::slice::from_ref(&window))[0];
             let decision = decide(probe);
             if confirm(&app, &window, decision, Scope::Window, probe, started) {
-                leave(std::slice::from_ref(&window), &[probe]);
+                let left = leave(std::slice::from_ref(&window), &[probe]);
+                self_test::record_leave(&app, left);
                 let _ = window.destroy();
             }
         }
@@ -264,7 +271,8 @@ pub fn quit(app: &AppHandle) {
             }
         };
         if proceed {
-            leave(&windows, &probes);
+            let left = leave(&windows, &probes);
+            self_test::record_leave(&app, left);
             app.exit(0);
         }
         QUITTING.store(false, Ordering::SeqCst);
@@ -310,8 +318,9 @@ fn ask_pages(app: &AppHandle, windows: &[WebviewWindow]) -> Vec<Probe> {
 }
 
 /// מבקש מכל דף שענה לעזוב, ומחכה (עד LEAVE_TIMEOUT) שכולם התחלפו ב-about:blank — אז pagehide
-/// כבר רץ בכולם. רץ בחוט של הסגירה, לא בחוט הראשי (url() ממתין לחוט הראשי).
-fn leave(windows: &[WebviewWindow], probes: &[Probe]) {
+/// כבר רץ בכולם. רץ בחוט של הסגירה, לא בחוט הראשי (url() ממתין לחוט הראשי). מחזיר אם כל הדפים
+/// שהתבקשו לעזוב אכן עזבו בזמן.
+fn leave(windows: &[WebviewWindow], probes: &[Probe]) -> bool {
     let leaving: Vec<&WebviewWindow> = windows
         .iter()
         .zip(probes)
@@ -319,11 +328,15 @@ fn leave(windows: &[WebviewWindow], probes: &[Probe]) {
         .map(|(window, _)| window)
         .collect();
     let deadline = Instant::now() + LEAVE_TIMEOUT;
-    for window in leaving {
-        while Instant::now() < deadline && !window.url().is_ok_and(|url| url.scheme() == "about") {
-            std::thread::sleep(Duration::from_millis(20));
+    leaving.into_iter().all(|window| loop {
+        if window.url().is_ok_and(|url| url.scheme() == "about") {
+            break true;
         }
-    }
+        if Instant::now() >= deadline {
+            break false;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    })
 }
 
 /// true = להמשיך בסגירה. בבדיקה העצמית לא שואלים: רושמים את ההחלטה וממשיכים.
@@ -501,7 +514,10 @@ mod tests {
         assert!(!can_leave(Probe::Foreign));
         assert!(!can_leave(Probe::NoAnswer));
         assert!(!can_leave(Probe::Timeout));
-        assert!(LEAVE_SCRIPT.contains("capture: true") && LEAVE_SCRIPT.contains("stopImmediatePropagation"));
+        // המשתיק נרשם מראש ופועל רק אחרי שהעזיבה הדליקה את הדגל
+        let flag = "window[Symbol.for('otzaria.leaving')]";
+        assert!(LEAVE_GUARD_SCRIPT.contains(&format!("if ({flag}) event.stopImmediatePropagation()")));
+        assert!(LEAVE_SCRIPT.starts_with(&format!("{flag} = true;")));
         assert!(LEAVE_SCRIPT.ends_with("location.replace('about:blank')"));
     }
 

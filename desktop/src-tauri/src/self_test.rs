@@ -23,6 +23,8 @@ const TIMEOUT: Duration = Duration::from_secs(150);
 static REPORTED: AtomicBool = AtomicBool::new(false);
 /// בקשות ההרשאה שה-webview העלה בזמן הבדיקה (לידיעה בלבד, ראו watch_permissions)
 static PERMISSION_REQUESTS: Mutex<Vec<serde_json::Value>> = Mutex::new(Vec::new());
+/// הקבצים שירדו בזמן הבדיקה (macOS ו-Linux, ראו on_download ב-window.rs)
+static DOWNLOADS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
 pub fn requested(args: &[String]) -> Option<PathBuf> {
     args.iter()
@@ -61,9 +63,18 @@ pub fn report_probe(app: &AppHandle, url: &Url) {
         .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
         .unwrap_or(serde_json::Value::Null);
     let permissions = PERMISSION_REQUESTS.lock().map(|list| list.clone()).unwrap_or_default();
+    let downloads = DOWNLOADS.lock().map(|list| list.clone()).unwrap_or_default();
     // תיקיית הנתונים שהאפליקציה העבירה ל-webview (בגרסה הניידת), לבדיקה ב-test/self-test.mjs
     let data_dir = app.try_state::<AppState>().and_then(|state| state.webview_data_dir.clone());
-    report(app, serde_json::json!({ "kind": "probe", "result": result, "permissionRequests": permissions, "webviewDataDir": data_dir }));
+    report(app, serde_json::json!({ "kind": "probe", "result": result, "permissionRequests": permissions, "downloads": downloads, "webviewDataDir": data_dir }));
+}
+
+/// הורדה הסתיימה (במקום לפתוח את התיקייה)
+#[cfg(not(windows))]
+pub fn record_download(path: PathBuf) {
+    if let Ok(mut list) = DOWNLOADS.lock() {
+        list.push(path);
+    }
 }
 
 /// לידיעה בלבד: רושם כל בקשת הרשאה ש-WebView2 מעלה, עם הסוג הגולמי (wry ממפה סוגים לא
@@ -181,6 +192,15 @@ pub fn record_close(app: &AppHandle, scope: &str, decision: Decision, probe: Pro
     true
 }
 
+/// נקרא מ-close.rs אחרי שהדפים התבקשו לעזוב: מוסיף לתוצאה אם עזבו בזמן. דף שנתקע (למשל כי
+/// ה-webview הציג שאלה משלו) נהרס בלי pagehide, והשמירה האחרונה של האתר אובדת.
+pub fn record_leave(app: &AppHandle, left: bool) {
+    let Some(path) = app.try_state::<AppState>().and_then(|state| state.self_test.clone()) else { return };
+    let Some(mut result) = std::fs::read(&path).ok().and_then(|raw| serde_json::from_slice::<serde_json::Value>(&raw).ok()) else { return };
+    result["left"] = left.into();
+    let _ = std::fs::write(&path, serde_json::to_vec_pretty(&result).unwrap_or_default());
+}
+
 /// בדיקת הסגירה: נרשם ל-beforeunload לפי המצב, ול-pagehide (לידיעה: האם הדף שומע על
 /// הסגירה — שם useAutoSave שולח את השמירה האחרונה), ומסמן בכותרת שהוא מוכן.
 fn close_probe_script(origin: &serde_json::Value, mode: CloseMode) -> String {
@@ -251,6 +271,13 @@ pub fn probe_script(origin: &str) -> String {
     await attempt(r, 'notificationPermission', () => typeof Notification === 'undefined' ? 'unsupported' : briefly(Notification.requestPermission()))
     await attempt(r, 'storagePersistAfterNotification', () => briefly(navigator.storage.persist()))
     await attempt(r, 'persistentStoragePermissionAfterNotification', async () => (await briefly(navigator.permissions.query({{ name: 'persistent-storage' }}))).state)
+    // הורדה של blob, כמו גיבוי טיוטה ותמונת עמוד באתר. הקובץ נרשם באפליקציה (record_download)
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(new Blob(['self-test'], {{ type: 'application/json' }}))
+    link.download = 'otzaria-self-test.json'
+    document.body.append(link)
+    link.click()
+    await new Promise(resolve => setTimeout(resolve, 2500))
     location.href = 'https://otzaria-self-test.invalid/?r=' + encodeURIComponent(JSON.stringify(r))
   }}, {{ once: true }})
 }})()"#

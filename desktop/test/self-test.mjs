@@ -117,6 +117,7 @@ if (closing) {
   for (const key of ['scope', 'probe', 'decision']) {
     if (report[key] !== closing[key]) failures.push(`${key} = ${JSON.stringify(report[key])}, expected ${JSON.stringify(closing[key])}`)
   }
+  if (closing.pagehide && report.left !== true) failures.push('the page did not leave in time (the webview is probably showing its own beforeunload question)')
   if (closing.pagehide && !pagehideBeacon) failures.push('the page did not get pagehide before the window closed')
   console.log(`pagehide beacon received: ${pagehideBeacon}`)
 } else if (mode === 'offline') {
@@ -127,6 +128,12 @@ if (closing) {
   const required = ['secureContext', 'serviceWorker', 'caches', 'locks', 'randomUUID', 'localStorage', 'cacheRoundTrip', 'locksWork', 'serviceWorkerActive', 'desktopMarker']
   // ב-Windows האפליקציה מאשרת לאתר אחסון קבוע (src-tauri/src/storage.rs). ב-WebKit אין לזה ממשק, ושם זה לידיעה בלבד
   if (process.platform === 'win32') required.push('storagePersist', 'storagePersisted')
+  // הורדת blob (גיבוי טיוטה, תמונת עמוד). ב-Windows ההורדות באחריות WebView2 והאפליקציה לא מדווחת עליהן
+  if (process.platform !== 'win32') {
+    const downloads = report.downloads ?? []
+    if (downloads.length !== 1 || !existsSync(downloads[0])) failures.push(`blob download: ${JSON.stringify(downloads)}, expected one existing file`)
+    for (const file of downloads) rmSync(file, { force: true })
+  }
   for (const key of required) if (report.result?.[key] !== true) failures.push(`${key} = ${JSON.stringify(report.result?.[key])}${report.result?.[key + 'Error'] ? ` (${report.result[key + 'Error']})` : ''}`)
 }
 if (portable) {
