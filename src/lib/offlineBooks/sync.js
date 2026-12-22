@@ -35,13 +35,22 @@ export async function syncRecord(key) {
     }
   })
 }
+/**
+ * מסנכרן את כל הטיוטות של המשתמש ומחזיר סיכום: attempted = כמה עמודים עם טיוטה, sent = כמה נשלחו,
+ * problems = כמה נעצרו עם בעיה (התנגשות/הרשאה), skipped = לא נוסה כלל (אין רשת או נעילות).
+ */
 export async function syncAll(userId) {
-  if (navigator.onLine === false || !navigator.locks) return
+  const summary = { attempted: 0, sent: 0, problems: 0, skipped: false }
+  if (navigator.onLine === false || !navigator.locks) return { ...summary, skipped: true }
   for (const record of listRecords(userId)) {
     if (navigator.onLine === false) break
     if (record.draft) {
+      summary.attempted++
       const synced = await syncRecord(record.key)
-      if (!synced && !readRecord(record.key)?.problem) break
+      if (synced) summary.sent++
+      else if (readRecord(record.key)?.problem) summary.problems++
+      else break
     }
   }
+  return summary
 }

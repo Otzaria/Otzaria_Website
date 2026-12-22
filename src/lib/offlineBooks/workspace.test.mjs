@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildWorkspace, editorHref, localPageState, mergeWorkspace, pagesToPrepare, summarizeWorkspace } from './workspace.js'
+import { buildWorkspace, describeSyncResult, editorHref, localPageState, mergeWorkspace, pagesToPrepare, summarizeWorkspace } from './workspace.js'
 
 const user = 'u1'
 const publicBook = { _id: 'b1', name: 'בית יוסף', slug: 'beit-yosef', totalPages: 10 }
@@ -78,4 +78,15 @@ test('summarizeWorkspace and pagesToPrepare', () => {
 
 test('editorHref encodes Hebrew book paths like the service worker expects', () => {
   assert.equal(editorHref('בית יוסף', 3), '/library/books/%D7%91%D7%99%D7%AA%20%D7%99%D7%95%D7%A1%D7%A3/3')
+})
+
+test('describeSyncResult: הודעות לפי תוצאת הסנכרון', () => {
+  assert.match(describeSyncResult({ attempted: 0, sent: 0, problems: 0 }).text, /הכול כבר מסונכרן/)
+  assert.equal(describeSyncResult({ attempted: 3, sent: 3, problems: 0 }).text, 'הסנכרון הושלם: נשלחו 3 עמודים.')
+  assert.equal(describeSyncResult({ attempted: 1, sent: 1, problems: 0 }).text, 'הסנכרון הושלם: נשלחו עמוד אחד.')
+  const partial = describeSyncResult({ attempted: 3, sent: 1, problems: 2 })
+  assert.equal(partial.tone, 'warning')
+  assert.match(partial.text, /נשלחו עמוד אחד, 2 עמודים דורשים טיפול/)
+  assert.match(describeSyncResult({ attempted: 2, sent: 0, problems: 0 }).text, /2 עמודים לא נשלחו/)
+  assert.match(describeSyncResult({ skipped: true }).text, /אין חיבור/)
 })

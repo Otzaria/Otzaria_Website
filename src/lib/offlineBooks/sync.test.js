@@ -96,9 +96,16 @@ test('opening any editor synchronizes pending drafts from all prepared pages of 
   writeRecord({ ...initial(), key: second, bookPath: 'second', pageNumber: 2 })
   saveDraft(key, snapshot('עמוד א'))
   saveDraft(second, { ...snapshot('עמוד ב'), bookPath: 'second', pageNumber: 2 })
-  await syncAll('u')
+  const summary = await syncAll('u')
   expect(fetchMock).toHaveBeenCalledTimes(2)
   expect(listRecords('u').every(record => record.draft === null)).toBe(true)
+  expect(summary).toEqual({ attempted: 2, sent: 2, problems: 0, skipped: false })
+})
+
+test('syncAll summary: nothing to send, offline skip', async () => {
+  expect(await syncAll('u')).toEqual({ attempted: 0, sent: 0, problems: 0, skipped: false })
+  Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+  expect((await syncAll('u')).skipped).toBe(true)
 })
 
 test('a different editor cannot remove a copy while its edit lock is held', async () => {

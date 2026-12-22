@@ -117,3 +117,16 @@ export function pagesToPrepare(books, { bookPath = null } = {}) {
 
 /** כתובת העורך של עמוד, באותו קידוד כמו prepare.js וה-Service Worker */
 export const editorHref = (bookPath, pageNumber) => `/library/books/${encodeURIComponent(bookPath)}/${pageNumber}`
+
+/** הודעת תוצאה לסנכרון ידני (הפלט של syncAll) — { tone, text } */
+export function describeSyncResult(result) {
+  const { attempted = 0, sent = 0, problems = 0, skipped = false } = result || {}
+  if (skipped) return { tone: 'warning', text: 'אין חיבור לשרת, לכן הסנכרון לא בוצע. השינויים שמורים במכשיר.' }
+  if (!attempted) return { tone: 'info', text: 'הכול כבר מסונכרן, אין שינויים לשלוח.' }
+  const pages = count => (count === 1 ? 'עמוד אחד' : `${count} עמודים`)
+  const left = attempted - sent
+  if (!left) return { tone: 'info', text: `הסנכרון הושלם: נשלחו ${pages(sent)}.` }
+  const head = sent ? `נשלחו ${pages(sent)}, ` : ''
+  if (problems) return { tone: 'warning', text: `${head}${problems === 1 ? 'עמוד אחד דורש טיפול' : `${problems} עמודים דורשים טיפול`}. הפרטים מופיעים ליד העמוד.` }
+  return { tone: 'warning', text: `${head}${pages(left)} לא נשלחו. השינויים שמורים במכשיר, נסו שוב בעוד רגע.` }
+}
