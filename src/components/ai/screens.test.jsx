@@ -49,6 +49,8 @@ describe('NewChatScreen', () => {
     await userEvent.type(box, 'שלום{Enter}')
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/library/ai/c1'))
     expect(fetchMock.mock.calls.filter(([u, i]) => u === '/api/ai/conversations' && i?.method === 'POST')).toHaveLength(1)
+    // עוד לפני שהניווט מסתיים — המסך כבר מציג את השיחה והטקסט החי (בלי מסך ברכה ריק באמצע)
+    expect(await screen.findByText('תשובה חיה')).toBeInTheDocument()
 
     // "ניווט": אותו Provider (ה-layout נשאר), הדף מתחלף למסך השיחה — והטקסט החי כבר שם
     rerender(

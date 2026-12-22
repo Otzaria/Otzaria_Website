@@ -1,11 +1,12 @@
 'use client'
 
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import AppIcon from '@/components/ui/AppIcon'
 import { NEW_CHAT } from './aiChatStore'
 import { useAiStore, useThread } from './AiChatProvider'
 import Composer from './Composer'
+import ConversationScreen from './ConversationScreen'
 import RequestErrorNotice from './RequestErrorNotice'
 import SharedVisibilityNotice from './SharedVisibilityNotice'
 import SidebarToggleButton from './SidebarToggleButton'
@@ -16,11 +17,14 @@ import SidebarToggleButton from './SidebarToggleButton'
  * שליחה: store.send(null) יוצר את השיחה, פותח את זרם התשובה (בתוך ה-store שב-layout) וחוזר כשהשרת קיבל
  * את ההודעה — ורק אז router.replace לכתובת השיחה. ה-layout (וה-store) לא נטענים מחדש במעבר, ולכן מסך
  * השיחה ממשיך את אותו זרם חי. replace ולא push — "אחורה" לא חוזר למסך ריק של שיחה שכבר נשלחה.
+ * עד שהניווט מסתיים (בקשת שרת לדף החדש) — המסך הזה כבר מציג את השיחה עצמה מאותו store, כדי שלא יהבהב
+ * מסך ברכה ריק בין השליחה למעבר.
  */
 export default function NewChatScreen() {
   const store = useAiStore()
   const router = useRouter()
   const state = useThread(NEW_CHAT)
+  const [sentId, setSentId] = useState(null)
 
   useEffect(() => {
     document.title = 'שיחה חדשה · Otzaria AI'
@@ -29,11 +33,16 @@ export default function NewChatScreen() {
   const onSend = useCallback(
     async ({ text, attachmentIds, attachments, model }) => {
       const r = await store.send(null, { text, attachmentIds, attachments, model })
-      if (r.ok && r.conversationId) router.replace(`/library/ai/${encodeURIComponent(r.conversationId)}`)
+      if (r.ok && r.conversationId) {
+        setSentId(r.conversationId)
+        router.replace(`/library/ai/${encodeURIComponent(r.conversationId)}`)
+      }
       return { ok: r.ok }
     },
     [store, router],
   )
+
+  if (sentId) return <ConversationScreen id={sentId} />
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
