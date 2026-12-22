@@ -18,7 +18,11 @@ import {
 } from '../devhub/projectFields.js'
 
 const REPO_RE = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/
-const LABEL_RE = /^[^\u0000-\u001f,]{1,50}$/
+// '.' and '..' are path segments: inside DELETE .../labels/<name> they would address another endpoint.
+const LABEL_RE = /^(?!\.{1,2}$)[^\u0000-\u001f,]{1,50}$/
+// Labels owned by automation. The transfer gate (gate.js) depends on them to recognise an app report, so the site never edits them.
+export const PROTECTED_LABELS = Object.freeze(['from-app', 'auto-report'])
+const isProtectedLabel = (l) => PROTECTED_LABELS.includes(String(l).trim().toLowerCase())
 const REPORT_ID_RE = /^[A-Za-z0-9-]{1,80}$/
 const MAX_LABELS = 10
 const validNumber = (n) => typeof n === 'number' && Number.isInteger(n) && n > 0 && n <= 2147483647
@@ -114,6 +118,7 @@ export const ACTIONS = Object.freeze({
       if (add.length + remove.length > MAX_LABELS) return { error: `עד ${MAX_LABELS} תוויות בפעולה אחת` }
       if (![...add, ...remove].every((l) => LABEL_RE.test(l))) return { error: 'שם תווית לא תקין' }
       if (add.some((l) => remove.includes(l))) return { error: 'אותה תווית גם להוספה וגם להסרה' }
+      if ([...add, ...remove].some(isProtectedLabel)) return { error: 'תוויות מערכת (from-app, auto-report) אינן ניתנות לשינוי מהאתר' }
       if (!Array.isArray(b.expected)) return { error: 'expected צריך להיות רשימת התוויות שהוצגה' }
       return { ...b, add, remove }
     },

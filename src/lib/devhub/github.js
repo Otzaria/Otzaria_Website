@@ -77,6 +77,42 @@ export function rateLimitResetAt(res, data, now) {
 }
 
 /**
+ * האם מסמך GraphQL מכיל פעולת mutation (או כל טקסט שעשוי להיקרא כך). בדיקה שמרנית שאינה מסתמכת על תחילת המסמך:
+ * הערות (# עד סוף השורה) ומחרוזות ("..." ו-"""...""") מוסרות, ואז כל מופע של המילה mutation, באותיות כלשהן, חוסם —
+ * גם אחרי הערה, רווחים, שאילתה אחרת או BOM באותו מסמך. עדיף חסימת שווא (שאילתה עם משתנה בשם mutation) על פני עקיפה.
+ * @param {unknown} query
+ */
+export function containsGraphqlMutation(query) {
+  const text = String(query ?? '')
+  let out = ''
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]
+    if (c === '#') {
+      while (i < text.length && text[i] !== '\n' && text[i] !== '\r') i += 1
+    } else if (text.startsWith('"""', i)) {
+      i += 3
+      while (i < text.length) {
+        // GraphQL block strings allow an escaped triple quote; it is content, not the closing delimiter.
+        if (text.startsWith('\\"""', i)) i += 4
+        else if (text.startsWith('"""', i)) { i += 3; break }
+        else i += 1
+      }
+      out += ' '
+    } else if (c === '"') {
+      i += 1
+      while (i < text.length && text[i] !== '"' && text[i] !== '\n') i += text[i] === '\\' ? 2 : 1
+      i += 1
+      out += ' '
+    } else {
+      out += c
+      i += 1
+    }
+  }
+  return /\bmutation\b/i.test(out)
+}
+
+/**
  * @param {{ token: string, fetchImpl?: typeof fetch, cache?: ReturnType<typeof createTtlCache>, userAgent?: string,
  *   now?: () => number, sleep?: (ms:number) => Promise<void> }} opts
  */
@@ -184,7 +220,7 @@ export function createDevhubGithub({
 
   /** GraphQL — שאילתות קריאה בלבד (mutation נדחה כאן, לפני הרשת) */
   function graphql(query, variables = {}) {
-    if (/^\s*mutation\b/i.test(query)) throw new Error('developer hub is read-only: GraphQL mutations are not allowed')
+    if (containsGraphqlMutation(query)) throw new Error('developer hub is read-only: GraphQL mutations are not allowed')
     return cache.wrap(`GQL ${query}\n${JSON.stringify(variables)}`, async () => {
       const r = await send(`${API}/graphql`, { method: 'POST', body: JSON.stringify({ query, variables }) })
       if (!r.ok) throw fail('GraphQL', r)
