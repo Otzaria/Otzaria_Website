@@ -9,6 +9,8 @@ test('buildSystemPrompt: יציב — אותו קלט באותו סדר שונה
   assert.equal(p1, p2)
   assert.match(p1, /- a \(private\)\n- b — שני\n- c \(archived, read-only\)/)
   assert.match(p1, /\[מאת: <name>\]/)
+  // פרטיות: שמות משתמשי האתר לא נכנסים לתוכן שנכתב ל-GitHub
+  assert.match(p1, /Privacy: never put the names of the website's users \(from the "\[מאת: …\]" lines\)/)
   assert.match(p1, /Today's date: היום\.$/)
 })
 
