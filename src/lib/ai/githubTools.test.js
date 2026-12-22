@@ -687,6 +687,48 @@ describe('runReadTool', () => {
     expect(await tools.runReadTool('github_search_code', { query: 'secret' }, SETTINGS)).toEqual({ isError: false, content: 'No results.' })
   })
 
+  it('github_search_code: מגדירי היקף מהמודל מוסרים; מאגר בשם זהה בארגון אחר ומאגר אחר בחיפוש ממוקד — מסוננים', async () => {
+    fake.route('GET', 'search/code', {
+      items: [
+        searchItem('pub', 'src/a.js', 'ok'),
+        searchItem('pub', 'evil.js', 'IMPOSTOR', 'someone-else'),
+        searchItem('priv-ok', 'notes.txt', 'other allowed repo'),
+        searchItem('priv-no', 'secret.txt', 'TOP-SECRET-CONTENT'),
+      ],
+    })
+    const r = await tools.runReadTool('github_search_code', { query: 'foo repo:Otzaria/priv-no -user:x ORG:other owner:"a b" is:private bar', repo: 'pub' }, SETTINGS)
+    expect(r).toEqual({ isError: false, content: 'pub/src/a.js\n    ok' })
+    expect(fake.calls.at(-1).query.q).toBe('foo bar repo:Otzaria/pub')
+
+    const all = await tools.runReadTool('github_search_code', { query: 'x repo:Otzaria/priv-no' }, SETTINGS)
+    expect(all.content).toBe('pub/src/a.js\n    ok\npriv-ok/notes.txt\n    other allowed repo')
+    expect(fake.calls.at(-1).query.q).toBe('x org:Otzaria')
+
+    const before = fake.calls.length
+    const empty = await tools.runReadTool('github_search_code', { query: 'repo:Otzaria/priv-no' }, SETTINGS)
+    expect(empty.isError).toBe(true)
+    expect(empty.content).toMatch(/no search terms/)
+    expect(fake.calls.slice(before).filter((c) => c.segs[0] === 'search')).toHaveLength(0)
+  })
+
+  it('github_list_issues: רק issues מהמאגר שנבחר — גם כשהחיפוש מחזיר ממאגר פרטי אחר; מגדירי היקף מוסרים', async () => {
+    fake.route('GET', 'search/issues', {
+      items: [
+        issueItem('pub', 1, 'mine'),
+        issueItem('priv-no', 2, 'TOP-SECRET issue'),
+        issueItem('priv-ok', 3, 'other repo'),
+        issueItem('pub', 4, 'IMPOSTOR', 'someone-else'),
+        { ...issueItem('pub', 5, 'no url'), repository_url: undefined },
+        issueItem('PUB', 6, 'case-insensitive url'),
+      ],
+    })
+    const r = await tools.runReadTool('github_list_issues', { repo: 'pub', query: 'crash repo:Otzaria/priv-no org:Otzaria is:private' }, SETTINGS)
+    expect(r.content).toBe('#1 [open] mine — dev, updated 2026-12-20 (bug)\n#6 [open] case-insensitive url — dev, updated 2026-12-20 (bug)')
+    expect(fake.calls.at(-1).query.q).toBe('repo:Otzaria/pub is:issue is:open crash')
+    fake.route('GET', 'search/issues', { items: [issueItem('priv-no', 2, 'TOP-SECRET issue')] })
+    expect((await tools.runReadTool('github_list_issues', { repo: 'pub' }, SETTINGS)).content).toBe('No results.')
+  })
+
   it('github_list_issues: שאילתת החיפוש', async () => {
     fake.route('GET', 'search/issues', (call) => ({
       items: [issueItem('pub', 7, `q=${call.query.q}`)],

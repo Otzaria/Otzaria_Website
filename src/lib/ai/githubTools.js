@@ -147,6 +147,18 @@ function readPath(input, { allowRoot = false } = {}) {
   return p
 }
 
+/**
+ * מסיר מחיפוש של המודל מגדירי היקף (repo:/org:/user:/owner:, is:private/public) — ההיקף נקבע כאן בלבד.
+ * מגדירי repo: מצטרפים ב-OR, כך ש-"repo:Otzaria/<פרטי>" היה מרחיב את החיפוש למאגר לא מורשה.
+ */
+function stripScopeQualifiers(query) {
+  return String(query || '')
+    .replace(/(^|\s)-?(?:repo|org|user|owner):(?:"[^"]*"|\S*)/gi, ' ')
+    .replace(/(^|\s)-?is:(?:private|public|internal)(?=\s|$)/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 const READ_TOOLS = {
   async github_list_repos({ query }, settings) {
     const repos = await accessibleRepos(settings)
@@ -199,11 +211,17 @@ const READ_TOOLS = {
   },
 
   async github_search_code({ query, repo: repoName }, settings) {
-    let scope = `org:${GITHUB_ORG}`
-    if (repoName) scope = `repo:${GITHUB_ORG}/${(await resolveRepo(repoName, settings)).name}`
-    const res = await gh(`/search/code?q=${encodeURIComponent(`${query} ${scope}`)}&per_page=30`, { accept: 'application/vnd.github.text-match+json' })
+    const terms = stripScopeQualifiers(query)
+    if (!terms) throw new GithubError('The query has no search terms — the organization/repository scope is set automatically (use the "repo" parameter to limit to one repository)', 400)
+    const only = repoName ? (await resolveRepo(repoName, settings)).name : null
+    const scope = only ? `repo:${GITHUB_ORG}/${only}` : `org:${GITHUB_ORG}`
+    const res = await gh(`/search/code?q=${encodeURIComponent(`${terms} ${scope}`)}&per_page=30`, { accept: 'application/vnd.github.text-match+json' })
     const allowed = new Set((await accessibleRepos(settings)).map((r) => r.name))
-    const items = (res.items || []).filter((i) => allowed.has(i.repository?.name))
+    // רק מאגרים של הארגון שמותרים (ובחיפוש במאגר אחד — רק הוא), לפי השם המלא — לא שם זהה בארגון אחר
+    const items = (res.items || []).filter((i) => {
+      const name = i.repository?.name
+      return allowed.has(name) && (!only || name === only) && String(i.repository?.full_name || '').toLowerCase() === `${GITHUB_ORG}/${name}`.toLowerCase()
+    })
     if (!items.length) return 'No results.'
     return items
       .map((i) => {
@@ -215,10 +233,13 @@ const READ_TOOLS = {
 
   async github_list_issues({ repo: repoName, type = 'issue', state = 'open', query = '' }, settings) {
     const r = await resolveRepo(repoName, settings)
-    const q = [`repo:${GITHUB_ORG}/${r.name}`, type === 'pr' ? 'is:pr' : 'is:issue', state === 'all' ? '' : `is:${state}`, query].filter(Boolean).join(' ')
+    const q = [`repo:${GITHUB_ORG}/${r.name}`, type === 'pr' ? 'is:pr' : 'is:issue', state === 'all' ? '' : `is:${state}`, stripScopeQualifiers(query)].filter(Boolean).join(' ')
     const res = await gh(`/search/issues?q=${encodeURIComponent(q)}&per_page=30&sort=updated`)
-    if (!res.items?.length) return 'No results.'
-    return res.items.map((i) => `#${i.number} [${i.state}] ${i.title} — ${i.user?.login || '?'}, updated ${String(i.updated_at).slice(0, 10)}${i.labels?.length ? ` (${i.labels.map((l) => l.name).join(', ')})` : ''}`).join('\n')
+    // רק תוצאות מהמאגר עצמו, גם אם מגדיר היקף כלשהו חמק מהניקוי
+    const repoUrl = `https://api.github.com${repoPath(r.name)}`.toLowerCase()
+    const items = (res.items || []).filter((i) => String(i.repository_url || '').toLowerCase() === repoUrl)
+    if (!items.length) return 'No results.'
+    return items.map((i) => `#${i.number} [${i.state}] ${i.title} — ${i.user?.login || '?'}, updated ${String(i.updated_at).slice(0, 10)}${i.labels?.length ? ` (${i.labels.map((l) => l.name).join(', ')})` : ''}`).join('\n')
   },
 
   async github_get_issue({ repo: repoName, number }, settings) {
