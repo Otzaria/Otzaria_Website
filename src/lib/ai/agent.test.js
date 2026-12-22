@@ -369,8 +369,11 @@ function response({ model = OPUS, blocks = [], stop = 'end_turn', usage = {}, co
   return out
 }
 
+/** סוג השגיאה שה-API מחזיר בגוף התשובה לכל סטטוס */
+const ERROR_TYPE_BY_STATUS = { 400: 'invalid_request_error', 401: 'authentication_error', 402: 'billing_error', 403: 'permission_error', 404: 'not_found_error', 413: 'request_too_large', 429: 'rate_limit_error', 500: 'api_error', 503: 'api_error', 529: 'overloaded_error' }
+
 /** שגיאת API כפי שה-SDK בונה אותה מתשובת HTTP */
-function apiError(status, message, type = 'api_error') {
+function apiError(status, message, type = ERROR_TYPE_BY_STATUS[status] || 'api_error') {
   return Anthropic.APIError.generate(status, { type: 'error', error: { type, message } }, undefined, new Headers({ 'request-id': 'req_test' }))
 }
 
@@ -1080,6 +1083,20 @@ describe('friendlyError', () => {
     expect(friendlyError(new Anthropic.APIConnectionTimeoutError())).toBe('אין חיבור לשירות ה-AI. אפשר לנסות שוב.')
   })
 
+  it.each([
+    ['overloaded_error', 'שירות ה-AI עמוס או לא זמין כרגע. אפשר לנסות שוב בעוד כמה רגעים.'],
+    ['api_error', 'שירות ה-AI עמוס או לא זמין כרגע. אפשר לנסות שוב בעוד כמה רגעים.'],
+    ['rate_limit_error', 'יש עומס על חשבון ה-API כרגע. אפשר לנסות שוב בעוד דקה.'],
+    ['invalid_request_error', 'אירעה שגיאה בקבלת התשובה. אפשר לנסות שוב.'],
+  ])('שגיאה באמצע הזרם (APIError בלי status, type=%s)', (type, expected) => {
+    // כך ה-SDK בונה שגיאה מאירוע error ב-SSE (core/streaming.js)
+    const body = { type: 'error', error: { type, message: 'mid-stream' } }
+    const err = new Anthropic.APIError(undefined, body, undefined, new Headers(), type)
+    expect(err.status).toBeUndefined()
+    expect(err.type).toBe(type)
+    expect(friendlyError(err)).toBe(expected)
+  })
+
   it('שגיאה כללית / לא-API', () => {
     expect(friendlyError(new Error('something'))).toBe('אירעה שגיאה בקבלת התשובה. אפשר לנסות שוב.')
     expect(friendlyError(undefined)).toBe('אירעה שגיאה בקבלת התשובה. אפשר לנסות שוב.')
@@ -1226,5 +1243,123 @@ describe('runAgentTurn — שגיאה פנימית', () => {
     releaseRun.mockRejectedValue(new Error('db gone'))
     await run()
     expect(events.at(-1)).toEqual({ runId: RUN, event: 'done', data: { status: 'complete' } })
+  })
+})
+
+// ===== נאמנות מול ה-SDK האמיתי =====
+
+/**
+ * fetch מדומה שמחזיר זרם SSE של ה-API: כך רצים BetaMessageStream, הבנייה של הבקשה (betas → כותרת)
+ * ובניית השגיאות של ה-SDK עצמו — בדיקה שהזרם המדומה למעלה נאמן להתנהגות האמיתית.
+ * hang — הזרם לא נסגר אחרי האירועים, ונכשל רק כשהבקשה מבוטלת (abort).
+ */
+function sseFetch(rawEvents, { hang = false, status = 200, errorBody = null, trailer = '' } = {}) {
+  const requests = []
+  const fetch = vi.fn(async (url, init) => {
+    requests.push({ url: String(url), headers: new Headers(init.headers), body: JSON.parse(init.body) })
+    if (status !== 200) {
+      return new Response(JSON.stringify(errorBody), { status, headers: { 'content-type': 'application/json', 'request-id': 'req_http' } })
+    }
+    const enc = new TextEncoder()
+    const body = new ReadableStream({
+      start(controller) {
+        for (const e of rawEvents) controller.enqueue(enc.encode(`event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`))
+        if (trailer) controller.enqueue(enc.encode(trailer))
+        if (!hang) {
+          controller.close()
+          return
+        }
+        init.signal?.addEventListener('abort', () => controller.error(new DOMException('This operation was aborted', 'AbortError')))
+      },
+    })
+    return new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream', 'request-id': 'req_sse' } })
+  })
+  return { fetch, requests }
+}
+
+function realClient(fetch) {
+  return new Anthropic({ apiKey: 'sk-ant-test', fetch, maxRetries: 0 })
+}
+
+describe('runAgentTurn — מול BetaMessageStream האמיתי (fetch מדומה)', () => {
+  it('תשובה רגילה: betas נשלחים ככותרת anthropic-beta, האירועים והשמירה כמו מול הזרם המדומה', async () => {
+    setup([])
+    const { fetch, requests } = sseFetch(response({ blocks: [{ thinking: ['חושב'] }, { text: ['שלום', ' עולם'] }], container: { id: 'cont_r', expires_at: '2026-12-22T12:00:00Z' } }))
+    getAnthropicClient.mockReturnValue(realClient(fetch))
+
+    await run()
+
+    expect(requests).toHaveLength(1)
+    const req = requests[0]
+    expect(req.url).toBe('https://api.anthropic.com/v1/messages')
+    expect(req.headers.get('anthropic-beta')).toBe('compact-2026-01-12,server-side-fallback-2026-07-01')
+    expect(req.body).not.toHaveProperty('betas')
+    expect(req.body).toMatchObject({ model: OPUS, max_tokens: 64000, stream: true, fallbacks: 'default', cache_control: { type: 'ephemeral' }, thinking: { type: 'adaptive', display: 'summarized' } })
+
+    const [msg] = assistants()
+    expect(eventNames()).toEqual(['run', 'message', 'thinking', 'text', 'text', 'message', 'done'])
+    expect(msg).toMatchObject({ status: 'complete', text: 'שלום עולם', stopReason: 'end_turn' })
+    expect(msg.content).toEqual([
+      { type: 'thinking', thinking: 'חושב', signature: 'sig123' },
+      { type: 'text', text: 'שלום עולם', citations: null },
+    ])
+    expect(conversation().container).toEqual({ id: 'cont_r', expiresAt: new Date('2026-12-22T12:00:00Z') })
+    expectRunEnded('complete')
+  })
+
+  it('כלי: הקלט שמוזרם ב-input_json_delta נשמר כאובייקט נקי, ואירוע tool עם התיאור', async () => {
+    githubConfigured.mockReturnValue(true)
+    setup([])
+    const input = { repo: 'otzaria', path: 'docs/a.md' }
+    const first = sseFetch(response({ blocks: [{ tool: { id: 'toolu_r', name: 'github_read_file', input } }], stop: 'tool_use' }))
+    const second = sseFetch(response({ blocks: [{ text: 'סיימתי' }] }))
+    const fetch = vi.fn((...args) => (fetch.mock.calls.length === 1 ? first.fetch(...args) : second.fetch(...args)))
+    getAnthropicClient.mockReturnValue(realClient(fetch))
+
+    await run()
+
+    expect(assistants()[0].content).toEqual([{ type: 'tool_use', id: 'toolu_r', name: 'github_read_file', input }])
+    expect(eventsOf('tool')[0].tool).toEqual({ id: 'toolu_r', name: 'github_read_file', icon: 'description', label: 'קריאת otzaria/docs/a.md', server: false })
+    expect(runReadTool).toHaveBeenCalledWith('github_read_file', input, settings)
+    expect(second.requests[0].body.messages.at(-1)).toEqual({ role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_r', content: 'ok' }] })
+    expectRunEnded('complete')
+  })
+
+  it('עצירה באמצע: abort() של ה-SDK מסתיים ב-APIUserAbortError והתשובה נשמרת כ-stopped', async () => {
+    setup([])
+    const head = response({ blocks: [{ text: 'חלק' }] }).slice(0, 3) // message_start + התחלת בלוק + delta
+    const { fetch } = sseFetch(head, { hang: true })
+    getAnthropicClient.mockReturnValue(realClient(fetch))
+    heartbeat.mockResolvedValueOnce({ lost: false, stopRequested: false }).mockResolvedValue({ lost: false, stopRequested: true })
+
+    // טיימרים אמיתיים: העצירה מתגלה ב-heartbeat של שמירת הביניים השנייה (~1.4 שניות)
+    await run()
+
+    const [msg] = assistants()
+    expect(msg).toMatchObject({ status: 'stopped', text: 'חלק', error: null })
+    expect(msg.content).toEqual([{ type: 'text', text: 'חלק' }])
+    expect(eventNames()).not.toContain('error')
+    expectRunEnded('stopped')
+  }, 10_000)
+
+  it('שגיאת HTTP בפתיחת הזרם (429): RateLimitError של ה-SDK → ההודעה הידידותית', async () => {
+    setup([])
+    const { fetch } = sseFetch([], { status: 429, errorBody: { type: 'error', error: { type: 'rate_limit_error', message: 'Rate limited' } } })
+    getAnthropicClient.mockReturnValue(realClient(fetch))
+    await run()
+    expect(assistants()[0]).toMatchObject({ status: 'error', error: 'יש עומס על חשבון ה-API כרגע. אפשר לנסות שוב בעוד דקה.', content: [] })
+    expectRunEnded('error')
+  })
+
+  it('אירוע error באמצע הזרם (overloaded_error): ה-SDK זורק APIError בלי status — עדיין "השירות עמוס"', async () => {
+    setup([])
+    const head = response({ blocks: [{ text: 'חלק' }] }).slice(0, 3)
+    const errorEvent = `event: error\ndata: ${JSON.stringify({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } })}\n\n`
+    const { fetch } = sseFetch(head, { trailer: errorEvent })
+    getAnthropicClient.mockReturnValue(realClient(fetch))
+    await run()
+    const [msg] = assistants()
+    expect(msg).toMatchObject({ status: 'error', error: 'שירות ה-AI עמוס או לא זמין כרגע. אפשר לנסות שוב בעוד כמה רגעים.', text: 'חלק' })
+    expectRunEnded('error')
   })
 })
