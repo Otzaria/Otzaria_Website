@@ -34,8 +34,9 @@ export function friendlyError(err) {
   if (err instanceof Anthropic.PermissionDeniedError) return 'לחשבון ה-API אין הרשאה למודל או לפעולה הזו. כדאי לבחור מודל אחר או לפנות למנהל.'
   if (err instanceof Anthropic.NotFoundError) return 'המודל שנבחר אינו זמין בחשבון ה-API. כדאי לבחור מודל אחר.'
   if (err?.status === 402 || /credit balance/i.test(String(err?.message))) return 'נגמרה יתרת הקרדיט בחשבון ה-API. מנהל המערכת צריך להטעין אותה.'
-  if (err instanceof Anthropic.RateLimitError) return 'יש עומס על חשבון ה-API כרגע. אפשר לנסות שוב בעוד דקה.'
-  if (err?.status === 529 || err instanceof Anthropic.InternalServerError) return 'שירות ה-AI עמוס או לא זמין כרגע. אפשר לנסות שוב בעוד כמה רגעים.'
+  // שגיאה שמגיעה באמצע הזרם (אירוע error ב-SSE) נזרקת כ-APIError בלי status — רק עם סוג השגיאה (type)
+  if (err instanceof Anthropic.RateLimitError || err?.type === 'rate_limit_error') return 'יש עומס על חשבון ה-API כרגע. אפשר לנסות שוב בעוד דקה.'
+  if (err?.status === 529 || err instanceof Anthropic.InternalServerError || err?.type === 'overloaded_error' || err?.type === 'api_error') return 'שירות ה-AI עמוס או לא זמין כרגע. אפשר לנסות שוב בעוד כמה רגעים.'
   if (err instanceof Anthropic.APIConnectionError) return 'אין חיבור לשירות ה-AI. אפשר לנסות שוב.'
   if (err instanceof Anthropic.BadRequestError) {
     if (/prompt is too long|context/i.test(String(err.message))) return 'השיחה ארוכה מדי למודל. אפשר להתחיל שיחה חדשה או להסתעף מהודעה מוקדמת יותר.'
