@@ -377,7 +377,7 @@ export async function prepareWriteAction(name, input, settings) {
     }
     if (name === 'github_create_pull_request') {
       const plan = await planPull(data, settings)
-      return { ok: true, preview: { repo: plan.repo.name, head: data.head, base: plan.base, title: data.title, body: data.body || '', draft: Boolean(data.draft), ahead: plan.ahead, files: plan.files } }
+      return { ok: true, preview: { repo: plan.repo.name, repoPrivate: plan.repo.private, head: data.head, base: plan.base, title: data.title, body: data.body || '', draft: Boolean(data.draft), ahead: plan.ahead, files: plan.files } }
     }
     return { ok: false, error: `Unknown write tool ${name}` }
   } catch (err) {
