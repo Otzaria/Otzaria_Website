@@ -23,6 +23,11 @@ export function autoRejectedResult() {
   return { autoRejected: true, note: AUTO_REJECTED_NOTE }
 }
 
+/** result של פעולה שנשארה ב-approved אחרי קריסה (סטטוס failed, אבל למודל — "לא ידוע אם הושלמה") */
+export function interruptedResult() {
+  return { interrupted: true, error: INTERRUPTED_ERROR }
+}
+
 /**
  * result לשמירה על פעולה שבוצעה: התוצאה של executeWriteAction + summary (הטקסט שחוזר למודל).
  * @param {{ ok: boolean, result?: any, summary?: string, error?: string }} r
@@ -45,6 +50,7 @@ export function actionToolResult(a) {
       return { ...base, content: summary }
     }
     case 'failed':
+      if (a.result?.interrupted) return { ...base, is_error: true, content: INTERRUPTED_TEXT }
       return { ...base, is_error: true, content: `The action failed: ${a.result?.error || 'unknown error'}` }
     case 'rejected':
       return { ...base, is_error: true, content: a.result?.autoRejected ? AUTO_REJECTED_TEXT : REJECTED_TEXT }

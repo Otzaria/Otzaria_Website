@@ -5,6 +5,7 @@ import {
   buildToolResultsContent,
   executionOutcome,
   autoRejectedResult,
+  interruptedResult,
   hasPendingActions,
   REJECTED_TEXT,
   AUTO_REJECTED_TEXT,
@@ -27,6 +28,7 @@ test('actionToolResult לפי סטטוס', () => {
   assert.equal(actionToolResult({ toolUseId: 't3', status: 'rejected', result: null }).content, REJECTED_TEXT)
   assert.equal(actionToolResult({ toolUseId: 't3', status: 'rejected', result: autoRejectedResult() }).content, AUTO_REJECTED_TEXT)
   assert.equal(actionToolResult({ toolUseId: 't4', status: 'approved' }).content, INTERRUPTED_TEXT)
+  assert.equal(actionToolResult({ toolUseId: 't4', status: 'failed', result: interruptedResult() }).content, INTERRUPTED_TEXT)
   assert.equal(actionToolResult({ toolUseId: 't5', status: 'pending' }).is_error, true)
 })
 
