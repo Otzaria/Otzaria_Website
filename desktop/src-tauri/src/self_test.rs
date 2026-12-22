@@ -23,7 +23,7 @@ const TIMEOUT: Duration = Duration::from_secs(150);
 static REPORTED: AtomicBool = AtomicBool::new(false);
 /// בקשות ההרשאה שה-webview העלה בזמן הבדיקה (לידיעה בלבד, ראו watch_permissions)
 static PERMISSION_REQUESTS: Mutex<Vec<serde_json::Value>> = Mutex::new(Vec::new());
-/// הקבצים שירדו בזמן הבדיקה (macOS ו-Linux, ראו on_download ב-window.rs)
+/// הקבצים שירדו בזמן הבדיקה (macOS ו-Linux, ראו downloads.rs)
 static DOWNLOADS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
 pub fn requested(args: &[String]) -> Option<PathBuf> {

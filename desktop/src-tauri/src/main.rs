@@ -7,6 +7,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod close;
+#[cfg(not(windows))]
+mod downloads;
 mod menu;
 mod offline;
 mod portable;
