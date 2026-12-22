@@ -109,6 +109,10 @@ jobs:
           esac
           ${run[@]+"${run[@]}"} node test/self-test.mjs "$app" features
           ${run[@]+"${run[@]}"} node test/self-test.mjs "$app" offline
+          # סגירת חלון ויציאה שואלות כשהדף מזהיר על שינויים שלא נשמרו (src-tauri/src/close.rs)
+          for close in close-dirty close-clean close-hung close-quit-dirty; do
+            ${run[@]+"${run[@]}"} node test/self-test.mjs "$app" "$close"
+          done
       - name: Collect installers
         run: |
           set -euo pipefail

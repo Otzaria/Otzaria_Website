@@ -7,22 +7,42 @@
 //
 //   node test/self-test.mjs <קובץ ההפעלה> offline
 //     מריץ מול פורט שאף אחד לא מאזין לו ובודק שמוצג מסך "אין חיבור" המקומי.
+//
+//   node test/self-test.mjs <קובץ ההפעלה> close-dirty|close-clean|close-hung|close-quit-dirty
+//     סגירת חלון (src-tauri/src/close.rs): הדף נרשם ל-beforeunload לפי המצב, והאפליקציה סוגרת
+//     את החלון (או יוצאת מהתפריט) באותו מסלול כמו לחיצה על X. בודק את ההחלטה (לשאול או לסגור),
+//     שהדף קיבל pagehide לפני שנסגר (שם האתר שולח שמירות אחרונות), ושהתהליך יצא.
 import { spawn } from 'node:child_process'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+// מה מצופה בכל מצב של בדיקת הסגירה. hung: הדף תקוע, ולכן אין לו pagehide (נהרס בלי לעזוב)
+const CLOSE_MODES = {
+  'close-dirty': { scope: 'window', probe: 'dirty', decision: 'ask-unsaved', pagehide: true },
+  'close-clean': { scope: 'window', probe: 'clean', decision: 'close', pagehide: true },
+  'close-hung': { scope: 'window', probe: 'timeout', decision: 'ask-unresponsive', pagehide: false },
+  'close-quit-dirty': { scope: 'quit', probe: 'dirty', decision: 'ask-unsaved', pagehide: true },
+}
+
 const [binary, mode] = process.argv.slice(2)
-if (!binary || !['features', 'offline'].includes(mode)) {
-  console.error('usage: node test/self-test.mjs <binary> features|offline')
+if (!binary || !['features', 'offline', ...Object.keys(CLOSE_MODES)].includes(mode)) {
+  console.error(`usage: node test/self-test.mjs <binary> features|offline|${Object.keys(CLOSE_MODES).join('|')}`)
   process.exit(64)
 }
+const closing = CLOSE_MODES[mode]
+let pagehideBeacon = false
 
 const worker = readFileSync(new URL('../../public/library/books/offline-worker.js', import.meta.url))
 const page = '<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="utf-8"><title>self-test</title></head><body>self-test</body></html>'
 const server = createServer((request, response) => {
   const path = new URL(request.url, 'http://localhost').pathname
+  if (path === '/__self-test-pagehide') {
+    pagehideBeacon = true
+    response.writeHead(204)
+    return response.end()
+  }
   if (path === '/library/books/offline-worker.js') {
     response.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' })
     return response.end(worker)
@@ -40,6 +60,7 @@ if (mode === 'offline') await new Promise(resolve => server.close(resolve))
 
 const resultFile = join(mkdtempSync(join(tmpdir(), 'otzaria-self-test-')), 'result.json')
 const args = [`--origin=http://localhost:${port}`, `--self-test=${resultFile}`]
+if (closing) args.push(`--self-test-close=${mode.slice('close-'.length)}`)
 console.log(`running ${binary} ${args.join(' ')}`)
 const exitCode = await new Promise((resolve, reject) => {
   const child = spawn(binary, args, { stdio: 'inherit' })
@@ -47,7 +68,9 @@ const exitCode = await new Promise((resolve, reject) => {
   child.on('error', reject)
   child.on('exit', code => { clearTimeout(timer); resolve(code) })
 })
-if (mode === 'features') server.close()
+// הבקשה של pagehide נשלחה לפני שהתהליך יצא, אבל ייתכן שהשרת עוד לא עיבד אותה
+if (closing?.pagehide && !pagehideBeacon) await new Promise(resolve => setTimeout(resolve, 1000))
+if (mode !== 'offline') server.close()
 
 let report
 try {
@@ -59,7 +82,14 @@ try {
 console.log(JSON.stringify(report, null, 2))
 
 const failures = []
-if (mode === 'offline') {
+if (closing) {
+  if (report.kind !== 'close') failures.push(`expected a close report, got ${report.kind}`)
+  for (const key of ['scope', 'probe', 'decision']) {
+    if (report[key] !== closing[key]) failures.push(`${key} = ${JSON.stringify(report[key])}, expected ${JSON.stringify(closing[key])}`)
+  }
+  if (closing.pagehide && !pagehideBeacon) failures.push('the page did not get pagehide before the window closed')
+  console.log(`pagehide beacon received: ${pagehideBeacon}`)
+} else if (mode === 'offline') {
   if (report.kind !== 'offline') failures.push(`expected the offline screen, got ${report.kind}`)
 } else if (report.kind !== 'probe') {
   failures.push(`expected a probe report, got ${report.kind}`)
