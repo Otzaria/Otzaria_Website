@@ -25,7 +25,9 @@ import {
 // - KaTeX בלי trust (בלי \href/\url וכו'), ושגיאת תחביר מוצגת כטקסט במקום לזרוק.
 // הטקסט יכול להגיע בזרימה (Markdown לא גמור, גדר קוד לא סגורה) — remark מתמודד עם זה בלי חריגה.
 
-const REMARK_PLUGINS = [remarkGfm, remarkMath]
+// נוסחה רק בין $$…$$ (גם בתוך שורה): $ בודד הוא סימן דולר רגיל — "$5 ועוד $10" לא הופך לנוסחה.
+// ההנחיה למודל (lib/ai/prompts.js) מבקשת בהתאם רק $$.
+const REMARK_PLUGINS = [remarkGfm, [remarkMath, { singleDollarTextMath: false }]]
 const REHYPE_PLUGINS = [[rehypeKatex, { throwOnError: false, strict: 'ignore', trust: false }]]
 
 /** יעד חיצוני: לשונית חדשה. mailto: — לאפליקציית הדואר, בלי לשונית ריקה */

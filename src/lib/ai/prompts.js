@@ -19,7 +19,7 @@ All conversations are shared: every authorized user can read and continue any co
 
 ## Style
 - Reply in the language of the latest message — usually Hebrew. Be clear and direct.
-- Markdown is rendered: headings, lists, tables, and fenced code blocks with a language tag. Math: $inline$ and $$display$$ (KaTeX).`)
+- Markdown is rendered: headings, lists, tables, and fenced code blocks with a language tag. Math (KaTeX): wrap every formula in $$…$$, both inline and on its own line. A single $ is shown as a plain dollar sign, so write prices like $5 normally.`)
 
   if (githubTools) {
     const visible = [...repos].sort((a, b) => a.name.localeCompare(b.name))

@@ -119,9 +119,15 @@ describe('MarkdownContent', () => {
   })
 
   test('מתמטיקה — KaTeX בשורה ובבלוק', () => {
-    const { container } = render(<MarkdownContent text={'נוסחה $a^2+b^2=c^2$ בשורה\n\n$$\n\\frac{1}{2}\n$$'} />)
+    const { container } = render(<MarkdownContent text={'נוסחה $$a^2+b^2=c^2$$ בשורה\n\n$$\n\\frac{1}{2}\n$$'} />)
     expect(container.querySelectorAll('.katex').length).toBeGreaterThanOrEqual(2)
     expect(container.querySelector('.katex-display')).not.toBeNull()
+  })
+
+  test('$ בודד הוא סימן דולר, לא נוסחה', () => {
+    const { container } = render(<MarkdownContent text={'העלות $5 ועוד $10 לחודש'} />)
+    expect(container.querySelector('.katex')).toBeNull()
+    expect(container.textContent).toContain('העלות $5 ועוד $10 לחודש')
   })
 
   test('מתמטיקה שבורה — לא זורק', () => {
