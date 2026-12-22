@@ -20,9 +20,20 @@ export function createReportStore({ connect }) {
     async link({ reportId, issueNumber, issueUrl }) {
       await connect()
       const now = new Date()
+      // pipeline ולא dotted-set: triage הוא null בדיווח שהבדיקה האוטומטית כבויה בו, ו-"triage.state" על null נכשל ב-MongoDB.
+      // $mergeObjects שומר את שדות הבדיקה הקיימים (סיכום, פסק דין, סבבים) ויוצר את התת-מסמך כשהוא חסר או null.
+      // $literal: בתוך pipeline מחרוזת שמתחילה ב-$ היא שם שדה, ולכן ערכי הקלט עטופים.
+      const lit = (v) => ({ $literal: v })
       const r = await AppReport.updateOne(
         { reportId, issuePending: true, issueNumber: null, $or: [{ issueLeaseUntil: null }, { issueLeaseUntil: { $lt: now } }] },
-        { $set: { issueNumber, issueUrl, mergedIntoExisting: true, issueCheckedAt: null, issuePending: false, issueError: null, 'triage.state': 'held', 'triage.linkedIssue': issueNumber, 'triage.decidedAt': now, 'triage.awaitingReply': false, 'triage.questionsPending': false, 'triage.followUp': null } },
+        [{ $set: {
+          issueNumber: lit(issueNumber), issueUrl: lit(issueUrl), mergedIntoExisting: true, issueCheckedAt: null, issuePending: false, issueError: null,
+          triage: { $mergeObjects: [
+            { $cond: [{ $eq: [{ $type: '$triage' }, 'object'] }, '$triage', {}] },
+            { state: lit('held'), linkedIssue: lit(issueNumber), linkedIssueRepo: null, decidedAt: lit(now), awaitingReply: false, questionsPending: false, followUp: null },
+          ] },
+        } }],
+        { updatePipeline: true },
       )
       return r.modifiedCount === 1
     },
