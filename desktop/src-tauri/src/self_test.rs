@@ -144,7 +144,8 @@ fn close_probe_script(origin: &serde_json::Value, mode: CloseMode) -> String {
     let mode = serde_json::Value::from(mode.as_str());
     format!(
         r#"(() => {{
-  if (location.origin !== {origin} || window.__otzariaSelfTest) return
+  // about:blank של העזיבה (close.rs) יורש את ה-origin של הדף — לא מתחילים בו סגירה נוספת
+  if (location.origin !== {origin} || location.protocol === 'about:' || window.__otzariaSelfTest) return
   window.__otzariaSelfTest = true
   const mode = {mode}
   addEventListener('pagehide', () => navigator.sendBeacon('/__self-test-pagehide', 'pagehide'))
@@ -229,5 +230,6 @@ mod tests {
         assert!(script.contains(r#"const mode = "quit-dirty""#));
         assert!(script.contains(r#"document.title = "otzaria-self-test:close-ready""#));
         assert!(script.contains(r#"location.origin !== "http://localhost:1""#));
+        assert!(script.contains("location.protocol === 'about:'"));
     }
 }

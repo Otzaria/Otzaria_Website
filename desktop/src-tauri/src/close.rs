@@ -14,6 +14,11 @@
 //!    שינויים. אם ה-webview בכלל לא יכול להריץ סקריפט (הדף הראשון עוד לא התחיל להיטען) —
 //!    אין בו נתונים, ונסגר מיד.
 //!
+//! 5. סוגרים כמו לשונית בדפדפן: הדף עוזב (ניווט ל-about:blank), כך ש-pagehide האמיתי רץ —
+//!    שם האתר שולח את מה שעוד לא הגיע לשרת (useAutoSave, ‏useDeferredActions), ובגלל זה הוא גם
+//!    לא מזהיר ב-beforeunload כשיש שמירה בדרך. ה-beforeunload של העזיבה הזו מנוטרל (כבר שאלנו),
+//!    ורק כשהדף התחלף החלון נהרס. בלי זה — destroy בלבד — pagehide לא רץ, והשמירה הזו אבדה בשקט.
+//!
 //! יציאה (תפריט "יציאה", ‏Cmd+Q) עוברת על כל החלונות: שאלה אחת אם יש באחד מהם שינויים,
 //! וביטול משאיר את כולם פתוחים. בבדיקה העצמית (`--self-test`) לא מוצג חלון: ההחלטה נרשמת
 //! בקובץ התוצאה והסגירה ממשיכה (ראו self_test.rs).
@@ -33,6 +38,8 @@ use crate::{self_test, AppState};
 
 /// כמה מחכים לתשובת הדף. דף חי עונה בתוך אלפיות שנייה; זה רק לדף תקוע.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
+/// כמה מחכים שהדף יעזוב (pagehide ירוץ והמסמך יתחלף) לפני שהורסים את החלון בכל מקרה
+const LEAVE_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// מה ענה הדף לשאלה "יש שינויים שלא נשמרו?"
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -111,6 +118,17 @@ pub fn probe_script(origin: &str) -> String {
   }} catch (error) {{ return 'error' }}
 }})()"#
     )
+}
+
+/// עזיבת הדף אחרי שהוחלט לסגור. מאזין ל-beforeunload בשלב ה-capture על window רץ לפני כל
+/// המאזינים של הדף (באירוע שה-target שלו הוא window, מאזיני capture רצים ראשונים), ועוצר אותם:
+/// בלי זה WebView2 ו-WebKitGTK היו מציגים שאלה משלהם על אותם שינויים. pagehide לא נעצר.
+pub const LEAVE_SCRIPT: &str =
+    "addEventListener('beforeunload', event => event.stopImmediatePropagation(), { capture: true }); location.replace('about:blank')";
+
+/// האם אפשר לבקש מהדף לעזוב: רק כשהוא ענה (כלומר הוא האתר, טעון, ולא תקוע)
+pub fn can_leave(probe: Probe) -> bool {
+    matches!(probe, Probe::Clean | Probe::Dirty)
 }
 
 /// תשובת הסקריפט כפי ש-wry מחזיר אותה: מחרוזת JSON (‏"dirty"), או ריקה אם נזרקה שגיאה
@@ -213,6 +231,7 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
             let probe = ask_pages(&app, std::slice::from_ref(&window))[0];
             let decision = decide(probe);
             if confirm(&app, &window, decision, Scope::Window, probe, started) {
+                leave(std::slice::from_ref(&window), &[probe]);
                 let _ = window.destroy();
             }
         }
@@ -245,6 +264,7 @@ pub fn quit(app: &AppHandle) {
             }
         };
         if proceed {
+            leave(&windows, &probes);
             app.exit(0);
         }
         QUITTING.store(false, Ordering::SeqCst);
@@ -287,6 +307,23 @@ fn ask_pages(app: &AppHandle, windows: &[WebviewWindow]) -> Vec<Probe> {
             },
         })
         .collect()
+}
+
+/// מבקש מכל דף שענה לעזוב, ומחכה (עד LEAVE_TIMEOUT) שכולם התחלפו ב-about:blank — אז pagehide
+/// כבר רץ בכולם. רץ בחוט של הסגירה, לא בחוט הראשי (url() ממתין לחוט הראשי).
+fn leave(windows: &[WebviewWindow], probes: &[Probe]) {
+    let leaving: Vec<&WebviewWindow> = windows
+        .iter()
+        .zip(probes)
+        .filter(|(window, probe)| can_leave(**probe) && window.eval(LEAVE_SCRIPT).is_ok())
+        .map(|(window, _)| window)
+        .collect();
+    let deadline = Instant::now() + LEAVE_TIMEOUT;
+    for window in leaving {
+        while Instant::now() < deadline && !window.url().is_ok_and(|url| url.scheme() == "about") {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
 }
 
 /// true = להמשיך בסגירה. בבדיקה העצמית לא שואלים: רושמים את ההחלטה וממשיכים.
@@ -455,6 +492,17 @@ mod tests {
         assert!(!script.contains("async") && !script.contains("await"));
         // origin עם גרש לא שובר את הסקריפט (מקודד כמחרוזת JSON)
         assert!(probe_script("https://a'b.org").contains(r#""https://a'b.org""#));
+    }
+
+    #[test]
+    fn only_a_page_that_answered_is_asked_to_leave() {
+        assert!(can_leave(Probe::Clean));
+        assert!(can_leave(Probe::Dirty));
+        assert!(!can_leave(Probe::Foreign));
+        assert!(!can_leave(Probe::NoAnswer));
+        assert!(!can_leave(Probe::Timeout));
+        assert!(LEAVE_SCRIPT.contains("capture: true") && LEAVE_SCRIPT.contains("stopImmediatePropagation"));
+        assert!(LEAVE_SCRIPT.ends_with("location.replace('about:blank')"));
     }
 
     #[test]
