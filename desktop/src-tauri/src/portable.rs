@@ -111,6 +111,27 @@ pub fn prepare() -> Result<Option<Portable>, Fatal> {
     Ok(Some(portable))
 }
 
+/// הגרסה של WebView2 המותקנת. בלי רכיב — שגיאה ברורה, במקום קריסה שקטה ביצירת החלון.
+#[cfg(windows)]
+pub fn webview2_version() -> Result<String, Fatal> {
+    use webview2_com::Microsoft::Web::WebView2::Win32::GetAvailableCoreWebView2BrowserVersionString;
+    use windows_core::{PCWSTR, PWSTR};
+    let mut version = PWSTR::null();
+    let result = unsafe { GetAvailableCoreWebView2BrowserVersionString(PCWSTR::null(), &mut version) };
+    let version = if version.is_null() { String::new() } else { webview2_com::take_pwstr(version) };
+    let details = match result {
+        Ok(()) if !version.is_empty() => return Ok(version),
+        Ok(()) => "לא נמצאה גרסה".to_string(),
+        Err(error) => error.to_string(),
+    };
+    let message = format!(
+        "רכיב התצוגה Microsoft Edge WebView2 אינו מותקן במחשב הזה, והתוכנה צריכה אותו כדי לפעול.\n\n\
+         אפשר להתקין את \"WebView2 Runtime\" מאתר Microsoft.\n\n\
+         פרטים: {details}"
+    );
+    Err(Fatal { code: "webview2-missing", message })
+}
+
 /// הודעת שגיאה מקומית (לפני שיש חלון). בבדיקה העצמית — לקובץ התוצאה, בלי חלון שחוסם את ה-CI.
 pub fn report_fatal(fatal: &Fatal, self_test: Option<&Path>) -> ! {
     eprintln!("{}: {}", fatal.code, fatal.message);

@@ -46,6 +46,10 @@ fn main() {
     let self_test = self_test::requested(&args);
 
     let portable = portable::prepare().unwrap_or_else(|fatal| portable::report_fatal(&fatal, self_test.as_deref()));
+    #[cfg(windows)]
+    if let Err(fatal) = portable::webview2_version() {
+        portable::report_fatal(&fatal, self_test.as_deref());
+    }
     let mut context = tauri::generate_context!();
     if let Some(portable) = &portable {
         // המזהה קובע את נעילת המופע היחיד (ואת תיקיית ברירת המחדל, שלא בשימוש כאן): עותק נייד
@@ -79,7 +83,11 @@ fn main() {
             if let Some(path) = &self_test {
                 self_test::start_watchdog(app.handle().clone(), path.clone());
             }
-            window::create(app.handle(), None)?;
+            // בלי חלון אין אפליקציה: הודעה ברורה במקום קריסה שקטה (panic=abort בלי מסוף)
+            if let Err(error) = window::create(app.handle(), None) {
+                let fatal = portable::Fatal { code: "window", message: format!("פתיחת חלון העורך נכשלה.\n\nפרטים: {error}") };
+                portable::report_fatal(&fatal, self_test.as_deref());
+            }
             Ok(())
         })
         .run(context)
