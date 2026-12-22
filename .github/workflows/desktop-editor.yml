@@ -161,8 +161,9 @@ jobs:
             node test/self-test.mjs "$app" webview2-too-old --portable
             node test/self-test.mjs "$app" webview2-downgrade --portable
           fi
-          # תהליכי WebView2 נסגרים קצת אחרי האפליקציה ועוד מחזיקים קבצים; ניקוי שנכשל אינו כישלון
-          rm -rf "$test_dir" || true
+          # האפליקציה יוצאת רק אחרי שתהליכי ה-webview יצאו (shutdown.rs). קובץ שעוד תפוס כאן הוא
+          # בדיוק הבאג שמשחית נתונים למי שמנתק את הדיסק-און-קי מיד אחרי הסגירה, ולכן זה כישלון
+          rm -rf "$test_dir"
       - name: Collect installers
         run: |
           set -euo pipefail
