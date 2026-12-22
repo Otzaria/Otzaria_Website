@@ -61,7 +61,9 @@ pub fn report_probe(app: &AppHandle, url: &Url) {
         .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
         .unwrap_or(serde_json::Value::Null);
     let permissions = PERMISSION_REQUESTS.lock().map(|list| list.clone()).unwrap_or_default();
-    report(app, serde_json::json!({ "kind": "probe", "result": result, "permissionRequests": permissions }));
+    // תיקיית הנתונים שהאפליקציה העבירה ל-webview (בגרסה הניידת), לבדיקה ב-test/self-test.mjs
+    let data_dir = app.try_state::<AppState>().and_then(|state| state.webview_data_dir.clone());
+    report(app, serde_json::json!({ "kind": "probe", "result": result, "permissionRequests": permissions, "webviewDataDir": data_dir }));
 }
 
 /// לידיעה בלבד: רושם כל בקשת הרשאה ש-WebView2 מעלה, עם הסוג הגולמי (wry ממפה סוגים לא
