@@ -69,6 +69,8 @@ AiMessageSchema.index(
   { unique: true, partialFilterExpression: { clientRequestId: { $type: 'string' } } }
 );
 AiMessageSchema.index({ conversationId: 1, updatedAt: 1 });
+// סטטיסטיקת הניהול: ספירת הודעות לפי סוג בתקופה (adminStore.js)
+AiMessageSchema.index({ kind: 1, createdAt: 1 });
 
 const AiMessage = mongoose.models.AiMessage || mongoose.model('AiMessage', AiMessageSchema);
 
