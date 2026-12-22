@@ -112,6 +112,8 @@ jobs:
           for close in close-dirty close-clean close-hung close-quit-dirty; do
             ${run[@]+"${run[@]}"} node test/self-test.mjs "$app" "$close"
           done
+          # WebView2 ישן מהמינימום: הודעה ויציאה לפני שנפתח חלון (src-tauri/src/webview2.rs)
+          if [ "$RUNNER_OS" = Windows ]; then node test/self-test.mjs "$app" webview2-too-old; fi
       # גרסה ניידת: קובץ התוכנה ולידו התיקייה OtzariaEditorData (עם קובץ הסבר), בתוך תיקייה אחת.
       # התיקייה הזו מפעילה את המצב הנייד (src-tauri/src/portable.rs). ב-Linux — ה-AppImage.
       - name: Portable package
@@ -154,6 +156,11 @@ jobs:
           esac
           ${run[@]+"${run[@]}"} node test/self-test.mjs "$app" features --portable
           ${run[@]+"${run[@]}"} node test/self-test.mjs "$app" offline --portable
+          # בדיקות הגרסה לא פותחות את הנתונים: WebView2 ישן מהמינימום, וישן מזה שכבר פתח אותם
+          if [ "$RUNNER_OS" = Windows ]; then
+            node test/self-test.mjs "$app" webview2-too-old --portable
+            node test/self-test.mjs "$app" webview2-downgrade --portable
+          fi
           # תהליכי WebView2 נסגרים קצת אחרי האפליקציה ועוד מחזיקים קבצים; ניקוי שנכשל אינו כישלון
           rm -rf "$test_dir" || true
       - name: Collect installers

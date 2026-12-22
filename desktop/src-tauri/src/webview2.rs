@@ -127,10 +127,14 @@ pub fn installed_version() -> Result<String, Fatal> {
     }
 }
 
-/// הגרסה המותקנת, אחרי בדיקת המינימום. נקרא בהפעלה, לפני שנוצר חלון.
+/// הגרסה שתשמש בהפעלה הזו, אחרי בדיקת המינימום: המותקנת, או (רק בבדיקה העצמית,
+/// self_test::webview2_version_override) גרסה מדומה. נקרא בהפעלה, לפני שנוצר חלון.
 #[cfg(windows)]
-pub fn check() -> Result<String, Fatal> {
-    let version = installed_version()?;
+pub fn check(version_override: Option<String>) -> Result<String, Fatal> {
+    let version = match version_override {
+        Some(version) => version,
+        None => installed_version()?,
+    };
     if is_too_old(&version) {
         return Err(too_old(&version));
     }

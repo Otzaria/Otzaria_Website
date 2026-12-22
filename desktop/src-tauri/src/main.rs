@@ -56,7 +56,7 @@ fn main() {
     #[cfg(windows)]
     {
         // WebView2 חסר או ישן מדי — הודעה שמסבירה איך לעדכן אותו, לפני שנוצר חלון (webview2.rs)
-        let version = webview2::check().unwrap_or_else(|fatal| fatal::report_fatal(&fatal, self_test.as_deref()));
+        let version = webview2::check(self_test::webview2_version_override(&args)).unwrap_or_else(|fatal| fatal::report_fatal(&fatal, self_test.as_deref()));
         if let Some(portable) = &portable {
             if let Err(fatal) = portable::guard_runtime_version(portable, &version) {
                 fatal::report_fatal(&fatal, self_test.as_deref());

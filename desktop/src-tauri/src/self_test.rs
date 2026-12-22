@@ -8,6 +8,9 @@
 //! ל-beforeunload לפי המצב, מסמן בכותרת שהוא מוכן, והאפליקציה סוגרת את החלון (או יוצאת)
 //! באותו מסלול כמו לחיצה על X. ההחלטה נרשמת בקובץ התוצאה והסגירה ממשיכה, כך שגם הריסת
 //! החלון והיציאה מהתהליך נבדקות.
+//!
+//! `--self-test-webview2-version=<גרסה>` (Windows) מדמה גרסת WebView2 אחרת מהמותקנת, כדי לבדוק
+//! את בדיקת הגרסה בהפעלה (webview2.rs) בלי WebView2 ישן באמת. התוצאה היא `{"kind":"fatal"}`.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -31,6 +34,16 @@ pub fn requested(args: &[String]) -> Option<PathBuf> {
         .find_map(|arg| arg.strip_prefix("--self-test="))
         .filter(|path| !path.is_empty())
         .map(PathBuf::from)
+}
+
+/// הגרסה המדומה של WebView2. רק יחד עם `--self-test`, כך שהדגל לבדו לא משפיע על משתמשים.
+#[cfg(any(windows, test))]
+pub fn webview2_version_override(args: &[String]) -> Option<String> {
+    requested(args)?;
+    args.iter()
+        .find_map(|arg| arg.strip_prefix("--self-test-webview2-version="))
+        .filter(|version| !version.is_empty())
+        .map(str::to_string)
 }
 
 fn report(app: &AppHandle, result: serde_json::Value) {
@@ -300,6 +313,18 @@ mod tests {
         assert_eq!(close_mode_from(&args(&["app", "--self-test-close=quit-dirty"])), Some(CloseMode::QuitDirty));
         assert_eq!(close_mode_from(&args(&["app", "--self-test-close=other"])), None);
         assert_eq!(close_mode_from(&args(&["app", "--self-test=x"])), None);
+    }
+
+    #[test]
+    fn webview2_version_override_needs_self_test() {
+        assert_eq!(
+            webview2_version_override(&args(&["app", "--self-test=x", "--self-test-webview2-version=110.0.1587.69"])),
+            Some("110.0.1587.69".to_string())
+        );
+        assert_eq!(webview2_version_override(&args(&["app", "--self-test-webview2-version=110.0.1587.69"])), None);
+        assert_eq!(webview2_version_override(&args(&["app", "--self-test=", "--self-test-webview2-version=110.0.1587.69"])), None);
+        assert_eq!(webview2_version_override(&args(&["app", "--self-test=x", "--self-test-webview2-version="])), None);
+        assert_eq!(webview2_version_override(&args(&["app", "--self-test=x"])), None);
     }
 
     #[test]

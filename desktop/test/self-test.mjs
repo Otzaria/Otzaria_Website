@@ -13,11 +13,17 @@
 //     את החלון (או יוצאת מהתפריט) באותו מסלול כמו לחיצה על X. בודק את ההחלטה (לשאול או לסגור),
 //     שהדף קיבל pagehide לפני שנסגר (שם האתר שולח שמירות אחרונות), ושהתהליך יצא.
 //
+//   node test/self-test.mjs <קובץ ההפעלה> webview2-too-old|webview2-downgrade   (Windows)
+//     בדיקת גרסת WebView2 בהפעלה (src-tauri/src/webview2.rs). too-old: האפליקציה מדמה גרסה ישנה
+//     מהמינימום (--self-test-webview2-version, רק עם --self-test) ובודקים שהיא עוצרת עם הודעה ולא
+//     פותחת חלון. downgrade (רק עם --portable): בתיקיית הנתונים רשומה גרסה חדשה מהמותקנת, ובודקים
+//     שהאפליקציה מסרבת לפתוח את הנתונים ולא דורסת את הרישום.
+//
 //   --portable (בנוסף לאחד המצבים): קובץ ההפעלה (או ה-AppImage) נמצא בפריסה של הגרסה הניידת,
 //     עם תיקיית OtzariaEditorData לידו. בודק שהאפליקציה שמרה את נתוני ה-webview בתיקייה הזו,
 //     ושלא נוצר ולא השתנה דבר בתיקיות הנתונים של המשתמש (%LOCALAPPDATA%, ~/.local/share, ~/.cache).
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -30,14 +36,29 @@ const CLOSE_MODES = {
   'close-quit-dirty': { scope: 'quit', probe: 'dirty', decision: 'ask-unsaved', pagehide: true },
 }
 
+// בדיקות גרסת WebView2: קוד השגיאה המצופה. הגרסה המדומה ישנה מהמינימום (MIN_MAJOR = 111)
+const WEBVIEW2_MODES = {
+  'webview2-too-old': { code: 'webview2-too-old', version: '110.0.1587.69' },
+  'webview2-downgrade': { code: 'webview2-downgrade', recorded: '999.0.0.0' },
+}
+
 const options = process.argv.slice(2)
 const portable = options.includes('--portable')
 const [binary, mode] = options.filter(option => option !== '--portable')
-if (!binary || !['features', 'offline', ...Object.keys(CLOSE_MODES)].includes(mode)) {
-  console.error(`usage: node test/self-test.mjs <binary> features|offline|${Object.keys(CLOSE_MODES).join('|')} [--portable]`)
+if (!binary || !['features', 'offline', ...Object.keys(CLOSE_MODES), ...Object.keys(WEBVIEW2_MODES)].includes(mode)) {
+  console.error(`usage: node test/self-test.mjs <binary> features|offline|${[...Object.keys(CLOSE_MODES), ...Object.keys(WEBVIEW2_MODES)].join('|')} [--portable]`)
   process.exit(64)
 }
 const closing = CLOSE_MODES[mode]
+const webview2 = WEBVIEW2_MODES[mode]
+if (webview2 && process.platform !== 'win32') {
+  console.error(`${mode}: WebView2 exists only on Windows`)
+  process.exit(64)
+}
+if (webview2?.recorded && !portable) {
+  console.error(`${mode}: needs --portable (the recorded version lives in the portable data folder)`)
+  process.exit(64)
+}
 let pagehideBeacon = false
 
 // הגרסה הניידת: תיקיית הנתונים ליד הקובץ, ותמונת מצב של תיקיות הנתונים הרגילות לפני ההרצה
@@ -58,6 +79,12 @@ if (portable && !existsSync(portableDir)) {
   console.error(`portable layout expected: ${portableDir} does not exist`)
   process.exit(1)
 }
+// הגרסה הגבוהה ביותר של WebView2 שפתחה את הנתונים הניידים (src-tauri/src/portable.rs). בבדיקות
+// הגרסה: שומרים את התוכן הקודם, מציבים את הערך של הבדיקה, ומחזירים בסוף
+const versionFile = join(portableDir, 'webview2-version.txt')
+const versionBefore = portable && existsSync(versionFile) ? readFileSync(versionFile, 'utf8') : null
+if (webview2?.recorded) writeFileSync(versionFile, webview2.recorded)
+const versionDuring = webview2 && portable && existsSync(versionFile) ? readFileSync(versionFile, 'utf8') : null
 
 const worker = readFileSync(new URL('../../public/library/books/offline-worker.js', import.meta.url))
 const page = '<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="utf-8"><title>self-test</title></head><body>self-test</body></html>'
@@ -91,6 +118,7 @@ const childEnv = () => decoyDir ? { ...process.env, WEBVIEW2_USER_DATA_FOLDER: d
 const resultFile = join(mkdtempSync(join(tmpdir(), 'otzaria-self-test-')), 'result.json')
 const args = [`--origin=http://localhost:${port}`, `--self-test=${resultFile}`]
 if (closing) args.push(`--self-test-close=${mode.slice('close-'.length)}`)
+if (webview2?.version) args.push(`--self-test-webview2-version=${webview2.version}`)
 console.log(`running ${binary} ${args.join(' ')}`)
 const exitCode = await new Promise((resolve, reject) => {
   const child = spawn(binary, args, { stdio: 'inherit', env: childEnv() })
@@ -98,6 +126,12 @@ const exitCode = await new Promise((resolve, reject) => {
   child.on('error', reject)
   child.on('exit', code => { clearTimeout(timer); resolve(code) })
 })
+// בבדיקות הגרסה: מה האפליקציה השאירה בקובץ הגרסה, ואז מחזירים את התוכן שהיה בו לפני הבדיקה
+const versionAfter = webview2 && portable && existsSync(versionFile) ? readFileSync(versionFile, 'utf8') : null
+if (webview2 && portable) {
+  if (versionBefore === null) rmSync(versionFile, { force: true })
+  else writeFileSync(versionFile, versionBefore)
+}
 // הבקשה של pagehide נשלחה לפני שהתהליך יצא, אבל ייתכן שהשרת עוד לא עיבד אותה
 if (closing?.pagehide && !pagehideBeacon) await new Promise(resolve => setTimeout(resolve, 1000))
 if (mode !== 'offline') server.close()
@@ -112,7 +146,17 @@ try {
 console.log(JSON.stringify(report, null, 2))
 
 const failures = []
-if (closing) {
+if (webview2) {
+  if (report.kind !== 'fatal') failures.push(`expected a fatal report, got ${report.kind}`)
+  if (report.code !== webview2.code) failures.push(`code = ${JSON.stringify(report.code)}, expected ${JSON.stringify(webview2.code)}`)
+  const shown = webview2.version ?? webview2.recorded
+  if (!report.message?.includes(shown)) failures.push(`the message does not show the version ${shown}`)
+  if (!report.message?.includes('יש לעדכן את WebView2')) failures.push('the message does not ask to update WebView2')
+  // האפליקציה נעצרה לפני שפתחה את הנתונים, ולכן לא רשמה בהם גרסה
+  if (portable) {
+    if (versionAfter !== versionDuring) failures.push(`${versionFile} changed: ${JSON.stringify(versionDuring)} → ${JSON.stringify(versionAfter)}`)
+  }
+} else if (closing) {
   if (report.kind !== 'close') failures.push(`expected a close report, got ${report.kind}`)
   for (const key of ['scope', 'probe', 'decision']) {
     if (report[key] !== closing[key]) failures.push(`${key} = ${JSON.stringify(report[key])}, expected ${JSON.stringify(closing[key])}`)
@@ -136,13 +180,15 @@ if (closing) {
   }
   for (const key of required) if (report.result?.[key] !== true) failures.push(`${key} = ${JSON.stringify(report.result?.[key])}${report.result?.[key + 'Error'] ? ` (${report.result[key + 'Error']})` : ''}`)
 }
-if (portable) {
+if (portable && !webview2) {
   const webviewDir = join(portableDir, 'webview')
   if (mode === 'features' && report.webviewDataDir !== webviewDir) failures.push(`webviewDataDir = ${JSON.stringify(report.webviewDataDir)}, expected ${JSON.stringify(webviewDir)}`)
   const written = existsSync(webviewDir) ? readdirSync(webviewDir) : []
   console.log(`portable data folder ${webviewDir}: ${written.join(', ') || '(empty)'}`)
   if (!written.length) failures.push(`nothing was written to ${webviewDir}`)
   if (process.platform === 'win32' && !written.includes('EBWebView')) failures.push(`WebView2 did not use ${webviewDir} (no EBWebView)`)
+}
+if (portable) {
   if (decoyDir && readdirSync(decoyDir).length) failures.push(`WEBVIEW2_USER_DATA_FOLDER (${decoyDir}) was used: ${readdirSync(decoyDir).join(', ')}`)
   if (decoyDir) rmSync(decoyDir, { recursive: true, force: true })
   const after = snapshotUserData()
@@ -151,7 +197,9 @@ if (portable) {
     else if (userDataBefore.get(path) !== mtime) failures.push(`modified outside the portable folder: ${path}`)
   }
 }
-if (exitCode !== 0) failures.push(`exit code ${exitCode}`)
+// בשגיאה שעוצרת את ההפעלה (fatal.rs) האפליקציה יוצאת עם 1
+const expectedExit = webview2 ? 1 : 0
+if (exitCode !== expectedExit) failures.push(`exit code ${exitCode}, expected ${expectedExit}`)
 if (failures.length) {
   console.error(`self-test (${mode}) failed:\n  ${failures.join('\n  ')}`)
   process.exit(1)
