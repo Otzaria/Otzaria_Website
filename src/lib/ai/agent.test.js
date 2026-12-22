@@ -176,6 +176,8 @@ import { publish } from './runRegistry.js'
 import { maybeGenerateTitle } from './titles.js'
 import { BUILTIN_MODELS } from './models.js'
 import { buildSystemPrompt, todayHebrew } from './prompts.js'
+import AiAttachment from '@/models/AiAttachment'
+import { getFileFromGridFS } from '@/lib/gridfs-service'
 
 const CONV = 'conv1'
 const RUN = 'run1'
@@ -815,6 +817,45 @@ describe('runAgentTurn — לולאת כלים', () => {
     expect(runReadTool).not.toHaveBeenCalled()
     expect(toolResultsMsgs()).toHaveLength(0)
     expectRunEnded('complete')
+  })
+
+  it('קבצים מצורפים נקראים מ-GridFS פעם אחת בתור, גם על פני כמה סבבי כלים (ושוב בתור הבא)', async () => {
+    githubConfigured.mockReturnValue(true)
+    const files = [
+      { _id: 'att_pdf', kind: 'pdf', filename: 'a.pdf', contentType: 'application/pdf', gridfsId: 'g_pdf' },
+      { _id: 'att_img', kind: 'image', filename: 'b.png', contentType: 'image/png', gridfsId: 'g_img' },
+      { _id: 'att_txt', kind: 'text', filename: 'c.txt', contentType: 'text/plain', gridfsId: 'g_txt', extractedText: 'טקסט' },
+    ]
+    h.db.messages[0].attachments = files.map((f) => f._id)
+    const findSpy = vi.spyOn(AiAttachment, 'find').mockImplementation((filter) => new h.Query(() => files.filter((f) => filter._id.$in.includes(f._id))))
+    getFileFromGridFS.mockImplementation(async (gridfsId) => Buffer.from(`bytes:${gridfsId}`))
+    const tool = (id) => response({ blocks: [{ tool: { id, name: 'github_list_repos', input: {} } }], stop: 'tool_use' })
+    const { calls } = setup([tool('t1'), tool('t2'), response({ blocks: [{ text: 'סיימתי' }] })])
+
+    await run()
+
+    expect(calls).toHaveLength(3)
+    // PDF ותמונה — קריאה אחת לכל קובץ בכל התור; קובץ טקסט לא נקרא מ-GridFS בכלל
+    expect(getFileFromGridFS).toHaveBeenCalledTimes(2)
+    expect(getFileFromGridFS.mock.calls.map((c) => c[0]).sort()).toEqual(['g_img', 'g_pdf'])
+    expect(findSpy).toHaveBeenCalledTimes(1)
+    const b64 = (s) => Buffer.from(s).toString('base64')
+    const expectedBlocks = [
+      { type: 'document', title: 'a.pdf', source: { type: 'base64', media_type: 'application/pdf', data: b64('bytes:g_pdf') } },
+      { type: 'image', source: { type: 'base64', media_type: 'image/png', data: b64('bytes:g_img') } },
+      { type: 'document', title: 'c.txt', source: { type: 'text', media_type: 'text/plain', data: 'טקסט' } },
+    ]
+    // כל הקריאות למודל מקבלות את אותם בלוקים, בסדר הקבצים בהודעה
+    for (const c of calls) {
+      expect(c.params.messages[0]).toEqual({ role: 'user', content: [...expectedBlocks, { type: 'text', text: '[מאת: ישראל]\nשלום, מה שלומך?' }] })
+    }
+    expectRunEnded('complete')
+
+    // תור חדש — מטמון חדש (המטמון אינו משותף בין תורות)
+    setup([response({ blocks: [{ text: 'שוב' }] })])
+    await run()
+    expect(getFileFromGridFS).toHaveBeenCalledTimes(4)
+    expect(findSpy).toHaveBeenCalledTimes(2)
   })
 
   it('הגעה למספר הצעדים המרבי (40) — הודעת שגיאה ו-done error', async () => {

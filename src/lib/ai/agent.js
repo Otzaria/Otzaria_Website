@@ -116,6 +116,8 @@ export async function runAgentTurn({ conversationId, runId, user, modelId = null
     if (githubOn) repos = await accessibleRepos(settings).catch(() => [])
     const system = buildSystemPrompt({ repos, githubTools: githubOn, webTools: settings.webTools !== false, extraInstructions: settings.extraInstructions || '', today: todayHebrew() })
     const tools = buildTools(settings, githubOn)
+    // בלוקי הקבצים נבנים פעם אחת בתור (ולא נקראים מחדש מ-GridFS בכל סבב כלים)
+    const blockCache = new Map()
 
     for (let iter = 0; iter < MAX_ITERATIONS; iter++) {
       if (iter > 0) {
@@ -132,7 +134,7 @@ export async function runAgentTurn({ conversationId, runId, user, modelId = null
         finalStatus = 'stopped'
         return
       }
-      const outcome = await runOneCall({ client, settings, model, system, tools, conversationId, runId, user })
+      const outcome = await runOneCall({ client, settings, model, system, tools, conversationId, runId, user, blockCache })
       if (outcome !== 'continue') {
         finalStatus = outcome
         break
@@ -181,9 +183,9 @@ async function failWith(conversationId, runId, user, error) {
  * קריאה אחת למודל. מחזיר 'continue' (יש עוד סבב: כלים / pause_turn) או סטטוס סיום.
  * @returns {Promise<'continue'|'complete'|'stopped'|'error'|'awaiting_approval'>}
  */
-async function runOneCall({ client, settings, model, system, tools, conversationId, runId, user }) {
+async function runOneCall({ client, settings, model, system, tools, conversationId, runId, user, blockCache }) {
   const conversation = await AiConversation.findById(conversationId).select('container').lean()
-  const messages = await buildHistoryForApi(await loadMessages(conversationId))
+  const messages = await buildHistoryForApi(await loadMessages(conversationId), { blockCache })
   const msg = await appendMessage(conversationId, { kind: 'assistant', content: [], text: '', status: 'streaming', model: model.id, runId, userId: user.id, userName: user.name })
   const messageId = String(msg._id)
   publish(runId, 'message', { message: serializeMessage(msg.toObject()) })

@@ -43,16 +43,26 @@ export function loadMessages(conversationId) {
 
 /**
  * ההיסטוריה ל-API, עם בלוקי הקבצים (נקראים מ-GridFS; PDF ותמונות — base64).
+ * blockCache — מטמון אופציונלי של בלוקים שכבר נבנו (מזהה קובץ → בלוק), לכל אורך תור אחד של הסוכן:
+ * קובץ לא משתנה ולא נמחק אחרי ההעלאה, כך שאין צורך לקרוא אותו שוב מ-GridFS בכל סבב כלים.
  * @param {any[]} messages  מ-loadMessages
+ * @param {{ blockCache?: Map<string, any> }} [options]
  */
-export async function buildHistoryForApi(messages) {
+export async function buildHistoryForApi(messages, { blockCache } = {}) {
   const ids = [...new Set(messages.flatMap((m) => (m.kind === 'user' ? (m.attachments || []).map(String) : [])))]
-  const atts = ids.length ? await AiAttachment.find({ _id: { $in: ids } }).lean() : []
   const blocks = new Map()
+  const missing = []
+  for (const id of ids) {
+    if (blockCache?.has(id)) blocks.set(id, blockCache.get(id))
+    else missing.push(id)
+  }
+  const atts = missing.length ? await AiAttachment.find({ _id: { $in: missing } }).lean() : []
   for (const a of atts) {
     const needsBytes = a.kind === 'pdf' || a.kind === 'image'
     const buffer = needsBytes ? await getFileFromGridFS(a.gridfsId) : null
-    blocks.set(String(a._id), attachmentBlock(a, buffer))
+    const block = attachmentBlock(a, buffer)
+    blocks.set(String(a._id), block)
+    blockCache?.set(String(a._id), block)
   }
   return buildApiMessages(
     messages.map((m) => ({
