@@ -94,6 +94,9 @@ test('effectiveToolUses: רק אחרי ה-fallback האחרון', () => {
 test('partialAssistantContent + assistantText', () => {
   const content = [{ type: 'thinking', thinking: 'x' }, { type: 'text', text: 'א' }, { type: 'tool_use', id: 'u' }, { type: 'text', text: '  ' }, { type: 'text', text: 'ב' }]
   assert.deepEqual(partialAssistantContent(content), [{ type: 'text', text: 'א' }, { type: 'text', text: 'ב' }])
-  assert.equal(assistantText(content), 'א  ב')
+  // tool_use בין הבלוקים — שורה ריקה; חשיבה לא מפרידה
+  assert.equal(assistantText(content), 'א\n\n  ב')
+  assert.equal(assistantText([{ type: 'text', text: 'פס' }, { type: 'text', text: 'קה' }]), 'פסקה')
+  assert.equal(assistantText([{ type: 'thinking', thinking: 'x' }, { type: 'text', text: 'א' }]), 'א')
   assert.deepEqual(partialAssistantContent(null), [])
 })

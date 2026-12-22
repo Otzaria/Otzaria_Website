@@ -56,10 +56,22 @@ export function partialAssistantContent(content) {
   return content.filter((b) => b?.type === 'text' && typeof b.text === 'string' && b.text.trim()).map((b) => ({ type: 'text', text: b.text }))
 }
 
-/** הטקסט הגלוי של תשובה (לתצוגה ולחיפוש) */
+/**
+ * הטקסט הגלוי של תשובה (לתצוגה ולחיפוש). בלוקי טקסט צמודים מתחברים כמו שהם (ציטוטים מפצלים פסקה לכמה
+ * בלוקים); בלוקי טקסט שמופרדים בהפעלת כלי — בשורה ריקה ביניהם.
+ */
 export function assistantText(content) {
   if (!Array.isArray(content)) return ''
-  return content.filter((b) => b?.type === 'text' && typeof b.text === 'string').map((b) => b.text).join('')
+  let out = ''
+  let gap = false
+  for (const b of content) {
+    if (b?.type === 'text' && typeof b.text === 'string') {
+      if (gap && out && b.text) out += out.endsWith('\n\n') ? '' : out.endsWith('\n') ? '\n' : '\n\n'
+      out += b.text
+      gap = false
+    } else if (b?.type !== 'thinking' && b?.type !== 'redacted_thinking') gap = true
+  }
+  return out
 }
 
 /**
