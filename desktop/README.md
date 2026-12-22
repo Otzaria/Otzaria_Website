@@ -52,7 +52,7 @@
 
 ### רכיב התצוגה וגרסאות (Windows)
 
-פתיחת הנתונים ב-WebView2 ישן יותר מזה שכבר פתח אותם עלולה למחוק אותם: Microsoft מציינת ש"downgrade" עלול לגרום ל"corruption or incompatibility ... (cookies, IndexedDB, Local Storage)" ול-"User data loss", ושב-WebView2 אין גיבוי אוטומטי ([תיעוד](https://learn.microsoft.com/en-us/deployedge/webview2-downgrade-runtime)). במחשבים לא מחוברים WebView2 לא מתעדכן, ולכן זה בדיוק המצב הצפוי. לכן הגרסה הניידת רושמת בתיקיית הנתונים (`webview2-version.txt`) את הגרסה הראשית הגבוהה ביותר של WebView2 שפתחה אותם. במחשב עם גרסה ראשית ישנה יותר היא מסרבת לפתוח את הנתונים ומסבירה מה לעשות.
+פתיחת הנתונים ב-WebView2 ישן יותר מזה שכבר פתח אותם עלולה למחוק אותם: Microsoft מציינת ש"downgrade" עלול לגרום ל"corruption or incompatibility ... (cookies, IndexedDB, Local Storage)" ול-"User data loss", ושב-WebView2 אין גיבוי אוטומטי ([תיעוד](https://learn.microsoft.com/en-us/deployedge/webview2-downgrade-runtime)). במחשבים לא מחוברים WebView2 לא מתעדכן, ולכן זה בדיוק המצב הצפוי. לכן הגרסה הניידת רושמת בתיקיית הנתונים (`webview2-version.txt`) את הגרסה הראשית הגבוהה ביותר של WebView2 שפתחה אותם. במחשב עם גרסה ראשית ישנה יותר היא מסרבת לפתוח את הנתונים, ומבקשת לעדכן את WebView2 במחשב הזה לפני השימוש בתוכנה (עם אותן הוראות כמו כשהרכיב ישן מהמינימום, ראו "דרישות מערכת"). לכן כדאי לעדכן את WebView2 במחשב הלא מחובר מראש, באותה הזדמנות שמעבירים אליו את התוכנה.
 
 ### מגבלות
 
@@ -63,7 +63,9 @@
 
 ## דרישות מערכת
 
-- **Windows 10/11**: WebView2 מותקן כבר ברוב המחשבים. אם חסר, המתקין מוריד ומתקין אותו (נדרש חיבור בהתקנה). אם הוא חסר בכל זאת (למשל בגרסה הניידת), מופיעה הודעה שמסבירה מה לעשות.
+- **Windows 10/11**, עם רכיב התצוגה Microsoft Edge WebView2 בגרסה **111 ומעלה**. WebView2 מותקן כבר ברוב המחשבים, ומתעדכן מעצמו כשיש רשת. אם הוא חסר, המתקין מוריד ומתקין אותו (נדרש חיבור בהתקנה). בכל הפעלה, בגרסה המותקנת ובניידת, התוכנה בודקת את הגרסה שבמחשב. כשהרכיב חסר או ישן מדי (נפוץ במחשבים שאינם מחוברים לרשת), התוכנה לא נפתחת: מופיעה הודעה עם הגרסה שבמחשב, הגרסה הנדרשת והוראות עדכון, וכפתור שפותח את דף ההורדה. המינימום והנימוק שלו (יעדי הדפדפן של Next.js 16, וממשקי WebView2 שהאפליקציה משתמשת בהם): `MIN_MAJOR` ב-`src-tauri/src/webview2.rs`.
+
+  **עדכון WebView2 במחשב שאינו מחובר לרשת:** במחשב מחובר נכנסים ל[דף ההורדה של Microsoft](https://developer.microsoft.com/microsoft-edge/webview2), ומורידים את **Evergreen Standalone Installer** לארכיטקטורה של המחשב הלא מחובר (x64, או ARM64). מעתיקים את הקובץ לדיסק-און-קי ומפעילים אותו במחשב הלא מחובר; ההתקנה לא צריכה רשת. במחשב מחובר שבו WebView2 לא התעדכן מעצמו, מפעילים מאותו דף את **Evergreen Bootstrapper**.
 - **macOS 10.15 ומעלה.**
 - **Linux**: ‏AppImage כולל הכל. חבילת ה-deb תלויה ב-`libwebkit2gtk-4.1-0` (Ubuntu 22.04 ומעלה, Debian 12 ומעלה).
 
@@ -80,6 +82,8 @@ npm test                     # בדיקות הלוגיקה הטהורה (src-tau
 npm run dist                 # מתקין לפלטפורמה הנוכחית, תחת src-tauri/target/release/bundle/
 node test/self-test.mjs <קובץ ההפעלה> features|offline|close-dirty|close-clean|close-hung|close-quit-dirty   # בדיקה עצמית של האפליקציה הבנויה
 node test/self-test.mjs <קובץ ההפעלה> features --portable # כשליד הקובץ יש OtzariaEditorData
+node test/self-test.mjs <קובץ ההפעלה> webview2-too-old   # Windows: WebView2 ישן מהמינימום (גרסה מדומה)
+node test/self-test.mjs <קובץ ההפעלה> webview2-downgrade --portable # Windows: נתונים שנפתחו ב-WebView2 חדש יותר
 ```
 
 מבנה הקוד (`src-tauri/src/`): `main.rs` — הפעלה ומופע יחיד; `portable.rs` — הגרסה הניידת; `webview2.rs` — גרסת WebView2 המינימלית והסבר איך מעדכנים אותו; `fatal.rs` — הודעות שגיאה בהפעלה, לפני שיש חלון; `win_dialog.rs` — חלונות הודעה מימין לשמאל ב-Windows; `window.rs` — יצירת חלון, גבולות ניווט והרשאות; `downloads.rs` — הורדות ב-macOS וב-Linux; `offline.rs` — מסך "אין חיבור"; `close.rs` — סגירת חלון ויציאה ששואלות על שינויים שלא נשמרו; `storage.rs` — אישור אחסון קבוע ב-Windows; `menu.rs` — התפריט; `urls.rs` — לוגיקת הכתובות (עם בדיקות); `self_test.rs` — הבדיקה העצמית ל-CI. הדף המקומי היחיד הוא `web/offline.html`.
@@ -98,7 +102,7 @@ node test/self-test.mjs <קובץ ההפעלה> features --portable # כשליד
 | macOS | `.dmg` | אוניברסלי (Intel ו-Apple Silicon) |
 | Linux | `.AppImage`, `.deb`, `-portable.zip` | x64, arm64 |
 
-כל בנייה רצה על מכונה מהארכיטקטורה שלה, ואחריה בדיקה עצמית שמריצה את האפליקציה הבנויה ב-webview האמיתי של המערכת: מול אתר מקומי עם ה-Service Worker האמיתי של האתר (Service Worker, Cache Storage, Web Locks, localStorage, הורדת קובץ), ומול שרת שלא עונה (מסך "אין חיבור"). את הגרסאות הניידות הבדיקה מריצה מתוך ה-zip שנבנה, ובודקת שהנתונים נשמרו ליד קובץ התוכנה ולא בתיקיות המשתמש. גודלי הקבצים מופיעים בסיכום של כל ריצה.
+כל בנייה רצה על מכונה מהארכיטקטורה שלה, ואחריה בדיקה עצמית שמריצה את האפליקציה הבנויה ב-webview האמיתי של המערכת: מול אתר מקומי עם ה-Service Worker האמיתי של האתר (Service Worker, Cache Storage, Web Locks, localStorage, הורדת קובץ), ומול שרת שלא עונה (מסך "אין חיבור"). ב-Windows היא בודקת גם ש-WebView2 ישן מהמינימום (גרסה מדומה, `--self-test-webview2-version`, שפועלת רק יחד עם `--self-test`) עוצר את ההפעלה עם ההודעה הנכונה. את הגרסאות הניידות הבדיקה מריצה מתוך ה-zip שנבנה, ובודקת שהנתונים נשמרו ליד קובץ התוכנה ולא בתיקיות המשתמש. גודלי הקבצים מופיעים בסיכום של כל ריצה.
 
 ב-PR וב-push ל-master המתקינים נשמרים כ-artifacts. תגית `desktop-vX.Y.Z` יוצרת גם GitHub Release. לפני תגית יש לעדכן את `version` ב-`desktop/package.json`.
 
