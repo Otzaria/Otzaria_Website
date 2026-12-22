@@ -52,7 +52,7 @@ const eslintConfig = defineConfig([
     ".claude/**",
     // ספריות צד שלישי מוקטנות שמוגשות כנכסים סטטיים (למשל tesseract) — לא קוד שלנו.
     "public/vendor/**",
-    // אפליקציית שולחן העבודה (Electron, CommonJS) — פרויקט נפרד עם תלויות משלו, ראו desktop/README.md.
+    // אפליקציית שולחן העבודה (Tauri/Rust) — פרויקט נפרד עם תלויות משלו, ראו desktop/README.md.
     "desktop/**",
   ]),
 ]);
