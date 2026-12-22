@@ -34,6 +34,40 @@ test('buildApiMessages: תשובה ריקה (נכשלה לפני טקסט) מד�
   assert.equal(out[0].role, 'user')
 })
 
+test('buildApiMessages: תשובות בסוף ההיסטוריה (ניסיון חוזר אחרי עצירה/שגיאה) לא נשלחות — אין prefill', () => {
+  const tool = { type: 'tool_use', id: 't1', name: 'github_read_file', input: {} }
+  // נעצרה עם טקסט חלקי, ואחריה ניסיון שנכשל לפני טקסט
+  let out = buildApiMessages([
+    { kind: 'user', text: 'א', userName: 'x' },
+    { kind: 'assistant', content: [{ type: 'text', text: 'חלקי' }], stopReason: null },
+    { kind: 'assistant', content: [], stopReason: null },
+  ])
+  assert.deepEqual(out.map((m) => m.role), ['user'])
+  // באמצע סבב כלים: הסוף הוא תוצאות הכלים, והמודל ממשיך משם
+  out = buildApiMessages([
+    { kind: 'user', text: 'א', userName: 'x' },
+    { kind: 'assistant', content: [tool], stopReason: 'tool_use' },
+    { kind: 'tool_results', content: [{ type: 'tool_result', tool_use_id: 't1', content: 'ok' }] },
+    { kind: 'assistant', content: [{ type: 'text', text: 'חלקי' }], stopReason: null },
+  ])
+  assert.deepEqual(out.map((m) => m.role), ['user', 'assistant', 'user'])
+  assert.equal(out[2].content[0].tool_use_id, 't1')
+  // תשובה שהושהתה (pause_turn) נשארת — ה-API ממשיך אותה; כך גם תשובה חלקית רק כשהיא לא בסוף
+  out = buildApiMessages([
+    { kind: 'user', text: 'א', userName: 'x' },
+    { kind: 'assistant', content: [{ type: 'text', text: 'מחפש' }], stopReason: 'pause_turn' },
+    { kind: 'assistant', content: [{ type: 'text', text: 'נכשל' }], stopReason: null },
+  ])
+  assert.deepEqual(out.map((m) => m.role), ['user', 'assistant'])
+  assert.deepEqual(out[1].content, [{ type: 'text', text: 'מחפש' }])
+  out = buildApiMessages([
+    { kind: 'user', text: 'א', userName: 'x' },
+    { kind: 'assistant', content: [{ type: 'text', text: 'חלקי' }], stopReason: null },
+    { kind: 'user', text: 'ב', userName: 'x' },
+  ])
+  assert.deepEqual(out.map((m) => m.role), ['user', 'assistant', 'user'])
+})
+
 test('repairToolPairs: tool_use בלי תוצאה מקבל שגיאה; תוצאה יתומה נזרקת; תוצאות קודמות לטקסט', () => {
   const out = repairToolPairs([
     { role: 'user', content: [{ type: 'text', text: 'q' }] },

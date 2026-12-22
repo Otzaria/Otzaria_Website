@@ -60,6 +60,7 @@ export async function buildHistoryForApi(messages) {
       text: m.text,
       content: m.content,
       userName: m.userName,
+      stopReason: m.stopReason,
       // קובץ שאינו קיים עוד (לא אמור לקרות — אין מחיקה) פשוט לא נשלח
       attachmentBlocks: m.kind === 'user' ? (m.attachments || []).map((id) => blocks.get(String(id))).filter(Boolean) : undefined,
     }))

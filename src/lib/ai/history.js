@@ -75,7 +75,7 @@ export function assistantText(content) {
 }
 
 /**
- * @typedef {{ kind: 'user'|'assistant'|'tool_results', text?: string, content?: any, userName?: string, attachmentBlocks?: any[] }} StoredMessage
+ * @typedef {{ kind: 'user'|'assistant'|'tool_results', text?: string, content?: any, userName?: string, attachmentBlocks?: any[], stopReason?: string|null }} StoredMessage
  * attachmentBlocks — בלוקי הקבצים שכבר נבנו (lib/ai/attachments.js), לפני הטקסט.
  */
 
@@ -87,7 +87,9 @@ export function assistantText(content) {
 export function buildApiMessages(messages) {
   /** @type {Array<{ role: 'user'|'assistant', content: any[] }>} */
   const out = []
-  for (const m of messages || []) {
+  const list = withoutTrailingAnswers(messages || [])
+  for (let i = 0; i < list.length; i++) {
+    const m = list[i]
     if (m.kind === 'user') {
       const blocks = [...(Array.isArray(m.attachmentBlocks) ? m.attachmentBlocks : [])]
       blocks.push({ type: 'text', text: `${senderLine(m.userName)}\n${m.text || ''}` })
@@ -101,6 +103,22 @@ export function buildApiMessages(messages) {
     }
   }
   return repairToolPairs(out)
+}
+
+/**
+ * תשובות בסוף ההיסטוריה שאין להן המשך (נעצרו, נכשלו, או הושלמו) לא נשלחות: הבקשה הבאה היא ניסיון חוזר,
+ * והמודלים החדשים לא מקבלים היסטוריה שמסתיימת בהודעת assistant (prefill). נשארות רק תשובה שהושהתה
+ * (pause_turn — ה-API ממשיך אותה) ותשובה עם הפעלת כלים (אחריה באות תוצאות).
+ * @param {StoredMessage[]} messages
+ */
+function withoutTrailingAnswers(messages) {
+  let end = messages.length
+  while (end > 0) {
+    const m = messages[end - 1]
+    if (m.kind !== 'assistant' || m.stopReason === 'pause_turn' || effectiveToolUses(m.content).length) break
+    end--
+  }
+  return end === messages.length ? messages : messages.slice(0, end)
 }
 
 /** הודעות רצופות מאותו תפקיד מתמזגות (ה-API מאחד אותן ממילא; כך קל לתקן זוגות כלים) */
