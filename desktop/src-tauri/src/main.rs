@@ -6,6 +6,7 @@
 // WebView2 ב-Windows, WKWebView ב-macOS ו-WebKitGTK ב-Linux.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod close;
 mod menu;
 mod offline;
 mod self_test;
@@ -57,6 +58,8 @@ fn main() {
         })
         .menu(menu::build)
         .on_menu_event(menu::handle)
+        // סגירת חלון: קודם שואלים את הדף אם יש בו שינויים שלא נשמרו (close.rs)
+        .on_window_event(close::on_window_event)
         .setup(move |app| {
             if let Some(path) = &self_test {
                 self_test::start_watchdog(app.handle().clone(), path.clone());

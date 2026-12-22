@@ -9,7 +9,7 @@ use tauri_plugin_opener::OpenerExt;
 use crate::urls::{self, UrlKind};
 use crate::{offline, self_test, AppState};
 
-const TITLE: &str = "עורך הספרים של אוצריא";
+pub const TITLE: &str = "עורך הספרים של אוצריא";
 
 /// WKWebView לא מזדהה כ-Safari, ו-Google חוסמת התחברות מדפדפנים מוטמעים מזוהים.
 #[cfg(target_os = "macos")]

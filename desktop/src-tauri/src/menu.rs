@@ -5,7 +5,7 @@ use tauri::{AppHandle, Manager, Runtime, Url};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::urls::{self, UrlKind};
-use crate::{window, AppState};
+use crate::{close, window, AppState};
 
 const ZOOM_STEP: f64 = 0.1;
 const ZOOM_MIN: f64 = 0.3;
@@ -33,7 +33,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             .hide_others()
             .show_all()
             .separator()
-            .quit()
+            // לא .quit() המובנה: הוא סוגר מיד, בלי לשאול על שינויים שלא נשמרו (close.rs)
+            .item(&item("quit", "יציאה", Some("Cmd+Q"))?)
             .build()?;
         menu.append(&app_menu)?;
     }
@@ -43,7 +44,9 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&item("new-window", "חלון חדש", Some("CmdOrCtrl+N"))?)
         .item(&item("open-in-browser", "פתיחת העמוד בדפדפן", None)?)
         .separator();
-    file = if cfg!(target_os = "macos") { file.close_window_with_text("סגירת חלון") } else { file.quit_with_text("יציאה") };
+    // "סגירת חלון" המובנה של macOS שולח CloseRequested, ולכן עובר דרך close.rs. "יציאה" המובנה
+    // סוגר מיד בלי אירוע, ולכן הוא פריט שלנו.
+    file = if cfg!(target_os = "macos") { file.close_window_with_text("סגירת חלון") } else { file.item(&item("quit", "יציאה", None)?) };
 
     let edit = SubmenuBuilder::new(app, "עריכה")
         .undo_with_text("ביטול")
@@ -107,6 +110,10 @@ pub fn handle(app: &AppHandle, event: MenuEvent) {
         }
         "faq" => {
             let _ = app.opener().open_url(format!("{origin}/faq"), None::<&str>);
+            return;
+        }
+        "quit" => {
+            close::quit(app);
             return;
         }
         _ => {}

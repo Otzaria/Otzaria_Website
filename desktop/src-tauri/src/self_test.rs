@@ -3,13 +3,19 @@
 //! Cache Storage, Web Locks, localStorage ועוד — או שמסך "אין חיבור" מופיע כשאין שרת.
 //! התוצאה נכתבת לקובץ JSON, והאפליקציה נסגרת. אין כאן IPC: הדף מדווח בניווט לכתובת
 //! "מלכודת" (urls::SELF_TEST_HOST) שהאפליקציה עוצרת וקוראת.
+//!
+//! `--self-test-close=<מצב>` בודק את סגירת החלון (close.rs) בלי להציג שאלה: הדף נרשם
+//! ל-beforeunload לפי המצב, מסמן בכותרת שהוא מוכן, והאפליקציה סוגרת את החלון (או יוצאת)
+//! באותו מסלול כמו לחיצה על X. ההחלטה נרשמת בקובץ התוצאה והסגירה ממשיכה, כך שגם הריסת
+//! החלון והיציאה מהתהליך נבדקות.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager, Url};
 
+use crate::close::{self, Decision, Probe};
 use crate::AppState;
 
 const TIMEOUT: Duration = Duration::from_secs(150);
@@ -31,15 +37,17 @@ fn report(app: &AppHandle, result: serde_json::Value) {
     app.exit(0);
 }
 
+/// אם האפליקציה עדיין רצה אחרי TIMEOUT — נכשלים. גם כשכבר דווחה תוצאה: בבדיקת הסגירה
+/// הדיווח קודם להריסת החלון, ואפליקציה שלא נסגרה אחריו היא כישלון.
 pub fn start_watchdog(app: AppHandle, path: PathBuf) {
     std::thread::spawn(move || {
         std::thread::sleep(TIMEOUT);
         if !REPORTED.swap(true, Ordering::SeqCst) {
             let _ = std::fs::write(&path, br#"{"kind":"timeout"}"#);
-            app.exit(2);
-            std::thread::sleep(Duration::from_secs(5));
-            std::process::exit(2);
         }
+        app.exit(2);
+        std::thread::sleep(Duration::from_secs(5));
+        std::process::exit(2);
     });
 }
 
@@ -52,17 +60,110 @@ pub fn report_probe(app: &AppHandle, url: &Url) {
     report(app, serde_json::json!({ "kind": "probe", "result": result }));
 }
 
-/// מסך "אין חיבור" (web/offline.html) הופיע
+/// מסך "אין חיבור" (web/offline.html) הופיע, או שדף בדיקת הסגירה מוכן
 pub fn observe_title(app: &AppHandle, title: &str) {
     if title.starts_with("אין חיבור") {
         report(app, serde_json::json!({ "kind": "offline" }));
     }
+    if title == CLOSE_READY_TITLE && app.try_state::<AppState>().is_some_and(|state| state.self_test.is_some()) {
+        if let Some(mode) = close_mode() {
+            let app = app.clone();
+            // לא מתוך המטפל של ה-webview: הסגירה נשלחת ללולאת האירועים כמו לחיצה על X
+            tauri::async_runtime::spawn(async move {
+                if mode == CloseMode::QuitDirty {
+                    close::quit(&app);
+                } else if let Some(window) = app.webview_windows().into_values().next() {
+                    let _ = window.close();
+                }
+            });
+        }
+    }
+}
+
+const CLOSE_READY_TITLE: &str = "otzaria-self-test:close-ready";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloseMode {
+    /// beforeunload מבוטל (כמו באתר כשיש שינויים) — מצפים לשאלה
+    Dirty,
+    /// יש מטפל beforeunload שלא מבטל — מצפים לסגירה מיידית
+    Clean,
+    /// מטפל beforeunload שנתקע — מצפים לשאלת "לא מגיב" אחרי הזמן הקצוב
+    Hung,
+    /// כמו Dirty, אבל דרך "יציאה" מהתפריט
+    QuitDirty,
+}
+
+impl CloseMode {
+    fn as_str(self) -> &'static str {
+        match self {
+            CloseMode::Dirty => "dirty",
+            CloseMode::Clean => "clean",
+            CloseMode::Hung => "hung",
+            CloseMode::QuitDirty => "quit-dirty",
+        }
+    }
+}
+
+pub fn close_mode_from(args: &[String]) -> Option<CloseMode> {
+    match args.iter().find_map(|arg| arg.strip_prefix("--self-test-close="))? {
+        "dirty" => Some(CloseMode::Dirty),
+        "clean" => Some(CloseMode::Clean),
+        "hung" => Some(CloseMode::Hung),
+        "quit-dirty" => Some(CloseMode::QuitDirty),
+        _ => None,
+    }
+}
+
+fn close_mode() -> Option<CloseMode> {
+    close_mode_from(&std::env::args().collect::<Vec<_>>())
+}
+
+/// נקרא מ-close.rs לפני שמוצגת שאלה. בבדיקה העצמית: רושם את ההחלטה ומחזיר true (להמשיך
+/// בסגירה בלי לשאול). בלי בדיקה עצמית: false, ולא עושה דבר. האפליקציה נסגרת בעצמה אחר כך
+/// (הריסת החלון האחרון / יציאה) — זה חלק ממה שנבדק.
+pub fn record_close(app: &AppHandle, scope: &str, decision: Decision, probe: Probe, started: Instant) -> bool {
+    let Some(path) = app.try_state::<AppState>().and_then(|state| state.self_test.clone()) else { return false };
+    if !REPORTED.swap(true, Ordering::SeqCst) {
+        let result = serde_json::json!({
+            "kind": "close",
+            "mode": close_mode().map(CloseMode::as_str),
+            "scope": scope,
+            "probe": probe.as_str(),
+            "decision": decision.as_str(),
+            "elapsedMs": started.elapsed().as_millis() as u64,
+        });
+        let _ = std::fs::write(&path, serde_json::to_vec_pretty(&result).unwrap_or_default());
+    }
+    true
+}
+
+/// בדיקת הסגירה: נרשם ל-beforeunload לפי המצב, ול-pagehide (לידיעה: האם הדף שומע על
+/// הסגירה — שם useAutoSave שולח את השמירה האחרונה), ומסמן בכותרת שהוא מוכן.
+fn close_probe_script(origin: &serde_json::Value, mode: CloseMode) -> String {
+    let mode = serde_json::Value::from(mode.as_str());
+    format!(
+        r#"(() => {{
+  if (location.origin !== {origin} || window.__otzariaSelfTest) return
+  window.__otzariaSelfTest = true
+  const mode = {mode}
+  addEventListener('pagehide', () => navigator.sendBeacon('/__self-test-pagehide', 'pagehide'))
+  if (mode === 'dirty' || mode === 'quit-dirty') addEventListener('beforeunload', event => {{ event.preventDefault(); event.returnValue = '' }})
+  if (mode === 'clean') addEventListener('beforeunload', () => {{}})
+  if (mode === 'hung') addEventListener('beforeunload', () => {{ const end = Date.now() + 20000; while (Date.now() < end) {{}} }})
+  addEventListener('load', () => {{ document.title = {ready} }}, {{ once: true }})
+}})()"#,
+        ready = serde_json::Value::from(CLOSE_READY_TITLE),
+    )
 }
 
 /// רץ בכל דף של האתר. בודק את מה ש-src/lib/offlineBooks צריך (offlineSupported ועוד),
 /// רושם את ה-Service Worker האמיתי ומחכה שיופעל.
 pub fn probe_script(origin: &str) -> String {
     let origin = serde_json::Value::from(origin);
+    if let Some(mode) = close_mode() {
+        return close_probe_script(&origin, mode);
+    }
     format!(
         r#"(() => {{
   if (location.origin !== {origin} || window.__otzariaSelfTest) return
@@ -102,4 +203,31 @@ pub fn probe_script(origin: &str) -> String {
   }}, {{ once: true }})
 }})()"#
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn close_mode_is_read_from_the_command_line() {
+        assert_eq!(close_mode_from(&args(&["app", "--self-test=x", "--self-test-close=dirty"])), Some(CloseMode::Dirty));
+        assert_eq!(close_mode_from(&args(&["app", "--self-test-close=clean"])), Some(CloseMode::Clean));
+        assert_eq!(close_mode_from(&args(&["app", "--self-test-close=hung"])), Some(CloseMode::Hung));
+        assert_eq!(close_mode_from(&args(&["app", "--self-test-close=quit-dirty"])), Some(CloseMode::QuitDirty));
+        assert_eq!(close_mode_from(&args(&["app", "--self-test-close=other"])), None);
+        assert_eq!(close_mode_from(&args(&["app", "--self-test=x"])), None);
+    }
+
+    #[test]
+    fn close_probe_script_registers_the_mode_and_signals_ready() {
+        let script = close_probe_script(&serde_json::Value::from("http://localhost:1"), CloseMode::QuitDirty);
+        assert!(script.contains(r#"const mode = "quit-dirty""#));
+        assert!(script.contains(r#"document.title = "otzaria-self-test:close-ready""#));
+        assert!(script.contains(r#"location.origin !== "http://localhost:1""#));
+    }
 }
