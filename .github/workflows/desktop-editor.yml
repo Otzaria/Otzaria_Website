@@ -1,7 +1,9 @@
 name: Desktop book editor
 
 # בונה את אפליקציית שולחן העבודה של עורך הספרים (desktop/, Tauri) לכל הפלטפורמות:
-# Windows (NSIS, x64+arm64), macOS (dmg אוניברסלי) ו-Linux (AppImage+deb, x64+arm64).
+# Windows (NSIS, x64+arm64), macOS (dmg אוניברסלי) ו-Linux (AppImage+deb, x64+arm64), ובנוסף
+# גרסה ניידת (zip, בלי התקנה, הנתונים בתיקייה שליד קובץ התוכנה) ל-Windows ול-Linux. ל-Windows
+# גם גרסה ניידת מלאה, עם רכיב התצוגה WebView2 Fixed Version (ראו desktop/README.md).
 # כל בנייה רצה על מכונה מהארכיטקטורה שלה, ומריצה את האפליקציה הבנויה בבדיקה עצמית
 # (Service Worker, Cache Storage, Web Locks, ומסך "אין חיבור") ב-webview האמיתי של המערכת.
 # ב-PR/push — בדיקות + בנייה + artifacts. בתגית desktop-v* — גם GitHub Release עם כל הקבצים.
@@ -35,7 +37,13 @@ defaults:
 
 env:
   CARGO_TERM_COLOR: always
-  LINUX_DEPS: libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xvfb
+  # libfuse2 — להרצת ה-AppImage עצמו בבדיקה העצמית של הגרסה הניידת
+  LINUX_DEPS: libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xvfb libfuse2
+  # רכיב התצוגה שנארז בגרסה הניידת המלאה ל-Windows. הכתובות (לכל ארכיטקטורה, ב-matrix) — מדף
+  # ההורדות הרשמי https://developer.microsoft.com/microsoft-edge/webview2/ (Fixed Version).
+  # Microsoft משאירה להורדה רק את הגרסאות האחרונות: כשכתובת נעלמת, או לפני כל גרסה של האפליקציה
+  # (עדכוני אבטחה), מעדכנים כאן ובשתי הכתובות.
+  WEBVIEW2_FIXED_VERSION: 159.0.4402.78
 
 jobs:
   build:
@@ -47,10 +55,12 @@ jobs:
             name: win-x64
             target: x86_64-pc-windows-msvc
             bundles: nsis
+            webview2_url: https://msedge.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/bedba21e-005c-4139-81c2-3d01146d4940/Microsoft.WebView2.FixedVersionRuntime.159.0.4402.78.x64.cab
           - os: windows-11-arm
             name: win-arm64
             target: aarch64-pc-windows-msvc
             bundles: nsis
+            webview2_url: https://msedge.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/6937da14-e709-434d-862c-02f29c2aec1d/Microsoft.WebView2.FixedVersionRuntime.159.0.4402.78.arm64.cab
           - os: macos-latest
             name: mac-universal
             target: universal-apple-darwin
@@ -113,6 +123,107 @@ jobs:
           for close in close-dirty close-clean close-hung close-quit-dirty; do
             ${run[@]+"${run[@]}"} node test/self-test.mjs "$app" "$close"
           done
+      # גרסה ניידת: קובץ התוכנה ולידו התיקייה OtzariaEditorData (עם קובץ הסבר), בתוך תיקייה אחת.
+      # התיקייה הזו מפעילה את המצב הנייד (src-tauri/src/portable.rs). ב-Linux — ה-AppImage.
+      - name: Portable package
+        if: runner.os != 'macOS'
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          release="src-tauri/target/${{ matrix.target }}/release"
+          root="$RUNNER_TEMP/portable"
+          stage="$root/OtzariaBookEditor"
+          rm -rf "$root" && mkdir -p "$stage/OtzariaEditorData" out
+          cp portable/README.txt "$stage/OtzariaEditorData/README.txt"
+          zip="$PWD/out/otzaria-book-editor-${version}-${{ matrix.name }}-portable.zip"
+          case "$RUNNER_OS" in
+            Windows)
+              cp "$release/otzaria-book-editor.exe" "$stage/"
+              # tar של Windows (bsdtar) יוצר zip לפי הסיומת
+              C:/Windows/System32/tar.exe -a -c -f "$(cygpath -w "$zip")" -C "$(cygpath -w "$root")" OtzariaBookEditor ;;
+            Linux)
+              appimages=("$release"/bundle/appimage/*.AppImage)
+              cp "${appimages[0]}" "$stage/otzaria-book-editor.AppImage"
+              chmod +x "$stage/otzaria-book-editor.AppImage"
+              (cd "$root" && zip -r -X -q "$zip" OtzariaBookEditor) ;;
+          esac
+          echo "PORTABLE_ZIP=$zip" >> "$GITHUB_ENV"
+      # מתוך ה-zip שנבנה, במצב נייד: הנתונים נשמרים ליד קובץ התוכנה ולא בתיקיות המשתמש
+      - name: Self-test the portable package
+        if: runner.os != 'macOS'
+        run: |
+          set -euo pipefail
+          test_dir="$RUNNER_TEMP/portable-test"
+          rm -rf "$test_dir" && mkdir -p "$test_dir"
+          case "$RUNNER_OS" in
+            Windows)
+              C:/Windows/System32/tar.exe -x -f "$(cygpath -w "$PORTABLE_ZIP")" -C "$(cygpath -w "$test_dir")"
+              app="$test_dir/OtzariaBookEditor/otzaria-book-editor.exe"; run=() ;;
+            Linux)
+              unzip -q "$PORTABLE_ZIP" -d "$test_dir"
+              app="$test_dir/OtzariaBookEditor/otzaria-book-editor.AppImage"; run=(xvfb-run -a) ;;
+          esac
+          ${run[@]+"${run[@]}"} node test/self-test.mjs "$app" features --portable
+          ${run[@]+"${run[@]}"} node test/self-test.mjs "$app" offline --portable
+          rm -rf "$test_dir"
+      # גרסה ניידת מלאה: אותה פריסה, ובנוסף רכיב התצוגה (WebView2 Fixed Version) בתיקייה
+      # WebView2Runtime. אין רשימת checksums רשמית לקבצים האלה, ולכן מאמתים את החתימה הדיגיטלית
+      # של Microsoft על קובץ ה-cab ועל msedgewebview2.exe, ואת הגרסה שבתוכו.
+      - name: Full portable package (with the WebView2 runtime)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          CAB_URL: ${{ matrix.webview2_url }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          function Assert-MicrosoftSignature($path) {
+            $signature = Get-AuthenticodeSignature -LiteralPath $path
+            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '^CN=Microsoft Corporation(,|$)') {
+              throw "invalid signature on ${path}: $($signature.Status) $($signature.SignerCertificate.Subject)"
+            }
+          }
+          $version = node -p "require('./package.json').version"
+          if (-not $env:CAB_URL.EndsWith(".$env:WEBVIEW2_FIXED_VERSION.$(if ('${{ matrix.target }}' -like 'aarch64*') { 'arm64' } else { 'x64' }).cab")) { throw "CAB_URL does not match WEBVIEW2_FIXED_VERSION" }
+          $cab = Join-Path $env:RUNNER_TEMP 'webview2-fixed.cab'
+          curl.exe --fail --silent --show-error --location --retry 3 --output $cab $env:CAB_URL
+          Assert-MicrosoftSignature $cab
+          $extract = Join-Path $env:RUNNER_TEMP 'webview2-fixed'
+          Remove-Item -Recurse -Force $extract -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force $extract | Out-Null
+          expand.exe $cab "-F:*" $extract | Out-Null
+          Remove-Item $cab
+          $runtimeExe = Get-ChildItem -LiteralPath $extract -Recurse -Filter msedgewebview2.exe | Select-Object -First 1
+          if (-not $runtimeExe) { throw 'msedgewebview2.exe not found in the cab' }
+          Assert-MicrosoftSignature $runtimeExe.FullName
+          $found = @($runtimeExe.VersionInfo.ProductVersion, $runtimeExe.VersionInfo.FileVersion) | ForEach-Object { "$_".Trim() }
+          if ($found -notcontains $env:WEBVIEW2_FIXED_VERSION) { throw "runtime version $($found -join ' / ') != $env:WEBVIEW2_FIXED_VERSION" }
+          $root = Join-Path $env:RUNNER_TEMP 'portable-full'
+          Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force $root, out-full | Out-Null
+          Copy-Item -Recurse (Join-Path $env:RUNNER_TEMP 'portable\OtzariaBookEditor') -Destination $root
+          Move-Item -LiteralPath $runtimeExe.DirectoryName -Destination (Join-Path $root 'OtzariaBookEditor\WebView2Runtime')
+          $zip = Join-Path (Resolve-Path out-full) "otzaria-book-editor-$version-${{ matrix.name }}-portable-full.zip"
+          & "$env:SystemRoot\System32\tar.exe" -a -c -f $zip -C $root OtzariaBookEditor
+          Remove-Item -Recurse -Force $root, $extract
+          "PORTABLE_FULL_ZIP=$zip" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      # הבדיקה מוודאת גם שהאפליקציה השתמשה ברכיב המצורף ולא ברכיב המותקן במכונה
+      - name: Self-test the full portable package
+        if: runner.os == 'Windows'
+        run: |
+          set -euo pipefail
+          test_dir="$RUNNER_TEMP/portable-full-test"
+          rm -rf "$test_dir" && mkdir -p "$test_dir"
+          C:/Windows/System32/tar.exe -x -f "$(cygpath -w "$PORTABLE_FULL_ZIP")" -C "$(cygpath -w "$test_dir")"
+          app="$test_dir/OtzariaBookEditor/otzaria-book-editor.exe"
+          node test/self-test.mjs "$app" features --portable
+          node test/self-test.mjs "$app" offline --portable
+          used=$(cat "$test_dir/OtzariaBookEditor/OtzariaEditorData/webview2-version.txt")
+          installed=$(reg query 'HKLM\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' //v pv 2>/dev/null | awk '/pv/ {print $3}' || true)
+          echo "WebView2 used by the app: $used (bundled: $WEBVIEW2_FIXED_VERSION, installed on the runner: ${installed:-none})"
+          if [ "$used" != "$WEBVIEW2_FIXED_VERSION" ]; then echo "::error::the app did not use the bundled WebView2 runtime"; exit 1; fi
+          if [ "$installed" = "$WEBVIEW2_FIXED_VERSION" ]; then echo "::warning::the runner has the same WebView2 version installed, so this run cannot tell the two apart"; fi
+          rm -rf "$test_dir"
       - name: Collect installers
         run: |
           set -euo pipefail
@@ -129,13 +240,22 @@ jobs:
             echo "### ${{ matrix.name }}"
             echo '| file | size |'
             echo '|---|---|'
-            for file in out/*; do echo "| $(basename "$file") | $(du -h "$file" | cut -f1) |"; done
+            for file in out/* out-full/*; do echo "| $(basename "$file") | $(du -h "$file" | cut -f1) |"; done
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload installers
         uses: actions/upload-artifact@v7
         with:
           name: otzaria-book-editor-${{ matrix.name }}
           path: desktop/out/*
+          if-no-files-found: error
+          retention-days: 30
+      # בנפרד, כדי שהורדת המתקין לא תכלול גם את מאות המגה-בייטים של רכיב התצוגה
+      - name: Upload the full portable package
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v7
+        with:
+          name: otzaria-book-editor-${{ matrix.name }}-portable-full
+          path: desktop/out-full/*
           if-no-files-found: error
           retention-days: 30
 
@@ -163,4 +283,10 @@ jobs:
           ls -la installers
           gh release create "$TAG" installers/* --repo "$GITHUB_REPOSITORY" \
             --title "עורך הספרים לשולחן העבודה ${TAG#desktop-v}" \
-            --notes "התקנה: Windows — קובץ ‎.exe (x64 או arm64); macOS — ‎.dmg (אוניברסלי, Intel ו-Apple Silicon); Linux — ‎.AppImage או ‎.deb. ב-macOS בפתיחה הראשונה: הגדרות המערכת ← פרטיות ואבטחה ← \"פתח בכל זאת\"."
+            --notes-file - <<'NOTES'
+          **התקנה:** Windows — קובץ ‎.exe (x64 או arm64); macOS — ‎.dmg (אוניברסלי, Intel ו-Apple Silicon); Linux — ‎.AppImage או ‎.deb. ב-macOS בפתיחה הראשונה: הגדרות המערכת ← פרטיות ואבטחה ← "פתח בכל זאת".
+
+          **גרסה ניידת (בלי התקנה)** — למי שעובד במחשב מחובר שאינו שלו ומעביר את העבודה בדיסק-און-קי למחשב לא מחובר. מחלצים את ה-zip ומפעילים את קובץ התוכנה שבתיקייה. כל הנתונים (העמודים שהוכנו והטיוטות) נשמרים בתיקייה `OtzariaEditorData` שליד קובץ התוכנה, ועוברים יחד עם התיקייה. בכל מחשב מחובר צריך להתחבר לחשבון מחדש.
+          - `portable-full.zip` (Windows, מומלץ): כולל את רכיב התצוגה WebView2. עובד גם במחשב שאין בו את הרכיב, ובאותה גרסה בכל מחשב. גדול (כ-400 מגה-בייט להורדה, כמיליארד בייט אחרי החילוץ).
+          - `portable.zip` (Windows ו-Linux): קטן, ומשתמש ברכיב שמותקן במחשב. אם במחשב הלא מחובר הרכיב ישן יותר מזה שבמחשב המחובר, התוכנה לא תפתח את הנתונים שם (כדי שלא יימחקו).
+          NOTES
