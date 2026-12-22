@@ -50,6 +50,29 @@ export function searchRegexSource(q) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
+/** כמה שיחות לכל היותר נאספות מחיפוש בתוכן ההודעות, בכל עמוד של הרשימה */
+export const CONTENT_MATCH_LIMIT = 500
+
+/**
+ * ה-aggregate (על AiMessage) של החיפוש בתוכן ההודעות: מזהי השיחות שיש בהן הודעה תואמת — לפי סדר הרשימה
+ * עצמה (lastMessageAt יורד ואז _id יורד) ורק אחרי סמן הדפדוף, כך שהמגבלה שומרת את השיחות שיוצגו ראשונות
+ * ולא קבוצה שרירותית, וגם בעמודים הבאים לא מתפספסות שיחות.
+ * @param {{ rx: any, conversationsCollection: string, afterCursor: Record<string, any>|null, limit: number }} p
+ *   afterCursor — התנאי של afterCursorFilter (conversationCursor.js), או null בעמוד הראשון
+ */
+export function contentMatchPipeline({ rx, conversationsCollection, afterCursor, limit }) {
+  return [
+    { $match: { kind: { $in: ['user', 'assistant'] }, text: rx } },
+    { $group: { _id: '$conversationId' } },
+    { $lookup: { from: conversationsCollection, localField: '_id', foreignField: '_id', as: 'conversation' } },
+    { $unwind: '$conversation' },
+    { $project: { lastMessageAt: '$conversation.lastMessageAt' } },
+    ...(afterCursor ? [{ $match: afterCursor }] : []),
+    { $sort: { lastMessageAt: -1, _id: -1 } },
+    { $limit: limit },
+  ]
+}
+
 /** קטע מתוך טקסט סביב המופע הראשון של החיפוש (לתצוגת תוצאה) */
 export function snippetAround(text, q, radius = 60) {
   const s = String(text || '')

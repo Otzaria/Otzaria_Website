@@ -7,12 +7,15 @@ vi.mock('@/lib/db', () => ({ default: vi.fn().mockResolvedValue(undefined) }))
 vi.mock('next-auth', () => ({ getServerSession: vi.fn() }))
 vi.mock('@/app/api/auth/[...nextauth]/route', () => ({ authOptions: {} }))
 vi.mock('@/lib/ai/access', async (importOriginal) => ({ ...(await importOriginal()), requireAiAccess: accessMock }))
+// מגבלה נמוכה לחיפוש בתוכן — כדי לבדוק אילו שיחות נשמרות בלי ליצור 500 שיחות
+vi.mock('@/lib/ai/conversationList', async (importOriginal) => ({ ...(await importOriginal()), CONTENT_MATCH_LIMIT: 2 }))
 
 import mongoose from 'mongoose'
 import AiConversation from '@/models/AiConversation'
 import AiMessage from '@/models/AiMessage'
 import AiAuditLog from '@/models/AiAuditLog'
 import { startAiMongo } from '@/lib/ai/testing/mongo.js'
+import { encodeListCursor } from '@/lib/ai/conversationCursor'
 import { GET as listGET, POST as createPOST } from './route'
 import { GET as oneGET, PATCH } from './[id]/route'
 
@@ -76,6 +79,38 @@ describe('GET/POST /api/ai/conversations', () => {
     const special = await list(`?q=${encodeURIComponent('(a+b)')}`)
     expect(special.body.conversations.map((x) => x.id)).toEqual([String(c._id)])
     expect((await list(`?q=${encodeURIComponent('.*')}`)).body.conversations).toHaveLength(0)
+  })
+
+  it('חיפוש בתוכן מעבר למגבלה: נשמרות השיחות הראשונות לפי סדר הרשימה, והעמוד שאחרי הסמן ממשיך מהן', async () => {
+    const base = new Date('2026-12-01T10:00:00Z')
+    // השיחות הישנות נוצרות (והודעותיהן נכתבות) ראשונות — בלי מיון, ה-$group וה-$limit היו בוחרים שרירותית
+    const convs = await AiConversation.insertMany(
+      Array.from({ length: 5 }, (_, i) => ({ createdBy: USER.id, createdByName: 'x', title: `שיחה ${i}`, messageCount: 1, lastMessageAt: new Date(base.getTime() + i * 60_000) }))
+    )
+    // בשיחה הישנה ביותר ההתאמה היא ההודעה האחרונה שנכתבה — הסדר לפי פעילות השיחה, לא לפי זמן ההודעה התואמת
+    await AiMessage.insertMany([
+      ...convs.slice(1).map((c, i) => ({ conversationId: c._id, seq: 0, kind: i % 2 ? 'assistant' : 'user', text: `יש כאן מחט בערימה ${i}` })),
+      { conversationId: convs[0]._id, seq: 0, kind: 'user', text: 'עוד מחט' },
+    ])
+    // הודעת tool_results לא נחשבת, גם כשהיא תואמת
+    const noisy = await AiConversation.create({ createdBy: USER.id, createdByName: 'x', title: 'כלים', messageCount: 1, lastMessageAt: new Date('2027-01-01') })
+    await AiMessage.create({ conversationId: noisy._id, seq: 0, kind: 'tool_results', text: 'מחט' })
+    const q = `?q=${encodeURIComponent('מחט')}`
+    const ids = (r) => r.body.conversations.map((x) => x.id)
+
+    const first = await list(q)
+    expect(first.status).toBe(200)
+    expect(ids(first)).toEqual([String(convs[4]._id), String(convs[3]._id)])
+
+    // הדפדוף ממשיך מהשיחה האחרונה שהוצגה: התאמות התוכן נאספות שוב — אחרי הסמן
+    const second = await list(`${q}&cursor=${encodeListCursor(convs[3])}`)
+    expect(ids(second)).toEqual([String(convs[2]._id), String(convs[1]._id)])
+    const third = await list(`${q}&cursor=${encodeListCursor(convs[1])}`)
+    expect(ids(third)).toEqual([String(convs[0]._id)])
+
+    // התאמה בכותרת אינה מוגבלת, ומשתלבת בסדר הרשימה
+    await AiConversation.updateOne({ _id: convs[0]._id }, { $set: { title: 'מחט בכותרת' } })
+    expect(ids(await list(q))).toEqual([String(convs[4]._id), String(convs[3]._id), String(convs[0]._id)])
   })
 
   it('יצירה: 201 עם titleSource pending (או manual עם כותרת), ותיעוד ביומן', async () => {

@@ -4,7 +4,7 @@ import AiConversation from '@/models/AiConversation'
 import AiMessage from '@/models/AiMessage'
 import { aiError, aiJson, requireAiAccess } from '@/lib/ai/access'
 import { serializeConversation } from '@/lib/ai/conversationService'
-import { searchRegexSource, snippetAround } from '@/lib/ai/conversationList'
+import { CONTENT_MATCH_LIMIT, contentMatchPipeline, searchRegexSource, snippetAround } from '@/lib/ai/conversationList'
 import { decodeListCursor, encodeListCursor, afterCursorFilter } from '@/lib/ai/conversationCursor'
 import { normalizeQuery, parseCreateBody } from '@/lib/ai/requestBodies'
 import { logAiAction } from '@/lib/ai/audit'
@@ -14,8 +14,6 @@ export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
 const PAGE = 40
-// כמה שיחות לכל היותר נאספות מחיפוש בתוכן ההודעות (לפני הדפדוף)
-const CONTENT_MATCH_LIMIT = 500
 
 export async function GET(request) {
   const auth = await requireAiAccess()
@@ -29,17 +27,15 @@ export async function GET(request) {
     /** @type {Record<string, any>[]} */
     const and = [{ messageCount: { $gt: 0 } }]
     let rx = null
+    const afterCursor = cursor.value ? afterCursorFilter(cursor.value, toObjectId) : null
     if (q) {
       const source = searchRegexSource(q)
       rx = { $regex: source, $options: 'i' }
-      const hits = await AiMessage.aggregate([
-        { $match: { kind: { $in: ['user', 'assistant'] }, text: rx } },
-        { $group: { _id: '$conversationId' } },
-        { $limit: CONTENT_MATCH_LIMIT },
-      ])
+      // השיחות התואמות בתוכן — הראשונות לפי סדר הרשימה אחרי הסמן (לא קבוצה שרירותית של CONTENT_MATCH_LIMIT)
+      const hits = await AiMessage.aggregate(contentMatchPipeline({ rx, conversationsCollection: AiConversation.collection.name, afterCursor, limit: CONTENT_MATCH_LIMIT }))
       and.push({ $or: [{ title: rx }, { createdByName: rx }, { _id: { $in: hits.map((h) => h._id) } }] })
     }
-    if (cursor.value) and.push(afterCursorFilter(cursor.value, toObjectId))
+    if (afterCursor) and.push(afterCursor)
 
     const docs = await AiConversation.find({ $and: and }).sort({ lastMessageAt: -1, _id: -1 }).limit(PAGE + 1).lean()
     const page = docs.slice(0, PAGE)

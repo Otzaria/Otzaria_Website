@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { calendarDaysBetween, periodOf, groupByPeriod, searchRegexSource, snippetAround } from './conversationList.js'
+import { calendarDaysBetween, periodOf, groupByPeriod, searchRegexSource, snippetAround, contentMatchPipeline, CONTENT_MATCH_LIMIT } from './conversationList.js'
 
 // 2026-12-22 12:00 שעון ירושלים (UTC+2)
 const NOW = new Date('2026-12-22T10:00:00Z')
@@ -37,6 +37,23 @@ test('searchRegexSource: תווים מיוחדים מוברחים, ריק → nu
   assert.equal(searchRegexSource('a.b*'), 'a\\.b\\*')
   assert.equal(searchRegexSource('   '), null)
   assert.equal(searchRegexSource('x'.repeat(300)).length, 100)
+})
+
+test('contentMatchPipeline: מיון לפי סדר הרשימה לפני המגבלה, והסמן מוחל לפני המיון', () => {
+  const rx = { $regex: 'x', $options: 'i' }
+  const plain = contentMatchPipeline({ rx, conversationsCollection: 'aiconversations', afterCursor: null, limit: CONTENT_MATCH_LIMIT })
+  const stages = (p) => p.map((s) => Object.keys(s)[0])
+  assert.deepEqual(stages(plain), ['$match', '$group', '$lookup', '$unwind', '$project', '$sort', '$limit'])
+  assert.deepEqual(plain[0], { $match: { kind: { $in: ['user', 'assistant'] }, text: rx } })
+  assert.equal(plain[2].$lookup.from, 'aiconversations')
+  assert.deepEqual(plain.at(-2), { $sort: { lastMessageAt: -1, _id: -1 } })
+  assert.deepEqual(plain.at(-1), { $limit: 500 })
+
+  const afterCursor = { $or: [{ lastMessageAt: { $lt: new Date(0) } }] }
+  const paged = contentMatchPipeline({ rx, conversationsCollection: 'c', afterCursor, limit: 7 })
+  assert.deepEqual(stages(paged), ['$match', '$group', '$lookup', '$unwind', '$project', '$match', '$sort', '$limit'])
+  assert.equal(paged[5].$match, afterCursor)
+  assert.deepEqual(paged.at(-1), { $limit: 7 })
 })
 
 test('snippetAround', () => {
