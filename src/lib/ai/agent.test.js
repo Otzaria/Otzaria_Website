@@ -1058,7 +1058,8 @@ describe('friendlyError', () => {
     [529, 'Overloaded', 'שירות ה-AI עמוס או לא זמין כרגע. אפשר לנסות שוב בעוד כמה רגעים.'],
     [400, 'prompt is too long: 1050000 tokens > 1000000 maximum', 'השיחה ארוכה מדי למודל. אפשר להתחיל שיחה חדשה או להסתעף מהודעה מוקדמת יותר.'],
     [400, 'input length and `max_tokens` exceed context limit', 'השיחה ארוכה מדי למודל. אפשר להתחיל שיחה חדשה או להסתעף מהודעה מוקדמת יותר.'],
-    [400, 'messages: text content blocks must be non-empty','הבקשה לשירות ה-AI נדחתה. אפשר לנסות שוב, ואם זה חוזר — לפנות למנהל.'],
+    [400, 'context_management.edits.0: unknown edit type', 'הבקשה לשירות ה-AI נדחתה. אפשר לנסות שוב, ואם זה חוזר — לפנות למנהל.'],
+    [400, 'messages: text content blocks must be non-empty', 'הבקשה לשירות ה-AI נדחתה. אפשר לנסות שוב, ואם זה חוזר — לפנות למנהל.'],
     [413, 'Request too large', 'אירעה שגיאה בקבלת התשובה. אפשר לנסות שוב.'],
   ])('HTTP %i (%s)', (status, message, expected) => {
     const err = apiError(status, message)
