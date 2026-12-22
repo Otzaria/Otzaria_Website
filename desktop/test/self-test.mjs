@@ -95,6 +95,8 @@ if (closing) {
   failures.push(`expected a probe report, got ${report.kind}`)
 } else {
   const required = ['secureContext', 'serviceWorker', 'caches', 'locks', 'randomUUID', 'localStorage', 'cacheRoundTrip', 'locksWork', 'serviceWorkerActive', 'desktopMarker']
+  // ב-Windows האפליקציה מאשרת לאתר אחסון קבוע (src-tauri/src/storage.rs). ב-WebKit אין לזה ממשק, ושם זה לידיעה בלבד
+  if (process.platform === 'win32') required.push('storagePersist', 'storagePersisted')
   for (const key of required) if (report.result?.[key] !== true) failures.push(`${key} = ${JSON.stringify(report.result?.[key])}${report.result?.[key + 'Error'] ? ` (${report.result[key + 'Error']})` : ''}`)
 }
 if (exitCode !== 0) failures.push(`exit code ${exitCode}`)
