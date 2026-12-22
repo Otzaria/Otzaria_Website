@@ -242,12 +242,12 @@ async function runOneCall({ client, settings, model, system, tools, conversation
     const usage = usageFromApi(partial?.usage)
     // בעצירה/שגיאה באמצע — אסימוני הפלט לא דווחו; הערכה גסה לפי אורך הטקסט
     if (!usage.outputTokens) usage.outputTokens = Math.ceil(assistantText(content).length / 3)
-    await chargeUsage({ user, conversationId, messageId, model, usage, servedModel: partial?.model })
+    const costUsd = await chargeUsage({ user, conversationId, messageId, model, usage, servedModel: partial?.model })
     const error = aborted ? null : friendlyError(err)
     if (!aborted) console.error('[ai] stream error:', err?.status || '', err?.message || err)
     const updated = await AiMessage.findOneAndUpdate(
       { _id: messageId },
-      { $set: { content, text: assistantText(content), status: aborted ? 'stopped' : 'error', error, usage: { ...usage } } },
+      { $set: { content, text: assistantText(content), status: aborted ? 'stopped' : 'error', error, usage: { ...usage, costUsd } } },
       { returnDocument: 'after' }
     ).lean()
     publish(runId, 'message', { message: serializeMessage(updated) })
