@@ -125,6 +125,11 @@ function BookPageEditor({ session, status, bookPath, pageNumber }) {
   const router = useRouter()
   const offlineUserId = session?.user?._id || session?.user?.id
   const offline = useOfflineBook({ userId: offlineUserId, bookPath, pageNumber })
+  // אימות אחד מספיק לאתחול העורך (טעינת העמוד, חלון ההנחיות). רענון סשן חולף — authenticated →
+  // loading → authenticated — לא מאתחל אותו מחדש: אחרת "טוען..." מחליף את העורך, מצב העריכה
+  // אובד וחלון ההנחיות נפתח שוב. מעבר לחשבון אחר מחליף את הרכיב כולו (key ב-EditPage).
+  const [authReady, setAuthReady] = useState(status === 'authenticated')
+  if (status === 'authenticated' && !authReady) setAuthReady(true)
   const { showAlert, showConfirm, showMessage } = useDialog()
   const { startLoading, stopLoading } = useLoading()
 
@@ -282,7 +287,7 @@ if (savedImageZoom) setImageZoom(parseFloat(savedImageZoom))
   }, []);
 
   useEffect(() => {
-    if (status === 'authenticated') {
+    if (authReady) {
         fetch('/api/user/saved-searches')
             .then(res => res.json())
             .then(data => {
@@ -313,7 +318,7 @@ if (savedImageZoom) setImageZoom(parseFloat(savedImageZoom))
                 if (!isLocallyHidden) setShowInfoDialog(true);
             });
     }
-  }, [status, bookPath])
+  }, [authReady, bookPath])
 
   // העברה מהעורך הישן (selectedFont, textZoom, textAlign) — רק כשאין עדיין רשומת העדפות; המפתחות
   // הישנים נמחקים תמיד (migrateLegacyEditorPrefs), כך שבחירה חדשה לא נדרסת משאריות
@@ -438,13 +443,13 @@ if (savedImageZoom) setImageZoom(parseFloat(savedImageZoom))
   }
 
   useEffect(() => {
-    if (status !== 'authenticated') return
+    if (!authReady) return
     const controller = new AbortController()
     queueMicrotask(() => { void loadPageData(controller.signal) })
     return () => controller.abort()
   // טעינה מותנית-נתיב; loadPageData מוחרג למניעת לולאה
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, bookPath, pageNumber, offlineUserId, session?.offline, offline.lock])
+  }, [authReady, bookPath, pageNumber, offlineUserId, session?.offline, offline.lock])
 
   const saveSearchesToServer = async (updatedList) => {
       setSavedSearches(updatedList); 
