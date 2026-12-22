@@ -3,7 +3,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import AssistantMessage from './AssistantMessage'
 import UserMessage from './UserMessage'
-import { toolState } from './ToolActivity'
+import ToolActivity, { toolState } from './ToolActivity'
 
 const base = { id: 'a1', seq: 2, kind: 'assistant', status: 'complete', text: '', thinking: '', tools: [], actions: [], model: 'claude-x', createdAt: '2026-12-22T10:00:00.000Z' }
 
@@ -101,5 +101,27 @@ describe('toolState', () => {
     expect(toolState({}, { isError: false }, true)).toBe('ok')
     expect(toolState({}, undefined, true)).toBe('running')
     expect(toolState({ server: true }, undefined, false)).toBe('done')
+  })
+
+  it('פעולת כתיבה שממתינה לאישור, וכלי שלא רץ כי התשובה נעצרה/נכשלה', () => {
+    const write = { name: 'github_commit_changes' }
+    const read = { name: 'github_read_file' }
+    expect(toolState(write, undefined, false, 'awaiting_approval')).toBe('awaiting')
+    // כלי קריאה בתשובה שממתינה — כבר רץ; התוצאה שלו בטיוטה ולא בהודעת tool_results
+    expect(toolState(read, undefined, false, 'awaiting_approval')).toBe('done')
+    expect(toolState(read, undefined, false, 'stopped')).toBe('skipped')
+    expect(toolState(read, undefined, false, 'error')).toBe('skipped')
+    // כלי שרת (חיפוש ברשת) רץ בצד Anthropic ואין לו הודעת תוצאה — לא "לא בוצע"
+    expect(toolState({ name: 'web_search', server: true }, undefined, false, 'stopped')).toBe('done')
+    expect(toolState(read, { isError: false }, false, 'stopped')).toBe('ok')
+  })
+})
+
+describe('ToolActivity', () => {
+  it('כלי שלא רץ בתשובה שנעצרה מסומן "לא בוצע", בלי ספינר', () => {
+    render(<ToolActivity tools={[{ id: 't1', name: 'github_read_file', icon: 'description', label: 'קריאת a/b' }]} results={new Map()} messageStatus="stopped" />)
+    const row = screen.getByText('קריאת a/b').closest('li')
+    expect(row).toHaveTextContent('לא בוצע')
+    expect(row.querySelector('[role="status"], .animate-spin')).toBeNull()
   })
 })

@@ -44,7 +44,7 @@ function AssistantMessage({ message: m, results, forks, canRetry, onRetry, retry
       </p>
 
       <ThinkingSection text={m.thinking || ''} thinkingNow={streaming && !text && !(m.tools || []).length} />
-      <ToolActivity tools={m.tools} results={results} streaming={streaming} />
+      <ToolActivity tools={m.tools} results={results} streaming={streaming} messageStatus={m.status} />
       {m.compacted && <InlineNote icon="history">ההקשר הקודם של השיחה סוכם כדי לפנות מקום</InlineNote>}
 
       {text ? (
