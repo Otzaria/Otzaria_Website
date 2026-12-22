@@ -91,6 +91,27 @@ pub fn too_old(current: &str) -> Fatal {
     )
 }
 
+/// נתונים ניידים שכבר נפתחו ב-WebView2 חדש יותר (portable::guard_runtime_version). פתיחה בגרסה
+/// ראשית ישנה יותר עלולה למחוק אותם, ולכן גם כאן הפתרון הוא לעדכן את WebView2 במחשב הזה.
+pub fn downgrade(recorded: &str, current: &str) -> Fatal {
+    let required = major_version(recorded).map_or_else(|| recorded.trim().to_string(), |major| major.to_string());
+    Fatal::webview2(
+        "webview2-downgrade",
+        format!(
+            "רכיב התצוגה Microsoft Edge WebView2 במחשב הזה ישן יותר מזה שכבר פתח את הנתונים שבתיקייה הזו.\n\
+             הגרסה שפתחה אותם: {recorded}\n\
+             הגרסה במחשב הזה: {current}\n\n\
+             גרסה ישנה יותר עלולה למחוק את העמודים שהוכנו ואת הטיוטות שלא סונכרנו, ולכן התוכנה לא תפתח \
+             אותם כאן. יש לעדכן את WebView2 במחשב הזה (לגרסה {required} ומעלה) לפני השימוש בתוכנה. \
+             אפשר גם לחזור למחשב שבו התוכנה עבדה ולסנכרן שם את הטיוטות.\n\n\
+             {instructions}",
+            recorded = recorded.trim(),
+            current = current.trim(),
+            instructions = update_instructions(),
+        ),
+    )
+}
+
 /// הגרסה של WebView2 שמותקנת במחשב. בלי רכיב — שגיאה ברורה, במקום קריסה שקטה ביצירת החלון.
 #[cfg(windows)]
 pub fn installed_version() -> Result<String, Fatal> {
@@ -162,6 +183,17 @@ mod tests {
         assert!(fatal.message.contains("אינו מותקן"));
         assert!(fatal.message.contains(&update_instructions()));
         assert!(fatal.message.ends_with("פרטים: 0x80070002"));
+    }
+
+    #[test]
+    fn downgrade_message_asks_to_update_to_the_version_that_opened_the_data() {
+        let fatal = downgrade("160.0.4450.12", "159.0.4402.78");
+        assert_eq!(fatal.code, "webview2-downgrade");
+        assert!(fatal.webview2_help);
+        assert!(fatal.message.contains("הגרסה שפתחה אותם: 160.0.4450.12\n"));
+        assert!(fatal.message.contains("הגרסה במחשב הזה: 159.0.4402.78\n"));
+        assert!(fatal.message.contains("יש לעדכן את WebView2 במחשב הזה (לגרסה 160 ומעלה) לפני השימוש בתוכנה"));
+        assert!(fatal.message.contains(&update_instructions()));
     }
 
     #[test]

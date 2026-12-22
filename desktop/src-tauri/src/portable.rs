@@ -131,18 +131,7 @@ pub fn guard_runtime_version(portable: &Portable, current: &str) -> Result<(), F
     let recorded = std::fs::read_to_string(&file).ok();
     let recorded = recorded.as_deref().map(str::trim).filter(|value| !value.is_empty());
     if is_downgrade(recorded, current) {
-        return Err(Fatal::new(
-            "webview2-downgrade",
-            format!(
-                "הנתונים בתיקייה הזו כבר נפתחו בגרסה חדשה יותר של רכיב התצוגה (WebView2) מזו שבמחשב הזה.\n\
-                 הגרסה שפתחה אותם: {recorded}\n\
-                 הגרסה במחשב הזה: {current}\n\n\
-                 גרסה ישנה יותר עלולה למחוק את העותקים המקומיים ואת הטיוטות שלא סונכרנו, ולכן התוכנה \
-                 לא תפתח אותם כאן.\n\n\
-                 מה עושים: פותחים את התוכנה שוב במחשב שבו היא עבדה ומסנכרנים את הטיוטות.",
-                recorded = recorded.unwrap_or_default(),
-            ),
-        ));
+        return Err(crate::webview2::downgrade(recorded.unwrap_or_default(), current));
     }
     // רושמים רק גרסה ראשית חדשה יותר (או ראשונה) — שנמוך כבר נעצר למעלה
     if recorded.and_then(major_version) != major_version(current) {
