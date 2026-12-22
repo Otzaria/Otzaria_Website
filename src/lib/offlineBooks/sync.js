@@ -36,21 +36,20 @@ export async function syncRecord(key) {
   })
 }
 /**
- * מסנכרן את כל הטיוטות של המשתמש ומחזיר סיכום: attempted = כמה עמודים עם טיוטה, sent = כמה נשלחו,
- * problems = כמה נעצרו עם בעיה (התנגשות/הרשאה), skipped = לא נוסה כלל (אין רשת או נעילות).
+ * מסנכרן את כל הטיוטות של המשתמש ומחזיר סיכום: pending = כמה עמודים היו עם טיוטה בהתחלה, sent = כמה
+ * נשלחו, problems = כמה נעצרו עם בעיה (התנגשות/הרשאה), skipped = לא נוסה כלל (אין רשת או נעילות).
+ * כשהשליחה נכשלת בלי בעיה מתועדת (שרת/רשת) העצירה מיידית, והעמודים שאחריו נשארים בתוך pending.
  */
 export async function syncAll(userId) {
-  const summary = { attempted: 0, sent: 0, problems: 0, skipped: false }
+  const drafts = listRecords(userId).filter(record => record.draft)
+  const summary = { pending: drafts.length, sent: 0, problems: 0, skipped: false }
   if (navigator.onLine === false || !navigator.locks) return { ...summary, skipped: true }
-  for (const record of listRecords(userId)) {
+  for (const record of drafts) {
     if (navigator.onLine === false) break
-    if (record.draft) {
-      summary.attempted++
-      const synced = await syncRecord(record.key)
-      if (synced) summary.sent++
-      else if (readRecord(record.key)?.problem) summary.problems++
-      else break
-    }
+    const synced = await syncRecord(record.key)
+    if (synced) summary.sent++
+    else if (readRecord(record.key)?.problem) summary.problems++
+    else break
   }
   return summary
 }

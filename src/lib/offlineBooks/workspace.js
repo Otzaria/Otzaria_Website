@@ -120,13 +120,16 @@ export const editorHref = (bookPath, pageNumber) => `/library/books/${encodeURIC
 
 /** הודעת תוצאה לסנכרון ידני (הפלט של syncAll) — { tone, text } */
 export function describeSyncResult(result) {
-  const { attempted = 0, sent = 0, problems = 0, skipped = false } = result || {}
+  const { pending = 0, sent = 0, problems = 0, skipped = false } = result || {}
   if (skipped) return { tone: 'warning', text: 'אין חיבור לשרת, לכן הסנכרון לא בוצע. השינויים שמורים במכשיר.' }
-  if (!attempted) return { tone: 'info', text: 'הכול כבר מסונכרן, אין שינויים לשלוח.' }
-  const pages = count => (count === 1 ? 'עמוד אחד' : `${count} עמודים`)
-  const left = attempted - sent
-  if (!left) return { tone: 'info', text: `הסנכרון הושלם: נשלחו ${pages(sent)}.` }
-  const head = sent ? `נשלחו ${pages(sent)}, ` : ''
-  if (problems) return { tone: 'warning', text: `${head}${problems === 1 ? 'עמוד אחד דורש טיפול' : `${problems} עמודים דורשים טיפול`}. הפרטים מופיעים ליד העמוד.` }
-  return { tone: 'warning', text: `${head}${pages(left)} לא נשלחו. השינויים שמורים במכשיר, נסו שוב בעוד רגע.` }
+  if (!pending) return { tone: 'info', text: 'הכול כבר מסונכרן, אין שינויים לשלוח.' }
+  // התאמה של הפועל למספר: "נשלח עמוד אחד" / "נשלחו 3 עמודים"
+  const pages = (count, one, many) => (count === 1 ? `${one} עמוד אחד` : `${many} ${count} עמודים`)
+  const unsent = Math.max(0, pending - sent - problems)
+  if (sent === pending) return { tone: 'info', text: `הסנכרון הושלם: ${pages(sent, 'נשלח', 'נשלחו')}.` }
+  const parts = []
+  if (sent) parts.push(`${pages(sent, 'נשלח', 'נשלחו')}.`)
+  if (problems) parts.push(problems === 1 ? 'עמוד אחד דורש טיפול (הפרטים מופיעים ליד העמוד).' : `${problems} עמודים דורשים טיפול (הפרטים מופיעים ליד כל עמוד).`)
+  if (unsent) parts.push(`${unsent === 1 ? 'עמוד אחד לא נשלח' : `${unsent} עמודים לא נשלחו`}: השינויים שמורים במכשיר, נסו שוב בעוד רגע.`)
+  return { tone: 'warning', text: parts.join(' ') }
 }

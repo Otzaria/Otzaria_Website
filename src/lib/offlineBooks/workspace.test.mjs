@@ -81,12 +81,16 @@ test('editorHref encodes Hebrew book paths like the service worker expects', () 
 })
 
 test('describeSyncResult: הודעות לפי תוצאת הסנכרון', () => {
-  assert.match(describeSyncResult({ attempted: 0, sent: 0, problems: 0 }).text, /הכול כבר מסונכרן/)
-  assert.equal(describeSyncResult({ attempted: 3, sent: 3, problems: 0 }).text, 'הסנכרון הושלם: נשלחו 3 עמודים.')
-  assert.equal(describeSyncResult({ attempted: 1, sent: 1, problems: 0 }).text, 'הסנכרון הושלם: נשלחו עמוד אחד.')
-  const partial = describeSyncResult({ attempted: 3, sent: 1, problems: 2 })
+  assert.match(describeSyncResult({ pending: 0, sent: 0, problems: 0 }).text, /הכול כבר מסונכרן/)
+  assert.equal(describeSyncResult({ pending: 3, sent: 3, problems: 0 }).text, 'הסנכרון הושלם: נשלחו 3 עמודים.')
+  assert.equal(describeSyncResult({ pending: 1, sent: 1, problems: 0 }).text, 'הסנכרון הושלם: נשלח עמוד אחד.')
+  const partial = describeSyncResult({ pending: 3, sent: 1, problems: 2 })
   assert.equal(partial.tone, 'warning')
-  assert.match(partial.text, /נשלחו עמוד אחד, 2 עמודים דורשים טיפול/)
-  assert.match(describeSyncResult({ attempted: 2, sent: 0, problems: 0 }).text, /2 עמודים לא נשלחו/)
+  assert.equal(partial.text, 'נשלח עמוד אחד. 2 עמודים דורשים טיפול (הפרטים מופיעים ליד כל עמוד).')
+  // נעצר באמצע (שרת/רשת): גם העמודים שלא הגיע אליהם נספרים כלא נשלחו
+  assert.equal(describeSyncResult({ pending: 5, sent: 1, problems: 1 }).text,
+    'נשלח עמוד אחד. עמוד אחד דורש טיפול (הפרטים מופיעים ליד העמוד). 3 עמודים לא נשלחו: השינויים שמורים במכשיר, נסו שוב בעוד רגע.')
+  assert.equal(describeSyncResult({ pending: 1, sent: 0, problems: 0 }).text, 'עמוד אחד לא נשלח: השינויים שמורים במכשיר, נסו שוב בעוד רגע.')
+  assert.match(describeSyncResult({ pending: 2, sent: 0, problems: 0 }).text, /^2 עמודים לא נשלחו/)
   assert.match(describeSyncResult({ skipped: true }).text, /אין חיבור/)
 })

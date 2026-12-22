@@ -25,7 +25,7 @@ test('manual sync shows progress then a result message; automatic sync stays qui
   mocks.read.mockReturnValue(null)
   mocks.fetch.mockResolvedValue({ user: { id: 'alice' }, books: [{ id: 'a', name: 'ספר', path: 'private', pages: [] }] })
   let finish
-  mocks.syncAll.mockResolvedValueOnce({ attempted: 0, sent: 0, problems: 0, skipped: false }) // automatic, on load
+  mocks.syncAll.mockResolvedValueOnce({ pending: 0, sent: 0, problems: 0, skipped: false }) // automatic, on load
   render(<OfflineWorkspace />)
   await screen.findByText('ספר')
   await waitFor(() => expect(mocks.syncAll).toHaveBeenCalledTimes(1))
@@ -35,6 +35,6 @@ test('manual sync shows progress then a result message; automatic sync stays qui
   fireEvent.click(screen.getByRole('button', { name: /סנכרון עכשיו/ }))
   const busyButton = await screen.findByRole('button', { name: /מסנכרן/ })
   expect(busyButton).toHaveAttribute('aria-busy', 'true')
-  finish({ attempted: 3, sent: 3, problems: 0, skipped: false })
+  finish({ pending: 3, sent: 3, problems: 0, skipped: false })
   expect(await screen.findByText('הסנכרון הושלם: נשלחו 3 עמודים.')).toBeInTheDocument()
 })
