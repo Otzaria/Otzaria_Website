@@ -123,8 +123,8 @@ export async function runAgentTurn({ conversationId, runId, user, modelId = null
         }
       }
       const hb = await heartbeat(conversationId, runId)
-      if (hb.lost) return
-      if (hb.stopRequested) {
+      // הנעילה כבר לא שלנו (ריצה אחרת לקחה את השיחה) — התור נקטע, כמו אובדן נעילה באמצע ההזרמה
+      if (hb.lost || hb.stopRequested) {
         finalStatus = 'stopped'
         return
       }
