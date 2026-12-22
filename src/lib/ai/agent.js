@@ -39,7 +39,8 @@ export function friendlyError(err) {
   if (err?.status === 529 || err instanceof Anthropic.InternalServerError || err?.type === 'overloaded_error' || err?.type === 'api_error') return 'שירות ה-AI עמוס או לא זמין כרגע. אפשר לנסות שוב בעוד כמה רגעים.'
   if (err instanceof Anthropic.APIConnectionError) return 'אין חיבור לשירות ה-AI. אפשר לנסות שוב.'
   if (err instanceof Anthropic.BadRequestError) {
-    if (/prompt is too long|context/i.test(String(err.message))) return 'השיחה ארוכה מדי למודל. אפשר להתחיל שיחה חדשה או להסתעף מהודעה מוקדמת יותר.'
+    // רק שגיאות אורך ("prompt is too long…", "…exceed context limit") — לא כל הודעה שמזכירה context (למשל context_management)
+    if (/prompt is too long|exceeds? (the )?context (limit|window)/i.test(String(err.message))) return 'השיחה ארוכה מדי למודל. אפשר להתחיל שיחה חדשה או להסתעף מהודעה מוקדמת יותר.'
     return 'הבקשה לשירות ה-AI נדחתה. אפשר לנסות שוב, ואם זה חוזר — לפנות למנהל.'
   }
   return 'אירעה שגיאה בקבלת התשובה. אפשר לנסות שוב.'
