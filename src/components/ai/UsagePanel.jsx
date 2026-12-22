@@ -6,10 +6,10 @@ import Notice from '@/components/ui/Notice'
 import { cx } from '@/components/ui/cx'
 import { clampPercent, formatUsd, resetLabel, usageTone } from './usageFormat'
 
-// ProgressBar יודע רק primary/success — גוון אזהרה/שגיאה נקבע במילוי הפנימי דרך המעטפת
+// ProgressBar יודע רק primary/success — גוון אזהרה/שגיאה נקבע במילוי הפנימי דרך המעטפת (תפקידי צבע בלבד, לא רמפות)
 const TONE_FILL = {
   normal: '',
-  high: '[&>div>div]:bg-warning-500',
+  high: '[&>div>div]:bg-on-warning-container',
   full: '[&>div>div]:bg-error'
 }
 
