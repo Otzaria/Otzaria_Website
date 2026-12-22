@@ -145,7 +145,16 @@ export async function runAgentTurn({ conversationId, runId, user, modelId = null
     finalStatus = 'error'
     const error = 'אירעה שגיאה פנימית בהרצת הסוכן. אפשר לנסות שוב.'
     // הודעה שנשארה "בכתיבה" בגלל השגיאה — נסגרת, כדי שלא תוצג כאילו עוד נכתבת
-    await AiMessage.updateMany({ conversationId, runId, status: 'streaming' }, { $set: { status: 'error', error } }).catch(() => {})
+    // (ומתפרסמת מחדש, כדי שגם הדפדפן של השולח יראה את המצב הסופי בלי טעינה מחדש)
+    try {
+      const stuck = await AiMessage.find({ conversationId, runId, status: 'streaming' }).select('_id').lean()
+      for (const { _id } of stuck) {
+        const closed = await AiMessage.findOneAndUpdate({ _id, status: 'streaming' }, { $set: { status: 'error', error } }, { returnDocument: 'after' }).lean()
+        if (closed) publish(runId, 'message', { message: serializeMessage(closed) })
+      }
+    } catch {
+      // ה-DB עצמו נכשל — לפחות אירוע השגיאה וה-done יגיעו
+    }
     publish(runId, 'error', { message: error })
   } finally {
     await releaseRun(conversationId, runId).catch(() => {})

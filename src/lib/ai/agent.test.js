@@ -1058,7 +1058,7 @@ describe('friendlyError', () => {
     [529, 'Overloaded', 'שירות ה-AI עמוס או לא זמין כרגע. אפשר לנסות שוב בעוד כמה רגעים.'],
     [400, 'prompt is too long: 1050000 tokens > 1000000 maximum', 'השיחה ארוכה מדי למודל. אפשר להתחיל שיחה חדשה או להסתעף מהודעה מוקדמת יותר.'],
     [400, 'input length and `max_tokens` exceed context limit', 'השיחה ארוכה מדי למודל. אפשר להתחיל שיחה חדשה או להסתעף מהודעה מוקדמת יותר.'],
-    [400, 'messages: text content blocks must be non-empty', 'הבקשה לשירות ה-AI נדחתה. אפשר לנסות שוב, ואם זה חוזר — לפנות למנהל.'],
+    [400, 'messages: text content blocks must be non-empty','הבקשה לשירות ה-AI נדחתה. אפשר לנסות שוב, ואם זה חוזר — לפנות למנהל.'],
     [413, 'Request too large', 'אירעה שגיאה בקבלת התשובה. אפשר לנסות שוב.'],
   ])('HTTP %i (%s)', (status, message, expected) => {
     const err = apiError(status, message)
@@ -1223,6 +1223,11 @@ describe('runAgentTurn — שגיאה פנימית', () => {
     const mine = assistants().find((m) => m.runId === RUN)
     expect(mine).toMatchObject({ status: 'error', error: INTERNAL_ERROR })
     expect(h.db.messages.find((m) => m._id === 'other').status).toBe('streaming')
+    // המצב הסופי מתפרסם לדפדפן של השולח (לפני אירוע השגיאה), ורק על ההודעה של הריצה הזו
+    const closedEvents = eventsOf('message').filter((d) => d.message.status === 'error')
+    expect(closedEvents.map((d) => d.message.id)).toEqual([String(mine._id)])
+    expect(closedEvents[0].message.error).toBe(INTERNAL_ERROR)
+    expect(eventNames().slice(-3)).toEqual(['message', 'error', 'done'])
     expect(eventsOf('error')).toEqual([{ message: INTERNAL_ERROR }])
     expect(maybeGenerateTitle).not.toHaveBeenCalled()
     expect(errorSpy).toHaveBeenCalledWith('[ai] run failed:', 'db write failed')
@@ -1232,7 +1237,9 @@ describe('runAgentTurn — שגיאה פנימית', () => {
   it('getAiSettings שזורק: done error והנעילה משתחררת, גם כשסגירת ההודעות נכשלת', async () => {
     setup([])
     getAiSettings.mockRejectedValue(new Error('no db'))
-    vi.spyOn(h.AiMessage, 'updateMany').mockRejectedValueOnce(new Error('still no db'))
+    vi.spyOn(h.AiMessage, 'find').mockImplementationOnce(() => {
+      throw new Error('still no db')
+    })
     await run()
     expect(eventNames()).toEqual(['run', 'error', 'done'])
     expectRunEnded('error')
