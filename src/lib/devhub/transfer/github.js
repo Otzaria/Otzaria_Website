@@ -18,18 +18,20 @@ const ISSUE_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository
   labels(first:100){nodes{name}} assignees(first:20){nodes{login}} milestone{title} issueType{name}
   projectItems(first:20){nodes{project{number} status:fieldValueByName(name:"${STATUS_FIELD}"){... on ProjectV2ItemFieldSingleSelectValue{name}} area:fieldValueByName(name:"${AREA_FIELD}"){... on ProjectV2ItemFieldSingleSelectValue{name}}}}
   timelineItems(first:40,itemTypes:[CROSS_REFERENCED_EVENT,CONNECTED_EVENT]){nodes{__typename
-   ... on CrossReferencedEvent{source{... on PullRequest{number state repository{name}}}}
-   ... on ConnectedEvent{subject{... on PullRequest{number state repository{name}}}}}}}}}`
+   ... on CrossReferencedEvent{source{... on PullRequest{number state repository{name owner{login}}}}}
+   ... on ConnectedEvent{subject{... on PullRequest{number state repository{name owner{login}}}}}}}}}}`
 
 const REPO_QUERY = `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){id isArchived hasIssuesEnabled visibility
  labels(first:100){nodes{name}} milestones(first:50,states:OPEN){nodes{title number}} issueTypes(first:20){nodes{name}}}}`
 
-/** צומת issue מ-ISSUE_QUERY → עובדות מנורמלות (טהור) */
-export function issueFactsFromNode(repo, repository, issue) {
+/** צומת issue מ-ISSUE_QUERY → עובדות מנורמלות (טהור). PR מארגון אחר אינו נכלל: המפתח repo#n היה מציג אותו כמאגר שלנו */
+export function issueFactsFromNode(repo, repository, issue, org = 'Otzaria') {
   if (!issue) return null
   const prs = []
   for (const t of issue.timelineItems?.nodes || []) {
     const pr = t.source?.number ? t.source : t.subject?.number ? t.subject : null
+    const owner = pr?.repository?.owner?.login
+    if (owner && lc(owner) !== lc(org)) continue
     if (pr && !prs.some((p) => p.key === `${pr.repository?.name}#${pr.number}`)) prs.push({ key: `${pr.repository?.name ?? repo}#${pr.number}`, state: lc(pr.state) === 'open' ? 'open' : lc(pr.state) })
   }
   return {
@@ -89,7 +91,7 @@ export function createTransferGithub({ readToken, writeToken = null, fetchImpl =
 
   async function loadIssueFacts(repo, number) {
     const data = await read.graphql(ISSUE_QUERY, { owner: org, name: repo, number })
-    return issueFactsFromNode(repo, data?.repository, data?.repository?.issue)
+    return issueFactsFromNode(repo, data?.repository, data?.repository?.issue, org)
   }
 
   /** ההרשאה של login במאגר (read/triage/write/maintain/admin) או null */

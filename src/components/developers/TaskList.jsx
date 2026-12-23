@@ -9,6 +9,7 @@ import SelectMenu from '@/components/ui/SelectMenu'
 import { filterItems, repoOptions, sortItems, sortOptions, valueOptions } from '@/lib/devhub/listFilters'
 import { PRIORITIES, PROJECT_AREAS, PROJECT_STATUSES, priorityLabel } from '@/lib/devhub/projectFields'
 import IssueCard from './IssueCard'
+import { useHebrewLabel } from './LabelName'
 import { useUrlState } from './useUrlState'
 
 const SORTS = sortOptions(['updated', 'created', 'oldest', 'comments', 'priority'])
@@ -19,6 +20,7 @@ const SORTS = sortOptions(['updated', 'created', 'oldest', 'comments', 'priority
  * @param {{ tasks: object[], names?: Record<string,string>, labels?: string[], truncated?: boolean, emptyText?: string, searchLabel?: string }} props
  */
 export default function TaskList({ tasks, names = {}, labels = [], truncated = false, emptyText = 'אין כרגע משימות פתוחות.', searchLabel = 'חיפוש משימה' }) {
+  const heLabel = useHebrewLabel()
   const [q, setQ] = useUrlState('q', '')
   const [repo, setRepo] = useUrlState('repo', null)
   const [area, setArea] = useUrlState('area', null)
@@ -53,7 +55,7 @@ export default function TaskList({ tasks, names = {}, labels = [], truncated = f
       )}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-2.5">
         {labels.map((l) => (
-          <Chip key={l} selected={label === l} onClick={() => setLabel(label === l ? null : l)} count={tasks.filter((t) => t.labels.includes(l)).length}>{l}</Chip>
+          <Chip key={l} selected={label === l} onClick={() => setLabel(label === l ? null : l)} count={tasks.filter((t) => t.labels.includes(l)).length} title={l}>{heLabel(l) ?? l}</Chip>
         ))}
         <SelectMenu label="מיון" hideLabel variant="quiet" icon="sort_by_alpha" options={SORTS} value={sort} onChange={(v) => setSort(v || 'updated')} className="ms-auto" />
       </div>

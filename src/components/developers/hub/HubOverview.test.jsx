@@ -22,7 +22,7 @@ describe('HubOverview', () => {
     expect(link('ממתינים לסיווג')).toHaveAttribute('aria-label', expect.stringContaining('ממתינים לסיווג: 1.'))
     expect(link('משימות פנויות')).toHaveAttribute('href', '/library/developers/free-tasks')
     expect(link('ממתינים לסקירה')).toHaveAttribute('aria-label', expect.stringContaining('ממתינים לסקירה: 1.'))
-    expect(link('בדיקות נכשלות')).toHaveAttribute('href', '/library/developers/prs?ci=failing')
+    expect(link('בדיקות נכשלות')).toHaveAttribute('href', '/library/developers/prs?ci=failing&prstate=open')
     expect(link('עם התנגשות מיזוג')).toHaveAttribute('aria-label', expect.stringContaining('עם התנגשות מיזוג: 1.'))
     expect(link('ממתינים לי')).toHaveAttribute('href', '/library/developers/mine?tab=awaiting')
   })
@@ -46,5 +46,11 @@ describe('HubOverview', () => {
     const nav = screen.getByRole('region', { name: 'מעבר למסכים' })
     expect(within(nav).getByRole('link', { name: 'כל האיסויים' })).toHaveAttribute('href', '/library/developers/issues')
     expect(within(nav).getByRole('link', { name: 'כל ה-PR' })).toHaveAttribute('href', '/library/developers/prs')
+  })
+
+  test('הטקסט הגלוי של אריח כלול בשם הנגיש (WCAG 2.5.3): יש רווח בין הכותרת, המספר וההסבר', () => {
+    render(<HubOverview overview={data()} sections={sections} />)
+    const link = screen.getByRole('link', { name: /^ממתינים לסיווג:/ })
+    expect(link.textContent).toContain('ממתינים לסיווג 1 איסויים פתוחים')
   })
 })

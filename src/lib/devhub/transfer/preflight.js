@@ -25,7 +25,7 @@ const has = (list, x) => (list || []).some((y) => lc(y) === lc(x))
  *            linkedPrs:{key:string, state:string}[], reportLink:{reportId:string}|null, commentsCount?:number },
  *  target: { repo:string, found:boolean, archived:boolean, visibility:string, issuesEnabled:boolean, labels:string[], assignableLogins:string[], issueTypes:string[], milestones:string[] },
  *  viewer: { login?:string, sourcePermission:string|null, targetPermission:string|null },
- *  history?: { repo:string, number:number, movedAt?:string }[],
+ *  history?: { repo:string|null, number:number|null, movedAt?:string }[],  (repo:null — מאגר שהצופה לא רשאי לראות)
  *  env?: object, now?: number, pilotEvidence?: { ok: boolean }|null,
  * }} input
  */
@@ -52,8 +52,8 @@ export function buildTransferPreview({ source, target, viewer, history = [], env
   // העברות קודמות
   const last = history.at(-1)
   if (history.length) {
-    warn('repeated_transfer', `ה-issue כבר הועבר ${history.length === 1 ? 'פעם אחת' : `${history.length} פעמים`} (המיקום הראשון: ${history[0].repo}#${history[0].number}).`)
-    if (history.some((h) => lc(h.repo) === lc(target?.repo))) warn('returns_to_previous', `היעד ${target.repo} הוא מאגר שבו ה-issue כבר היה. ייווצר מספר חדש, והמספר הישן לא יחזור.`)
+    warn('repeated_transfer', `ה-issue כבר הועבר ${history.length === 1 ? 'פעם אחת' : `${history.length} פעמים`}${history[0].repo ? ` (המיקום הראשון: ${history[0].repo}#${history[0].number})` : ''}.`)
+    if (history.some((h) => h.repo && lc(h.repo) === lc(target?.repo))) warn('returns_to_previous', `היעד ${target.repo} הוא מאגר שבו ה-issue כבר היה. ייווצר מספר חדש, והמספר הישן לא יחזור.`)
     const recent = last?.movedAt && now - Date.parse(last.movedAt) < RECENT_MS
     if (recent) {
       const he = 'ההעברה הקודמת הייתה לפני פחות מ-10 דקות. כדאי להמתין עד שהאירוע שלה נקלט באתר.'

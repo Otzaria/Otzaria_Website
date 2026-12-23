@@ -10,7 +10,8 @@
  *  6. idempotency: מפתח חובה לכתיבה; claim משותף ב-MongoDB, קשור למשתמש/קלט/מצב dry-run; הרשאה נבדקת גם בחזרה
  *  7. זיהוי שינוי: expected (הערך שהמשתמש ראה) מול המצב הנוכחי ב-GitHub — שונה: 409 conflict ("שונה בידי מישהו אחר");
  *     כבר בערך הרצוי: noop בלי כתיבה
- *  8. dry-run (ברירת המחדל, או dryRun:true, או אין טוקן כתיבה): מחזיר את התוכנית המדויקת בלי לשלוח
+ *  8. dry-run (ברירת המחדל, או dryRun:true, או אין טוקן כתיבה; בהעברה גם DEVELOPER_HUB_TRANSFER_DRY_RUN): מחזיר את התוכנית
+ *     המדויקת בלי לשלוח. העברה אמיתית: רק במאגרי הבדיקה המיועדים או עם DEVELOPER_HUB_TRANSFER_PRODUCTION_WRITES (403 write_scope)
  *  9. ביצוע; יומן פעולות לכל תוצאה: deps.logger (JSON מובנה, pm2) + deps.audit.write (שמירה ב-MongoDB, best-effort)
  *
  * הגבלת קצב למשתמש (deps.rateLimit) — מיד אחרי session ותפקיד: 429 + Retry-After.
@@ -23,6 +24,7 @@
 import { hasAppReportsAccess } from '../roles.js'
 import { checkSameOrigin } from '../corrections/http.js'
 import { describeGithubError, githubErrorInfo } from '../devhub/githubErrors.js'
+import { isTransferDryRun, realWriteScope } from '../devhub/transfer/flags.js'
 import { evaluateTransferGate } from '../devhub/transfer/gate.js'
 import { ACTIONS, permissionAtLeast } from './definitions.js'
 import { actionsWriteToken, isActionEnabled, isActionsEnabled, isDryRunForced } from './flags.js'
@@ -180,7 +182,8 @@ export async function handleDevhubAction({ request, body }, deps) {
     return finish({ status: info.kind === 'rate-limit' ? 429 : 502, body: { ok: false, error: `github_${info.kind}`, message: `${title}. ${description}${uncertain ? ' ייתכן שהפעולה בוצעה בחלקה. בדקו ב-GitHub לפני ניסיון חדש.' : ''}`, uncertain, resetAt: info.resetAt } }, { githubError: redactSecrets(error?.message).slice(0, 200) })
   }
 
-  const dryRun = isDryRunForced(env) || body.dryRun === true || !actionsWriteToken(env)
+  // העברה כפופה גם למתגי כלי ההעברה (כמו שכפול ופיצול): בלי DEVELOPER_HUB_TRANSFER_DRY_RUN=0 היא תוכנית בלבד
+  const dryRun = isDryRunForced(env) || body.dryRun === true || !actionsWriteToken(env) || (def.id === 'approve-transfer' && isTransferDryRun(env))
   audit.dryRun = dryRun
   const key = body.idempotencyKey ? `${session.user.id}:${dryRun ? 'preview' : 'write'}:${body.idempotencyKey}` : null
   const fingerprint = JSON.stringify({ action: def.id, actorGithubId: identity.id, ...v })
@@ -270,6 +273,12 @@ export async function handleDevhubAction({ request, body }, deps) {
         if (dryRun) {
           const res = { status: 200, body: { ok: true, result: 'dry-run', message: 'תוכנית בלבד — לא נשלח דבר ל-GitHub.', plan: planView(steps), current, desired } }
           return finish(res, { dryRun: true, steps: steps.length })
+        }
+
+        // העברה אמיתית רק במאגרי הבדיקה שיועדו (מקור ויעד), או אחרי הפעלה מפורשת של כתיבות ייצור
+        if (def.id === 'approve-transfer') {
+          const scope = realWriteScope([state.repo, v.targetRepo], env)
+          if (!scope.allowed) return finish(fail(403, 'write_scope', { message: scope.he }))
         }
 
         // Every actual write needs a retry key; unkeyed writes cannot be deduplicated.

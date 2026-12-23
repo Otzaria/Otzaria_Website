@@ -150,7 +150,8 @@ export async function fetchItemDetails({ github, access, org, kind, repo, number
   return {
     ...details,
     subIssues: refs(node.subIssues, (n) => ({ key: keyOf(n), title: n.title, state: stateOf(n.state) })),
-    subIssuesTotal: node.subIssues?.totalCount ?? 0,
+    // פריט במאגר שהצופה לא רואה אינו נספר (כמו שאינו מוצג)
+    subIssuesTotal: Math.max(0, (node.subIssues?.totalCount ?? 0) - (node.subIssues?.nodes || []).filter((n) => n && !seesRepo(n.repository)).length),
     blockedBy: refs(node.blockedBy, (n) => ({ key: keyOf(n), title: n.title, state: stateOf(n.state) })),
     linkedPrs: refs(node.closedByPullRequestsReferences, (n) => ({ key: keyOf(n), title: n.title, state: stateOf(n.state), merged: Boolean(n.merged), draft: Boolean(n.isDraft) })),
   }

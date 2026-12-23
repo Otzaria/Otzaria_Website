@@ -61,7 +61,7 @@ const claimKey = (nodeId, login, kind) => `${nodeId}:${lower(login)}:${kind}`
 async function load(deps, repo, number) {
   const state = await deps.github.loadIssueState(repo, number)
   if (!state) return { error: out(false, 'not_found') }
-  if ((state.repo && lower(state.repo) !== lower(repo)) || (state.repoOwner && lower(state.repoOwner) !== 'otzaria') || state.number !== number) return { error: out(false, 'moved', { current: state.repo }) }
+  if ((state.repo && lower(state.repo) !== lower(repo)) || (state.repoOwner && lower(state.repoOwner) !== 'otzaria') || state.number !== number) return { error: out(false, 'moved') } // בלי שם המאגר החדש: הוא יכול להיות פרטי
   return { state }
 }
 const devs = (deps, state) => developersOf({ assignees: state.assignees }, new Set(deps.routingOnlyAssignees || []))

@@ -16,4 +16,10 @@ describe('ExternalLink', () => {
     render(<ExternalLink href="https://github.com/x">ב-GitHub</ExternalLink>)
     expect(screen.getByRole('link').className.split(/\s+/)).toContain('min-h-[24px]')
   })
+
+  test('כותרת עם נתיב ארוך בלי רווחים נשברת ולא מרחיבה את הדף (ב-375px נוצרה גלילה לרוחב)', () => {
+    render(<ExternalLink href="https://github.com/x">path/to/some/very/long/file_name_without_spaces_at_all.dart</ExternalLink>)
+    const classes = screen.getByRole('link').className.split(/\s+/)
+    expect(classes).toEqual(expect.arrayContaining(['max-w-full', '[overflow-wrap:anywhere]']))
+  })
 })
