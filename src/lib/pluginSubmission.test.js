@@ -31,3 +31,24 @@ describe('formatPluginForPublic hasService', () => {
     expect(formatPluginForPublic(base)).toMatchObject({ hasService: false, hasServiceSubmission: false })
   })
 })
+
+describe('formatPluginForPublic worksOffline', () => {
+  it('is always a boolean, at the top level and in every versions[] entry', () => {
+    const plain = formatPluginForPublic({ ...base, versions: [{ version: '1.0.0' }] })
+    expect(plain.worksOffline).toBe(false)
+    expect(plain.versions.map((v) => v.worksOffline)).toEqual([false, false])
+
+    const marked = formatPluginForPublic({
+      ...base,
+      requiresNetwork: true,
+      worksOffline: true,
+      versions: [{ version: '1.0.0', requiresNetwork: true }]
+    })
+    expect(marked.worksOffline).toBe(true)
+    expect(marked.versions.map((v) => v.worksOffline)).toEqual([true, false])
+  })
+
+  it('is false when the plugin does not use the network', () => {
+    expect(formatPluginForPublic({ ...base, requiresNetwork: false, worksOffline: true }).worksOffline).toBe(false)
+  })
+})
