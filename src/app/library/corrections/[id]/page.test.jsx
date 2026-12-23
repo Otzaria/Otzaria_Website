@@ -172,3 +172,13 @@ describe('סוג הדיווח בכותרת', () => {
     expect(screen.getByText('דיווח על קישור: הצעת יעד מדויק לקישור')).toBeInTheDocument()
   })
 })
+
+describe('דיווח על קישור חסר', () => {
+  it('הכותרת מציגה "קישור חסר"', async () => {
+    detail.report = { ...detail.report, kind: 'link_target', linkProblem: 'missing_link', state: 'email_only', proposals: [], currentRevision: 0 }
+    detail.source = null
+    render(<CorrectionReportPage />)
+    await screen.findByRole('heading', { name: /ספר בדיקה/ })
+    expect(screen.getByText('דיווח על קישור: קישור חסר')).toBeInTheDocument()
+  })
+})
