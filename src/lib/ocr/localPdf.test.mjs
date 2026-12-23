@@ -207,3 +207,25 @@ test('OCR input copies verified original PDF pages while retaining the editor im
   const fallbackPdf = await PDFDocument.load(await fs.readFile(relToAbs(fallback.inputPath)));
   assert.deepEqual(fallbackPdf.getPage(0).getSize(), { width: 24, height: 33.6 });
 });
+
+test('OCR input writes a resource shared by several original pages only once', async () => {
+  const { storeBookSourcePdf } = await import('../bookSourcePdf.js');
+  const env = { ...process.env, BOOK_SOURCE_DIR: path.join(tmp, 'shared-source') };
+  const bookId = 'd'.repeat(24);
+  const original = await PDFDocument.create();
+  const shared = await original.embedJpg(new Uint8Array(imgs.j1));
+  for (const [width, height] of [[600, 800], [500, 700]]) original.addPage([width, height]).drawImage(shared, { x: 0, y: 0, width, height });
+  const sourcePdf = await storeBookSourcePdf(bookId, Buffer.from(await original.save()), 2, env);
+  const result = await buildJobInput({
+    jobId: 'e'.repeat(24),
+    pages: [page(1, 'page.1.jpg'), page(2, 'page.2.jpg')],
+    book: { _id: bookId, folderPath: '/uploads/books/b', sourcePdf },
+    env,
+    limits: { maxPages: 2, maxBytes: 1e6 },
+  });
+  assert.ok(result.pageMap.every((entry) => entry.displayImageSize), 'שני העמודים מהמקור');
+  const pdf = await fs.readFile(relToAbs(result.inputPath));
+  const first = pdf.indexOf(imgs.j1);
+  assert.ok(first > 0);
+  assert.equal(pdf.indexOf(imgs.j1, first + 1), -1, 'התמונה המשותפת נכתבה פעם אחת');
+});

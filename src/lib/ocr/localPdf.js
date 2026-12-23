@@ -18,7 +18,7 @@
 import { jobInputBuildLimiter, JOB_INPUT_BUILD_WAIT_MS } from './localLimiters.js';
 import fs from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, PDFObjectCopier, PDFPage } from 'pdf-lib';
 import sharp from 'sharp';
 import { bookSourcePdfPath, sourcePdfPageFor } from '../bookSourcePdf.js';
 import { resolveImageFsPath } from './images.js';
@@ -116,6 +116,8 @@ async function buildJobInputUnlimited({ jobId, pages, book = null, limits = read
     }
   }
 
+  // מעתיק אחד לכל העמודים: copyPages פותח מעתיק חדש בכל קריאה, וגופן או תמונה משותפים היו מועתקים שוב לכל עמוד
+  const copier = sourceDoc && PDFObjectCopier.for(sourceDoc.context, pdfDoc.context);
   const unsupported = [];
   const broken = [];
   const withHashes = [];
@@ -141,8 +143,8 @@ async function buildJobInputUnlimited({ jobId, pages, book = null, limits = read
       const sourceRatio = quarterTurn ? box.height / box.width : box.width / box.height;
       const displayRatio = meta.width / meta.height;
       if (Math.abs(sourceRatio / displayRatio - 1) < 0.02) {
-        const [copy] = await pdfDoc.copyPages(sourceDoc, [sourceNumber - 1]);
-        pdfDoc.addPage(copy);
+        const node = copier.copy(sourcePage.node);
+        pdfDoc.addPage(PDFPage.of(node, pdfDoc.context.register(node), pdfDoc));
         entry.displayImageSize = [meta.width, meta.height];
         continue;
       }
