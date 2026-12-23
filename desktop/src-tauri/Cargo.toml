@@ -1,0 +1,42 @@
+[package]
+name = "otzaria-book-editor"
+version = "1.1.0"
+description = "עורך הספרים של אוצריא לשולחן העבודה"
+authors = ["Otzaria"]
+license = "MIT"
+edition = "2021"
+rust-version = "1.92"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2.13", features = ["devtools"] }
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+serde_json = "1"
+url = "2"
+
+[target.'cfg(windows)'.dependencies]
+# אותן גרסאות כמו של wry (tauri 2.13), כדי שהטיפוסים של ה-webview יתאימו
+webview2-com = "0.39"
+windows-core = "0.62"
+# השאלה "יש שינויים שלא נשמרו" בסגירת חלון (close.rs): TaskDialog מימין לשמאל (win_dialog.rs), והודעת שגיאה
+# מקומית לפני שיש חלון (fatal.rs)
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_Controls", "Win32_UI_WindowsAndMessaging", "Win32_System_LibraryLoader"] }
+
+[target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
+# אותה שאלה ב-macOS (NSAlert) וב-Linux (GTK). rfd ישירות ולא tauri-plugin-dialog — ראו close.rs
+rfd = { version = "0.18", default-features = false, features = ["gtk3"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = { version = "3", features = ["v2_38"] }
+# הודעת שגיאה מקומית לפני שיש חלון (אותה גרסה ש-webkit2gtk ו-tao כבר תלויים בה)
+gtk = "0.19"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

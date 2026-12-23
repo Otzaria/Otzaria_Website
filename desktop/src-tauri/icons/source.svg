@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<title>Otzaria Book Editor</title>
+<defs><linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6dc8e"/><stop offset=".55" stop-color="#e2b95a"/><stop offset="1" stop-color="#c08d34"/></linearGradient></defs>
+
+<rect x="100" y="100" width="824" height="824" rx="184" ry="184" fill="url(#gold)"/>
+
+<path d="M224,320 L800,320 Q848,320 848,368 L848,736 Q848,784 800,784 L626.2,784 C569.1,784 552,832 512,832 C472,832 454.9,784 397.8,784 L224,784 Q176,784 176,736 L176,368 Q176,320 224,320 Z" fill="none" stroke="#2e1c08" stroke-opacity="0.5" stroke-width="32" stroke-linejoin="round"/>
+<path d="M304,256 L425,256 C468.5,256 481.5,304 512,304 C542.5,304 555.5,256 599,256 L720,256 Q768,256 768,304 L768,656 Q768,704 720,704 L599,704 C555.5,704 542.5,752 512,752 C481.5,752 468.5,704 425,704 L304,704 Q256,704 256,656 L256,304 Q256,256 304,256 Z" fill="#fffaf2" stroke="#2e1c08" stroke-width="64" stroke-linejoin="round"/>
+<path d="M400,336 L336,336 L336,624 L400,624 M624,336 L688,336 L688,624 L624,624" fill="none" stroke="#805610" stroke-width="32"/>
+<rect x="448" y="384" width="128" height="64" rx="24" fill="#2e1c08"/>
+<rect x="416" y="480" width="192" height="32" fill="#2e1c08"/>
+<rect x="416" y="544" width="80" height="32" fill="#2e1c08"/>
+<g transform="translate(512 576) rotate(45)">
+  <path d="M0,0 L-44,-88 L-44,-400 Q-44,-436 0,-436 Q44,-436 44,-400 L44,-88 Z" fill="#2e1c08" stroke="#fffaf2" stroke-width="20" stroke-linejoin="round"/>
+  <path d="M-44,-120 L44,-120" stroke="#fffaf2" stroke-width="16"/>
+</g>
+</svg>

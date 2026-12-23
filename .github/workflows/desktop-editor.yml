@@ -1,7 +1,10 @@
 name: Desktop book editor
 
-# בונה את אפליקציית שולחן העבודה של עורך הספרים (desktop/) לכל הפלטפורמות:
-# Windows (NSIS, x64+arm64), macOS (dmg+zip, x64+arm64) ו-Linux (AppImage+deb, x64+arm64).
+# בונה את אפליקציית שולחן העבודה של עורך הספרים (desktop/, Tauri) לכל הפלטפורמות:
+# Windows (NSIS, x64+arm64), macOS (dmg אוניברסלי) ו-Linux (AppImage+deb, x64+arm64), ובנוסף
+# גרסה ניידת (zip, בלי התקנה, הנתונים בתיקייה שליד קובץ התוכנה) ל-Windows ול-Linux.
+# כל בנייה רצה על מכונה מהארכיטקטורה שלה, ומריצה את האפליקציה הבנויה בבדיקה עצמית
+# (Service Worker, Cache Storage, Web Locks, ומסך "אין חיבור") ב-webview האמיתי של המערכת.
 # ב-PR/push — בדיקות + בנייה + artifacts. בתגית desktop-v* — גם GitHub Release עם כל הקבצים.
 
 on:
@@ -9,11 +12,13 @@ on:
     paths:
       - '.github/workflows/desktop-editor.yml'
       - 'desktop/**'
+      - 'public/library/books/offline-worker.js'
   push:
     branches: [master]
     paths:
       - '.github/workflows/desktop-editor.yml'
       - 'desktop/**'
+      - 'public/library/books/offline-worker.js'
     tags: ['desktop-v*']
   workflow_dispatch:
 
@@ -27,88 +32,161 @@ concurrency:
 defaults:
   run:
     working-directory: desktop
+    shell: bash
+
+env:
+  CARGO_TERM_COLOR: always
+  # libfuse2 — להרצת ה-AppImage עצמו בבדיקה העצמית של הגרסה הניידת
+  LINUX_DEPS: libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xvfb libfuse2
 
 jobs:
-  test:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: desktop/package-lock.json
-      - name: Install locked dependencies
-        run: npm ci --no-audit --no-fund
-        env:
-          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
-      - name: Unit tests
-        run: npm test
-      - name: Syntax check of the main and preload scripts
-        run: |
-          node --check src/main.cjs
-          node --check src/preload.cjs
-          node --check src/urls.cjs
-
   build:
-    needs: test
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: windows-latest
-            platform: win
+            name: win-x64
+            target: x86_64-pc-windows-msvc
+            bundles: nsis
+          - os: windows-11-arm
+            name: win-arm64
+            target: aarch64-pc-windows-msvc
+            bundles: nsis
           - os: macos-latest
-            platform: mac
-          - os: ubuntu-24.04
-            platform: linux
+            name: mac-universal
+            target: universal-apple-darwin
+            bundles: app,dmg
+          - os: ubuntu-22.04
+            name: linux-x64
+            target: x86_64-unknown-linux-gnu
+            bundles: appimage,deb
+          - os: ubuntu-22.04-arm
+            name: linux-arm64
+            target: aarch64-unknown-linux-gnu
+            bundles: appimage,deb
+    name: build (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - name: Linux system libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y $LINUX_DEPS
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target == 'universal-apple-darwin' && 'aarch64-apple-darwin,x86_64-apple-darwin' || matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri -> target
+          key: ${{ matrix.target }}
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: npm
           cache-dependency-path: desktop/package-lock.json
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
+      - name: Unit tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked
       - name: Build installers
-        shell: bash
-        run: npx electron-builder --${{ matrix.platform }} --publish never
-        env:
-          # בלי תעודת חתימה: macOS נחתם חתימה מקומית (identity "-" ב-package.json), Windows יוצר מתקין לא חתום
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-          # בלי זה electron-builder מדלג על חתימה ב-PR, והבדיקה שאחרי הבנייה הייתה נכשלת
-          CSC_FOR_PULL_REQUEST: 'true'
+        run: npx tauri build --ci --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
       # חתימה חלקית (רק של ה-linker) גורמת ל-macOS להכריז שהיישום פגום
       - name: Verify the macOS signature
-        if: matrix.platform == 'mac'
-        shell: bash
+        if: runner.os == 'macOS'
+        run: codesign --verify --deep --strict --verbose=2 "src-tauri/target/${{ matrix.target }}/release/bundle/macos/Otzaria Book Editor.app"
+      - name: Self-test in the system webview
+        run: |
+          set -euo pipefail
+          release="src-tauri/target/${{ matrix.target }}/release"
+          case "$RUNNER_OS" in
+            Windows) app="$release/otzaria-book-editor.exe"; run=() ;;
+            macOS) app="$release/bundle/macos/Otzaria Book Editor.app/Contents/MacOS/otzaria-book-editor"; run=() ;;
+            Linux) app="$release/otzaria-book-editor"; run=(xvfb-run -a) ;;
+          esac
+          ${run[@]+"${run[@]}"} node test/self-test.mjs "$app" features
+          ${run[@]+"${run[@]}"} node test/self-test.mjs "$app" offline
+          # סגירת חלון ויציאה שואלות כשהדף מזהיר על שינויים שלא נשמרו (src-tauri/src/close.rs)
+          for close in close-dirty close-clean close-hung close-quit-dirty; do
+            ${run[@]+"${run[@]}"} node test/self-test.mjs "$app" "$close"
+          done
+          # WebView2 ישן מהמינימום: הודעה ויציאה לפני שנפתח חלון (src-tauri/src/webview2.rs)
+          if [ "$RUNNER_OS" = Windows ]; then node test/self-test.mjs "$app" webview2-too-old; fi
+      # גרסה ניידת: קובץ התוכנה ולידו התיקייה OtzariaEditorData (עם קובץ הסבר), בתוך תיקייה אחת.
+      # התיקייה הזו מפעילה את המצב הנייד (src-tauri/src/portable.rs). ב-Linux — ה-AppImage.
+      - name: Portable package
+        if: runner.os != 'macOS'
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          release="src-tauri/target/${{ matrix.target }}/release"
+          root="$RUNNER_TEMP/portable"
+          stage="$root/OtzariaBookEditor"
+          rm -rf "$root" && mkdir -p "$stage/OtzariaEditorData" out
+          cp portable/README.txt "$stage/OtzariaEditorData/README.txt"
+          zip="$PWD/out/otzaria-book-editor-${version}-${{ matrix.name }}-portable.zip"
+          case "$RUNNER_OS" in
+            Windows)
+              cp "$release/otzaria-book-editor.exe" "$stage/"
+              # tar של Windows (bsdtar) יוצר zip לפי הסיומת
+              C:/Windows/System32/tar.exe -a -c -f "$(cygpath -w "$zip")" -C "$(cygpath -w "$root")" OtzariaBookEditor ;;
+            Linux)
+              appimages=("$release"/bundle/appimage/*.AppImage)
+              cp "${appimages[0]}" "$stage/otzaria-book-editor.AppImage"
+              chmod +x "$stage/otzaria-book-editor.AppImage"
+              (cd "$root" && zip -r -X -q "$zip" OtzariaBookEditor) ;;
+          esac
+          echo "PORTABLE_ZIP=$zip" >> "$GITHUB_ENV"
+      # מתוך ה-zip שנבנה, במצב נייד: הנתונים נשמרים ליד קובץ התוכנה ולא בתיקיות המשתמש
+      - name: Self-test the portable package
+        if: runner.os != 'macOS'
+        run: |
+          set -euo pipefail
+          test_dir="$RUNNER_TEMP/portable-test"
+          rm -rf "$test_dir" && mkdir -p "$test_dir"
+          case "$RUNNER_OS" in
+            Windows)
+              C:/Windows/System32/tar.exe -x -f "$(cygpath -w "$PORTABLE_ZIP")" -C "$(cygpath -w "$test_dir")"
+              app="$test_dir/OtzariaBookEditor/otzaria-book-editor.exe"; run=() ;;
+            Linux)
+              unzip -q "$PORTABLE_ZIP" -d "$test_dir"
+              app="$test_dir/OtzariaBookEditor/otzaria-book-editor.AppImage"; run=(xvfb-run -a) ;;
+          esac
+          ${run[@]+"${run[@]}"} node test/self-test.mjs "$app" features --portable
+          ${run[@]+"${run[@]}"} node test/self-test.mjs "$app" offline --portable
+          # בדיקות הגרסה לא פותחות את הנתונים: WebView2 ישן מהמינימום, וישן מזה שכבר פתח אותם
+          if [ "$RUNNER_OS" = Windows ]; then
+            node test/self-test.mjs "$app" webview2-too-old --portable
+            node test/self-test.mjs "$app" webview2-downgrade --portable
+          fi
+          # האפליקציה יוצאת רק אחרי שתהליכי ה-webview יצאו (shutdown.rs). קובץ שעוד תפוס כאן הוא
+          # בדיוק הבאג שמשחית נתונים למי שמנתק את הדיסק-און-קי מיד אחרי הסגירה, ולכן זה כישלון
+          rm -rf "$test_dir"
+      - name: Collect installers
         run: |
           set -euo pipefail
           shopt -s nullglob
-          apps=(dist/mac*/*.app)
-          [ "${#apps[@]}" -eq 2 ]
-          for bundle in "${apps[@]}"; do
-            codesign --verify --deep --strict --verbose=2 "$bundle"
+          version=$(node -p "require('./package.json').version")
+          bundle="src-tauri/target/${{ matrix.target }}/release/bundle"
+          mkdir -p out
+          for file in "$bundle"/nsis/*.exe "$bundle"/dmg/*.dmg "$bundle"/appimage/*.AppImage "$bundle"/deb/*.deb; do
+            ext="${file##*.}"
+            cp "$file" "out/otzaria-book-editor-${version}-${{ matrix.name }}.${ext}"
           done
+          ls -la out
+          {
+            echo "### ${{ matrix.name }}"
+            echo '| file | size |'
+            echo '|---|---|'
+            for file in out/*; do echo "| $(basename "$file") | $(du -h "$file" | cut -f1) |"; done
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload installers
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: otzaria-book-editor-${{ matrix.platform }}
-          path: |
-            desktop/dist/*.exe
-            desktop/dist/*.dmg
-            desktop/dist/*.zip
-            desktop/dist/*.AppImage
-            desktop/dist/*.deb
-            desktop/dist/latest*.yml
+          name: otzaria-book-editor-${{ matrix.name }}
+          path: desktop/out/*
           if-no-files-found: error
           retention-days: 30
 
@@ -123,7 +201,7 @@ jobs:
       run:
         working-directory: .
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: installers
           merge-multiple: true
@@ -136,4 +214,12 @@ jobs:
           ls -la installers
           gh release create "$TAG" installers/* --repo "$GITHUB_REPOSITORY" \
             --title "עורך הספרים לשולחן העבודה ${TAG#desktop-v}" \
-            --notes "התקנה: Windows — קובץ ‎.exe; macOS — ‎.dmg (Intel/Apple Silicon); Linux — ‎.AppImage או ‎.deb. ב-macOS בפתיחה הראשונה: הגדרות המערכת ← פרטיות ואבטחה ← \"פתח בכל זאת\"."
+            --notes-file - <<'NOTES'
+          **התקנה:** Windows — קובץ ‎.exe (x64 או arm64); macOS — ‎.dmg (אוניברסלי, Intel ו-Apple Silicon); Linux — ‎.AppImage או ‎.deb. ב-macOS בפתיחה הראשונה: הגדרות המערכת ← פרטיות ואבטחה ← "פתח בכל זאת".
+
+          **שדרוג מגרסה 1.0:** הנתונים המקומיים לא עוברים לגרסה הזו. לפני השדרוג פותחים את הגרסה הישנה עם חיבור לרשת ומחכים שכל הטיוטות יסונכרנו. אחרי ההתקנה מתחברים מחדש ולוחצים "הכנת כל העמודים". ב-Windows הגרסה הישנה נשארת מותקנת לצד החדשה, ומסירים אותה בנפרד.
+
+          **גרסה ניידת (בלי התקנה)** — `portable.zip` (Windows ו-Linux), למי שעובד במחשב מחובר שאינו שלו ומעביר את העבודה בדיסק-און-קי למחשב לא מחובר. מחלצים את ה-zip ומפעילים את קובץ התוכנה שבתיקייה. כל הנתונים (העמודים שהוכנו והטיוטות) נשמרים בתיקייה `OtzariaEditorData` שליד קובץ התוכנה, ועוברים יחד עם התיקייה. בכל מחשב מחובר צריך להתחבר לחשבון מחדש.
+
+          **Windows:** נדרש רכיב התצוגה Microsoft Edge WebView2 בגרסה 111 ומעלה. אם הוא חסר או ישן מדי, התוכנה מודיעה על כך ומסבירה איך לעדכן אותו, גם במחשב שאינו מחובר לרשת (Evergreen Standalone Installer מ-https://developer.microsoft.com/microsoft-edge/webview2 , בדיסק-און-קי).
+          NOTES

@@ -1,103 +1,20 @@
 {
   "name": "otzaria-book-editor",
   "productName": "Otzaria Book Editor",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "עורך הספרים של אוצריא לשולחן העבודה — עריכה מקומית וסנכרון של העמודים שלך",
   "author": "Otzaria",
   "homepage": "https://otzaria.org",
   "license": "MIT",
   "private": true,
-  "main": "src/main.cjs",
   "scripts": {
-    "start": "electron .",
-    "start:local": "electron . --origin=http://localhost:3000",
-    "test": "node --test test/*.test.mjs",
-    "dist": "electron-builder --publish never",
-    "dist:linux": "electron-builder --linux --publish never",
-    "dist:win": "electron-builder --win --publish never",
-    "dist:mac": "electron-builder --mac --publish never"
+    "start": "tauri dev --no-watch",
+    "start:local": "tauri dev --no-watch -- -- --origin=http://localhost:3000",
+    "test": "cargo test --manifest-path src-tauri/Cargo.toml",
+    "self-test": "node test/self-test.mjs",
+    "dist": "tauri build"
   },
   "devDependencies": {
-    "electron": "^45.7.0",
-    "electron-builder": "^26.18.0"
-  },
-  "build": {
-    "appId": "org.otzaria.book-editor",
-    "productName": "Otzaria Book Editor",
-    "artifactName": "otzaria-book-editor-${version}-${os}-${arch}.${ext}",
-    "directories": {
-      "output": "dist",
-      "buildResources": "build"
-    },
-    "files": [
-      "src/**/*",
-      "build/icon.png",
-      "package.json"
-    ],
-    "win": {
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64",
-            "arm64"
-          ]
-        }
-      ],
-      "icon": "build/icon.png"
-    },
-    "nsis": {
-      "oneClick": false,
-      "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
-      "shortcutName": "עורך הספרים של אוצריא"
-    },
-    "mac": {
-      "target": [
-        {
-          "target": "dmg",
-          "arch": [
-            "x64",
-            "arm64"
-          ]
-        },
-        {
-          "target": "zip",
-          "arch": [
-            "x64",
-            "arm64"
-          ]
-        }
-      ],
-      "category": "public.app-category.productivity",
-      "identity": "-",
-      "hardenedRuntime": false,
-      "icon": "build/icon.png"
-    },
-    "linux": {
-      "target": [
-        {
-          "target": "AppImage",
-          "arch": [
-            "x64",
-            "arm64"
-          ]
-        },
-        {
-          "target": "deb",
-          "arch": [
-            "x64",
-            "arm64"
-          ]
-        }
-      ],
-      "category": "Office",
-      "executableName": "otzaria-book-editor",
-      "icon": "build/icon.png",
-      "synopsis": "עורך הספרים של אוצריא",
-      "syncDesktopName": true,
-      "maintainer": "Otzaria (https://github.com/Otzaria/Otzaria_Website)"
-    }
-  },
-  "desktopName": "otzaria-book-editor.desktop"
+    "@tauri-apps/cli": "^2.13.1"
+  }
 }
