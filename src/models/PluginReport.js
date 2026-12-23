@@ -22,6 +22,16 @@ const PluginReportSchema = new mongoose.Schema({
     enum: ['pending', 'in_progress', 'resolved', 'rejected'],
     default: 'pending'
   },
+  // תמונות/GIF שצורפו לדיווח (GridFS). בכוונה בלי token ציבורי: הגישה רק למנהל ולבעל התוסף.
+  images: {
+    type: [new mongoose.Schema({
+      gridfsId: { type: mongoose.Schema.Types.ObjectId, required: true },
+      size: { type: Number, required: true },
+      mimeType: { type: String, required: true },
+      fileName: { type: String, default: '' },
+    }, { _id: false })],
+    default: undefined,
+  },
   notifiedAt: { type: Date },
   emailSent: { type: Boolean, default: false },
   adminNotes: { type: String },

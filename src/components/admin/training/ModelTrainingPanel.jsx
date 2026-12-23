@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Button from '@/components/ui/Button'
 import { requestJson } from '@/components/admin/list/adminRequest'
 import { CHECKBOX, FIELD_LABEL } from '@/components/ui/fieldStyles'
+import { useConfirm } from '@/components/ui/ConfirmDialog'
+import TrainingAttention from './TrainingAttention'
 
 const labels = { preparing: 'מכין את חמשת העמודים', queued: 'ממתין לאימון', running: 'אימון בתהליך',
   paused_runner: 'מושהה בזמן עבודת תחנה אחרת', pausing: 'ממתין לעצירה בטוחה', delivery_pending: 'שולח סיכום',
@@ -26,11 +28,13 @@ function alignmentFailureText({ reason, coveredWords, totalWords, trainingLines 
 export default function ModelTrainingPanel({ book = null, canRunBookOcr = false }) {
   const [books, setBooks] = useState([]), [bookId, setBookId] = useState(book?.id || '')
   const [pageNumbers, setPageNumbers] = useState('1,2,3,4,5')
-  const [script, setScript] = useState('square'), [epochs, setEpochs] = useState(4)
+  // אין ברירת מחדל לכתב בכוונה: בחירה שגויה מאמנת את מודל הספר על כתב אחר, ולכן המנהל חייב לבחור בעצמו
+  const [script, setScript] = useState(''), [epochs, setEpochs] = useState(4)
   const [approved, setApproved] = useState(false), [jobs, setJobs] = useState([])
   const [enabled, setEnabled] = useState(false), [busy, setBusy] = useState(false)
   const [error, setError] = useState(''), [note, setNote] = useState('')
   const request = useRef(null)
+  const [confirm, confirmElement] = useConfirm()
   const load = useCallback(async () => {
     const data = await requestJson(`/api/admin/model-training${book ? `?bookId=${book.id}` : ''}`, { fallback: 'לא הצלחנו לטעון את עבודות האימון.', cache: 'no-store' })
     setJobs(data.jobs); setEnabled(data.enabled)
@@ -56,7 +60,24 @@ export default function ModelTrainingPanel({ book = null, canRunBookOcr = false 
     } catch (e) { setError(e.message) }
     finally { setBusy(false) }
   }
+  // ביטול אפשרי רק כל עוד האימון לא רץ בתחנה (השרת מחליט, j.cancellable רק מציג את הכפתור)
+  const cancel = async job => {
+    const stopped = job.status === 'needs_attention'
+    const ok = await confirm({ title: 'לבטל את האימון?',
+      body: stopped ? 'התחנה עצרה את האימון לפני שרץ, ולכן שום דבר לא ישתנה במודל הספר. הביטול משחרר את הספר לבקשת אימון חדשה.'
+        : 'האימון עוד לא התחיל, ולכן שום דבר לא ישתנה במודל הספר. אפשר לשלוח בקשת אימון חדשה אחר כך.',
+      confirmLabel: 'בטל את האימון', cancelLabel: stopped ? 'אל תבטל' : 'השאר בתור', tone: 'danger' })
+    if (!ok) return
+    setBusy(true); setError(''); setNote('')
+    try {
+      await requestJson(`/api/admin/model-training/${job.id}/cancel`, { method: 'POST', fallback: 'לא הצלחנו לבטל את האימון.' })
+      setNote('האימון בוטל')
+    } catch (e) { setError(e.message) }
+    try { await load() } catch (e) { setError(e.message) }
+    setBusy(false)
+  }
   const send = async () => {
+    if (!script) { setError('בחרו את סוג הכתב שבעמודים'); return }
     const pages = pageNumbers.split(/[,\s]+/).filter(Boolean).map(Number)
     if (pages.length !== 5 || new Set(pages).size !== 5 || pages.some(n => !Number.isSafeInteger(n) || n < 1)) { setError('בחרו בדיוק חמישה מספרי עמודים שונים'); return }
     const params = { bookId, script, epochs: Number(epochs), pageNumbers: pages.sort((a,b) => a-b), approved }
@@ -72,11 +93,11 @@ export default function ModelTrainingPanel({ book = null, canRunBookOcr = false 
     <p className="text-body-sm text-on-surface-variant">בחרו חמישה עמודים שכבר סומנו כהושלמו בעורך הספר. התמונות והטקסט המתוקן שלהם יישלחו לאימון. אין צורך לתייג או לתמלל שוב שורות בנפרד.</p>
     {!book && <label className={FIELD_LABEL}>ספר<select value={bookId} onChange={e => setBookId(e.target.value)} disabled={busy} className="border rounded p-2"><option value="">בחרו ספר</option>{books.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
     <label className={FIELD_LABEL}>חמישה מספרי עמודים<input value={pageNumbers} onChange={e => setPageNumbers(e.target.value)} disabled={busy} dir="ltr" className="border rounded p-2" /></label>
-    <div className="flex gap-3"><label className={FIELD_LABEL}>כתב<select value={script} onChange={e => setScript(e.target.value)} disabled={busy} className="border rounded p-2"><option value="square">מרובע</option><option value="rashi">רש״י</option></select></label>
+    <div className="flex gap-3"><label className={FIELD_LABEL}>כתב<select value={script} onChange={e => setScript(e.target.value)} disabled={busy} className="border rounded p-2"><option value="" disabled>בחרו סוג כתב</option><option value="square">מרובע</option><option value="rashi">רש״י</option></select></label>
     <label className={FIELD_LABEL}>סבבי אימון<input type="number" min="1" max="20" value={epochs} onChange={e => setEpochs(e.target.value)} disabled={busy} className="border rounded p-2 w-24" /></label></div>
     <p className="text-body-sm">שלושה עמודים ישמשו ללמידה ושניים לבדיקות נפרדות, כדי לוודא שיפור גם בעמוד שהמודל לא למד. המודל החדש יופעל לספר הזה בלבד. בזמן האימון עבודות ה־OCR במחשב המקומי ממתינות, כולל ספרים אישיים.</p>
     <label className="flex gap-2 items-start text-body-sm"><input type="checkbox" className={CHECKBOX} checked={approved} onChange={e => setApproved(e.target.checked)} disabled={busy} />בדקתי שהטקסט בחמשת העמודים תואם לסריקות, ואני מאשר/ת אימון והמתנה של עבודות הזיהוי</label>
-    <Button onClick={send} disabled={!enabled || busy || !bookId || !approved || jobs.some(j => j.active)}>{busy ? 'שומר…' : 'שלח את חמשת העמודים והטקסט לאימון'}</Button>
+    <Button onClick={send} disabled={!enabled || busy || !bookId || !script || !approved ||jobs.some(j => j.active)}>{busy ? 'שומר…' : 'שלח את חמשת העמודים והטקסט לאימון'}</Button>
     {jobs.length > 0 && !jobs.some(j => j.active) && <Button variant="text" onClick={() => { request.current = null; try { sessionStorage.removeItem('model-training-request') } catch { /* unavailable */ } setNote('אפשר לשלוח בקשת אימון חדשה') }}>הכן בקשת אימון חדשה</Button>}
     {!enabled && <p role="status" className="text-body-sm">האימון האוטומטי ממתין להתקנת מסלול האימון במחשב המקומי.</p>}
     {error && <p role="alert">{error}</p>}{note && <p role="status">{note}</p>}
@@ -85,7 +106,8 @@ export default function ModelTrainingPanel({ book = null, canRunBookOcr = false 
       {j.active && phases[j.phase] && <p>{phases[j.phase]}</p>}
       {j.sourcePdfPages != null && <p>{sourceImagesLabel(j.sourcePdfPages, j.pages)}</p>}
       {j.status === 'preparing' && <Button variant="text" onClick={() => post({ bookId: j.bookId, requestId: j.requestId, script: j.script, epochs: j.epochs, ...j.selection })} disabled={busy}>המשך הכנת חומר האימון</Button>}
-      {j.message && <p>{j.message}</p>}{j.error && <p>{j.error}</p>}
+      {j.status === 'needs_attention' ? <TrainingAttention job={j} /> : j.message && <p>{j.message}</p>}{j.error && <p>{j.error}</p>}
+      {j.cancellable && <Button variant="text" onClick={() => cancel(j)} disabled={busy}>בטל את האימון</Button>}
       {j.alignmentFailures?.length > 0 && <ul aria-label="עמודים שלא התאימו לאימון" className="list-disc ps-5">
         {j.alignmentFailures.map(failure => <li key={failure.pageNumber}>עמוד {failure.pageNumber} — {alignmentFailureText(failure)}</li>)}
       </ul>}
@@ -94,5 +116,6 @@ export default function ModelTrainingPanel({ book = null, canRunBookOcr = false 
       {j.after && <a className="underline me-3" href={j.after.url} target="_blank" rel="noopener noreferrer">מודל אחרי האימון</a>}
       {j.activated && canRunBookOcr && <a className="underline" href={`/library/admin/books?book=${j.bookId}&view=ocr`}>לזיהוי יתר העמודים — בחרו דילוג על עמודים שכבר נערכו</a>}
     </li>)}</ul>
+    {confirmElement}
   </section>
 }

@@ -13,6 +13,7 @@ import {
 } from '@/lib/githubLink';
 
 import { checkSameOrigin } from '@/lib/corrections/http';
+import { checkRateLimit } from '@/lib/rate-limit';
 
 // התחלת קישור GitHub: רק מתוך session. POST (לא GET) — כך ש-SameSite=Lax של עוגיית ה-session
 // יחד עם בדיקת Origin חוסם גם התחלה יזומה מתת-דומיין אחר. מחזיר את כתובת ההרשאה ב-GitHub, ושומר את ה-state בעוגייה httpOnly.
@@ -23,6 +24,10 @@ export async function POST(request) {
   const session = await getServerSession(authOptions);
   const userId = session?.user?._id || session?.user?.id;
   if (!userId) return unauthorized();
+  // כל התחלה מייצרת state אחד שמאפשר callback אחד מול GitHub (עם סוד האפליקציה): תקרה לכל משתמש.
+  if (!checkRateLimit(`user:${userId}`, 'github-link-start', 10, 'minute')) {
+    return NextResponse.json({ error: 'יותר מדי ניסיונות קישור. נסו שוב בעוד דקה.' }, { status: 429, headers: { 'Cache-Control': 'private, no-store' } });
+  }
 
   const base = process.env.NEXTAUTH_URL || new URL(request.url).origin;
   const state = createLinkState({ userId, secret: process.env.NEXTAUTH_SECRET });

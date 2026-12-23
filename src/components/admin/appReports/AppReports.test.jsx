@@ -99,6 +99,31 @@ describe('עמוד דיווח תקלה', () => {
     expect(screen.queryByRole('button', { name: 'פתח כרטיס בכל זאת' })).not.toBeInTheDocument();
   });
 
+  it('הכרטיס מוצג עם שם הריפו: מספר לבדו אינו מזהה אחרי העברה בין ריפוים', async () => {
+    const show = async (extra) => {
+      vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(ok(detail(extra)))));
+      const view = render(<ToastProvider><AppReportScreen reportId="r1" /></ToastProvider>);
+      await screen.findByRole('heading', { level: 1, name: 'קריסה בפתיחת ספר' });
+      return view;
+    };
+    let view = await show({});
+    expect(screen.getByRole('link', { name: /כרטיס 42 ב-GitHub/ })).toHaveTextContent('otzaria#42');
+    view.unmount();
+    view = await show({ issueRepo: 'Otzaria/some-other-repo', issueNumber: 5, issueUrl: 'https://github.com/Otzaria/some-other-repo/issues/5' });
+    expect(screen.getByRole('link', { name: /כרטיס 5 ב-GitHub/ })).toHaveTextContent('some-other-repo#5');
+    view.unmount();
+    await show({ product: 'offline-update', issueNumber: 7, issueUrl: 'https://github.com/Otzaria/Otzaria_Offline_update/issues/7' });
+    expect(screen.getByRole('link', { name: /כרטיס 7 ב-GitHub/ })).toHaveTextContent('Otzaria_Offline_update#7');
+  });
+
+  it('"פתח כרטיס בכל זאת": ההודעה כוללת את שם הריפו של הכרטיס שנפתח', async () => {
+    const held = detail({ issueNumber: null, issueUrl: null, issueState: null, issuePending: false, triage: { state: 'held', verdict: 'external', confidence: 'high', summary: 'לחץ זיכרון' } });
+    vi.stubGlobal('fetch', vi.fn((url, init = {}) => Promise.resolve(ok(init.method === 'POST' ? { ok: true, state: 'forced', issueNumber: 42, issueRepo: 'Otzaria/Otzaria_Offline_update' } : held))));
+    render(<ToastProvider><AppReportScreen reportId="r1" /></ToastProvider>);
+    await userEvent.click(await screen.findByRole('button', { name: 'פתח כרטיס בכל זאת' }));
+    expect(await screen.findByText('נפתח כרטיס Otzaria_Offline_update#42')).toBeInTheDocument();
+  });
+
   it('מציג פרטים, קבצים וכרטיס ב-GitHub; שולח הודעה למדווח באותה בקשה כמו קודם', async () => {
     const calls = [];
     vi.stubGlobal('fetch', vi.fn((url, options) => {

@@ -145,6 +145,9 @@ export function statusUpdateSet(report, now) {
     progressPagesTotal: report.pagesTotal,
     workerMessage: report.message ?? '',
     lastSeenAt: now,
+    // Never reset this marker: a retry or needs_attention report can clear the visible phase.
+    ...(['snapshot_before', 'aligning_corrected_pages', 'training', 'publish_after', 'activate'].includes(report.phase)
+      || report.state === 'delivery_pending' ? { trainingWorkStarted: true } : {}),
     ...(mapped ? { status: mapped } : {}),
   };
 }

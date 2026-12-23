@@ -84,6 +84,10 @@ Middleware שחוסם את כל האתר (מלבד `/api/cron`, `/api/auth`, ו�
 במיוחד רגישים: `plugins/[id]/download`, `plugins/updates`, `plugins/install-result`,
 `plugins/[id]/install-token`, `plugin-reports`, `reportingerrors` — צנרת ההתקנה הישירה של
 תוספים ודיווחי שגיאה, מאומתת שדה-מול-שדה מול קוד ה-Dart.
+`plugin-reports` מקבל גם `attachments.images` (תמונות/GIF, אותן מגבלות כמו `app-reports`: 5 / 10MiB / 20MiB,
+סטטוסים 422/413/503, והשדה `images: N` בתשובה שמשמש לקוחות לזיהוי שרת ישן) ונצרך בשלושה מאגרים; החוזה ותצורת
+ה-nginx הנדרשת (`client_max_body_size` כ-28MB לנתיב הזה, לא שמור בריפו): `docs/plugin-reports/CONTRACT.md`.
+הלוגיקה ב-`src/lib/plugin-reports/`; הנתיבים רק עוטפים.
 `service-plugins/worker/**` נצרך בידי המתווך שב-`workers/service-plugin-broker/` (תוספי שירות,
 `docs/service-plugins/`); על `ServicePluginReview` מותרים רק עדכונים מותנים, אף פעם `doc.save()`.
 
