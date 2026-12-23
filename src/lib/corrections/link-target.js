@@ -5,7 +5,7 @@ export const LINK_TARGET_KIND = 'link_target';
  * What is wrong with the link. "target" (also an absent field) is the original report: a link with
  * a proposed exact target. The other values may come without a proposed target.
  */
-export const LINK_PROBLEMS = ['target', 'not_a_link', 'wrong_target'];
+export const LINK_PROBLEMS = ['target', 'not_a_link', 'wrong_target', 'missing_link'];
 export const linkProblemOf = (raw) => raw?.link_problem ?? 'target';
 
 /** Plain Hebrew for the e-mail and the admin screen. */
@@ -13,6 +13,7 @@ export const LINK_PROBLEM_LABELS = {
   target: 'הצעת יעד מדויק לקישור',
   not_a_link: 'זה לא קישור (יש להסיר את הקישור)',
   wrong_target: 'הקישור לא נכון',
+  missing_link: 'קישור חסר',
 };
 
 /** Kind label of a report in the admin screens. */
@@ -66,6 +67,31 @@ function anchor(value, source, coordinateSpace) {
     closed(item, ['start', 'end', 'label']) && span(item, true) && optionalString(item.label, 2000));
 }
 
+/**
+ * A missing link has no link yet: the source and the text the user marked, without any target field.
+ * The marked position, if known, is in the visible text of the source.
+ */
+function validateMissingLinkContext(raw, c) {
+  if (!closed(c, [
+    'version', 'line_index_base', 'sourceBook', 'sourceLines', 'sourceReference', 'sourceText',
+    'readerReference', 'selectedText', 'selection',
+  ]) || c.version !== 1 || c.line_index_base !== 1 || !object(c.sourceBook) || !object(c.sourceLines)
+    || !nonblank(c.selectedText, 20_000)) return fail('invalid_missing_link_context');
+  if (!book(c.sourceBook, true)) return fail('invalid_link_book');
+  if (!lines(c.sourceLines, false)) return fail('invalid_link_lines');
+  if (!optionalString(c.sourceReference, 2000) || !optionalString(c.readerReference, 2000)) return fail('invalid_link_reference');
+  if (typeof c.sourceText === 'string' && c.sourceText.length > 100_000) return fail('link_source_text_too_long', 413);
+  if (!optionalString(c.sourceText, 100_000)) return fail('invalid_link_source_text');
+  if (c.selection != null && !anchor(c.selection, false, 'visible_text_with_notes')) return fail('invalid_link_anchor');
+  return locationMismatch(raw, c);
+}
+
+function locationMismatch(raw, c) {
+  if (raw.location?.line_index != null && raw.location.line_index !== c.sourceLines.first - 1) return fail('link_location_mismatch');
+  if (raw.location?.book_id != null && c.sourceBook.id != null && raw.location.book_id !== c.sourceBook.id) return fail('link_location_mismatch');
+  return null;
+}
+
 /** Preserve exact evidence, including UTF-16 positions and the distinction between raw and visible text. */
 export function validateLinkTarget(raw) {
   const linkProblem = linkProblemOf(raw);
@@ -74,6 +100,10 @@ export function validateLinkTarget(raw) {
   if (linkProblem === 'target' && !nonblank(raw.proposed_target, 2000)) return fail('proposed_target_required');
   if (!optionalString(raw.proposed_target, 2000)) return fail('invalid_proposed_target');
   const c = raw.link_context;
+  if (linkProblem === 'missing_link') {
+    const error = validateMissingLinkContext(raw, c);
+    return error ?? { ok: true, linkContext: c, proposedTarget: raw.proposed_target ?? null, linkProblem };
+  }
   if (!closed(c, [
     'version', 'line_index_base', 'sourceBook', 'sourceLines', 'sourceReference', 'sourceText',
     'readerReference', 'linkedText', 'targetBook', 'targetLines', 'connectionType',
@@ -90,7 +120,5 @@ export function validateLinkTarget(raw) {
   if (c.selectedAnchorIndex != null && (!offset(c.selectedAnchorIndex) || c.selectedAnchorIndex >= c.anchor.spans.length)) {
     return fail('invalid_selected_link_anchor');
   }
-  if (raw.location?.line_index != null && raw.location.line_index !== c.sourceLines.first - 1) return fail('link_location_mismatch');
-  if (raw.location?.book_id != null && c.sourceBook.id != null && raw.location.book_id !== c.sourceBook.id) return fail('link_location_mismatch');
-  return { ok: true, linkContext: c, proposedTarget: raw.proposed_target ?? null, linkProblem };
+  return locationMismatch(raw, c) ?? { ok: true, linkContext: c, proposedTarget: raw.proposed_target ?? null, linkProblem };
 }
