@@ -8,7 +8,8 @@ const mongoose = req('mongoose');
 const { encode } = req('next-auth/jwt');
 const { chromium } = require(process.env.OTZARIA_PLAYWRIGHT_MODULE || 'playwright');
 const assert = require('node:assert/strict');
-const editorField = page => page.locator('.editor-container textarea, .editor-container [data-rich-textarea][contenteditable="true"]').first();
+const EDITOR_FIELD = '.editor-container textarea, .editor-container [data-rich-textarea][contenteditable="true"]';
+const editorField = page => page.locator(EDITOR_FIELD).first();
 const artifacts = process.env.OTZARIA_BOOK_OFFLINE_ARTIFACTS || fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'otzaria-book-offline-'));
 fs.mkdirSync(artifacts, {recursive:true});
 const log = fs.openSync(path.join(artifacts, 'build.log'), 'w');
@@ -157,6 +158,9 @@ let mongod, app, browser;
   ]);
   await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).draft===null,recordKey);
   await page.locator('[data-editor-shell]').waitFor();
+  // The rich editor host exposes `.value` only after its controller is created in an effect, which can run after the shell is
+  // visible: reading it in the same tick returned undefined (flaky in CI). Wait for the value, then keep the strict assertion.
+  await page.waitForFunction(({selector,text})=>document.querySelector(selector)?.value===text,{selector:EDITOR_FIELD,text:'טיוטה מקומית מתנגשת'}).catch(()=>{});
   assert.equal(await editorField(page).evaluate(el=>el.value),'טיוטה מקומית מתנגשת');
   assert.equal((await Page.findOne({book:book._id,pageNumber:1})).content,'טיוטה מקומית מתנגשת');
   assert.equal(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).data.thumbnail,recordKey),newImagePath);

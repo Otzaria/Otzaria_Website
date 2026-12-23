@@ -141,6 +141,8 @@ admin_panel_settings
 ads_click
 agender
 agriculture
+ai_glasses
+ai_glasses_sound
 air
 air_freshener
 air_purifier
@@ -488,6 +490,9 @@ battery_std
 battery_unknown
 battery_very_low
 beach_access
+beam_high
+beam_low
+beam_mid
 bed
 bedroom_baby
 bedroom_child
@@ -1369,8 +1374,6 @@ extension_off
 eye_tracking
 eyebrow
 eyeglasses
-eyeglasses_2
-eyeglasses_2_sound
 eyeglasses_3
 face
 face_2

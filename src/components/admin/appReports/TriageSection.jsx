@@ -5,7 +5,7 @@ import Badge from '@/components/ui/Badge'
 import Button from '@/components/ui/Button'
 import { useToast } from '@/components/ui/Toast'
 import { fullDateText } from '@/lib/adminTerms'
-import { TRIAGE_STATE_LABELS, TRIAGE_VERDICT_LABELS } from '@/lib/adminAppReportsScreen/appReportsTerms'
+import { TRIAGE_STATE_LABELS, TRIAGE_VERDICT_LABELS, issueRefText } from '@/lib/adminAppReportsScreen/appReportsTerms'
 import { loginHref, requestJson } from '@/components/admin/list/adminRequest'
 
 const PUBLISH_FAILED = 'פתיחת הכרטיס נכשלה.'
@@ -28,7 +28,7 @@ export default function TriageSection({ report, onChanged }) {
     setError(null)
     try {
       const json = await requestJson(`/api/app-reports/admin/${encodeURIComponent(report.reportId)}/publish`, { method: 'POST', fallback: PUBLISH_FAILED })
-      toast.show({ message: json.issueNumber ? `נפתח כרטיס #${json.issueNumber}` : 'הדיווח ייפתח בסנכרון הבא' })
+      toast.show({ message: json.issueNumber ? `נפתח כרטיס ${issueRefText(report, { number: json.issueNumber, repo: json.issueRepo })}` : 'הדיווח ייפתח בסנכרון הבא' })
       onChanged?.()
     } catch (err) {
       setError({ message: err?.status === 409 ? 'הדיווח כבר נפתח או השתנה. רענן את הדף.' : err?.message || PUBLISH_FAILED, sessionExpired: Boolean(err?.sessionExpired) })

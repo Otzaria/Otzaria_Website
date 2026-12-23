@@ -1,5 +1,5 @@
 import Badge from '@/components/ui/Badge'
-import { issueBadge } from '@/lib/adminAppReportsScreen/appReportsTerms'
+import { issueBadge, issueRefText } from '@/lib/adminAppReportsScreen/appReportsTerms'
 
 /**
  * הכרטיס ב-GitHub של הדיווח: "ממתין לפתיחה" (עם השגיאה האחרונה בריחוף), מצב הבדיקה האוטומטית,
@@ -13,13 +13,15 @@ export default function IssueBadge({ report, linked = true }) {
     return <Badge tone="warning"><span title={report.issueError || undefined}>{issue.label}</span></Badge>
   }
   if (!issue.number) return <Badge tone={issue.tone}>{issue.label}</Badge>
-  // "כרטיס #1400" — ברור שזה הכרטיס ב-GitHub (והמצב שלידו הוא שלו), לא מצב הדיווח אצלנו
-  const number = <>כרטיס <bdi dir="ltr">#{issue.number}</bdi></>
+  // "כרטיס otzaria#1400" — ברור שזה הכרטיס ב-GitHub (והמצב שלידו הוא שלו), לא מצב הדיווח אצלנו. עם שם הריפו:
+  // אחרי העברה בין ריפוים מספר לבדו אינו מזהה.
+  const ref = issueRefText(report)
+  const number = <>כרטיס <bdi dir="ltr">{ref}</bdi></>
   return (
     <span className="inline-flex items-center gap-2">
       {linked && issue.url ? (
         <a href={issue.url} target="_blank" rel="noopener noreferrer" className="text-primary underline-offset-2 hover:underline"
-          aria-label={`כרטיס ${issue.number} ב-GitHub (בלשונית חדשה)`}>
+          aria-label={`כרטיס ${issue.number} ב-GitHub, ${ref} (בלשונית חדשה)`}>
           {number}
         </a>
       ) : number}

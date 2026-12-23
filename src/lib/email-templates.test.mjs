@@ -120,3 +120,26 @@ test('isWebPluginReport: מערכת הפעלה או ערך חסר — דיווח
   assert.equal(isWebPluginReport(undefined), false);
   assert.equal(isWebPluginReport(null), false);
 });
+
+// ==================== renderPluginReportImagesBlock ====================
+import { renderPluginReportImagesBlock } from './email-templates.js';
+
+test('renderPluginReportImagesBlock: בלי תמונות — מחרוזת ריקה', () => {
+  assert.equal(renderPluginReportImagesBlock({ baseUrl: 'https://o.test', reportId: 'r1', images: [] }), '');
+  assert.equal(renderPluginReportImagesBlock({ baseUrl: 'https://o.test', reportId: 'r1' }), '');
+});
+
+test('renderPluginReportImagesBlock: קישור לכל תמונה לפי מיקומה, reportId מקודד, שמות עם escape', () => {
+  const html = renderPluginReportImagesBlock({
+    baseUrl: 'https://o.test',
+    reportId: 'web-a/b?c',
+    images: [{ fileName: '<b>x</b>.png', size: 2048 }, { fileName: '', size: 3 * 1024 * 1024 }],
+  });
+  assert.ok(html.includes('href="https://o.test/api/plugin-reports/web-a%2Fb%3Fc/images/0"'));
+  assert.ok(html.includes('href="https://o.test/api/plugin-reports/web-a%2Fb%3Fc/images/1"'));
+  assert.ok(html.includes('&lt;b&gt;x&lt;/b&gt;.png'));
+  assert.ok(!html.includes('<b>x</b>'));
+  assert.ok(html.includes('image-2'));
+  assert.ok(html.includes('(2KB)') && html.includes('(3.0MB)'));
+  assert.ok(html.includes('לאחר התחברות'));
+});

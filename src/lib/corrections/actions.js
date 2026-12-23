@@ -5,6 +5,7 @@
 import {
   claimReport, releaseReport, reassignReport, approveReport, editAndApproveReport, rejectReport, rejectApprovedReport,
   closeManualReport, reopenReport, resubmitToService, previewSourceChoice, checkSourcePath,
+  searchSourceBooks,
 } from './volunteer.js';
 import { triggerWorkerBatch } from './run-batch.js';
 import { scheduleApprovalThanks } from './reporter-thanks.js';
@@ -56,6 +57,8 @@ async function dispatchAction({ user, id, body, config, deps, now }) {
       return reopenReport(common);
     case 'resubmit':
       return resubmitToService(common);
+    case 'search_source_books':
+      return searchSourceBooks({ user, id, query: str(body.query, 200), config, deps });
     case 'check_source_path':
       return checkSourcePath({ user, id, path: str(body.path, 1000), config, deps });
     case 'preview_source':

@@ -10,6 +10,7 @@ import Ltr from '@/components/ui/Ltr'
 import RelativeTime from '@/components/ui/RelativeTime'
 import SearchField from '@/components/ui/SearchField'
 import SelectMenu from '@/components/ui/SelectMenu'
+import ReportIssueRef from './ReportIssueRef'
 import { cx } from '@/components/ui/cx'
 import { FOCUS_RING } from '@/components/ui/focusRing'
 import { matches } from '@/lib/devhub/heNormalize'
@@ -66,7 +67,7 @@ export default function TriageQueue({ rows, total }) {
                 {r.appVersion && <span>גרסה <Ltr>{r.appVersion}</Ltr></span>}
                 {r.platform && <Ltr>{r.platform}</Ltr>}
                 {r.triageRuns > 0 && <span>{r.triageRuns === 1 ? 'בדיקה אוטומטית אחת' : `${r.triageRuns} בדיקות אוטומטיות`}</span>}
-                {r.linkedIssue && <span>מקושר ל-<Ltr>#{r.linkedIssue}</Ltr></span>}
+                {r.linkedIssue && <ReportIssueRef label="מקושר ל-" number={r.linkedIssue} repo={r.linkedIssueRepo} url={r.linkedIssueUrl} />}
                 {r.createdAt && <RelativeTime date={r.createdAt} prefix="התקבל" />}
               </p>
             </Card>

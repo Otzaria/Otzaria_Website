@@ -48,3 +48,35 @@ test('serves hashed application assets after deployment but no assets to unrelat
   w.clients.get.mockResolvedValue({ url: 'https://site.test/library/books/book' })
   await expect(w.dispatch('/_next/static/chunk.js', { mode: 'cors' })).rejects.toThrow('offline')
 })
+test('serves the prepared offline workspace shell and its assets, with or without a trailing slash', async () => {
+  const w = worker()
+  w.match.mockImplementation(async request => request === '/library/books/offline-workspace'
+    ? new Response('<html><head></head><body>workspace</body></html>') : typeof request === 'string' ? undefined : new Response('cached script'))
+  expect(await (await w.dispatch('/library/books/offline-workspace')).text()).toContain('workspace')
+  expect(await (await w.dispatch('/library/books/offline-workspace/')).text()).toContain('workspace')
+  w.clients.get.mockResolvedValue({ url: 'https://site.test/library/books/offline-workspace' })
+  expect(await (await w.dispatch('/_next/static/chunk.js', { mode: 'cors' })).text()).toBe('cached script')
+})
+test('immutable shared assets are available only to prepared clients; private responses stay out of the shared cache', async () => {
+  const handlers = {}
+  const page = { match: vi.fn(async key => typeof key === 'string' ? new Response('shell') : undefined) }
+  const shared = { match: vi.fn(async () => new Response('shared asset')) }
+  const fetch = vi.fn().mockRejectedValue(new TypeError('offline'))
+  const clients = { get: vi.fn(async () => ({ url: 'https://site.test/library/books/book/1' })) }
+  vm.runInNewContext(readFileSync(new URL('../../../public/library/books/offline-worker.js', import.meta.url), 'utf8'), {
+    URL, Response, fetch, caches: { keys: async () => ['otzaria-book-offline-v1-page', 'otzaria-book-offline-static-v1'], open: async name => name === 'otzaria-book-offline-static-v1' ? shared : page },
+    self: { location: { origin: 'https://site.test' }, clients, addEventListener: (name, fn) => { handlers[name] = fn } },
+  })
+  const read = path => {
+    let response
+    handlers.fetch({ request: { url: 'https://site.test' + path, method: 'GET', mode: 'cors' }, clientId: 'c', respondWith: promise => { response = promise } })
+    return response
+  }
+  expect(await (await read('/_next/static/editor.js')).text()).toBe('shared asset')
+  expect(read('/api/page-content')).toBeUndefined()
+  await expect(read('/uploads/private.png')).rejects.toThrow('offline')
+  expect(shared.match).toHaveBeenCalledTimes(1)
+  clients.get.mockResolvedValue({ url: 'https://site.test/plugins' })
+  await expect(read('/_next/static/editor.js')).rejects.toThrow('offline')
+  expect(shared.match).toHaveBeenCalledTimes(1)
+})
