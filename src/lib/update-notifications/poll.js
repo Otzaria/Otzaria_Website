@@ -61,7 +61,7 @@ export async function pollUpdateSources({ now = () => new Date(), fetchImpl = fe
           return { publications: [result] };
         }
         const plugins = await Plugin.find(PUBLIC_PLUGIN_FILTER)
-          .select('_id name version shortDescription description author compatibleWith maxAppVersion requiresNetwork status versions')
+          .select('_id name version shortDescription description author compatibleWith maxAppVersion requiresNetwork worksOffline status versions')
           .slice('versions', -1).sort({ _id: 1 }).limit(MAX_PLUGINS + 1).lean();
         if (plugins.length > MAX_PLUGINS) throw new Error('Plugin catalogue exceeds update scan limit');
         const siteUrl = new URL(env.NEXTAUTH_URL).origin;

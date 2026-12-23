@@ -26,6 +26,7 @@ function publicPlugin(overrides = {}) {
     compatibleWith: '0.9.89',
     maxAppVersion: null,
     requiresNetwork: false,
+    worksOffline: false,
     tags: ['א', 'ב'],
     image: '/api/plugins/p1/image',
     screenshots: ['/api/plugins/p1/screenshots/0'],

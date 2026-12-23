@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/app/api/auth/[...nextauth]/route'
 import mongoose from 'mongoose'
+import { resolveWorksOffline } from '@/lib/pluginNetwork'
 import dbConnect from '@/lib/db'
 import Plugin from '@/models/Plugin'
 import PluginCategory from '@/models/PluginCategory'
@@ -140,6 +141,7 @@ export async function PATCH(request, { params }) {
         plugin.compatibleWith = pending.compatibleWith
         plugin.maxAppVersion = pending.maxAppVersion || null
         plugin.requiresNetwork = pending.requiresNetwork === true
+        plugin.worksOffline = resolveWorksOffline(pending.requiresNetwork, pending.worksOffline)
         plugin.tags = pending.tags || []
         plugin.homepage = pending.homepage || ''
         plugin.pluginFileName = pending.pluginFileName
