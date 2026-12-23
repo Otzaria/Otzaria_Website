@@ -112,8 +112,16 @@ export function contentDigestInput(raw) {
     file_path: str(raw?.file_path),
     library_version: str(raw?.library_version),
     correction,
-    ...(kind === 'link_target' ? { link_context: raw.link_context, proposed_target: raw.proposed_target } : {}),
+    ...(kind === 'link_target' ? linkTargetDigestFields(raw) : {}),
   };
+}
+
+// "target" (or no link_problem) keeps the original fields byte for byte; every other problem type
+// is signed, and its optional proposed_target is null when it was not sent.
+function linkTargetDigestFields(raw) {
+  const problem = raw.link_problem ?? 'target';
+  if (problem === 'target') return { link_context: raw.link_context, proposed_target: raw.proposed_target };
+  return { link_context: raw.link_context, link_problem: problem, proposed_target: raw.proposed_target ?? null };
 }
 
 export function computeContentDigest(raw) {
