@@ -56,6 +56,12 @@ export async function saveFileToGridFS(fileBuffer, filename, contentType, metada
           size: fileBuffer.length // השתמש בגודל הבאפר המקורי
         });
       } catch (error) {
+        // ההעלאה הושלמה אבל הקורא לא קיבל את המזהה, ולכן אינו יכול לנקות אותה.
+        try {
+          await gridfs.delete(uploadStream.id);
+        } catch (cleanupError) {
+          console.error('GridFS: ניקוי העלאה ללא מטא-דאטה נכשל:', uploadStream.id, cleanupError?.message);
+        }
         reject(error);
       }
     });

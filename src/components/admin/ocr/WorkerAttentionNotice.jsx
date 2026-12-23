@@ -6,9 +6,12 @@ import { attentionReason } from './ocrJobView'
  * ההודעה המקורית של העובד ("<reason>: <טקסט קבוע באנגלית>") לבירור מול השירות. ההודעה מוצגת כטקסט
  * רגיל בלבד (React מבצע escape), לעולם לא כ-HTML. ההורה מחליט מתי להציג (status === 'needs_attention').
  *
- * @param {{ message?: string|null }} props
+ * showAction=false מסתיר את הפעולה המוצעת: הפעולות כתובות לעבודות OCR (למשל "בטלו כאן"), ומסך שבו הן לא
+ * נכונות (אימון מודל) מציג הנחיה משלו.
+ *
+ * @param {{ message?: string|null, showAction?: boolean }} props
  */
-export default function WorkerAttentionNotice({ message }) {
+export default function WorkerAttentionNotice({ message, showAction = true }) {
   const reason = attentionReason(message)
   return (
     <div role="alert" className="flex items-start gap-2 rounded-control bg-error-container p-3 text-body-sm leading-snug text-on-error-container">
@@ -18,7 +21,7 @@ export default function WorkerAttentionNotice({ message }) {
         {reason && (
           <>
             <p className="mt-1 break-words">{reason.label}</p>
-            {reason.action && <p className="mt-1 break-words">{reason.action}</p>}
+            {showAction && reason.action && <p className="mt-1 break-words">{reason.action}</p>}
             <p dir="ltr" className="mt-1 whitespace-pre-wrap break-words text-start font-mono text-label-sm font-normal opacity-80">
               {reason.detail}
             </p>

@@ -27,3 +27,7 @@ test('פרסומים שנכשלו — לא בלשונית queued, וכן בלש�
   assert.ok(publishing['publish.status'].$in.includes(failedPublishFilter()['publish.status']));
   assert.ok(!PUBLISHING_STATUSES.includes('failed'));
 });
+
+test('"בטיפולי" (והמונה שלידה): רק דיווח פתוח שמשויך למשתמש עצמו', () => {
+  assert.deepEqual(LIST_FILTERS.mine(USER, NOW), { state: 'open', 'manual.status': 'claimed', 'manual.assignee': USER._id });
+});

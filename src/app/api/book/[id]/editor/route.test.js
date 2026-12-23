@@ -103,3 +103,10 @@ it('בעל ספר מוסתר רשאי לקרוא את העמוד', async () => {
   expect(res.status).toBe(200)
   expect(mocks.page).toHaveBeenCalled()
 })
+
+it('rejects preparation after the session switched accounts before reading content', async () => {
+  const result = await GET(new Request('https://test.invalid/api/book/book/editor?page=3&expectedUserId=previous-user'), { params: Promise.resolve({ id: 'book' }) })
+  expect(result.status).toBe(403)
+  expect(mocks.book).not.toHaveBeenCalled()
+  expect(mocks.page).not.toHaveBeenCalled()
+})

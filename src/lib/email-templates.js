@@ -90,3 +90,26 @@ export const PLUGIN_REPORT_WEB_PLATFORM = 'web';
 export function isWebPluginReport(platform) {
     return typeof platform === 'string' && platform.trim().toLowerCase() === PLUGIN_REPORT_WEB_PLATFORM;
 }
+
+function formatImageSize(bytes) {
+    const n = Number(bytes) || 0;
+    return n >= 1024 * 1024 ? `${(n / (1024 * 1024)).toFixed(1)}MB` : `${Math.max(1, Math.round(n / 1024))}KB`;
+}
+
+// קישורים לתמונות שצורפו לדיווח על תוסף. בכוונה קישורים ולא קבצים מצורפים: הקבצים נשמרים
+// באתר, והקישור פותח אותם רק למפתח המחובר (בעל התוסף) או למנהל.
+// baseUrl: מקור האתר; reportId נכנס ל-URL מקודד. מחזיר '' כשאין תמונות.
+export function renderPluginReportImagesBlock({ baseUrl, reportId, images = [] }) {
+    if (!images.length || !reportId) return '';
+    const items = images.map((image, index) => {
+        const href = `${baseUrl}/api/plugin-reports/${encodeURIComponent(reportId)}/images/${index}`;
+        const name = escapeHtml(image.fileName || `image-${index + 1}`);
+        return `<li style="margin: 6px 0;"><a href="${escapeHtml(href)}" style="color: #d4a373;">${name}</a> <span style="color: #666;" dir="ltr">(${escapeHtml(formatImageSize(image.size))})</span></li>`;
+    }).join('');
+    return `
+        <div style="background-color: #ffffff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px; margin: 20px 0;">
+            <p style="margin: 0 0 8px 0;"><strong>תמונות שצורפו לדיווח (${images.length}):</strong></p>
+            <ul style="margin: 0; padding: 0 20px 0 0;">${items}</ul>
+            <p style="margin: 10px 0 0 0; color: #666; font-size: 13px;">הקישורים נפתחים לאחר התחברות לאתר עם החשבון של בעל התוסף.</p>
+        </div>`;
+}

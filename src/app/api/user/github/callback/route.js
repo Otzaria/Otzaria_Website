@@ -12,7 +12,7 @@ import {
   verifyLinkState,
   linkPkce,
 } from '@/lib/githubLink';
-import { exchangeCodeForGithubUser, linkGithubAccount } from '@/lib/githubLinkService';
+import { consumeLinkState, exchangeCodeForGithubUser, linkGithubAccount } from '@/lib/githubLinkService';
 
 // חזרה מ-GitHub אחרי אישור הקישור. דורש session (אין קישור/יצירת חשבון/התחברות מכאן),
 // state תואם לעוגייה, חתום, לא פג ושייך למשתמש המחובר. ה-state מאומת לפני כל פנייה ל-GitHub.
@@ -69,6 +69,14 @@ export async function GET(request) {
   const code = reqUrl.searchParams.get('code');
   if (!code) return fail(base, GITHUB_LINK_ERRORS.GITHUB);
 
+  // חד-פעמי בשרת: ה-state נצרך לפני כל פנייה ל-GitHub, כך שאי אפשר להפעיל את ה-callback שוב (או במקביל) איתו.
+  try {
+    await connectDB();
+    if (!(await consumeLinkState(state))) return fail(base, GITHUB_LINK_ERRORS.STATE);
+  } catch {
+    return fail(base, GITHUB_LINK_ERRORS.GITHUB);
+  }
+
   const ghUser = await exchangeCodeForGithubUser({
     code,
     codeVerifier: linkPkce(state, process.env.NEXTAUTH_SECRET).verifier,
@@ -79,7 +87,6 @@ export async function GET(request) {
   if (!ghUser) return fail(base, GITHUB_LINK_ERRORS.GITHUB);
 
   try {
-    await connectDB();
     const result = await linkGithubAccount(userId, ghUser);
     if (!result.ok) return fail(base, result.reason);
     return finish(base, { github: 'linked' });

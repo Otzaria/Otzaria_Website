@@ -49,7 +49,7 @@ export default function VerificationEvidence({ verification, source = null }) {
   const trialRule = typeof verification.trialRule === 'string' && verification.trialRule ? verification.trialRule : null
   const explanation = typeof verification.volunteerExplanation?.text === 'string' && verification.volunteerExplanation.text ? verification.volunteerExplanation : null
   return (
-    <section className="glass rounded-xl p-4 space-y-3 text-sm" aria-label="ממצאי שירות הבדיקה">
+    <section id="verification-evidence" className="glass rounded-xl p-4 space-y-3 text-sm scroll-mt-36" aria-label="ממצאי שירות הבדיקה">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="font-bold text-base">ממצאי שירות הבדיקה</h3>
         <span className="flex flex-wrap items-baseline gap-2">
