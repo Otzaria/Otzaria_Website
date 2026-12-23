@@ -5,6 +5,7 @@
 import { computeChangeDigest } from './ocj1.js';
 import { AUTHORITY } from './config.js';
 import { computeNewLine } from './payload.js';
+import { lineEdit } from './absorption.js';
 import { buildLineHunk, proposedLineFor } from './unified-diff.js';
 
 export const API_VERSION = '1';
@@ -29,6 +30,43 @@ function requestDiff(source, revision) {
   });
 }
 
+/**
+ * ההצעה כפי שהיא נשלחת. שורה שנערכה מאז הדיווח (rebasedNewLine): הבודק מקבל את השורה הנוכחית ואת השורה שתיכתב, ולא את השורה
+ * הישנה — כך הוא בודק בדיוק את מה שיפורסם, ואינו צריך למזג בעצמו (בשורה ארוכה המיזוג שלו עבר את מגבלת החישוב, והדיווח חזר
+ * כ"השירות דיווח על התנגשות"). הבחירה של המדווח נשמרת כשהיא עומדת בשורה הנוכחית כמו שהיא; אחרת — המילים שמשתנות.
+ */
+export function sentProposal(revision, source) {
+  const asReported = {
+    original_line: revision.originalLine,
+    original_selection: revision.originalSelection ?? null,
+    selection_offset: revision.selectionOffset ?? null,
+    proposed_text: revision.proposedText ?? null,
+    context_before: revision.contextBefore ?? '',
+    context_after: revision.contextAfter ?? '',
+  };
+  const cur = source?.currentLine;
+  const next = source?.rebasedNewLine;
+  if (typeof cur !== 'string' || typeof next !== 'string' || cur === next) return asReported;
+  const build = (start, end) => {
+    const tail = cur.length - end;
+    if (start < 0 || end < start || tail < 0 || next.length - tail < start) return null;
+    const p = {
+      original_line: cur, original_selection: cur.slice(start, end), selection_offset: { unit: 'utf16_code_units', start, end },
+      proposed_text: next.slice(start, next.length - tail), context_before: cur.slice(0, start), context_after: cur.slice(end),
+    };
+    return p.context_before + p.proposed_text + p.context_after === next ? p : null;
+  };
+  const off = revision.selectionOffset;
+  if (off && typeof revision.originalSelection === 'string') {
+    const was = lineEdit(revision.originalLine, computeNewLine(revision) ?? '');
+    const is = lineEdit(cur, next);
+    const start = off.start + is.start - was.start;
+    const kept = build(start, start + revision.originalSelection.length);
+    if (kept && kept.original_selection === revision.originalSelection && kept.proposed_text === revision.proposedText) return kept;
+  }
+  return { original_line: cur, original_selection: null, selection_offset: null, proposed_text: next, context_before: '', context_after: '' };
+}
+
 /** בונה את גוף הבקשה מתוך הדיווח, ההצעה הנוכחית והמקור שאותר. */
 export function buildVerifyRequest({ report, revision, requestId, requestedScope, source, change = null }) {
   return {
@@ -49,14 +87,7 @@ export function buildVerifyRequest({ report, revision, requestId, requestedScope
       user_explanation: report.errorDetails || '',
       display_text: report.selectedText || '',
     },
-    proposal: {
-      original_line: revision.originalLine,
-      original_selection: revision.originalSelection ?? null,
-      selection_offset: revision.selectionOffset ?? null,
-      proposed_text: revision.proposedText ?? null,
-      context_before: revision.contextBefore ?? '',
-      context_after: revision.contextAfter ?? '',
-    },
+    proposal: sentProposal(revision, source),
     source: source
       ? {
           repo: source.repo, ref: source.ref, commit_sha: source.commitSha, path: source.path,

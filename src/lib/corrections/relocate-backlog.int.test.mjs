@@ -89,14 +89,14 @@ async function decide(job, opts, now) {
   return submitVerifyResult({ config: CONFIG, agentId: AGENT, jobId: job.jobId, token: job.leaseToken, raw: Buffer.from(text), body: JSON.parse(text), deps: deps(), now });
 }
 
-test('המגבלות בלבד מבדילות: באתר שתי השורות אינן מאותרות, ובמגבלות ההרצה — כן', async (t) => {
+test('שורה ארוכה שנערכה: גם במגבלות האתר היא מאותרת לפי הטקסט שלה, כמו במגבלות ההרצה', async (t) => {
   if (db.skip) return t.skip(db.skip);
   const rows = [];
   const small = await go({ apply: false, onRow: (r) => rows.push(r), deps: { limits: {} } });
-  assert.deepEqual(small.actions, { close: 0, send: 0, left: 2 });
+  assert.deepEqual(small.actions, { close: 1, send: 1, left: 0 });
   const big = await go({ apply: false });
   assert.deepEqual(big.actions, { close: 1, send: 1, left: 0 });
-  assert.equal(rows.every((r) => r.status === 'source_changed' && !('original' in r)), true);
+  assert.equal(rows.every((r) => !('original' in r)), true);
 });
 
 test('dry-run אינו כותב; --apply סוגר "כבר תוקן" בלי מייל ושולח לשירות את מה שאותר', async (t) => {
@@ -143,7 +143,7 @@ test('השירות מקבל את המקור ששמור, והאישור שלו ה
 test('הקובץ השתנה אחרי ההרצה: המקור השמור נזרק והאיתור הרגיל מחליט', async (t) => {
   if (db.skip) return t.skip(db.skip);
   await go();
-  gh.pushExternal('main', { [PATH]: `${FILE}\nשורה שנוספה` });
+  gh.pushExternal('main', { [PATH]: ['<h1>ספר</h1>', 'פסקה באמצע הספר הזה', 'סוף'].join('\n') });
   const { job } = await agentClaim(at(10));
   assert.equal(job ?? null, null);
   const r = await load(openId);
@@ -151,6 +151,7 @@ test('הקובץ השתנה אחרי ההרצה: המקור השמור נזרק 
   assert.equal(r.resolvedSource.prelocated, undefined);
 
   // ואם עכשיו השורה נמצאת כלשונה — היא נשלחת לפי הקובץ החדש
+  gh.pushExternal('main', { [PATH]: `${FILE}\nשורה שנוספה` });
   await go();
   gh.pushExternal('main', { [PATH]: ['<h1>ספר</h1>', 'שורה', join(B), 'סוף'].join('\n') });
   const again = (await agentClaim(at(100))).job;

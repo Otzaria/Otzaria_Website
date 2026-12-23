@@ -69,6 +69,9 @@ export function isLocatedFixed(source) {
  */
 export function isExactlyApplied(source, rev) {
   if (source?.status !== 'already_applied' || typeof source.currentLine !== 'string') return false;
+  // הטעות תוקנה בשורה שיש בה גם תיקונים אחרים (resolver.js, matchEditedLines): השורה זוהתה ביחידות, המקורית אינה בקובץ, וכל
+  // שינוי של המדווח — כולל תגיות — נמצא בדיוק במקומו. השורה המוצעת כולה לעולם לא תופיע, ולכן אינה נדרשת.
+  if (source.matchBasis === 'edited') return source.editApplied === true && source.occurrences?.original === 0 && isDistinctiveLine(source.currentLine);
   // שורה בתגיות אחרות מההצעה (matchLineLoose): רק כשהעריכה עצמה במקומה, והשורה המוצעת אינה נדרשת להופיע בדיוק
   const tagVariant = source.editApplied === true && source.matchBasis === 'tags';
   if (!tagVariant && source.currentLine !== committedNewLine(source, computeNewLine(rev))) return false;

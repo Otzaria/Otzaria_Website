@@ -133,9 +133,10 @@ test('תגיות: שתי שורות שזהות בלי תגיות → עמום, �
   assert.equal(r.matchBasis, null);
 });
 
-test('תגיות: הבדל ברווחים בלבד נשאר source_changed כמו קודם; שורה קצרה או כותרת — אף פעם', async () => {
+test('הבדל ברווחים בלבד → relocated על השורה שבקובץ, והרווח נשמר; תגיות: שורה קצרה או כותרת — אף פעם', async () => {
   const sp = setup({ [PATH]: file(PAD[0], `${FOOT} `) });
-  assert.equal((await resolve(sp.git, report({ location: { lineIndex: 2 } }), rev({ originalLine: FOOT, proposedText: FIXED_FOOT }))).status, 'source_changed');
+  const s = await resolve(sp.git, report({ location: { lineIndex: 2 } }), rev({ originalLine: FOOT, proposedText: FIXED_FOOT }));
+  assert.deepEqual([s.status, s.rebasedNewLine], ['relocated', `${FIXED_FOOT} `]);
   assert.equal(matchLineLoose(file('<h3 class="a">יא</h3>'), { originalLine: '<h3>יא</h3>', newLine: '<h3>יב</h3>' }), null);
   assert.equal(matchLineLoose(file('<b>א</b> ב'), { originalLine: '<i>א</i> ב', newLine: '<i>ג</i> ב' }), null);
 });
@@ -380,7 +381,6 @@ test('rebased: גם כשהשורה זזה (שורות נוספו לפניה)', a
 test('rebased: כל ספק נשאר source_changed (ידני)', async () => {
   const cases = {
     'הטעות בשתי שורות': [PARA_OTHER, OTHER_LINES[1], PARA_OTHER.replace('רבי שמעון', 'רבי יהודה')],
-    'התיקון כבר בקובץ (במקום אחר)': [PARA_OTHER, OTHER_LINES[1], 'וכתב עוד בזה בפרק שני ונראה לי שהכונה היא לדין אחר'],
     'פסקה כמעט זהה נוספת (בלי הטעות בהקשרה)': [PARA_OTHER, PARA.replace('ונראה שהכונה', 'ונראה דהכונה').replace('רבי שמעון', 'רבי יהודה')],
     'השורה שונה מדי': [PARA_OTHER.replace('ואמר רבי שמעון כי הדבר הזה', 'ובספר אחר כתבו שהענין').replace('בארוכה', 'בקיצור נמרץ מאד מאד')],
     'רחוקה מהמקום המדווח': [...Array.from({ length: 250 }, (_, i) => `שורת מילוי מספר ${i} בספר`), PARA_OTHER],
@@ -391,6 +391,12 @@ test('rebased: כל ספק נשאר source_changed (ידני)', async () => {
     assert.equal(r.status, 'source_changed', name);
     assert.equal(r.matchBasis, null, name);
   }
+});
+
+test('rebased: ההקשר של התיקון מופיע גם בשורה אחרת, אבל הפסקה המדווחת מזוהה לפי כל הטקסט שלה והטעות עדיין בה → relocated', async () => {
+  const { git } = setup({ [PATH]: file(PARA_OTHER, OTHER_LINES[1], 'וכתב עוד בזה בפרק שני ונראה לי שהכונה היא לדין אחר') });
+  const r = await resolve(git, report({ location: { lineIndex: 1 } }), rev({ originalLine: PARA, proposedText: PARA_FIX }));
+  assert.deepEqual([r.status, r.matchBasis, r.lineIndex, r.rebasedNewLine], ['relocated', 'rebased', 1, PARA_OTHER.replace('ונראה', 'ונראה לי')]);
 });
 
 test('rebased: מתנדב שבחר שורה (override) — אין איתור מחדש; וכלל התגיות קודם לו', async () => {

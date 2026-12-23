@@ -7,6 +7,7 @@
 import { splitSourceLines } from './source-text.js';
 import { LOCATE, canon, canonTokens, lineIndex, locateEdit, rawCanon } from './locate-edit.js';
 import { diffHunks, matchPairs, tokenize } from './rebase-change.js';
+import { findEditedLine, isTrustedCopy, mapEdit } from './edited-line.js';
 
 export const ABSORPTION = Object.freeze({ ABSORBED: 'absorbed', PENDING: 'pending', CHANGED: 'changed' });
 
@@ -56,6 +57,7 @@ export function lineEdit(before, after, context = EDIT_CONTEXT_CHARS) {
     inserted: after.slice(p, after.length - s),
     left: before.slice(Math.max(0, p - context), p),
     right: before.slice(before.length - s, before.length - s + context),
+    start: p,
     atStart: p <= context,
     atEnd: s <= context,
   };
@@ -523,7 +525,7 @@ export function originalPresent(texts, originalLine, newLine, editContext = EDIT
  *   locateLimits — מגבלות חישוב אחרות לשלב האיתור (locate-edit.js: locateLimits); הרצה ידנית בלבד, הכלל עצמו זהה
  * @returns {{outcome:'absorbed'|'pending'|'changed', detail:string, lineIndex:(number|null), relocated:boolean, anchored:boolean}}
  */
-export function evaluateAbsorption(file, change, { relocationLines = 0, editContext = EDIT_CONTEXT_CHARS, requireBase = false, locateLimits = null } = {}) {
+function evaluateLocated(file, change, { relocationLines = 0, editContext = EDIT_CONTEXT_CHARS, requireBase = false, locateLimits = null } = {}) {
   let anchored = false;
   const verdict = (outcome, detail, lineIndex = null) => ({ outcome, detail, lineIndex, relocated: lineIndex !== null && lineIndex !== change.lineIndex, anchored });
   if (!file) return verdict(ABSORPTION.CHANGED, 'target_missing');
@@ -643,6 +645,32 @@ export function evaluateAbsorption(file, change, { relocationLines = 0, editCont
     return absorbed(at !== null && exact(at, fresh) ? 'applied_relocated' : 'edit_applied_relocated', at);
   }
   return verdict(ABSORPTION.CHANGED, near.applied.length ? 'relocated_unanchored' : near.original.length ? 'ambiguous' : 'line_changed');
+}
+
+// כשהמאתר לא הכריע: הפסקה עצמה לא אותרה, או אותרה ונערכה סביב התיקון
+const UNSETTLED = /^(unlocated_|line_changed$|relocated_unanchored$)/;
+
+/**
+ * כלל הקליטה. כשהמאתר לא הכריע והבסיס המלא ידוע — הפסקה מאותרת לפי דמיון (edited-line.js), וכל שינוי שאושר נבדק במקומו:
+ * כולם שם, אף אחד מהם לא ממתין ולא סותר, והמקור אינו בקובץ → "נקלט". בפסקה ארוכה שנערכו בה גם דברים אחרים המאתר מיצה את
+ * מגבלת החישוב (unlocated_crowded_work), והדיווח נשאר פתוח אף שמנהל הספרייה כבר החיל אותו.
+ */
+export function evaluateAbsorption(file, change, options = {}) {
+  const v = evaluateLocated(file, change, options);
+  if (v.outcome !== ABSORPTION.CHANGED || !UNSETTLED.test(v.detail) || !Array.isArray(change.baseLines)) return v;
+  const at = editedLineCarriesFix(fileLines(file), change, options.editContext);
+  return at === null ? v : { ...v, outcome: ABSORPTION.ABSORBED, detail: 'edited_line_mapped', lineIndex: at, relocated: at !== change.lineIndex };
+}
+
+function editedLineCarriesFix(texts, change, editContext) {
+  const orig = noBom(change.originalLine);
+  const fresh = noBom(change.newLine);
+  if (!orig.trim() || !fresh.trim() || noBom(change.baseLines[change.lineIndex] ?? '') !== orig) return null;
+  const found = findEditedLine(texts, orig, change.lineIndex);
+  const m = found && mapEdit(orig, fresh, texts[found.at]);
+  if (!m || !m.applied || m.pending || m.conflicts || (canon(texts[found.at]) === canon(fresh) && !isTrustedCopy(fresh))) return null;
+  if (originalPresent(texts, orig, fresh, editContext) || rawPartHeld({ originalLine: orig, newLine: fresh }, texts, change.baseLines)) return null;
+  return found.at;
 }
 
 /** סיבת ההעברה לידני של מעבר, או null למעבר שאינו העברה לידני. */

@@ -54,13 +54,17 @@ export function resubmitToServiceUpdate(config) {
       'verification.attempts': 0, 'verification.lastError': null, 'verification.lastErrorClass': null, 'verification.activeJob': null, 'dispatch.verify': true,
       'manual.status': 'none', 'manual.assignee': null, 'manual.assigneeName': null, 'manual.leaseExpiresAt': null, 'manual.handoffReason': null,
       'approval.authority': 'none', 'approval.scope': 'none', 'approval.changeId': null, 'publish.status': 'not_ready', 'dispatch.publish': false,
-      resolvedSource: null, status: 'pending', assignedTo: null,
+      // התנגשות של אישור קודם אינה מתארת את הבדיקה החדשה (labels.js מציג אותה כ"התנגשות")
+      'publish.conflictReason': null, resolvedSource: null, status: 'pending', assignedTo: null,
     },
     $inc: { workflowGeneration: 1 },
   };
 }
 
 export const ALREADY_APPLIED_MESSAGE = 'השורה במקור כבר זהה לשורה המוצעת';
+const EDIT_APPLIED_MESSAGE = 'התיקון שהוצע כבר נמצא בשורה שבמקור';
+/** ההודעה בסגירה: שורה זהה להצעה, או שורה שהתיקון נמצא בה לצד הבדלים אחרים (תגיות, תיקונים אחרים). */
+export const alreadyAppliedMessage = (source) => (['tags', 'edited'].includes(source?.matchBasis) ? EDIT_APPLIED_MESSAGE : ALREADY_APPLIED_MESSAGE);
 /**
  * סגירת "כבר תוקן" שאומתה מול המקור (already-applied.js), בלי שירות ובלי קומיט. עדכון אחד ל-worker (closeAlreadyApplied)
  * ולסקריפט האיתור מחדש (relocate-backlog.js).
@@ -69,7 +73,7 @@ export function alreadyAppliedUpdate({ revision, generation, now, decisionId = n
   return {
     $set: {
       state: 'closed_already_fixed', status: 'resolved', 'publish.status': 'skipped_already_fixed', closedAt: now, resolvedAt: now,
-      closeReason: 'source_already_applied', 'manual.status': 'none', 'verification.status': 'not_requested', 'dispatch.verify': false, assignedTo: null,
+      closeReason: 'source_already_applied', 'publish.conflictReason': null, 'manual.status': 'none', 'verification.status': 'not_requested', 'dispatch.verify': false, assignedTo: null,
       'verification.activeJob': null,
     },
     $inc: { workflowGeneration: 1 },

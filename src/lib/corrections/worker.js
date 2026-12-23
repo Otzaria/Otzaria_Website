@@ -22,7 +22,7 @@ import { MARK_DROPPED_NOTE } from './states.js';
 import { publishChange, reconcilePublish, PublishConflict } from './publisher.js';
 import { createAbsorptionChecker, processClosedPull, onClosedPullError, expireAwaitingReports } from './closed-pr.js';
 import { openPullConflict, healOpenPull } from './pr-heal.js';
-import { newId, logEvent, WORKER_ACTOR, currentRevisionOf, manualQueueSet, alreadyAppliedUpdate, resubmitToServiceUpdate } from './store.js';
+import { newId, logEvent, WORKER_ACTOR, currentRevisionOf, manualQueueSet, alreadyAppliedUpdate, alreadyAppliedMessage, resubmitToServiceUpdate } from './store.js';
 
 const RESOLVE_HANDOFF = {
   not_found: 'source_not_found',
@@ -551,7 +551,7 @@ const requestFor = ({ report, rev, source }, job, config) => buildVerifyRequest(
 async function closeAlreadyApplied({ job, report, rev, source, now, deps }) {
   const res = await ErrorReport.updateOne(
     { _id: report._id, workflowGeneration: report.workflowGeneration, state: 'open', 'manual.status': { $ne: 'claimed' }, ...heldBy(job, leaseNow(deps, now)) },
-    alreadyAppliedUpdate({ revision: rev.revision, generation: report.workflowGeneration, now }),
+    alreadyAppliedUpdate({ revision: rev.revision, generation: report.workflowGeneration, now, message: alreadyAppliedMessage(source) }),
   );
   await finishJob(job, 'done', 'resolve_already_applied');
   // המייל רק אחרי שהכתיבה המותנית אכן התאימה ושינתה את הדיווח (modifiedCount === 1).
@@ -1036,15 +1036,18 @@ async function retryPublish({ job, report, now, deps, reason, transient }) {
   return 'retry';
 }
 
-/** כמה פעמים אישור של השירות שנפסל בהתנגשות חוזר לשירות (ולא לאדם). אחרי זה — ידני כמו קודם. */
-export const MAX_CONFLICT_RESUBMITS = 1;
+/**
+ * כמה פעמים אישור של השירות שנפסל בהתנגשות חוזר לשירות (ולא לאדם). אחרי זה — ידני. יותר מפעם אחת: על פסקה אחת יש לא פעם
+ * חמישה-שישה דיווחים שמתפרסמים בזה אחר זה, וכל אחד מהם משנה את השורה מתחת לאחרים.
+ */
+export const MAX_CONFLICT_RESUBMITS = 6;
 
 /**
  * אישור של השירות שנפסל כי השורה השתנתה בינתיים (בדרך כלל דיווח אחר על אותה שורה שפורסם דקה קודם): לפני שמעבירים לאדם,
  * מאתרים את השורה מחדש באותם כללים ובאותן מגבלות כמו בהכנת הבדיקה (resolveSource). אותרה ביחידות (או שהתיקון כבר
  * הוחל בדיוק) — הדיווח חוזר לשירות, שמחליט מחדש על השורה הנוכחית; ההכנה (prepareVerify) מאתרת שוב, ושם שורה שנערכה
  * (matchBasis 'rebased'/'tags') מתפרסמת כ-PR בלבד, וגם כלל בניסיון (packagePublishMode). כל השאר → null (ידני).
- * רק לאישור של השירות (מתנדב שאישר רואה את השורה החדשה בעצמו), פעם אחת לדיווח, וכשהשירות פעיל.
+ * רק לאישור של השירות (מתנדב שאישר רואה את השורה החדשה בעצמו), עד MAX_CONFLICT_RESUBMITS לדיווח, וכשהשירות פעיל.
  * @returns {Promise<object|null>} המקור שאותר, או null
  */
 async function relocateAfterConflict({ report, err, config, deps }) {

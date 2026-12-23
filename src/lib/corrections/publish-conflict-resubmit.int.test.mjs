@@ -9,7 +9,7 @@ import ChangePackage from '../../models/ChangePackage.js';
 import CorrectionEvent from '../../models/CorrectionEvent.js';
 import { handleReportingErrorsPost } from './reporting-handler.js';
 import { getCorrectionsConfig } from './config.js';
-import { runWorkerBatch } from './worker.js';
+import { MAX_CONFLICT_RESUBMITS, runWorkerBatch } from './worker.js';
 import { FakeGitHub } from './testing/fake-github.js';
 import { createMockVerifyFetch, buildMockDecision } from './testing/mock-verify.js';
 import { startMongo } from './testing/mongo.js';
@@ -124,23 +124,27 @@ test('כלל בניסיון בשורה שהשתנתה: גם אחרי החזרה 
   assert.equal((await load(second._id)).publish.status, 'pr_opened');
 });
 
-test('התנגשות שנייה אחרי החזרה לשירות → ידני כמו קודם (פעם אחת בלבד)', async (t) => {
+test('התנגשות נוספת אחרי החזרה לשירות → שוב לשירות, עד MAX_CONFLICT_RESUBMITS; אחרי זה — ידני', async (t) => {
   if (db.skip) return t.skip(db.skip);
   const gh = new FakeGitHub({ repo: REPO, files: { [PATH]: FILE } });
   const verify = approveOnCurrent();
   const { second } = await siblings(gh, verify);
   await run(gh, verify, at(10));
   assert.equal((await load(second._id)).publish.status, 'ready');
-  const main = gh.readFile('main', PATH);
-  gh.pushExternal('main', { [PATH]: main.replace('מילים רבות', 'תיבות רבות') });
-  const callsBefore = verify.calls.length;
+  const edit = (from, to) => gh.pushExternal('main', { [PATH]: gh.readFile('main', PATH).replace(from, to) });
+  edit('מילים רבות', 'תיבות רבות');
   await run(gh, verify, at(15));
-  const s = await load(second._id);
-  assert.equal(s.manual.status, 'queued');
-  assert.equal(s.manual.handoffReason, 'source_changed_after_approval');
-  assert.equal(s.approval.authority, 'none');
-  assert.equal(s.publish.conflictResubmits, 1);
+  let s = await load(second._id);
+  assert.deepEqual([s.manual.status, s.publish.conflictResubmits, s.publish.conflictReason], ['none', 2, null], 'חזר לשירות, בלי תווית התנגשות');
   await run(gh, verify, at(20));
+  assert.equal((await load(second._id)).publish.status, 'ready');
+  await ErrorReport.updateOne({ _id: second._id }, { $set: { 'publish.conflictResubmits': MAX_CONFLICT_RESUBMITS } });
+  edit('תיבות רבות', 'מילין רבות');
+  const callsBefore = verify.calls.length;
+  await run(gh, verify, at(25));
+  s = await load(second._id);
+  assert.deepEqual([s.manual.status, s.manual.handoffReason, s.approval.authority], ['queued', 'source_changed_after_approval', 'none']);
+  await run(gh, verify, at(30));
   assert.equal(verify.calls.length, callsBefore, 'לא נשלח שוב לשירות');
 });
 

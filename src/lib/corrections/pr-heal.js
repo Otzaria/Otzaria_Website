@@ -6,7 +6,7 @@
  *  - הפסקה נערכה מאז בתיקונים אחרים — REBASE_RULE (matchRebasedLines, כמו בדיווח חדש על שורה שנערכה): הטעות בהקשרה בשורה
  *    אחת בלבד, דמיון ≥0.9 ובפער ≥0.25 מכל שורה אחרת, עד 200 שורות מהמקום, ומיזוג נקי שתוצאתו בדיוק העריכה המאושרת.
  *  שני המאתרים שהכריעו חייבים להסכים. כל ספק — לא נכתב.
- * התיקון כבר ב-main → הדיווח נסגר כ"נקלט" (רק לפי כלל קיים: "כבר תוקן" של המפרסם יחד עם בדיקת הקובץ כולו, כלל הקליטה v9,
+ * התיקון כבר ב-main → הדיווח נסגר כ"נקלט" (רק לפי כלל קיים: "כבר תוקן" של המפרסם יחד עם בדיקת הקובץ כולו, כלל הקליטה v10,
  * או ראיה מקומיט — commit-evidence.js). ה-PR עצמו אינו נסגר: זה של מנהל הספרייה.
  * אי אפשר להחיל בוודאות → ממתינים (healGraceSeconds: אולי מנהל הספרייה יסגור עם הערה, או ש-main ישתנה), ואז ידני עם
  * סיבה מפורשת (pr_conflict_unhealable).
@@ -15,7 +15,7 @@
  */
 import ErrorReport from '../../models/ErrorReport.js';
 import { splitSourceLines, applyLineChange } from './source-text.js';
-import { matchLine, matchRebasedLines } from './resolver.js';
+import { matchLine, matchRebasedLines, matchEditedLines } from './resolver.js';
 import { resolveRebased, buildCommitMessage, MAX_API_BLOB_BYTES } from './publisher.js';
 import { fixHeldIn } from './commit-evidence.js';
 import { ABSORPTION } from './absorption.js';
@@ -87,6 +87,12 @@ export function planRebuild(content, baseLines, change) {
     if (hint !== null && hint !== m.lineIndex) return { kind: 'none', reason: 'locators_disagree' };
     return { kind: 'write', lineIndex: m.lineIndex, current: m.currentLine, newLine: m.rebasedNewLine, rule: 'rebased' };
   }
+  // גם מילה סמוכה לתיקון השתנתה ב-main (edited-line.js): כל שינוי שאושר נבדק במקומו — עדיין להחלה, או כבר שם
+  const e = matchEditedLines(lines, orig, fresh, change.lineIndex);
+  if (e && (hint === null || hint === e.lineIndex)) {
+    if (e.status === 'already_applied') return { kind: 'fixed', reason: 'edit_applied' };
+    return { kind: 'write', lineIndex: e.lineIndex, current: e.currentLine, newLine: e.rebasedNewLine, rule: 'edited' };
+  }
   return { kind: 'none', reason: located.status === 'conflict' ? `unlocated_${located.details?.locate ?? located.reason}` : 'rebase_rule_failed' };
 }
 
@@ -102,12 +108,12 @@ const openFence = (r) => ({
   'publish.prClosedAt': null, 'publish.commitSha': r.publish.commitSha ?? null,
 });
 
-/** התיקון כבר ב-main כשה-PR פתוח: "כבר תוקן" של המפרסם (עם בדיקת הקובץ כולו), כלל הקליטה v9, או ראיה מקומיט. */
+/** התיקון כבר ב-main כשה-PR פתוח: "כבר תוקן" של המפרסם (עם בדיקת הקובץ כולו), כלל הקליטה v10, או ראיה מקומיט. */
 async function fixAlreadyInMain(r, plan, ctx) {
   if (plan.kind === 'fixed') return { by: 'already_fixed_rule', verdict: null };
   const checker = ctx.getChecker();
   const verdict = await checker.check(r);
-  if (verdict.outcome === ABSORPTION.ABSORBED) return { by: `absorption_v9:${verdict.detail}`, verdict };
+  if (verdict.outcome === ABSORPTION.ABSORBED) return { by: `absorption_v10:${verdict.detail}`, verdict };
   const found = await checker.change(r);
   if (found.error || found.from !== 'package') return null;
   const ev = await checker.commitEvidence(found, null);
