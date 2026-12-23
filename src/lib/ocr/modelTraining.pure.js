@@ -1,5 +1,44 @@
 export const TRAINING_LIMITS = Object.freeze({ pages: 100, lines: 5000, bytes: 256 * 1024 * 1024 });
 
+// ביטול אימון מהאתר — רק כל עוד שום דבר לא נעשה בתחנה: בהכנת החומר, בתור, בהמתנה לכרטיס, או כשהתחנה
+// עצרה אותו לפני שרץ (needs_attention מסיבה מתאימה, למטה).
+// מהשלב שבו התחנה שומרת את המודל הקודם ואילך עוצרים רק בתחנה עצמה (עצירה מבוקרת).
+// התנאי משמש גם לתצוגה (cancellable) וגם כעדכון מותנה ב-DB, כך שמרוץ מול דיווח התחנה נדחה.
+export const TRAINING_WAITING_PHASE = 'waiting_gpu';
+// גם עבודה שהתחנה החנתה (needs_attention) ניתנת לביטול, אבל רק מסיבה שמשמעותה שהאימון לא יכול היה לרוץ
+// בכלל: תוכנת האימון לא מותקנת/מוגדרת, אין כרטיס, או שקובץ הקלט לא הורד/לא תאם. סיבות אחרות (תוצאה שנדחתה,
+// התנגשות, קובץ תוצאה) אומרות שאולי כבר נוצר והופעל מודל בתחנה, ושם עוצרים רק בתחנה.
+// השלב לבדו אינו ראיה: כל דיווח דורס את progressPhase, ודיווח needs_attention יכול לשלוח שלב ריק.
+// לכן הסיבה היא התנאי, והשלב רק שומר נוסף: אם נרשם שלב השמירה/ההפעלה של המודל החדש — לא מבטלים.
+export const TRAINING_NOT_RUN_REASONS = Object.freeze(['pipeline_misconfigured', 'device_missing', 'input_unavailable', 'input_hash_mismatch']);
+const NOT_RUN_MESSAGE_RE = new RegExp(`^(?:${TRAINING_NOT_RUN_REASONS.join('|')})(?::|$)`);
+const MODEL_PUBLISH_PHASES = Object.freeze(['publish_after', 'activate']);
+export const TRAINING_CANCELLABLE_QUERY = Object.freeze({
+  taskType: 'training', method: 'local', active: true, decision: null,
+  $or: [
+    { status: 'preparing' },
+    { status: 'queued', trainingWorkStarted: false, progressPhase: { $in: [null, '', TRAINING_WAITING_PHASE] } },
+    { status: { $in: ['running', 'paused_runner'] }, trainingWorkStarted: false, progressPhase: TRAINING_WAITING_PHASE },
+    { status: 'needs_attention', trainingWorkStarted: false, workerMessage: { $regex: NOT_RUN_MESSAGE_RE }, progressPhase: { $nin: MODEL_PUBLISH_PHASES } },
+  ],
+});
+
+export function trainingCancellable(job) {
+  if (!job || job.taskType !== 'training' || job.method !== 'local' || job.active !== true || job.decision != null) return false;
+  const phase = job.progressPhase ?? '';
+  if (job.status === 'preparing') return true;
+  // Missing history on legacy jobs cannot establish that the model is unchanged.
+  if (job.trainingWorkStarted !== false) return false;
+  if (job.status === 'queued') return phase === '' || phase === TRAINING_WAITING_PHASE;
+  if (job.status === 'needs_attention') return trainingStoppedBeforeRun(job) && !MODEL_PUBLISH_PHASES.includes(phase);
+  return ['running', 'paused_runner'].includes(job.status) && phase === TRAINING_WAITING_PHASE;
+}
+
+// התחנה עצרה את האימון מסיבה שמשמעותה שהוא לא רץ (ראו TRAINING_NOT_RUN_REASONS)
+export function trainingStoppedBeforeRun(job) {
+  return job?.status === 'needs_attention' && NOT_RUN_MESSAGE_RE.test(job.workerMessage ?? '');
+}
+
 export function trainingRequest(body) {
   if (!body || !/^[a-f0-9]{24}$/.test(body.bookId) || !/^[a-zA-Z0-9_-]{16,64}$/.test(body.requestId)
     || !['square', 'rashi'].includes(body.script) || !Number.isInteger(body.epochs) || body.epochs < 1 || body.epochs > 20

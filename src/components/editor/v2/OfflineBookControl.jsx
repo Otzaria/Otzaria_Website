@@ -5,6 +5,7 @@ import Button from '@/components/ui/Button'
 import Dialog from '@/components/ui/Dialog'
 import { pageKey, saveDraft, downloadBackup, readRecord, removeRecord, writeRecord } from '@/lib/offlineBooks/store'
 import { parseBackup, restoreBackup } from '@/lib/offlineBooks/backup'
+import { downloadPortablePage } from '@/lib/offlineBooks/portable'
 import { preparePage, refreshPreparedScan } from '@/lib/offlineBooks/prepare'
 
 const textOf = data => data.twoColumns
@@ -108,6 +109,7 @@ export default function OfflineBookControl({ offline, user, bookPath, pageNumber
             <Button variant="outlined" onClick={backup}>הורדת גיבוי</Button>
             <input ref={backupInput} type="file" accept="application/json,.json" hidden onChange={importBackup} />
             <Button variant="outlined" disabled={busy} onClick={() => backupInput.current?.click()}>שחזור מגיבוי</Button>
+            <Button variant="outlined" disabled={busy} onClick={() => run(() => downloadPortablePage(offline.backupRecord()))}>קובץ לעריכה במחשב אחר</Button>
             {offline.record.problem?.code === 'OFFLINE_CONFLICT' && <Button variant="outlined" disabled={busy || !offline.connected} onClick={compare}>השוואה לגרסת השרת</Button>}
             <a className="inline-flex items-center underline" href={`/auth/login?callbackUrl=${encodeURIComponent(offline.record.href)}`}>התחברות מחדש</a>
           </div>
@@ -128,6 +130,7 @@ export default function OfflineBookControl({ offline, user, bookPath, pageNumber
         <details className="space-y-3">
           <summary className="cursor-pointer underline">פרטים על שמירה, סנכרון ופרטיות</summary>
         <p>הכינו כל עמוד מראש כשיש חיבור. הטקסט והצילום יישמרו בדפדפן במכשיר הזה. השינויים יסתנכרנו אוטומטית כשהחיבור יחזור ואחד מעמודי העריכה פתוח.</p>
+        <p>למחשב שאינו מחובר כלל: הורידו &quot;קובץ לעריכה במחשב אחר&quot;, פתחו אותו שם בדפדפן וערכו. את קובץ התוצאה מחזירים לכאן דרך &quot;שחזור מגיבוי&quot;, באותו חשבון ובאותו עמוד.</p>
         <p>תפיסה, שחרור וסיום עמוד דורשים חיבור. מומלץ לתפוס את העמוד לפני היציאה לאופליין. כלים התלויים בשרת או שלא נטענו מראש עשויים לדרוש חיבור.</p>
         <p>העותקים המקומיים נגישים למי שמשתמש בדפדפן הזה, גם אחרי יציאה מהחשבון. בגלישה פרטית, בניקוי נתוני האתר או בפינוי אחסון הם עלולים להימחק. הורידו גיבוי של עבודה חשובה.</p>
         </details>

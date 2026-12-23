@@ -205,13 +205,18 @@ gpg --verify otzaria-release-manifest.json.asc otzaria-release-manifest.json`}</
 
         <h3 className="mb-2 mt-6 text-lg font-bold">5. חתימות מערכת ההפעלה</h3>
         <p className="mb-2">בכל פלטפורמה משווים את טביעת החותם לטבלה למעלה, ולא מסתפקים ב"החתימה תקינה":</p>
+        <p className="mb-2">
+          ב-macOS הציבו בשתי פקודות <Ltr>codesign</Ltr> את הנתיב לחבילת <Ltr>אוצריא.app</Ltr> מתוך ההורדה שבודקים.
+          הנתיב <Ltr>/Applications/אוצריא.app</Ltr> שבדוגמה מתאים רק אם התקנתם שם את אותה הורדה;
+          בדיקת התקנה ישנה אינה מאמתת את הקובץ החדש שהורדתם.
+        </p>
         <Code>{`# Windows PowerShell: טביעת SHA-256 של תעודת החותם
 $c = (Get-AuthenticodeSignature .\\otzaria.exe).SignerCertificate
 [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($c.RawData)) -replace '-'
 
 # macOS: שלמות החבילה, וטביעת תעודת החותם
-codesign --verify --deep --strict --verbose=2 Otzaria.app
-codesign -d --extract-certificates=cert Otzaria.app
+codesign --verify --deep --strict --verbose=2 "/Applications/אוצריא.app"
+codesign -d --extract-certificates=cert "/Applications/אוצריא.app"
 openssl x509 -inform DER -in cert0 -noout -fingerprint -sha256
 
 # Linux RPM: אחרי ייבוא מפתח ה-RPM מהטבלה

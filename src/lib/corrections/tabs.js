@@ -12,6 +12,11 @@ export function correctionsTabs(user) {
   return tabs
 }
 
+/** המונה שליד "בטיפולי", לקורא המסך (המשך לשם הכפתור) */
+export function mineCountLabel(count) {
+  return count === 1 ? ', דיווח אחד ממתין לטיפולך' : `, ${count} דיווחים ממתינים לטיפולך`
+}
+
 /**
  * הלשונית הפעילה לפי הכתובת: "הגדרות" בעמוד שלה (ובדפי משנה שלה), ו"דיווחים" בתור
  * עצמו ובדף דיווח בודד (/library/corrections/<id>) — הדיווח הוא פריט מתוך התור.

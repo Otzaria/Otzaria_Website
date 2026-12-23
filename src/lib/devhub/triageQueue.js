@@ -7,11 +7,12 @@
  */
 import AppReport from '../../models/AppReport.js'
 import { productOf } from '../app-reports/products.js'
+import { reportIssueRef } from './reportIssueRef.js'
 export { TRIAGE_BUCKETS, REPORT_TYPES } from './triageLabels.js'
 
 export const TRIAGE_QUEUE_LIMIT = 200
 
-const FIELDS = 'reportId product type trigger title appVersion platform createdAt issuePending issueError issueAttemptAt issueNumber triage.state triage.deadline triage.runs triage.verdict triage.awaitingReply triage.linkedIssue'
+const FIELDS = 'reportId product type trigger title appVersion platform createdAt issuePending issueError issueAttemptAt issueNumber issueRepo locationHistory.product triage.state triage.deadline triage.runs triage.verdict triage.awaitingReply triage.linkedIssue triage.linkedIssueRepo'
 
 /** לאיזה סל שייך דיווח (טהור) */
 export function triageBucket(doc, now = new Date()) {
@@ -23,8 +24,20 @@ export function triageBucket(doc, now = new Date()) {
   return 'pending-publish'
 }
 
+/** זהות הקישור הקודם נשמרת גם אחרי בדיקה חוזרת שמאפסת את המיקום החי. */
+function linkedIssueRef(doc) {
+  const number = doc.triage?.linkedIssue
+  if (!Number.isInteger(number) || number <= 0) return null
+  if (doc.triage.linkedIssueRepo) return reportIssueRef({ issueRepo: doc.triage.linkedIssueRepo }, number)
+  if (doc.triage.state === 'held' && doc.issueNumber === number) return reportIssueRef(doc, number)
+  // ברשומות ישנות שהועברו וחסרה בהן זהות הקישור אי אפשר להסיק ריפו ממספר בלבד.
+  if (doc.locationHistory?.length) return null
+  return reportIssueRef({ product: doc.product }, number)
+}
+
 /** שורת תצוגה — רשימה סגורה של שדות; שום שדה אחר מהמסמך לא עובר */
 export function toTriageRow(doc, now = new Date()) {
+  const linked = linkedIssueRef(doc)
   return {
     reportId: doc.reportId,
     product: productOf(doc),
@@ -38,6 +51,8 @@ export function toTriageRow(doc, now = new Date()) {
     hasError: Boolean(doc.issueError),
     triageRuns: doc.triage?.runs || 0,
     linkedIssue: doc.triage?.linkedIssue ?? null,
+    linkedIssueRepo: linked?.repo ?? null,
+    linkedIssueUrl: linked?.url ?? null,
     adminUrl: `/library/admin/app-reports/${encodeURIComponent(doc.reportId)}`,
   }
 }

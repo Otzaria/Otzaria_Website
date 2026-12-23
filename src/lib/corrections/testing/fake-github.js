@@ -123,7 +123,7 @@ export class FakeGitHub {
       const c = this.commits.get(m[1]);
       return c ? json(200, { sha: c.sha, message: c.message, tree: { sha: c.tree }, parents: c.parents.map((sha) => ({ sha })) }) : json(404, {});
     }
-    if (method === 'GET' && (m = rest.match(/^\/contents\/(.+)$/))) {
+    if (method === 'GET' && (m = rest.match(/^\/contents\/(.*)$/))) {
       const ref = q.get('ref');
       const commitSha = this.commits.has(ref) ? ref : this.refs.get(ref);
       if (!commitSha) return json(404, {});
@@ -131,13 +131,14 @@ export class FakeGitHub {
       const p = m[1];
       if (tree.has(p)) return json(200, { type: 'file', sha: tree.get(p), size: this.blobs.get(tree.get(p)).length, path: p });
       const children = new Map();
+      const base = p ? `${p}/` : ''; // נתיב ריק = שורש המאגר
       for (const [fp, sha] of tree) {
-        if (!fp.startsWith(`${p}/`)) continue;
-        const tail = fp.slice(p.length + 1);
+        if (!fp.startsWith(base)) continue;
+        const tail = fp.slice(base.length);
         const slash = tail.indexOf('/');
         if (slash === -1) children.set(tail, { name: tail, path: fp, sha, type: 'file', size: this.blobs.get(sha).length });
         else {
-          const dir = `${p}/${tail.slice(0, slash)}`;
+          const dir = `${base}${tail.slice(0, slash)}`;
           const sha = sha1(`subtree:${commitSha}:${dir}`);
           this.subtrees.set(sha, { commitSha, dir });
           children.set(tail.slice(0, slash), { name: tail.slice(0, slash), path: dir, sha, type: 'dir' });
