@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { normalizeEmailInput, validateEmail } from './validation-utils.js';
 import { computeNewLine } from './corrections/payload.js';
 import { computeContentDigest, ocj1Digest } from './corrections/ocj1.js';
+import { LINK_PROBLEM_LABELS, linkProblemOf } from './corrections/link-target.js';
 
 // לוגיקה טהורה עבור src/app/api/reportingerrors/route.js — ולידציה, נירמול,
 // חישוב טביעת אצבע/נמענים ובניית תוכן המייל. לא תלוי ב-request/response של
@@ -613,6 +614,7 @@ function renderText(payload, ccRecipients, view) {
 /** Full typed evidence is separate from the capped legacy display fields. */
 function linkTargetView(payload) {
   const c = payload.link_context;
+  const problem = linkProblemOf(payload);
   const sections = [
     ['מזהה דיווח', payload.report_id],
     ['ספר המקור', c.sourceBook.title],
@@ -622,7 +624,7 @@ function linkTargetView(payload) {
     ['מראה מקום נוכחי', c.targetLines.heRef || 'לא זמין'],
     ['סוף טווח היעד הנוכחי', c.targetLines.heRefEnd || 'לא זמין'],
     ['שורות היעד (החל מ־1)', `${c.targetLines.first}–${c.targetLines.last}`],
-    ['היעד המוצע', payload.proposed_target],
+    ['היעד המוצע', problem === 'target' ? payload.proposed_target : (payload.proposed_target?.trim() ? payload.proposed_target : 'לא צוין')],
     ['הסבר המדווח', payload.error_details],
     ['מקור הטקסט', payload.source_folder],
     ['גרסת ספרייה', extractLibraryVersion(payload)],
@@ -630,7 +632,8 @@ function linkTargetView(payload) {
   ];
   const instruction = 'הדיווח מיועד לבדיקת צוות אוצריא. יש לאמת את המופע ואת היעד ולשמור החלטה מאושרת במאגר תיקוני הקישורים של SeforimLibrary.';
   const evidence = JSON.stringify(c, null, 2);
-  const title = 'דיווח על יעד קישור';
+  if (problem !== 'target') sections.splice(1, 0, ['סוג הבעיה', LINK_PROBLEM_LABELS[problem]]);
+  const title = problem === 'target' ? 'דיווח על יעד קישור' : `דיווח על קישור: ${LINK_PROBLEM_LABELS[problem]}`;
   return { title, instruction, sections, evidence };
 }
 

@@ -17,6 +17,7 @@ import { proposedLineFor } from '@/lib/corrections/unified-diff'
 import { errorText } from '@/lib/corrections/error-text'
 import { githubFileUrl } from '@/lib/corrections/github-link'
 import { reportedLinePick } from '@/lib/corrections/reported-line'
+import { reportKindLabel } from '@/lib/corrections/link-target'
 
 const SOURCE_STATUS = {
   exact: 'אותר בדיוק',
@@ -205,7 +206,7 @@ function CorrectionReport({ id }) {
           <LabelChips labels={report.labels} />
         </div>
         <div className="text-xs text-on-surface/60 flex flex-wrap gap-x-4">
-          <span>{report.kind === 'text_correction' ? 'הצעת תיקון' : 'דיווח חופשי'}</span>
+          <span>{reportKindLabel(report.kind, report.linkProblem)}</span>
           <span dir="ltr">{report.sourceFolder}</span>
           {Number.isSafeInteger(report.location?.lineIndex) && <span>שורה {report.location.lineIndex + 1} (לפי הדיווח)</span>}
           <span>גרסת ספרייה: {report.location?.libraryBuildId || report.libraryVersion}</span>

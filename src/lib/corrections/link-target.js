@@ -1,6 +1,26 @@
 /** Captured link evidence is reviewed by a maintainer; it never authorizes a text edit. */
 export const LINK_TARGET_KIND = 'link_target';
 
+/**
+ * What is wrong with the link. "target" (also an absent field) is the original report: a link with
+ * a proposed exact target. The other values may come without a proposed target.
+ */
+export const LINK_PROBLEMS = ['target', 'not_a_link', 'wrong_target'];
+export const linkProblemOf = (raw) => raw?.link_problem ?? 'target';
+
+/** Plain Hebrew for the e-mail and the admin screen. */
+export const LINK_PROBLEM_LABELS = {
+  target: 'הצעת יעד מדויק לקישור',
+  not_a_link: 'זה לא קישור (יש להסיר את הקישור)',
+  wrong_target: 'הקישור לא נכון',
+};
+
+/** Kind label of a report in the admin screens. */
+export function reportKindLabel(kind, linkProblem) {
+  if (kind === LINK_TARGET_KIND) return `דיווח על קישור: ${LINK_PROBLEM_LABELS[linkProblem ?? 'target'] ?? linkProblem}`;
+  return kind === 'text_correction' ? 'הצעת תיקון' : 'דיווח חופשי';
+}
+
 const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const closed = (value, keys) => object(value) && Object.keys(value).every((key) => keys.includes(key));
 const optionalString = (value, max) => value == null || (typeof value === 'string' && value.length <= max);
@@ -48,8 +68,11 @@ function anchor(value, source, coordinateSpace) {
 
 /** Preserve exact evidence, including UTF-16 positions and the distinction between raw and visible text. */
 export function validateLinkTarget(raw) {
+  const linkProblem = linkProblemOf(raw);
+  if (!LINK_PROBLEMS.includes(linkProblem)) return fail('invalid_link_problem');
   if (typeof raw.proposed_target === 'string' && raw.proposed_target.length > 2000) return fail('proposed_target_too_long', 413);
-  if (!nonblank(raw.proposed_target, 2000)) return fail('proposed_target_required');
+  if (linkProblem === 'target' && !nonblank(raw.proposed_target, 2000)) return fail('proposed_target_required');
+  if (!optionalString(raw.proposed_target, 2000)) return fail('invalid_proposed_target');
   const c = raw.link_context;
   if (!closed(c, [
     'version', 'line_index_base', 'sourceBook', 'sourceLines', 'sourceReference', 'sourceText',
@@ -69,5 +92,5 @@ export function validateLinkTarget(raw) {
   }
   if (raw.location?.line_index != null && raw.location.line_index !== c.sourceLines.first - 1) return fail('link_location_mismatch');
   if (raw.location?.book_id != null && c.sourceBook.id != null && raw.location.book_id !== c.sourceBook.id) return fail('link_location_mismatch');
-  return { ok: true, linkContext: c, proposedTarget: raw.proposed_target };
+  return { ok: true, linkContext: c, proposedTarget: raw.proposed_target ?? null, linkProblem };
 }
