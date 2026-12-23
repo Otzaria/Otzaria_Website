@@ -10,7 +10,10 @@
 import { issueMetaFromNode } from '../issueMeta.js'
 import { classify, PR_FIELDS } from '../prWaiting.js'
 import { AREA_FIELD, STATUS_FIELD } from '../projectFields.js'
+import { deriveIssueWaitingOn } from './linkedPrState.js'
 import { deriveItemVersion } from './versions.js'
+
+export { attachLinkedPrState, deriveIssueWaitingOn } from './linkedPrState.js'
 
 export const ISSUE_NODE_FIELDS = `id number title url state stateReason createdAt updatedAt closedAt
  author{login __typename} repository{name owner{login}}
@@ -73,22 +76,6 @@ function visibleSubIssues(node, visibleRef) {
   const seen = nodes.filter((n) => visibleRef(n.repository))
   if (seen.length === nodes.length) return { total, completed: node.subIssuesSummary?.completed ?? 0 }
   return seen.length ? { total: seen.length, completed: seen.filter((n) => lower(n.state) === 'closed').length } : null
-}
-
-/** "הבא בתור": על מי מחכה issue — היוריסטיקה מתועדת, לא עובדה רשמית */
-export function deriveIssueWaitingOn(issue) {
-  if (issue.state === 'closed') return 'none'
-  if (issue.status === 'ממתין לסיווג') return 'triage'
-  if (issue.status === 'ממתין למידע') return 'info'
-  if (issue.status === 'מוזג – טרם שוחרר') return 'release'
-  const open = (issue.linkedPrs || []).filter((p) => p.state === 'open' && !p.merged)
-  if (open.length) {
-    if (open.some((p) => p.draft || p.ci === 'failing')) return 'author'
-    if (open.some((p) => p.ci === 'pending')) return 'ci'
-    return 'reviewer'
-  }
-  if (issue.status === 'בסקירה') return 'reviewer'
-  return issue.assignees?.length ? 'none' : 'maintainer'
 }
 
 function commonFields(node, d, repo, names_) {
@@ -231,23 +218,5 @@ export function prNodesToWorkItems(nodes, ctx = {}) {
       readyToMerge,
       idleDays: node.updatedAt ? Math.max(0, Math.round((now - Date.parse(node.updatedAt)) / DAY_MS)) : null,
     }
-  })
-}
-
-/**
- * מצב ה-CI של PR מקושר לכל issue, מתוך ה-PR שנטענו (אחרת "לא ידוע"), וחישוב מחדש של "ממתין ל-". לא משנה את הקלט.
- * @param {object[]} issues  WorkItem של issue
- * @param {object[]} prs  WorkItem של PR
- */
-export function attachLinkedPrState(issues, prs) {
-  const byKey = new Map(prs.map((p) => [p.key, p]))
-  return issues.map((issue) => {
-    if (!issue.linkedPrs.length) return issue
-    const linkedPrs = issue.linkedPrs.map((l) => {
-      const pr = byKey.get(l.key)
-      return pr ? { ...l, ci: pr.ci, draft: pr.draft } : l
-    })
-    const next = { ...issue, linkedPrs }
-    return { ...next, waitingOn: deriveIssueWaitingOn(next) }
   })
 }

@@ -9,7 +9,8 @@
 import { createDevhubGithub, createTtlCache, DevhubGithubError } from '../devhub/github.js'
 import { GITHUB_LOGIN_RE } from '../devhub/visibility.js'
 import { issueMetaFromNode } from '../devhub/issueMeta.js'
-import { AREA_FIELD, PROJECT_NUMBER, STATUS_FIELD } from '../devhub/projectFields.js'
+import { boardFor } from '../devhub/projectBoards.js'
+import { AREA_FIELD, STATUS_FIELD } from '../devhub/projectFields.js'
 
 const EFFORT_FIELD = 'Effort'
 
@@ -82,9 +83,12 @@ export function createActionsGithub({ readToken, writeToken = null, fetchImpl = 
     return data?.repository?.id ?? null
   }
 
-  async function projectMeta(number = PROJECT_NUMBER) {
-    const data = await read.graphql(PROJECT_META_QUERY, { org, number })
-    return projectMetaFromNode(data?.organization?.projectV2)
+  /** הפעולות כותבות רק ל-issues, ולכן תמיד לוח ה-Issues. מזהה שאינו זה שבתצורה = null, והפעולה נכשלת סגור (project_meta). */
+  async function projectMeta() {
+    const board = boardFor('issue')
+    const data = await read.graphql(PROJECT_META_QUERY, { org, number: board.number })
+    const meta = projectMetaFromNode(data?.organization?.projectV2)
+    return meta && board.id && meta.projectId !== board.id ? null : meta
   }
 
   /** ההרשאה של login במאגר (role_name: read/triage/write/maintain/admin), או null כשאין */
