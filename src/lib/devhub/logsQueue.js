@@ -9,16 +9,18 @@
  */
 import AppReport from '../../models/AppReport.js'
 import { productOf } from '../app-reports/products.js'
+import { reportIssueRef } from './reportIssueRef.js'
 
 export const LOGS_LIMIT = 30
 export const APP_REPORTS_ADMIN = '/library/admin/app-reports'
 
-const FIELDS = 'reportId product type title appVersion platform createdAt issueNumber fileIds.diagnostics.size fileIds.errors.size fileIds.minidump.size'
+const FIELDS = 'reportId product type title appVersion platform createdAt issueNumber issueRepo fileIds.diagnostics.size fileIds.errors.size fileIds.minidump.size'
 const KINDS = ['diagnostics', 'errors', 'minidump']
 export const FILE_LABELS = Object.freeze({ diagnostics: 'אבחון (diagnostics.json)', errors: 'יומן שגיאות', minidump: 'קובץ קריסה (minidump)' })
 
 /** שורת תצוגה — רשימה סגורה של שדות (טהור) */
 export function toLogRow(doc) {
+  const ref = reportIssueRef(doc)
   const files = KINDS.filter((k) => doc.fileIds?.[k]).map((k) => ({ kind: k, size: Number(doc.fileIds[k].size) || 0 }))
   return {
     reportId: doc.reportId,
@@ -29,6 +31,9 @@ export function toLogRow(doc) {
     platform: doc.platform || '',
     createdAt: doc.createdAt ? new Date(doc.createdAt).toISOString() : null,
     issueNumber: doc.issueNumber ?? null,
+    // המיקום הנוכחי של ה-issue: אחרי Transfer אותו מספר הוא issue בריפו אחר
+    issueRepo: ref?.repo ?? null,
+    issueUrl: ref?.url ?? null,
     files,
     adminUrl: `${APP_REPORTS_ADMIN}/${encodeURIComponent(doc.reportId)}`,
   }

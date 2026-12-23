@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  productLabel, typeLabel, triggerLabel, issueBadge, listQuery, pageInfo, reportsCountText, hasActiveFilters, formatBytes, unsavedAttachmentsText,
+  productLabel, typeLabel, triggerLabel, issueBadge, issueRefText, listQuery, pageInfo, reportsCountText, hasActiveFilters, formatBytes, unsavedAttachmentsText,
   reportFiles, systemText, contactErrorText, optionsOf, ISSUE_STATE_LABELS, EMPTY_FILTERS,
 } from './appReportsTerms.js'
 import { LRI, PDI } from '../adminList/fileSize.js'
@@ -27,6 +27,14 @@ describe('דיווחי תקלות — שמות', () => {
     assert.equal(issueBadge({ issueNumber: 7, issueState: 'closed', issueStateReason: 'duplicate' }).label, 'סגור (כפול)')
     assert.equal(issueBadge({ issueNumber: 7, issueState: 'closed' }).label, 'סגור')
     assert.equal(issueBadge({ issuePending: true, issueNumber: 3 }).state, 'open')
+  })
+  it('הפניה לכרטיס: שם הריפו עם המספר (מספר לבדו אינו מזהה אחרי העברה)', () => {
+    assert.equal(issueRefText({ issueNumber: 7 }), 'otzaria#7')
+    assert.equal(issueRefText({ issueNumber: 7, product: 'offline-update' }), 'Otzaria_Offline_update#7')
+    assert.equal(issueRefText({ issueNumber: 5, issueRepo: 'Otzaria/some-other-repo' }), 'some-other-repo#5')
+    assert.equal(issueRefText({ issueNumber: 5, issueRepo: 'someone/else' }), 'someone/else#5')
+    assert.equal(issueRefText({ issueNumber: 5, issueRepo: 'Otzaria/some-other-repo', product: 'offline-update' }), 'some-other-repo#5')
+    assert.equal(issueRefText({ issueNumber: null }), '')
   })
   it('הבדיקה האוטומטית', () => {
     assert.deepEqual(issueBadge({ issuePending: true, triage: { state: 'pending' } }), { state: 'triage', label: 'בבדיקה אוטומטית', tone: 'info' })

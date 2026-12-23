@@ -74,6 +74,28 @@ export function issueBadge(report) {
   return { state: 'open', label: 'פתוח', tone: 'success', number: report.issueNumber, url: report.issueUrl }
 }
 
+/**
+ * שם הריפו כפי שמוצג: ריפו של הארגון בלי הקידומת ("otzaria"), ריפו של בעלים אחר בשמו המלא.
+ * @param {string|null|undefined} repo "owner/name"
+ */
+export function repoDisplayName(repo) {
+  const [owner, ...rest] = String(repo || '').split('/')
+  return owner.toLowerCase() === 'otzaria' && rest.length ? rest.join('/') : String(repo || '')
+}
+
+/**
+ * "otzaria#42": מספר issue בלי ריפו אינו מזהה, כי אחרי Transfer אותו מספר הוא issue אחר בריפו אחר.
+ * הריפו כמו ב-transfer.js (repoOf): issueRepo כשה-issue בריפו שאינו של מוצר, ואחרת הריפו של המוצר.
+ * @param {{issueNumber?:number|null, issueRepo?:string|null, product?:string}|null|undefined} report
+ * @param {{number?:number|null, repo?:string|null}} [override] כשהמספר והריפו מגיעים מתשובת שרת ולא מהדיווח
+ */
+export function issueRefText(report, override = {}) {
+  const number = override.number ?? report?.issueNumber
+  if (!number) return ''
+  const repo = override.repo || report?.issueRepo || PRODUCTS[productOf(report)].repo
+  return `${repoDisplayName(repo)}#${number}`
+}
+
 /** פרמטרי הרשימה — אותו סדר ואותם שמות כמו קודם: page, limit, ואז המסננים שנבחרו */
 export function listQuery(filters, page, limit = PAGE_SIZE) {
   const params = new URLSearchParams({ page: String(page), limit: String(limit) })

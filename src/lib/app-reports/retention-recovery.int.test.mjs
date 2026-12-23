@@ -6,6 +6,7 @@ import { startMongo } from '../corrections/testing/mongo.js';
 import { saveFileToGridFS, getFileFromGridFS } from '../gridfs-service.js';
 import { cleanupClosedReportPayloads, PAYLOAD_RETENTION_MS, CLEANUP_RETRY_MS } from './retention.js';
 import { handleIssueStateChange } from './state-change.js';
+import { createTestClock } from './testing/test-clock.js';
 
 let db, now, issues;
 before(async () => { db = await startMongo(); });
@@ -15,7 +16,7 @@ beforeEach(async () => {
   await db.reset();
   await mongoose.connection.db.collection('uploads.files').deleteMany({});
   await mongoose.connection.db.collection('uploads.chunks').deleteMany({});
-  now = new Date('2026-11-06T12:00:00.000Z');
+  now = createTestClock().now();
   issues = new Map();
 });
 

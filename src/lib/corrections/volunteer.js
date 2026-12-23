@@ -12,6 +12,7 @@ import { createRepoClient } from '../dicta/github-api.js';
 import { canHandleCorrections, canManageCorrections } from '../roles.js';
 import { resolveSource, USABLE_STATUSES, isAllowedRepoPath } from './resolver.js';
 import { createGitSource, getSharedSourceCache } from './git-source.js';
+import { listBookPaths, searchBooks } from './book-search.js';
 import { splitSourceLines } from './source-text.js';
 import { computeNewLine } from './payload.js';
 import { isExactlyApplied } from './already-applied.js';
@@ -96,11 +97,16 @@ export async function listReports({ user, query = {}, now = new Date() }) {
     : await ErrorReport.find(sort === 'version' ? { ...pageFilter, libraryVersionSortSchema: LIBRARY_VERSION_SORT_SCHEMA } : pageFilter)
       .select(fields).sort(sortSpec(sort)).skip(pageSkip).limit(limit + 1).lean();
   const pageRows = rows.slice(0, limit);
-  const total = await ErrorReport.countDocuments(filter);
+  // mineCount — כל מה שמשויך למשתמש, בכל לשונית ובלי הסינון הפעיל: המונה שליד "בטיפולי".
+  const [total, mineCount] = await Promise.all([
+    ErrorReport.countDocuments(filter),
+    ErrorReport.countDocuments(LIST_FILTERS.mine(user)),
+  ]);
   return ok({
     view,
     sort,
     total,
+    mineCount,
     hasMore: rows.length > limit,
     nextCursor: pageRows.length ? reportCursor(pageRows.at(-1), sort) : null,
     items: pageRows.map((r) => ({
@@ -501,6 +507,23 @@ export async function resubmitToService({ user, id, generation, config, now = ne
   if (!updated) return err(409, 'stale_view');
   await logEvent(r._id, 'resubmitted_to_service', userActor(user), updated.workflowGeneration, { requestId: updated.verification.requestId });
   return ok({ generation: updated.workflowGeneration });
+}
+
+/** בחירת מקור ידנית: ספרים במאגר לפי שם, למי שאינו יודע את הנתיב. */
+export async function searchSourceBooks({ user, id, query, config, deps }) {
+  if (!canHandleCorrections(user)) return err(403, 'Forbidden');
+  if (!isId(id)) return err(404, 'not_found');
+  if (typeof query !== 'string') return err(400, 'invalid_request');
+  const r = await ErrorReport.findById(id).select('reportKind').lean();
+  if (!r) return err(404, 'not_found');
+  if (r.reportKind === 'link_target') return err(409, 'link_target_requires_registry_review');
+  try {
+    const git = gitSourceFor(config, deps, config.sourceHeadTtlMs);
+    const { paths, incomplete } = await listBookPaths(git, (await git.getHead()).commitSha);
+    return ok({ ...searchBooks(paths, query), incomplete });
+  } catch (e) {
+    return err(503, 'source_unavailable', { detail: e.status ? `github_${e.status}` : 'network' });
+  }
 }
 
 /** בחירת מקור ידנית, לפני הקלדת מספר שורה: האם הקובץ קיים וקריא, וכמה שורות יש בו. */

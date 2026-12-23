@@ -29,6 +29,17 @@
     min-height: 100vh;
   }
 
+  /* סמן של יד על כל כפתור. ה-preflight של Tailwind 3 קבע cursor: pointer לכפתורים, וב-Tailwind 4
+     זה הוסר, כך שנשארת ברירת המחדל של הדפדפן — חץ. לכן כפתורים בלי cursor-pointer מפורש — ובהם
+     כל ui/Button, למשל "הכנת כל העמודים" ו"סנכרון עכשיו" — לא נראו לחיצים. זה הכלל שמדריך
+     השדרוג של Tailwind 4 מציע. כפתור מושבת (disabled או aria-disabled) נשאר בלי יד, וכל
+     מחלקת cursor-* על כפתור גוברת על הכלל הזה (שכבת utilities אחרי base). */
+  button:not(:disabled):not([aria-disabled='true']),
+  [role='button']:not([aria-disabled='true']),
+  input:is([type='button'], [type='submit'], [type='reset']):not(:disabled) {
+    cursor: pointer;
+  }
+
   /* יעד "דלג לתוכן" (components/layout/SkipLink.jsx): הפוקוס עובר אליו מקוד, והוא אזור תוכן
      שלם — בלי טבעת פוקוס סביב כל העמוד. scroll-margin — כדי שהכותרת הדביקה לא תסתיר את ראשו
      כשהקישור עובד בלי JS (ניווט עוגן רגיל) */

@@ -26,6 +26,12 @@ test('קובץ הנתונים: לכל משימה כל השדות של §13, ומ
   for (const x of data._meta.excluded) assert.ok(!keys.has(`${x.repo}#${x.number}`))
 })
 
+test('הוראות ההכנה לא מקודדות מספר גרסת Flutter (נסחף מול pubspec.yaml של התוכנה)', () => {
+  const text = data.setup.otzaria.steps.join('\n')
+  assert.match(text, /pubspec\.yaml/)
+  assert.doesNotMatch(text, /\b\d+\.\d+\.\d+\b/, 'גרסה קשיחה בהוראות ההכנה: להפנות ל-pubspec.yaml')
+})
+
 test('איש קשר: רק שמות מטבלת המתחזקים בקטלוג (משוער); בלעדיה — "מתחזק המאגר"', () => {
   const m = maintainersByRepo(catalog.repos)
   const known = new Set(catalog.repos.flatMap((r) => r.maintainersUnconfirmed || []))
