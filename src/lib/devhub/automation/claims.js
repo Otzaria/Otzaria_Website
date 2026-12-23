@@ -40,6 +40,7 @@ export const CLAIM_MESSAGES = Object.freeze({
   already_requested: 'הבקשה שלכם כבר ממתינה לאישור מתחזק.',
   claim_rejected: 'הבקשה הקודמת נדחתה. אפשר לנסות שוב מאוחר יותר.',
   cancelled: 'הבקשה בוטלה.',
+  would_cancel: 'תוכנית בלבד: הבקשה הייתה מבוטלת.',
   not_pending: 'הבקשה כבר אינה ממתינה (אושרה, נדחתה או בוטלה).',
   approved: 'הבקשה אושרה והמשימה שויכה למבקש.',
   rejected: 'הבקשה נדחתה.',
@@ -180,12 +181,13 @@ async function requestClaim(deps, { actor, state, repo, number, dryRun, kind }) 
 }
 
 /** ביטול בקשה על ידי המבקש עצמו (המפתח כולל את שם המבקש — אי אפשר לבטל בקשה של אחר) */
-export async function cancelClaim(deps, { actor, repo, number, kind = 'take' }) {
+export async function cancelClaim(deps, { actor, repo, number, kind = 'take', dryRun = false }) {
   const { state, error } = await load(deps, repo, number)
   if (error) return error
   const key = claimKey(state.issueId, actor.login, kind)
   const rec = await deps.store.get('claims', key)
   if (!rec || rec.value.status !== 'pending') return out(false, 'not_pending', { claim: rec?.value ?? null })
+  if (dryRun) return out(true, 'would_cancel', { claim: rec.value })
   const rep = await deps.store.replaceIfVersion('claims', key, rec.version, { ...rec.value, status: 'cancelled', decidedAt: new Date((deps.now || Date.now)()).toISOString(), decidedBy: actor.login })
   if (!rep.ok) return out(false, 'not_pending', { claim: rep.record?.value ?? null }) // מישהו הכריע ביניים
   await audit(deps, actor, { itemKey: `${repo}#${number}`, nodeId: state.issueId, claimId: key, outcome: 'claim-cancelled' })

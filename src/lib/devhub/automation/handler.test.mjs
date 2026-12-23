@@ -81,6 +81,23 @@ test('לקיחה אמיתית (dry-run כבוי בשרת): משויך ומאומ
   assert.equal(vol.actions.length, 0)
 })
 
+test('ביטול claim מכבד dry-run של השרת ושל הבקשה ומשאיר את הבקשה ממתינה', async () => {
+  for (const mode of ['server', 'request']) {
+    const d = deps({ user: { role: 'user' } })
+    assert.equal((await call(d)).body.outcome, 'requested')
+    const before = await d.store.get('claims', 'I_5:dev-a:take')
+    const auditBefore = await d.store.list('audit')
+    if (mode === 'server') delete d.env.DEVELOPER_HUB_AUTOMATION_DRY_RUN
+    const result = await call(d, { ...TAKE, op: 'cancel-claim', dryRun: mode === 'request' })
+    assert.deepEqual([result.status, result.body.outcome, result.body.dryRun], [200, 'would_cancel', true])
+    assert.deepEqual(await d.store.get('claims', 'I_5:dev-a:take'), before)
+    assert.deepEqual(await d.store.list('audit'), auditBefore)
+    assert.equal(d.actions.length, 0)
+    d.env.DEVELOPER_HUB_AUTOMATION_DRY_RUN = '0'
+    assert.equal((await call(d, { ...TAKE, op: 'cancel-claim' })).body.outcome, 'cancelled')
+  }
+})
+
 test('מיפוי סטטוס: לא פנוי / נסגר — 409; לא נמצא — 404; אישור בלי תפקיד — 403', async () => {
   const taken = deps(); taken.state.assignees = ['bob']
   assert.deepEqual([(await call(taken)).status, (await call(taken)).body.outcome], [409, 'not_free'])

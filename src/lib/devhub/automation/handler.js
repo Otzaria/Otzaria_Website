@@ -72,7 +72,7 @@ export async function handleAutomationRequest({ request, body }, deps) {
   try {
     if (op === 'take') result = await takeTask(claimDeps, { ...common, dryRun, clientKey: body.clientKey })
     else if (op === 'release') result = await releaseTask(claimDeps, { ...common, assignee: body.assignee ?? null, dryRun, clientKey: body.clientKey })
-    else if (op === 'cancel-claim') result = await cancelClaim(claimDeps, { ...common, kind: body.kind === 'release' ? 'release' : 'take' })
+    else if (op === 'cancel-claim') result = await cancelClaim(claimDeps, { ...common, kind: body.kind === 'release' ? 'release' : 'take', dryRun })
     else if (op === 'decide-claim') result = await decideClaim(claimDeps, { ...common, claimant: body.claimant, decision: body.decision, kind: body.kind ?? 'take', dryRun, reason: body.reason ?? null, clientKey: body.clientKey })
     else {
       if (!actor.siteRole) return fail(403, 'forbidden', 'הרשימה פתוחה למפתחים ולמנהל כללי בלבד.')
