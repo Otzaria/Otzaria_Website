@@ -11,9 +11,11 @@ import { handleHubItem } from './hub/itemRoute.js'
 import { fetchItemDetails } from './hub/details.js'
 import { issueNodeToWorkItem, ISSUE_NODE_FIELDS } from './hub/workItems.js'
 import { handleAutomationRequest } from './automation/handler.js'
+import { handleRulesRequest } from './automation/rulesApi.js'
 import { createMemoryStore } from './automation/store.js'
 import { handleTransferOperation } from './transfer/handler.js'
 import { issueFactsFromNode } from './transfer/github.js'
+import { makeIssue } from './hub/testing/fixtures.js'
 
 const ORG = 'Otzaria'
 const SECRET = 'hidden-repo'
@@ -163,4 +165,46 @@ test('PR מקושר מארגון אחר באותו שם מאגר אינו מוצ
   const pr = (number, login) => ({ source: { number, state: 'OPEN', repository: { name: 'public-repo', owner: { login } } } })
   const f = issueFactsFromNode('public-repo', {}, { id: 'I', number: 1, timelineItems: { nodes: [pr(1, 'someone-else'), pr(2, ORG)] } })
   assert.deepEqual(f.linkedPrs, [{ key: 'public-repo#2', state: 'open' }])
+})
+
+// ===== כללי ההקצאה =====
+test('כללי הקצאה: כלל שכולל מאגר לא נגיש נעלם ממפתח (רשימה, יומן, הודעות שגיאה, תצוגה מקדימה) — כאילו אינו קיים; מנהל כללי רואה אותו', async () => {
+  const store = createMemoryStore()
+  const rule = (id, repos) => ({ id, name: id, description: 'כלל לבדיקה', priority: 10, conditions: { repos, labels: { any: ['bug'] } }, actions: [{ type: 'routingQueue', queue: 'search' }] })
+  const deps = (role, login, perms) => ({
+    env: { DEVELOPER_HUB_ENABLED: '1', DEVELOPER_HUB_AUTOMATION_ENABLED: '1', DEVELOPER_HUB_AUTOMATION_RULES: '1', NEXTAUTH_URL: 'https://otzaria.org' },
+    getSession: async () => ({ user: { id: 'u1' } }), loadUser: async () => ({ role }), getIdentity: async () => ({ login }), store,
+    github: { permission: async (repo) => perms[repo] ?? null }, queues: { search: { he: 'חיפוש', owners: ['maint'] } },
+    loadItems: async () => [makeIssue({ labels: ['bug'] })], logger: { info() {}, warn() {} },
+  })
+  const call = (d, body) => handleRulesRequest({ request: post('/api/developers/automation/rules'), body }, d)
+  const admin = deps('admin', 'boss', { otzaria: 'admin', [SECRET]: 'admin' })
+  const dev = deps('developer', 'dev-a', { otzaria: 'maintain' })
+  for (const r of [rule('open-rule', ['otzaria']), rule('mixed-rule', ['otzaria', SECRET])]) assert.equal((await call(admin, { op: 'save', rule: r })).status, 200)
+  assert.equal((await call(admin, { op: 'set-enabled', id: 'mixed-rule', expectedVersion: 1, enabled: true })).status, 200)
+  await store.append('audit', { kind: 'rules-apply', itemKey: `${SECRET}#4`, ruleId: 'open-rule', outcome: 'applied', at: '2026-12-01T00:00:00Z' })
+
+  const list = await call(dev, { op: 'list' })
+  noSecret(list)
+  assert.deepEqual(list.body.rules.map((r) => r.id), ['open-rule'])
+  const log = await call(dev, { op: 'audit' })
+  noSecret(log)
+  assert.ok(log.body.entries.length > 0 && log.body.entries.every((e) => e.ruleId === 'open-rule'))
+  for (const body of [{ op: 'set-enabled', expectedVersion: 2, enabled: false }, { op: 'delete', expectedVersion: 2 }, { op: 'preview' }]) {
+    const idKey = body.op === 'preview' ? 'ruleId' : 'id'
+    const hidden = await call(dev, { ...body, [idKey]: 'mixed-rule' })
+    assert.deepEqual(hidden, await call(dev, { ...body, [idKey]: 'no-such-rule' }), body.op)
+  }
+  const takeover = await call(dev, { op: 'save', expectedVersion: 2, rule: rule('mixed-rule', ['otzaria']) })
+  noSecret(takeover)
+  assert.equal(takeover.status, 404)
+  const preview = await call(dev, { op: 'preview' })
+  assert.equal(preview.status, 200)
+  assert.ok(!JSON.stringify(preview.body).includes('mixed-rule'))
+  for (const op of ['approve-inventory', 'apply-inventory']) {
+    const r = await call(dev, { op, digest: preview.body.preview.digest, confirmInventory: true })
+    assert.equal(r.status, 403, `${op}: כלל שאין סמכות לנהל אותו עדיין חוסם`)
+    noSecret(r)
+  }
+  assert.deepEqual((await call(admin, { op: 'list' })).body.rules.map((r) => r.id).sort(), ['mixed-rule', 'open-rule'])
 })
