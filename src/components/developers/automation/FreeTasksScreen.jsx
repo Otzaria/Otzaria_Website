@@ -2,8 +2,8 @@
 
 import { useRouter } from 'next/navigation'
 import Notice from '@/components/ui/Notice'
-import RelativeTime from '@/components/ui/RelativeTime'
 import Ltr from '@/components/ui/Ltr'
+import FetchedAt from '@/components/developers/FetchedAt'
 import FreeTasksView from './FreeTasksView'
 
 /**
@@ -28,7 +28,7 @@ export default function FreeTasksScreen({ model, partial, reasons, fetchedAt, cl
         </Notice>
       )}
       {claimsFailed && <Notice tone="warning" role="alert">לא הצלחנו לטעון בקשות לקיחה שממתינות לאישור. ייתכן שחלק מהמשימות מסומנות כפנויות אף שיש עליהן בקשה.</Notice>}
-      {fetchedAt && <p className="text-label-md text-on-surface-variant"><RelativeTime date={fetchedAt} prefix="נכון ל" /></p>}
+      {fetchedAt && <p className="text-label-md text-on-surface-variant"><FetchedAt date={fetchedAt} /></p>}
       <FreeTasksView model={model} onChanged={() => router.refresh()} />
     </div>
   )

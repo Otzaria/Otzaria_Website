@@ -47,4 +47,10 @@ describe('HubOverview', () => {
     expect(within(nav).getByRole('link', { name: 'כל האיסויים' })).toHaveAttribute('href', '/library/developers/issues')
     expect(within(nav).getByRole('link', { name: 'כל ה-PR' })).toHaveAttribute('href', '/library/developers/prs')
   })
+
+  test('הטקסט הגלוי של אריח כלול בשם הנגיש (WCAG 2.5.3): יש רווח בין הכותרת, המספר וההסבר', () => {
+    render(<HubOverview overview={data()} sections={sections} />)
+    const link = screen.getByRole('link', { name: /^ממתינים לסיווג:/ })
+    expect(link.textContent).toContain('ממתינים לסיווג 1 איסויים פתוחים')
+  })
 })
