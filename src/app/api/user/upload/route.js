@@ -64,10 +64,7 @@ export async function POST(request) {
 
     const arrayBuffer = await file.arrayBuffer();
     const pdfBuffer = Buffer.from(arrayBuffer);
-    const tempPdfPath = path.join(bookFolder, 'source.pdf');
-    await fs.writeFile(tempPdfPath, pdfBuffer);
-
-    const result = await convertPdfToImages(tempPdfPath, bookFolder);
+    const result = await convertPdfToImages(pdfBuffer, bookFolder);
 
     if (!result || result.length === 0) {
       throw new Error('Conversion failed');
@@ -104,7 +101,6 @@ export async function POST(request) {
     await Page.insertMany(pagesData);
     // התמונות שבאתר מוקטנות; ה-PDF המקורי נשמר פרטית (מחוץ ל-public) לאימון מודל לספר.
     await keepBookSourcePdf(newBook._id, pdfBuffer, result.length);
-    await fs.remove(tempPdfPath);
 
     return NextResponse.json({ 
       success: true, 
