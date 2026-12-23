@@ -178,4 +178,29 @@ describe('HubScreen — טעינה מדורגת (§44)', () => {
     unmount()
     expect(signal.aborted).toBe(true)
   })
+
+  describe('מאגרים בבחירה שאינם נסרקים (Fork, ארכיוני)', () => {
+    const more = [...descriptors, repo('dart-xml', { kind: 'Fork', fork: true, active: false }), repo('old-tool', { archived: true, active: false })]
+    const state = (repos) => ({ ...defaultHubState(), scope: { ...defaultHubState().scope, ...(repos ? { mode: 'repos', repos } : {}) } })
+
+    test('נבחר רק מאגר Fork: נאמר שהוא אינו נסרק, עם קישור לרשימה שלו ב-GitHub, ולא "אין איסויים"', () => {
+      render(<HubScreen {...base} descriptors={more} initialState={state(['dart-xml'])} />)
+      expect(screen.getByText('המאגרים שנבחרו אינם נסרקים')).toBeInTheDocument()
+      expect(screen.queryByText('אין איסויים שמתאימים לבחירה.')).toBeNull()
+      expect(screen.getByRole('link', { name: /dart-xml/ })).toHaveAttribute('href', 'https://github.com/Otzaria/dart-xml/issues')
+    })
+
+    test('בחירה מעורבת: הפריטים מוצגים, ולצדם כמה מאגרים לא נסרקו ולמה', () => {
+      render(<HubScreen {...base} descriptors={more} initialState={state(['otzaria', 'dart-xml', 'old-tool'])} />)
+      expect(titles()).toHaveLength(2)
+      expect(screen.getByText('2 מאגרים בבחירה אינם נסרקים')).toBeInTheDocument()
+      expect(screen.getByText(/מאגרי Fork/)).toBeInTheDocument()
+      expect(screen.getByText(/כולל מאגרים ארכיוניים/, { selector: 'li *, li' })).toBeInTheDocument()
+    })
+
+    test('כל המאגרים בבחירה נסרקו — אין הודעה; מאגר שנכשל מדווח באזהרת החלקיות ולא כאן', () => {
+      render(<HubScreen {...base} repos={base.repos.map((r, i) => (i ? r : { ...r, ok: false }))} />)
+      expect(screen.queryByText(/אינם נסרקים|אינו נסרק/)).toBeNull()
+    })
+  })
 })

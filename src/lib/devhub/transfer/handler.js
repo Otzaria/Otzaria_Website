@@ -54,6 +54,7 @@ const MESSAGES = {
   blocked: 'התוכנית חסומה. אפשר לראות את הסיבות ולתקן.',
   conflict: 'התוכנית השתנתה מאז שהוצגה. הציגו אותה שוב ואשרו מחדש.',
   write_scope: 'כתיבה אמיתית אינה מותרת כאן.',
+  location_not_visible: 'ה-issue נמצא עכשיו במקום שלחשבון ה-GitHub המקושר אין גישה אליו.',
   snapshot_missing: 'לא נמצאה תצוגה מקדימה קודמת להעברה הזו. מריצים תצוגה מקדימה לפני ההעברה.',
   report_data_missing: 'נתוני הדיווח לא זמינים לאימות.',
 }
@@ -139,6 +140,18 @@ export async function handleTransferOperation({ request, body }, deps) {
     }
     return null
   }
+  // הפניה לפריט אחר (PR מקושר, משימת משנה, מיקום קודם) נקראת בטוקן השירות, ולכן מוצגת רק אם לחשבון המקושר יש גישה למאגר שלה
+  const readable = new Map()
+  const canRead = (repo) => {
+    const k = String(repo).toLowerCase()
+    if (k === v.repo.toLowerCase()) return true
+    if (!readable.has(k)) readable.set(k, gh.permission(repo, identity.login).then((have) => permissionAtLeast(have, 'read')))
+    return readable.get(k)
+  }
+  const splitReadable = async (list, repoOf) => {
+    const flags = await Promise.all(list.map((x) => canRead(repoOf(x))))
+    return { seen: list.filter((_, i) => flags[i]), hidden: flags.filter((f) => !f).length }
+  }
   const githubFailure = (error) => {
     const info = githubErrorInfo(error)
     const { title, description } = describeGithubError(info)
@@ -162,11 +175,13 @@ export async function handleTransferOperation({ request, body }, deps) {
       const target = await gh.loadRepoFacts(v.targetRepo, { assigneesToCheck: source.assignees })
       const [src, tgt] = [await gh.permission(v.repo, identity.login), await gh.permission(v.targetRepo, identity.login)]
       const report = await deps.reports?.byLocation?.(v.repo, v.number)
+      const { seen: linkedPrs } = await splitReadable(source.linkedPrs || [], (p) => p.key.slice(0, p.key.lastIndexOf('#')))
+      const history = await Promise.all((report?.history || []).map(async (h) => (await canRead(h.repo) ? h : { ...h, repo: null, number: null })))
       // ראיית הפיילוט שנרשמה במסד (לא דגל סביבה): כשל בקריאתה = אין ראיה
       const pilotEvidence = await loadPilotEvidence({ store: deps.store }).catch(() => null)
       const preview = buildTransferPreview({
-        source: { ...source, reportLink: report ? { reportId: report.reportId } : null },
-        target, viewer: { login: identity.login, sourcePermission: src, targetPermission: tgt }, history: report?.history || [], env, now: now(), pilotEvidence,
+        source: { ...source, linkedPrs, reportLink: report ? { reportId: report.reportId } : null },
+        target, viewer: { login: identity.login, sourcePermission: src, targetPermission: tgt }, history, env, now: now(), pilotEvidence,
       })
       const snapshotKey = `s${sha([source.nodeId, preview.snapshot.historyLength, v.targetRepo]).slice(0, 40)}`
       // מצב הדיווח לפני ההעברה (ספירות וחתימה בלבד) — בסיס ההשוואה של transfer-verify; בלעדיו האימות נכשל סגור (report_data_missing)
@@ -183,8 +198,8 @@ export async function handleTransferOperation({ request, body }, deps) {
       if (targetDenied) return done(targetDenied)
       const loc = await gh.resolveIssueLocation(snap.sourceRepo, snap.sourceNumber)
       if (loc) {
-        const locationDenied = await need([loc.repo], 'read')
-        if (locationDenied) return done(locationDenied)
+        // בלי שם המאגר: ה-issue הגיע למקום שהחשבון המקושר לא רשאי לראות
+        if (await need([loc.repo], 'read')) return done(fail(403, 'location_not_visible'))
       }
       const after = loc ? await gh.loadIssueFacts(loc.repo, loc.number) : null
       const data = snap.reportId ? await deps.reports?.verificationData?.(snap, loc) : null
@@ -225,9 +240,11 @@ export async function handleTransferOperation({ request, body }, deps) {
 
     // ===== פיצול =====
     if (op === 'parent-close-check') {
-      const subs = await gh.listSubIssues(v.repo, v.number)
+      const { seen: subs, hidden } = await splitReadable(await gh.listSubIssues(v.repo, v.number), (s) => s.repo)
       const children = subs.map((s) => ({ key: `${s.repo}#${s.number}`, state: s.state, stateReason: s.stateReason }))
-      const verdict = evaluateParentClose({ children })
+      const visibleVerdict = evaluateParentClose({ children })
+      // משימה שאי אפשר לראות: לא נקראת בשמה ולא נספרת, וגם לא נאמר "הכול סגור"
+      const verdict = hidden && visibleVerdict.allowed ? { allowed: false, openChildren: [], he: 'אי אפשר לאמת מכאן שכל משימות המשנה סגורות. בדקו ב-GitHub לפני סגירת האב.' } : visibleVerdict
       return done({ status: 200, body: { ok: true, result: 'preview', message: verdict.he, verdict, progress: computeSplitProgress(children) } }, { dryRun: true })
     }
     const denied = await need([v.repo], 'write')
