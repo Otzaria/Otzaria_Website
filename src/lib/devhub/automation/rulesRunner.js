@@ -145,4 +145,3 @@ export async function applyRules(deps, { rules, items, ctx = {}, mode = 'incomin
   const failed = results.some((x) => x.state === 'unknown' || (x.state === 'executed' && !x.ok))
   return { outcome: failed ? 'partial' : 'applied', preview, results }
 }
-
