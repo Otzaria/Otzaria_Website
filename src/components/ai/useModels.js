@@ -8,6 +8,8 @@ export const MODELS_LOAD_ERROR = 'טעינת רשימת המודלים נכשל�
 
 // בקשה אחת לטעינת עמוד: כל הרכיבים שמשתמשים ב-useModels חולקים אותה. כישלון מנקה את המטמון — הניסיון הבא מבקש שוב.
 let modelsPromise = null
+// הבורר, "נסה שוב" ועריכת הודעה משתמשים באותו מודל גם כשהם צורכים את ה-hook ברכיבים שונים.
+const selectionListeners = new Set()
 
 function loadModels() {
   if (!modelsPromise) {
@@ -63,6 +65,8 @@ export function useModels() {
 
   useEffect(() => {
     let alive = true
+    const onSelection = (id) => setState((s) => ({ ...s, stored: id }))
+    selectionListeners.add(onSelection)
     loadModels().then(
       (data) => {
         if (alive) setState((s) => ({ ...s, ...data, loading: false, error: null, stored: s.stored ?? readStoredModel() }))
@@ -73,11 +77,12 @@ export function useModels() {
     )
     return () => {
       alive = false
+      selectionListeners.delete(onSelection)
     }
   }, [])
 
   const setModel = useCallback((id) => {
-    setState((s) => ({ ...s, stored: id }))
+    for (const listener of selectionListeners) listener(id)
     try {
       window.localStorage.setItem(MODEL_STORAGE_KEY, id)
     } catch {

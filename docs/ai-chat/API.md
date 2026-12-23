@@ -80,6 +80,8 @@ blocked, exceeded: 'blocked'|'week'|'session'|null, message: string|null }` — 
 ### `GET /api/ai/conversations/[id]`
 `{ conversation, messages: Message[], forks: [{ id, title, createdByName, createdAt, forkedFromMessageId }] }`.
 404 `{ error: 'השיחה לא נמצאה' }`.
+קריאת השיחה וזרם הצופים משחררים אטומית ריצה ללא heartbeat במשך 90 שניות, ומסמנים את תשובותיה החלקיות
+כשגיאה עם אפשרות לניסיון חוזר. ריצה שהתחדשה מאז הצילום אינה משתחררת.
 
 ### `PATCH /api/ai/conversations/[id]`
 גוף `{ title }` (1–120 תווים אחרי trim). `titleSource: 'manual'`, מתעד `conversation.rename` עם השם הקודם והחדש.
@@ -122,6 +124,8 @@ blocked, exceeded: 'blocked'|'week'|'session'|null, message: string|null }` — 
 גוף `{ messageId, inclusive?: boolean = true }`. יוצר שיחה חדשה עם עותק ההודעות עד ההודעה (כולל/לא כולל, נצמד לסוף
 תור ה-AI — `messagesToCopy`), `forkedFrom`, `forkCount++` במקור, `conversation.fork` ביומן. תשובה 201 `{ conversation }`.
 עריכת הודעה שנשלחה = הסתעפות `inclusive: false` מההודעה + שליחת הנוסח החדש בשיחה החדשה.
+בהעתקה בזמן אישורים נשמרות תוצאות הפעולות שכבר בוצעו; פעולות ממתינות נדחות בעותק, ולפעולה שעוד מתבצעת
+במקור נשמר מצב סיום לא ידוע. ההסתעפות אינה מבצעת מחדש כתיבות שכבר הושלמו.
 
 ### `GET /api/ai/conversations/[id]/export`
 קובץ Markdown להורדה (`conversationToMarkdown`), `conversation.export` ביומן.

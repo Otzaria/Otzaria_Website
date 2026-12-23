@@ -51,6 +51,11 @@ describe('useModels', () => {
     await waitFor(() => expect(a.result.current.loading).toBe(false))
     await waitFor(() => expect(b.result.current.loading).toBe(false))
     expect(fetchFn).toHaveBeenCalledTimes(1)
+    // בחירה בבורר חייבת לחול גם על "נסה שוב" ועריכה ברכיב המסך, בלי עוד קריאת API.
+    act(() => a.result.current.setModel('opus'))
+    expect(a.result.current.model).toBe('opus')
+    expect(b.result.current.model).toBe('opus')
+    expect(fetchFn).toHaveBeenCalledTimes(1)
   })
 
   it('זוכר את הבחירה, ומתעלם ממודל שמור שכבר לא קיים', async () => {
