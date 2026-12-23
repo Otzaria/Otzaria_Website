@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useCallback } from 'react'
 import { signIn, useSession } from 'next-auth/react'
 import Link from 'next/link'
 import Image from 'next/image'
@@ -34,17 +34,23 @@ export default function LoginForm({ callbackUrl = null, initialError = '', googl
   const [error, setError] = useState(initialError)
   const [loading, setLoading] = useState(false)
 
-  const [isRedirecting, setIsRedirecting] = useState(false)
+  // דגל חד-פעמי שמשותף לשני מסלולי הניתוב (ה-effect ו-handleSubmit), כדי שיהיה
+  // בדיוק ניווט אחד. next-auth מרענן את ה-session בתוך signIn, לפני שהוא חוזר,
+  // ולכן הסטטוס הופך ל-authenticated וה-effect מנווט עוד בזמן ש-handleSubmit
+  // ממתין — ואחריו handleSubmit היה מנווט שוב לאותה כתובת. דפדפן רגיל פשוט מחליף
+  // את הניווט הראשון בשני, אבל ב-webview מוטמע (WebView2) הניווט שבוטל מדווח
+  // ככישלון רשת. ref ולא state: הבדיקה וההדלקה חייבות להיות סינכרוניות.
+  const redirectedRef = useRef(false)
+  const redirectOnce = useCallback(() => {
+    if (redirectedRef.current) return
+    redirectedRef.current = true
+    redirectAfterLogin(callbackUrl)
+  }, [callbackUrl])
 
   // בדיקה אם המשתמש התחבר (בלשונית זו או אחרת)
   useEffect(() => {
-    if (status === 'authenticated' && !isRedirecting) {
-      // דגל חד-פעמי למניעת ניתוב כפול בתגובה לשינוי סטטוס האימות
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setIsRedirecting(true)
-      redirectAfterLogin(callbackUrl)
-    }
-  }, [status, callbackUrl, isRedirecting])
+    if (status === 'authenticated') redirectOnce()
+  }, [status, redirectOnce])
 
   const handleUsernameKeyDown = (e) => {
     if (e.key === 'Enter') {
@@ -76,7 +82,7 @@ export default function LoginForm({ callbackUrl = null, initialError = '', googl
         setLoading(false)
       } else {
         // משאירים loading=true כדי שהכפתור יישאר במצב טעינה עד שהדף נטען מחדש.
-        redirectAfterLogin(callbackUrl)
+        redirectOnce()
       }
     } catch {
       setError('שגיאה בהתחברות')

@@ -14,6 +14,7 @@ export const CLEANUP_REPORT_BATCH = 10;
 export const CLEANUP_FILE_BATCH = 40;
 export const CLEANUP_RETRY_MS = 60 * 60 * 1000;
 const LEASE_MS = 5 * 60 * 1000;
+const OWNER_ATTEMPTS = 5;
 const REF_PATHS = ['fileIds.diagnostics.gridfsId', 'fileIds.errors.gridfsId', 'fileIds.minidump.gridfsId', 'fileIds.images.gridfsId', 'contactLog.images.gridfsId'];
 const readyReplies = { $not: { $elemMatch: { issueComment: { $in: ['pending', 'posting'] } } } };
 // $elemMatch checks every image, including a nonempty entry beside a null/legacy entry.
@@ -61,6 +62,20 @@ async function transferPayloadOwner(id, fromReportId, toReportId) {
   }, { $set: { 'metadata.appReportId': toReportId } });
 }
 
+/** תג הבעלות הנוכחי, והאם מותר לדיווח הזה לטפל בו: התג שלו, או תג של דיווח שכבר ויתר על הקובץ
+ * (ממתין בתור או סיים כ"משותף") — מצב שנוצר מניקויים חופפים וגם ברשומות ישנות. כל תג אחר הוא זר. */
+async function payloadOwner(id, reportId) {
+  const file = await mongoose.connection.db.collection('uploads.files').findOne(
+    { _id: new mongoose.Types.ObjectId(id) }, { projection: { 'metadata.appReportId': 1 } },
+  );
+  const tag = file?.metadata?.appReportId ?? null;
+  const releasable = !file || tag === reportId || Boolean(tag && await AppReport.exists({
+    reportId: tag, $nor: REF_PATHS.map((path) => ({ [path]: id })),
+    $or: [{ 'payloadCleanup.pendingDeletes.gridfsId': id }, { 'payloadCleanup.sharedFiles': { $gt: 0 } }],
+  }));
+  return { tag, releasable };
+}
+
 /** מחיקה חוזרת משלימה גם chunks שנשארו אחרי כשל בין מחיקת המטא־דטה למחיקת התוכן. */
 export async function deleteReportPayloadFile(id, expectedReportId) {
   const db = mongoose.connection.db;
@@ -70,23 +85,20 @@ export async function deleteReportPayloadFile(id, expectedReportId) {
   if (file && String(file.metadata?.appReportId ?? '') !== String(expectedReportId ?? '')) {
     throw new Error('הקובץ אינו שייך לדיווח');
   }
+  let missing = !file;
   try {
     await new GridFSBucket(db, { bucketName: 'uploads' }).delete(objectId);
   } catch (err) {
     // GridFS מוחק chunks גם כשהמסמך כבר חסר, ואז זורק שגיאה זו. כשל אחר אינו הצלחה.
     if (err?.name !== 'MongoRuntimeError' || err.message !== `File not found for id ${objectId}`) throw err;
+    missing = true; // ריצה מקבילה מחקה אחרי הקריאה: הבתים נספרים רק אצל מי שמחק בפועל
   }
   await FileStorage.updateMany({ gridfsId: objectId }, { $set: { isDeleted: true } });
-  return { missing: !file, bytes: file?.length || 0 };
+  return { missing, bytes: missing ? 0 : file.length || 0 };
 }
 
-async function assertPayloadOwner(id, expectedReportId) {
-  const file = await mongoose.connection.db.collection('uploads.files').findOne(
-    { _id: new mongoose.Types.ObjectId(id) }, { projection: { 'metadata.appReportId': 1 } },
-  );
-  if (file && String(file.metadata?.appReportId ?? '') !== String(expectedReportId ?? '')) {
-    throw new Error('הקובץ אינו שייך לדיווח');
-  }
+async function assertPayloadOwner(id, reportId) {
+  if (!(await payloadOwner(id, reportId)).releasable) throw new Error('הקובץ אינו שייך לדיווח');
 }
 
 function guardFor(doc, token) {
@@ -175,14 +187,28 @@ async function finalizePendingDelete(report, pending, outcome, now) {
   return result.modifiedCount > 0;
 }
 
+/** מוחק את הקובץ, או מיישר את תג הבעלות להפניה חיה. אין טרנזקציות בייצור (standalone), ולכן כל
+ * העברה מותנית בתג שנקרא ונבדקת מחדש: אפשר לסיים רק כשהתג אינו של דיווח שכבר ויתר על הקובץ.
+ * דיווח שינותק אחרי הבדיקה יטפל בתג בעצמו, מתוך התור שלו. */
+async function settlePayloadFile(report, pending, deps) {
+  for (let attempt = 0; attempt < OWNER_ATTEMPTS; attempt += 1) {
+    // הגנה נוספת לנתונים מיובאים/פגומים שנוספה בהם הפניה לאחר הניתוק.
+    const sharing = await sharedReference(report, pending.gridfsId);
+    const { tag, releasable } = await payloadOwner(pending.gridfsId, pending.ownerReportId);
+    if (!sharing.shared) {
+      return (deps.deletePayloadFile || deleteReportPayloadFile)(
+        pending.gridfsId, releasable && tag ? tag : pending.ownerReportId);
+    }
+    if (!sharing.nextOwnerReportId || !tag || !releasable) return { shared: true, bytes: 0, missing: false };
+    await transferPayloadOwner(pending.gridfsId, tag, sharing.nextOwnerReportId);
+  }
+  throw new Error('בעלות הקובץ השתנתה במקביל');
+}
+
 async function drainPendingDelete(report, pending, deps, now) {
   const claimed = await claimPendingDelete(report, pending, now);
   if (!claimed) return null;
-  // הגנה נוספת לנתונים מיובאים/פגומים שנוספה בהם הפניה לאחר הניתוק.
-  const sharing = await sharedReference(report, claimed.gridfsId);
-  const outcome = sharing.shared ? { shared: true, bytes: 0, missing: false }
-    : await (deps.deletePayloadFile || deleteReportPayloadFile)(claimed.gridfsId, claimed.ownerReportId);
-  if (sharing.shared) await transferPayloadOwner(claimed.gridfsId, claimed.ownerReportId, sharing.nextOwnerReportId);
+  const outcome = await settlePayloadFile(report, claimed, deps);
   const finalized = await finalizePendingDelete(report, { ...claimed, token: claimed.token }, outcome, now);
   return finalized ? outcome : null;
 }

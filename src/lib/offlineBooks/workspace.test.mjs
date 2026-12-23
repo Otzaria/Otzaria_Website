@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildWorkspace, editorHref, localPageState, mergeWorkspace, pagesToPrepare, summarizeWorkspace } from './workspace.js'
+import { buildWorkspace, describeSyncResult, editorHref, localPageState, mergeWorkspace, pagesToPrepare, summarizeWorkspace } from './workspace.js'
 
 const user = 'u1'
 const publicBook = { _id: 'b1', name: 'בית יוסף', slug: 'beit-yosef', totalPages: 10 }
@@ -78,4 +78,19 @@ test('summarizeWorkspace and pagesToPrepare', () => {
 
 test('editorHref encodes Hebrew book paths like the service worker expects', () => {
   assert.equal(editorHref('בית יוסף', 3), '/library/books/%D7%91%D7%99%D7%AA%20%D7%99%D7%95%D7%A1%D7%A3/3')
+})
+
+test('describeSyncResult: הודעות לפי תוצאת הסנכרון', () => {
+  assert.match(describeSyncResult({ pending: 0, sent: 0, problems: 0 }).text, /הכול כבר מסונכרן/)
+  assert.equal(describeSyncResult({ pending: 3, sent: 3, problems: 0 }).text, 'הסנכרון הושלם: נשלחו 3 עמודים.')
+  assert.equal(describeSyncResult({ pending: 1, sent: 1, problems: 0 }).text, 'הסנכרון הושלם: נשלח עמוד אחד.')
+  const partial = describeSyncResult({ pending: 3, sent: 1, problems: 2 })
+  assert.equal(partial.tone, 'warning')
+  assert.equal(partial.text, 'נשלח עמוד אחד. 2 עמודים דורשים טיפול (הפרטים מופיעים ליד כל עמוד).')
+  // נעצר באמצע (שרת/רשת): גם העמודים שלא הגיע אליהם נספרים כלא נשלחו
+  assert.equal(describeSyncResult({ pending: 5, sent: 1, problems: 1 }).text,
+    'נשלח עמוד אחד. עמוד אחד דורש טיפול (הפרטים מופיעים ליד העמוד). 3 עמודים לא נשלחו: השינויים שמורים במכשיר, נסו שוב בעוד רגע.')
+  assert.equal(describeSyncResult({ pending: 1, sent: 0, problems: 0 }).text, 'עמוד אחד לא נשלח: השינויים שמורים במכשיר, נסו שוב בעוד רגע.')
+  assert.match(describeSyncResult({ pending: 2, sent: 0, problems: 0 }).text, /^2 עמודים לא נשלחו/)
+  assert.match(describeSyncResult({ skipped: true }).text, /אין חיבור/)
 })

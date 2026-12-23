@@ -28,7 +28,8 @@ function alignmentFailureText({ reason, coveredWords, totalWords, trainingLines 
 export default function ModelTrainingPanel({ book = null, canRunBookOcr = false }) {
   const [books, setBooks] = useState([]), [bookId, setBookId] = useState(book?.id || '')
   const [pageNumbers, setPageNumbers] = useState('1,2,3,4,5')
-  const [script, setScript] = useState('square'), [epochs, setEpochs] = useState(4)
+  // אין ברירת מחדל לכתב בכוונה: בחירה שגויה מאמנת את מודל הספר על כתב אחר, ולכן המנהל חייב לבחור בעצמו
+  const [script, setScript] = useState(''), [epochs, setEpochs] = useState(4)
   const [approved, setApproved] = useState(false), [jobs, setJobs] = useState([])
   const [enabled, setEnabled] = useState(false), [busy, setBusy] = useState(false)
   const [error, setError] = useState(''), [note, setNote] = useState('')
@@ -76,6 +77,7 @@ export default function ModelTrainingPanel({ book = null, canRunBookOcr = false 
     setBusy(false)
   }
   const send = async () => {
+    if (!script) { setError('בחרו את סוג הכתב שבעמודים'); return }
     const pages = pageNumbers.split(/[,\s]+/).filter(Boolean).map(Number)
     if (pages.length !== 5 || new Set(pages).size !== 5 || pages.some(n => !Number.isSafeInteger(n) || n < 1)) { setError('בחרו בדיוק חמישה מספרי עמודים שונים'); return }
     const params = { bookId, script, epochs: Number(epochs), pageNumbers: pages.sort((a,b) => a-b), approved }
@@ -91,11 +93,11 @@ export default function ModelTrainingPanel({ book = null, canRunBookOcr = false 
     <p className="text-body-sm text-on-surface-variant">בחרו חמישה עמודים שכבר סומנו כהושלמו בעורך הספר. התמונות והטקסט המתוקן שלהם יישלחו לאימון. אין צורך לתייג או לתמלל שוב שורות בנפרד.</p>
     {!book && <label className={FIELD_LABEL}>ספר<select value={bookId} onChange={e => setBookId(e.target.value)} disabled={busy} className="border rounded p-2"><option value="">בחרו ספר</option>{books.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
     <label className={FIELD_LABEL}>חמישה מספרי עמודים<input value={pageNumbers} onChange={e => setPageNumbers(e.target.value)} disabled={busy} dir="ltr" className="border rounded p-2" /></label>
-    <div className="flex gap-3"><label className={FIELD_LABEL}>כתב<select value={script} onChange={e => setScript(e.target.value)} disabled={busy} className="border rounded p-2"><option value="square">מרובע</option><option value="rashi">רש״י</option></select></label>
+    <div className="flex gap-3"><label className={FIELD_LABEL}>כתב<select value={script} onChange={e => setScript(e.target.value)} disabled={busy} className="border rounded p-2"><option value="" disabled>בחרו סוג כתב</option><option value="square">מרובע</option><option value="rashi">רש״י</option></select></label>
     <label className={FIELD_LABEL}>סבבי אימון<input type="number" min="1" max="20" value={epochs} onChange={e => setEpochs(e.target.value)} disabled={busy} className="border rounded p-2 w-24" /></label></div>
     <p className="text-body-sm">שלושה עמודים ישמשו ללמידה ושניים לבדיקות נפרדות, כדי לוודא שיפור גם בעמוד שהמודל לא למד. המודל החדש יופעל לספר הזה בלבד. בזמן האימון עבודות ה־OCR במחשב המקומי ממתינות, כולל ספרים אישיים.</p>
     <label className="flex gap-2 items-start text-body-sm"><input type="checkbox" className={CHECKBOX} checked={approved} onChange={e => setApproved(e.target.checked)} disabled={busy} />בדקתי שהטקסט בחמשת העמודים תואם לסריקות, ואני מאשר/ת אימון והמתנה של עבודות הזיהוי</label>
-    <Button onClick={send} disabled={!enabled || busy || !bookId || !approved || jobs.some(j => j.active)}>{busy ? 'שומר…' : 'שלח את חמשת העמודים והטקסט לאימון'}</Button>
+    <Button onClick={send} disabled={!enabled || busy || !bookId || !script || !approved ||jobs.some(j => j.active)}>{busy ? 'שומר…' : 'שלח את חמשת העמודים והטקסט לאימון'}</Button>
     {jobs.length > 0 && !jobs.some(j => j.active) && <Button variant="text" onClick={() => { request.current = null; try { sessionStorage.removeItem('model-training-request') } catch { /* unavailable */ } setNote('אפשר לשלוח בקשת אימון חדשה') }}>הכן בקשת אימון חדשה</Button>}
     {!enabled && <p role="status" className="text-body-sm">האימון האוטומטי ממתין להתקנת מסלול האימון במחשב המקומי.</p>}
     {error && <p role="alert">{error}</p>}{note && <p role="status">{note}</p>}

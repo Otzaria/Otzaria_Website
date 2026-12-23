@@ -25,8 +25,10 @@ const withLine = (i, text) => LINES.map((l, k) => (k === i ? text : l));
 const line0 = (content) => content.split('\r\n')[2];
 const events = async (id, type) => CorrectionEvent.find({ report: id, type }).lean();
 const branchWrites = (gh, branch) => gh.calls.filter((c) => c.method === 'PATCH' && c.path.endsWith(`/git/refs/heads/${branch}`));
-// מגבלת חישוב זעירה לשלב האיתור: כלל הקליטה v9 נשאר "לא ודאי" (unlocated_crowded_work) — כמו בקבצים הגדולים בייצור
+// מגבלת חישוב זעירה לשלב האיתור: המאתר לבדו נשאר "לא ודאי" (unlocated_crowded_work) — כמו בקבצים הגדולים בייצור
 const CROWDED = { maxWork: 1 };
+// ומנהל הספרייה איחד את הפסקה עם אחרת: גם לפי דמיון (edited-line.js) אי אפשר לזהות אותה
+const MERGED = `ועוד אמרו שם חכמי הדור ההוא כי כל המעשים הללו נרשמו בספר אחד גדול ${XY}`;
 
 /** שני דיווחים על אותה פסקה, כל אחד עם PR משלו על אותו בסיס; הראשון מוזג. */
 async function twoOnOneLine(t, { first = X, second = Y } = {}) {
@@ -78,7 +80,7 @@ test('PR מתנגש אחרי מיזוג של PR אחר על אותה פסקה �
   assert.equal(line0(s.gh.readFile('main', PATH)), XY);
 });
 
-test('אחרי הבנייה: שינוי סמוך ו-GitHub "מתנגש" → נבנה שוב מהעריכה המאושרת; תיקון שני באותה פסקה קצרה (דמיון < 0.9) → ממתינים', async (t) => {
+test('אחרי הבנייה: שינוי סמוך ו-GitHub "מתנגש" → נבנה שוב מהעריכה המאושרת; ותיקון שני באותה פסקה קצרה (דמיון < 0.9) → נבנה לפי הפסקה עצמה', async (t) => {
   const ctx = await twoOnOneLine(t);
   if (!ctx) return;
   const { s, y } = ctx;
@@ -92,18 +94,27 @@ test('אחרי הבנייה: שינוי סמוך ו-GitHub "מתנגש" → נב
   assert.equal(r.publish.rebuilt.rule, 'rebased');
   assert.equal(s.gh.readFile(r.publish.branch, PATH), fileOf(withLine(1, `${LINES[1]} נוסף`).map((l, i) => (i === 0 ? XY : l))));
   s.gh.mergeable.delete(r.publish.prNumber);
-  // תיקון נוסף של מנהל הספרייה באותה פסקה: בפסקה של 11 מילים הדמיון יורד מתחת לסף — לא נכתב
-  const head = s.gh.refs.get(r.publish.branch);
+  // תיקון נוסף של מנהל הספרייה באותה פסקה: בפסקה של 11 מילים הדמיון יורד מתחת ל-0.9, אבל אין בקובץ שורה דומה אחרת
   s.gh.pushExternal('main', { [PATH]: fileOf(withLine(1, `${LINES[1]} נוסף`).map((l, i) => (i === 0 ? X.replace('נברא', 'נבראו') : l))) }, 'תיקון נוסף');
   await s.work(at(180));
   r = await s.load(y);
-  assert.equal(r.publish.rebuilt.count, 2);
-  assert.equal(r.publish.conflictReason, 'pr_conflict_unhealable');
-  assert.equal(s.gh.refs.get(r.publish.branch), head);
+  assert.equal(r.publish.rebuilt.count, 3);
+  assert.equal(r.publish.rebuilt.rule, 'edited');
+  assert.equal(r.publish.conflictReason, null);
+  assert.equal(line0(s.gh.readFile(r.publish.branch, PATH)), XY.replace('נברא', 'נבראו'), 'כל שלושת התיקונים');
 });
 
-test('תיקון אחר בתוך ההקשר של העריכה → אין בנייה; ממתינים (pr_conflict_unhealable), ובתום ההמתנה לידני עם האישור שנפסל', async (t) => {
+test('תיקון אחר במילה הסמוכה לעריכה → נבנה מחדש, ושני התיקונים נשמרים', async (t) => {
   const ctx = await twoOnOneLine(t, { first: P.replace('ובאמת', 'באמת'), second: P.replace('בחסד', 'בחסדו') });
+  if (!ctx) return;
+  await ctx.s.work(at(60));
+  const r = await ctx.s.load(ctx.y);
+  assert.deepEqual([r.publish.status, r.publish.conflictReason, r.publish.rebuilt.rule], ['pr_opened', null, 'edited']);
+  assert.equal(line0(ctx.s.gh.readFile(r.publish.branch, PATH)), P.replace('בחסד ובאמת', 'בחסדו באמת'));
+});
+
+test('נוסח שלישי במקום העריכה עצמו → אין בנייה; ממתינים (pr_conflict_unhealable), ובתום ההמתנה לידני עם האישור שנפסל', async (t) => {
+  const ctx = await twoOnOneLine(t, { first: P.replace('בחסד', 'בחסדי'), second: P.replace('בחסד', 'בחסדו') });
   if (!ctx) return;
   const { s, y, ry } = ctx;
   await s.work(at(60));
@@ -207,7 +218,7 @@ test('המתנה מכוונת (publish.hold), ראש PR שמנהל הספריי�
 const crowdedWork = (s, now) => runWorkerBatch({ config: s.config, workerId: 'w', deps: { githubFetch: s.gh.fetch, random: () => 0, locateLimits: CROWDED }, now });
 
 /** דיווח עם PR; מנהל הספרייה מחיל אותו בקומיט מרוכז (עם תיקון נוסף) וסוגר את ה-PR עם הערה. */
-async function appliedByMaintainer(t, { note = (sha) => `התיקון נבדק ונקלט בקומיט ${sha.slice(0, 9)} ונדחף ל-main. תודה!`, applied = XY, extra = [] } = {}) {
+async function appliedByMaintainer(t, { note = (sha) => `התיקון נבדק ונקלט בקומיט ${sha.slice(0, 9)} ונדחף ל-main. תודה!`, applied = MERGED, extra = [] } = {}) {
   if (db.skip) return t.skip(db.skip);
   const s = await createClosedPrScenario();
   const y = await s.ingest('ry', 0, { proposed: Y });
@@ -262,7 +273,7 @@ test('migration --commit-evidence --only-close: דיווח בתור הידני �
   const z = await s.ingest('rz', 3, {});
   await s.approve(z, { user: s.users.b });
   await new Promise((r) => setTimeout(r, 5));
-  s.gh.pushExternal('main', { [PATH]: fileOf(withLine(0, XY)) }, 'תיקוני הבוט: PR מרוכז');
+  s.gh.pushExternal('main', { [PATH]: fileOf(withLine(0, MERGED)) }, 'תיקוני הבוט: PR מרוכז');
   const sha = s.gh.headSha('main');
   // מעקב ה-PR הישן העביר את שניהם לידני ("המקור השתנה אחרי סגירת ה-PR"), עם הערת הסגירה — כמו בייצור
   await s.closeByMaintainer(y, { note: `התיקון נבדק ונקלט בקומיט ${sha.slice(0, 9)} ונדחף ל-main. תודה!` });

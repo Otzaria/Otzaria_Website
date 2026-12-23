@@ -43,8 +43,9 @@ jobs:
           node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/githubLink.test.mjs
       - name: נתיבי הקישור והניתוק, ואזור לוח הבקרה
         run: |
-          node node_modules/vitest/vitest.mjs run --reporter=json --outputFile=build/github-link-qa/vitest.json \
+          node node_modules/vitest/vitest.mjs run --no-file-parallelism --reporter=default --reporter=json --outputFile=build/github-link-qa/vitest.json \
             src/app/api/user/github/route.test.js \
+            src/app/api/user/github/security.test.js \
             src/lib/githubLinkService.test.js \
             src/components/dashboard/GithubLinkSection.test.jsx
       - name: אימות שכל בדיקות Vitest בוצעו ללא דילוגים
@@ -54,9 +55,9 @@ jobs:
           import { readFileSync } from 'node:fs';
           import { resolve } from 'node:path';
           const report = JSON.parse(readFileSync('build/github-link-qa/vitest.json', 'utf8'));
-          const expected = ['src/app/api/user/github/route.test.js', 'src/lib/githubLinkService.test.js', 'src/components/dashboard/GithubLinkSection.test.jsx'];
+          const expected = ['src/app/api/user/github/route.test.js', 'src/app/api/user/github/security.test.js', 'src/lib/githubLinkService.test.js', 'src/components/dashboard/GithubLinkSection.test.jsx'];
           assert.equal(report.success, true);
-          assert.ok(report.numTotalTests >= 21, 'Missing focused tests');
+          assert.ok(report.numTotalTests >= 28, 'Missing focused tests');
           assert.equal(report.numPassedTests, report.numTotalTests, 'Some tests did not pass');
           for (const key of ['numFailedTests', 'numPendingTests', 'numTodoTests']) assert.equal(report[key], 0, key);
           assert.equal(report.testResults.length, expected.length, 'Missing focused test files');

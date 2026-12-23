@@ -28,27 +28,30 @@ import { extractLineContext } from './unified-diff.js';
 import { isExactlyApplied } from './already-applied.js';
 import { locateLimits } from './locate-edit.js';
 import { computeNewLine } from './payload.js';
-import { newId, logEvent, currentRevisionOf, resubmitToServiceUpdate, alreadyAppliedUpdate, ALREADY_APPLIED_MESSAGE } from './store.js';
+import { newId, logEvent, currentRevisionOf, resubmitToServiceUpdate, alreadyAppliedUpdate, alreadyAppliedMessage } from './store.js';
 import { backlogFilter, proposalStatus, applyRefusal, restClosed, EXIT } from './resubmit-backlog.js';
 import { cancelActiveJobs } from './worker.js';
 import { loadCorrectionsConfig } from './runtime.js';
 
 export const RELOCATE_SCRIPT = 'relocate-corrections-backlog';
 export const RELOCATE_ACTOR = Object.freeze({ kind: 'system' });
-export const RELOCATE_REASONS = Object.freeze(['source_changed', 'source_not_found', 'already_fixed_unverified', 'source_changed_after_approval']);
+export const RELOCATE_REASONS = Object.freeze(['source_changed', 'source_not_found', 'already_fixed_unverified', 'source_changed_after_approval', 'service_conflict']);
 /**
  * --include-pr-closed: גם דיווחים שה-PR שלהם נסגר והשורה השתנתה מאז (source_changed_after_pr_close), שהפרסום שלהם מסומן
  * failed ולכן אינם בתור הרגיל של הסקריפט. לא pr_closed_not_absorbed (מנהל הספרייה סגר את ה-PR — הכרעה של אדם), ולא
  * דיווח בהמתנה מכוונת (publish.hold).
  */
 export const PR_CLOSED_REASONS = Object.freeze(['source_changed_after_pr_close']);
-const prClosedFilter = () => ({ ...backlogFilter({ reasons: PR_CLOSED_REASONS }), 'publish.status': 'failed', 'publish.hold': null });
+// האישור שממנו נפתח ה-PR (של השירות או של מתנדב) נשאר רשום בדיווח כזה, ולכן אינו תנאי; ר' ההגבלה על שליחה ב-relocateBacklog
+const prClosedFilter = () => {
+  const { 'approval.authority': _authority, ...rest } = backlogFilter({ reasons: PR_CLOSED_REASONS });
+  return { ...rest, 'publish.status': 'failed', 'publish.hold': null };
+};
 /** מגבלות ההרצה: אלה שבהן נמדדה ההדמיה מ-15.12.2026 (maxCells — גם תקרת המיזוג, 4 בתים לתא). */
 export const RELOCATE_LIMITS = Object.freeze({ maxWork: 400_000_000, maxPostings: 5_000_000, maxCells: 30_000_000, maxScan: 400_000_000 });
 /** קובץ גדול מזה אינו נטען (האינדקס שלו שוקל פי כמה ממנו) — הדיווח נשאר כמו שהוא. */
 export const MAX_FILE_BYTES = 25_000_000;
 const CACHE_BYTES = 48 * 1024 * 1024;
-const TAG_VARIANT_MESSAGE = 'התיקון שהוצע כבר נמצא בשורה שבמקור';
 const FIELDS = '_id reportId workflowGeneration currentRevision proposals state status closedAt resolvedAt closeReason assignedTo manual verification approval publish '
   + 'sourceFolder sourceHint filePath location bookTitle reportKind createdAt';
 
@@ -141,8 +144,8 @@ const snapshot = (r) => ({
   top: pick(r, ['state', 'status', 'closedAt', 'resolvedAt', 'closeReason']),
   manual: pick(r.manual, ['status', 'handoffReason', 'queuedAt']),
   verification: pick(r.verification, VERIFICATION_FIELDS),
-  approval: pick(r.approval, ['changeId']),
-  publish: pick(r.publish, ['status']),
+  approval: { authority: r.approval?.authority ?? 'none', scope: r.approval?.scope ?? 'none', changeId: r.approval?.changeId ?? null },
+  publish: pick(r.publish, ['status', 'conflictReason']),
 });
 
 /**
@@ -194,7 +197,9 @@ export async function relocateBacklog({ config, apply = false, reasons = RELOCAT
     const ms = Math.round(performance.now() - started);
     result.maxReportMs = Math.max(result.maxReportMs, ms);
     result.mainSha = source.commitSha ?? result.mainSha;
-    const action = relocateAction(source, rev);
+    // שליחה לשירות מבטלת את האישור הקיים: אישור של מתנדב אינו נזרק בהרצה אוטומטית — רק נסגר כשהתיקון כבר בספרייה
+    const wanted = relocateAction(source, rev);
+    const action = wanted === 'send' && r.approval?.authority === 'volunteer' ? 'left' : wanted;
     result.actions[action] += 1;
     if (source.relocateRule && action !== 'left') count(result.byRule, source.relocateRule);
     if (action === 'left') count(result.leftBy, `${source.status}${source.located ? `:${source.located.reason}` : ''}`);
@@ -237,7 +242,7 @@ async function write({ r, rev, source, action, filter, config, now, runId, limit
   const decisionId = action === 'close' ? newId('dec') : null;
   const next = r.workflowGeneration + 1;
   const base = action === 'close'
-    ? alreadyAppliedUpdate({ revision: rev.revision, generation: r.workflowGeneration, now, decisionId, message: source.matchBasis === 'tags' ? TAG_VARIANT_MESSAGE : ALREADY_APPLIED_MESSAGE })
+    ? alreadyAppliedUpdate({ revision: rev.revision, generation: r.workflowGeneration, now, decisionId, message: alreadyAppliedMessage(source) })
     : resubmitToServiceUpdate(config);
   const resolvedSource = { ...source, generation: next, resolvedAt: now, ...(action === 'send' ? { prelocated: true } : {}) };
   const updated = await ErrorReport.findOneAndUpdate(

@@ -96,9 +96,11 @@ test('planRebuild: במקום / פסקה שנערכה (REBASE_RULE) / כבר ת�
   assert.deepEqual(planRebuild(fileOf(withLine(1, X)), L, C), { kind: 'write', lineIndex: 1, current: X, newLine: XY, rule: 'rebased' });
   assert.equal(planRebuild(fileOf(withLine(1, XY)), L, C).kind, 'fixed');
   assert.equal(planRebuild(fileOf(withLine(1, Y)), L, C).kind, 'fixed');
-  // תיקון אחר בתוך ההקשר של העריכה → לא ניתן להחיל בוודאות
+  // תיקון אחר במילה הסמוכה לעריכה: הפסקה מזוהה לפי כל הטקסט שלה, והעריכה מוחלת במקומה
   const c2 = { originalLine: P, newLine: P.replace('בחסד', 'בחסדו'), lineIndex: 1 };
-  assert.equal(planRebuild(fileOf(withLine(1, NEAR)), L, c2).kind, 'none');
+  assert.deepEqual(planRebuild(fileOf(withLine(1, NEAR)), L, c2), { kind: 'write', lineIndex: 1, current: NEAR, newLine: NEAR.replace('בחסד', 'בחסדו'), rule: 'edited' });
+  // נוסח שלישי במקום העריכה עצמו → לא ניתן להחיל
+  assert.equal(planRebuild(fileOf(withLine(1, P.replace('בחסד', 'בחסדי'))), L, c2).kind, 'none');
   // הפסקה נמחקה
   assert.equal(planRebuild(fileOf(L.filter((_, i) => i !== 1)), L, C).kind, 'none');
   // שבירת שורה בהצעה

@@ -24,10 +24,8 @@
  */
 
 import { createHash } from 'node:crypto'
-import { readFile, writeFile, readdir, unlink, mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
+import subsetFont from 'subset-font'
+import { readFile, writeFile, readdir, unlink } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -60,21 +58,15 @@ const MODERN_UA =
 /** subset תקין שוקל עשרות KB; מעל זה — Google החזיר את הגופן המלא (ראו build). */
 const MAX_SUBSET_BYTES = 150 * 1024
 
-// ה-API עשוי להחזיר את כל ציר 100–700 למרות הבקשה לטווח צר. מצמצמים מקומית
-// באמצעות fonttools[woff] (נדרש רק ב-build:icons), ושומרים גם על משקל 300 של כלי העורך.
+// ה-API עשוי להחזיר את כל ציר 100–700 למרות הבקשה לטווח צר. מצמצמים מקומית ב-Node
+// (HarfBuzz ב-WASM דרך subset-font, devDependency), ושומרים גם על משקל 300 של כלי העורך.
+// ה-text הוא אלפבית השמות של הליגטורות (a-z, 0-9, _): סגור-הליגטורות של ה-subset משאיר את כל האייקונים.
+const LIGATURE_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789_'
 async function subsetWeights(woff2) {
-  const dir = await mkdtemp(path.join(tmpdir(), 'otzaria-icon-font-'))
-  try {
-    const source = path.join(dir, 'source.woff2')
-    const target = path.join(dir, 'subset.woff2')
-    await writeFile(source, woff2)
-    await promisify(execFile)('python3', [
-      path.join(ROOT, 'scripts', 'subset-icon-weight.py'), source, target, String(WGHT_MIN), String(WGHT_MAX)
-    ], { timeout: 30_000 })
-    return await readFile(target)
-  } finally {
-    await rm(dir, { recursive: true, force: true })
-  }
+  return await subsetFont(woff2, LIGATURE_ALPHABET, {
+    targetFormat: 'woff2',
+    variationAxes: { wght: { min: WGHT_MIN, max: WGHT_MAX } }
+  })
 }
 
 // אייקונים מוצגים רק מקוד JS/TS (אין שימוש ב-CSS content/Markdown). קובצי טסט אינם מרונדרים.

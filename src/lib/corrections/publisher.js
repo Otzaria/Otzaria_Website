@@ -70,6 +70,24 @@ function buildPrBody({ report, change, attemptId, authority }) {
 }
 
 /**
+ * השינוי בקובץ נעשה במקום אחר, והשורה שאושרה עומדת כמו שהיא: היא המופע היחיד שלה בבסיס וגם עכשיו, ההצעה לא נוספה לקובץ
+ * בינתיים, ולפחות אחת השורות הסמוכות זהה. נבדק לפני המאתר: בקובץ גדול הוא מיצה את מגבלת החישוב ופסל אישור של שורה שאיש לא
+ * נגע בה (12 מתוך 32 התנגשויות הפרסום ב-28.11–22.12.2026). @returns {number|null}
+ */
+function untouchedLine(lines, baseLines, change) {
+  const once = (list, text) => {
+    const at = list.indexOf(text);
+    return at !== -1 && list.indexOf(text, at + 1) === -1 ? at : -1;
+  };
+  const li = change.lineIndex;
+  const at = once(lines, change.originalLine);
+  if (at === -1 || once(baseLines, change.originalLine) !== li || !change.originalLine.trim()) return null;
+  if (lines.includes(change.newLine) && !baseLines.includes(change.newLine)) return null;
+  const neighbor = (d) => typeof baseLines[li + d] === 'string' && baseLines[li + d].trim() !== '' && baseLines[li + d] === lines[at + d];
+  return neighbor(-1) || neighbor(1) ? at : null;
+}
+
+/**
  * הקובץ השתנה מאז הבסיס: איפה לכתוב, לפי האיתור (locate-edit.js) מול הבסיס — לעולם לא לפי האינדקס לבדו (באינדקס
  * הישן עלולה לעמוד שורה זהה מפסקה אחרת, או ההצעה עצמה בפסקה אחרת, כשהפסקה המדווחת זזה ועדיין שגויה).
  * - already_fixed: רק כשהאיתור קובע fixed, והפסקה שאותרה היא שורה אחת שבה גם השינוי הגולמי שאושר כולו: השורה
@@ -91,6 +109,8 @@ export function resolveRebased(content, baseLines, change) {
   if (!baseLines || baseLines[li] !== change.originalLine) {
     return { status: 'conflict', reason: reasonAtIndex(), details: { locate: 'base_mismatch', currentLine: lines[li] ?? null } };
   }
+  const same = untouchedLine(lines, baseLines, change);
+  if (same !== null) return { status: 'target', line: same };
   const t = locateTarget({
     original: change.originalLine,
     proposed: change.newLine,

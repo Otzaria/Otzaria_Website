@@ -10,6 +10,7 @@ import { lineIndex as indexLines, locateEdit, locateLimits, canon, rawCanon, can
 import { rawPartHeld, editState, lineEdit } from './absorption.js';
 import { rebaseLineChange } from './rebase-change.js';
 import { isDistinctiveLine } from './already-applied.js';
+import { mapEdit, findEditedLine, isTrustedCopy, tokenDice } from './edited-line.js';
 import { hasNoteBodies, splitNoteBodies } from './inline-notes.js';
 
 const LIB_PREFIX = 'אוצריא/';
@@ -333,20 +334,7 @@ function matchLooseIn(texts, orig, target, notes = null, limits = null) {
  */
 export const REBASE_RULE = Object.freeze({ minSim: 0.9, margin: 0.25, maxDistance: 200 });
 
-export function tokenDice(a, b) {
-  if (!a.length && !b.length) return 1;
-  const m = new Map();
-  for (const t of a) m.set(t, (m.get(t) || 0) + 1);
-  let c = 0;
-  for (const t of b) {
-    const n = m.get(t);
-    if (n) {
-      c += 1;
-      m.set(t, n - 1);
-    }
-  }
-  return (2 * c) / (a.length + b.length);
-}
+export { tokenDice };
 
 /**
  * הפסקה המדווחת נמצאת בקובץ, אבל מילים אחרות בה תוקנו מאז שהמדווח קרא אותה (בדרך כלל דיווח אחר על אותה שורה שכבר פורסם):
@@ -396,6 +384,40 @@ export function matchRebasedLines(texts, orig, target, lineIndex = null, limits 
     originalLine: orig, newLine: target, candidates: [], match: 'unique_normalized', matchBasis: 'rebased',
     status: 'relocated', lineIndex: at, currentLine: cur, rebasedNewLine: merged.line,
   };
+}
+
+// גוף הערה שהמדווח לא ראה (המסד מוציא אותו מהשורה) והסמן שלו נשארים בדיוק כמו שהם
+function keepsNotes(orig, cur, next) {
+  if (!hasNoteBodies(cur) || hasNoteBodies(orig)) return true;
+  const [was, is] = [splitNoteBodies(cur), splitNoteBodies(next)];
+  return Boolean(was && is) && sameJson(was.bodies, is.bodies) && sameJson(was.markers, is.markers);
+}
+const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * השורה נערכה מאז הדיווח, וגם מילה סמוכה לטעות השתנתה — ולכן matchRebasedLines (הטעות עם 12 תווים מכל צד) לא מצא אותה. השורה
+ * מזוהה לפי כל הטקסט שלה (findEditedLine), וכל שינוי של המדווח נבדק במקומו (edited-line.js):
+ * - אף שינוי אינו בסתירה, ויש מה להחיל → relocated ('rebased', PR בלבד; 'tags' כשרק התגיות שונות). שינויים שכבר הוחלו מדולגים.
+ * - כל השינויים כבר במקומם → already_applied ('edited'): הטעות תוקנה, ובשורה יש גם תיקונים אחרים (isExactlyApplied סוגר).
+ * - סתירה כלשהי → null (ידני): באותו מקום נוסח שלישי.
+ * @param {string[]} [locateTexts] השורות לזיהוי בלבד (בלי גופי הערות); השינוי עצמו תמיד על texts
+ */
+export function matchEditedLines(texts, orig, target, lineIndex = null, locateTexts = texts) {
+  if (typeof target !== 'string' || target === orig || /[\r\n]/.test(target) || !isDistinctiveLine(orig) || texts.includes(orig)) return null;
+  const found = findEditedLine(locateTexts, orig, lineIndex);
+  if (!found) return null;
+  const cur = texts[found.at];
+  const m = /[\r\n]/.test(cur) ? null : mapEdit(orig, target, cur);
+  if (!m || m.conflicts || !(m.applied + m.pending)) return null;
+  const base = { originalLine: orig, newLine: target, candidates: [], lineIndex: found.at, currentLine: cur };
+  if (!m.pending) {
+    if (!isDistinctiveLine(cur) || (canon(cur) === canon(target) && !isTrustedCopy(cur))) return null;
+    return { ...base, status: 'already_applied', match: 'none', matchBasis: 'edited', editApplied: true, occurrences: { original: 0, proposed: countLines(texts, target) }, located: null };
+  }
+  // בדיקה עצמית: אחרי ההחלה כל השינויים של המדווח במקומם
+  const after = mapEdit(orig, target, m.line);
+  if (m.line === cur || !after || after.conflicts || after.pending || !keepsNotes(orig, cur, m.line)) return null;
+  return { ...base, status: 'relocated', match: 'unique_normalized', matchBasis: canon(cur) === canon(orig) ? 'tags' : 'rebased', rebasedNewLine: m.line };
 }
 
 // ---- פסקה שאוחדה עם שכנתה או פוצלה (ייבוא מחדש): רק בסקריפט האיתור (relocate-backlog.js), לא באתר ----
@@ -570,6 +592,13 @@ export async function resolveSource({ report, revision, gitSource, source, overr
     if ((m.status === 'source_changed' || m.status === 'selection_not_found') && !projection && pathMatch !== 'name_fallback') {
       m = matchRebasedLines(texts, sourceText, targetText, lineIndex, limits) ?? m;
     }
+    if (m.status === 'source_changed' || m.status === 'selection_not_found') {
+      m = matchEditedLines(texts, sourceText, targetText, lineIndex, projection?.texts) ?? m;
+    }
+  } else if (!override && m.status === 'already_applied' && m.located?.status === LOCATE.UNCERTAIN && m.located.rawHeld === false) {
+    // השורה המוצעת עצמה במקום המדווח, והמאתר לא הכריע (מגבלת חישוב, או הזזת תגיות): אותה הכרעה, לפי זיהוי השורה
+    const edited = matchEditedLines(texts, m.originalLine, m.newLine, lineIndex, projection?.texts);
+    if (edited?.status === 'already_applied' && edited.lineIndex === m.lineIndex) m = edited;
   }
   return {
     ...withHead,

@@ -50,6 +50,8 @@ const MESSAGES = {
   repo_mismatch: 'אפשר לקשר את הדיווח רק ל-issue במאגר של המוצר שלו.',
   project_meta: 'לא נמצאו השדות של לוח העבודה ב-GitHub.',
 }
+/** Upstream error text goes to the server log and the audit collection: strip anything that looks like a GitHub credential. */
+const redactSecrets = (text) => String(text || '').replace(/(?:Bearer|token)\s+\S+|\b(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+/gi, '[redacted]')
 const fail = (status, error, extra = {}) => ({ status, body: { ok: false, error, message: MESSAGES[error] || error, ...extra } })
 
 /** Idempotency is scoped to this server process. Pending entries cannot expire or be evicted. */
@@ -133,7 +135,7 @@ export async function handleDevhubAction({ request, body }, deps) {
   // יומן: ללא טוקנים/סודות; idempotencyKey הוא מזהה אקראי של הלקוח (לא סוד); ערכים — רק current/desired של השדה
   // שהפעולה משנה (תווית/תחום/סטטוס/עדיפות/שיוך) ומקוצצים.
   const audit = {
-    action: body?.action ?? null, actorUserId: String(session.user.id), actorKind: 'human-via-site', actorLogin: null,
+    action: typeof body?.action === 'string' ? body.action.slice(0, 100) : null, actorUserId: String(session.user.id), actorKind: 'human-via-site', actorLogin: null,
     repo: typeof body?.repo === 'string' ? body.repo.slice(0, 100) : null, number: Number.isSafeInteger(body?.number) ? body.number : null,
     reportId: typeof body?.reportId === 'string' ? body.reportId.slice(0, 100) : null,
     idempotencyKey: typeof body?.idempotencyKey === 'string' ? body.idempotencyKey.slice(0, 100) : null,
@@ -174,7 +176,7 @@ export async function handleDevhubAction({ request, body }, deps) {
   const githubFailure = (error, uncertain = false) => {
     const info = githubErrorInfo(error)
     const { title, description } = describeGithubError(info)
-    return finish({ status: info.kind === 'rate-limit' ? 429 : 502, body: { ok: false, error: `github_${info.kind}`, message: `${title}. ${description}${uncertain ? ' ייתכן שהפעולה בוצעה בחלקה. בדקו ב-GitHub לפני ניסיון חדש.' : ''}`, uncertain, resetAt: info.resetAt } }, { githubError: String(error?.message || '').slice(0, 200) })
+    return finish({ status: info.kind === 'rate-limit' ? 429 : 502, body: { ok: false, error: `github_${info.kind}`, message: `${title}. ${description}${uncertain ? ' ייתכן שהפעולה בוצעה בחלקה. בדקו ב-GitHub לפני ניסיון חדש.' : ''}`, uncertain, resetAt: info.resetAt } }, { githubError: redactSecrets(error?.message).slice(0, 200) })
   }
 
   const dryRun = isDryRunForced(env) || body.dryRun === true || !actionsWriteToken(env)

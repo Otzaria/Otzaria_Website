@@ -13,7 +13,7 @@ import ErrorReport from '../../models/ErrorReport.js';
 import CorrectionEvent from '../../models/CorrectionEvent.js';
 import { migrateClosedPullReports } from './migrate.js';
 import { EXIT, LOCATE_BUDGETS, migrationRunId, parseMigrationArgs, parsePathMap, runClosedPrMigrationCli } from './closed-pr-migration-cli.js';
-import { createAbsorptionChecker } from './closed-pr.js';
+import { ABSORPTION_RULE_VERSION, createAbsorptionChecker } from './closed-pr.js';
 import { locateLimits } from './locate-edit.js';
 import { manualQueueSet } from './store.js';
 import { startMongo } from './testing/mongo.js';
@@ -108,7 +108,7 @@ test('תקציב חישוב: עובר רק מהרצה ידנית ונרשם; ה-
   // הבודק של ה-worker (בלי deps.locateLimits): תוצאה שמורה מתקציב אחר אינה ממוחזרת; תוצאה רגילה — כן
   const checker = createAbsorptionChecker({ config: CONFIG, deps: { githubFetch: s.gh.fetch } });
   const mainSha = s.gh.headSha('main');
-  const prev = { v: 9, mainSha, blobSha: s.gh.fileSha('main', PATH), path: PATH, changeId: r.publish.changeId, outcome: 'changed', detail: 'line_changed', baseError: false };
+  const prev = { v: ABSORPTION_RULE_VERSION, mainSha, blobSha: s.gh.fileSha('main', PATH), path: PATH, changeId: r.publish.changeId, outcome: 'changed', detail: 'line_changed', baseError: false };
   const report = { ...r, publish: { ...r.publish, absorptionCheck: { ...prev, locateLimits: { ...LOCATE_BUDGETS.large } } } };
   const fresh = await checker.check(report);
   assert.equal(fresh.reused, undefined);

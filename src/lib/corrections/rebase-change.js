@@ -7,7 +7,7 @@
 
 const TOKEN_RE = /[\p{L}\p{N}\p{M}]+|\s+|[^\p{L}\p{N}\p{M}\s]/gu;
 // שתי מטריצות נבנות בכל מיזוג. תקרה שמרנית מונעת הקצאה/לולאה שעלולות להקפיא את לשונית המתנדב.
-// מעליה מחזירים את שורת GitHub ללא שינוי ומבקשים מיזוג ידני.
+// מעליה היישור נעשה לפי מספר ההבדלים (alignTokens), ורק שורות שונות מאוד חוזרות ללא שינוי למיזוג ידני.
 export const MAX_CELLS = 1_000_000;
 
 export function tokenize(s) {
@@ -44,6 +44,48 @@ export function matchPairs(a, b, maxCells = MAX_CELLS) {
   return pairs;
 }
 
+/** תקרת מספר ההבדלים ביישור החסכוני (alignTokens): הזמן והזיכרון גדלים בריבוע שלה, ולא באורך השורה. */
+const MAX_DIFFS = 1200;
+
+/**
+ * כמו matchPairs, גם לשורה ארוכה שהמטריצה שלה עוברת את התקרה: יישור לפי מספר ההבדלים (Myers) ולא לפי אורך השורה. פסקה של
+ * עשרים אלף תווים שתוקנו בה כמה מילים מיושרת במיידי. null רק כשהשורות שונות באמת (יותר מ-MAX_DIFFS הבדלים).
+ */
+export function alignTokens(a, b, maxCells = MAX_CELLS) {
+  const pairs = matchPairs(a, b, maxCells);
+  if (pairs) return pairs;
+  const [n, m] = [a.length, b.length];
+  const max = Math.min(n + m, MAX_DIFFS);
+  if (Math.abs(n - m) > max) return null;
+  const off = max + 1;
+  const v = new Int32Array(2 * max + 3);
+  const trace = [];
+  for (let d = 0; d <= max; d++) {
+    trace.push(v.slice(off - d - 1, off + d + 2));
+    for (let k = -d; k <= d; k += 2) {
+      let x = k === -d || (k !== d && v[off + k - 1] < v[off + k + 1]) ? v[off + k + 1] : v[off + k - 1] + 1;
+      while (x < n && x - k < m && a[x] === b[x - k]) x++;
+      v[off + k] = x;
+      if (x < n || x - k < m) continue;
+      // נמצא: חזרה לאחור על המסלול
+      const out = [];
+      let [i, j] = [n, m];
+      for (let e = d; e >= 0; e--) {
+        const t = trace[e]; // t[c + e + 1] — הערך של אלכסון c לפני צעד e
+        const c = i - j;
+        const down = c === -e || (c !== e && t[c + e] < t[c + e + 2]);
+        const pc = down ? c + 1 : c - 1;
+        const px = e === 0 ? 0 : t[pc + e + 1];
+        const start = e === 0 ? 0 : down ? px : px + 1;
+        while (i > start) out.push([--i, --j]);
+        [i, j] = [px, px - pc];
+      }
+      return out.reverse();
+    }
+  }
+  return null;
+}
+
 /**
  * הצ'אנקים בין שתי רשימות אסימונים — "איפה העריכה" (משותף למיזוג כאן ולאיתור ב-locate-edit.js):
  * [{s, e, repl, ns, ne}] — הטווח [s, e) ב-a מוחלף ב-repl = b[ns, ne) (s === e: הוספה). null כשהקלט גדול מדי.
@@ -74,8 +116,8 @@ export function rebaseLineChange(reportedOriginal, reportedNew, current, { maxCe
   const base = tokenize(reportedOriginal);
   const mine = tokenize(reportedNew);
   const cur = tokenize(current);
-  const bm = matchPairs(base, mine, maxCells);
-  const bc = matchPairs(base, cur, maxCells);
+  const bm = alignTokens(base, mine, maxCells);
+  const bc = alignTokens(base, cur, maxCells);
   if (!bm || !bc) return { line: current, applied: 0, skipped: 0, conflicts: 0, clean: false };
 
   // base → current (או -1 אם המילה שונתה/נמחקה בגיטהאב)

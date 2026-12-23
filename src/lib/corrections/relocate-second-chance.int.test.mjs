@@ -170,6 +170,27 @@ test('source_changed_after_approval נבחר בברירת המחדל; source_cha
   assert.equal((await load(a)).manual.handoffReason, 'source_changed_after_approval');
 });
 
+test('--include-pr-closed: אישור של השירות נשלח מחדש (והביטול מחזיר אותו); אישור של מתנדב — רק נסגר כשהתיקון כבר בספרייה', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  setFile(['<h1>ספר</h1>', 'הקדמה', P2E, 'סוף']);
+  const svc = await ingest('by-service', 2, P2E, fixErr, 'source_changed_after_pr_close');
+  const vol = await ingest('by-volunteer', 2, P2E, fixErr, 'source_changed_after_pr_close');
+  const state = (authority) => ({ $set: { 'publish.status': 'failed', 'publish.conflictReason': 'source_changed_after_pr_close', 'approval.authority': authority, 'approval.scope': 'technical_and_content', 'approval.changeId': 'chg_1' } });
+  await ErrorReport.updateOne({ _id: svc }, state('service'));
+  await ErrorReport.updateOne({ _id: vol }, state('volunteer'));
+  const res = await go({ includePrClosed: true });
+  assert.deepEqual([res.actions, res.written], [{ close: 0, send: 1, left: 1 }, { closed: 0, sent: 1 }]);
+  assert.equal((await load(vol)).approval.authority, 'volunteer', 'האישור של המתנדב נשאר');
+  assert.equal((await load(svc)).publish.conflictReason, null);
+  await revertRelocateRun({ runId: RUN, apply: true });
+  const back = await load(svc);
+  assert.deepEqual([back.approval.authority, back.approval.changeId, back.publish.conflictReason], ['service', 'chg_1', 'source_changed_after_pr_close']);
+  setFile(['<h1>ספר</h1>', 'הקדמה', P2, 'סוף']);
+  const fixed = await go({ includePrClosed: true });
+  assert.deepEqual(fixed.written, { closed: 2, sent: 0 });
+  assert.equal((await load(vol)).state, 'closed_already_fixed');
+});
+
 test('שורת הפקודה: --include-pr-closed', () => {
   assert.equal(parseRelocateArgs(['--include-pr-closed']).includePrClosed, true);
   assert.ok(parseRelocateArgs(['--include-pr-closed=1']).error);

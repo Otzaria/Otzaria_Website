@@ -7,6 +7,7 @@ import HiddenBooksFilter from '@/components/corrections/HiddenBooksFilter'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import { HANDOFF_REASON_LABELS } from '@/lib/corrections/states'
 import { buildQueueQuery, FILTERS_KEY, HIDDEN_KEY, writeNavList } from '@/lib/corrections/queue-nav'
+import { mineCountLabel } from '@/lib/corrections/tabs'
 
 const VIEWS = [
   { id: 'queued', label: 'פנויים ובטיפולי' },
@@ -38,6 +39,17 @@ const STATE_LABELS = {
   closed_already_fixed: 'כבר תוקן',
   closed_rejected: 'נדחה',
   closed_manual: 'נסגר ידנית',
+}
+
+/** מונה הדיווחים שמחכים למשתמש ליד "בטיפולי" — כמו מונה ההודעות שלא נקראו בתפריט החשבון (AccountMenu). ב-0 לא מוצג. */
+function MineCount({ count }) {
+  if (!count) return null
+  return (
+    <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-error px-1 text-xs font-bold text-on-error">
+      <span aria-hidden="true">{count}</span>
+      <span className="sr-only">{mineCountLabel(count)}</span>
+    </span>
+  )
 }
 
 export default function CorrectionsListPage() {
@@ -211,9 +223,10 @@ export default function CorrectionsListPage() {
           <button
             key={v.id}
             onClick={() => setView(v.id)}
-            className={`px-3 py-1.5 rounded-lg text-sm font-medium ${view === v.id ? 'bg-primary text-on-primary' : 'glass hover:bg-surface-variant'}`}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium ${view === v.id ? 'bg-primary text-on-primary' : 'glass hover:bg-surface-variant'}`}
           >
             {v.label}
+            {v.id === 'mine' && <MineCount count={data?.mineCount} />}
           </button>
         ))}
       </div>

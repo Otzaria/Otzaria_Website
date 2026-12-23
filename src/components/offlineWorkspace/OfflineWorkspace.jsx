@@ -10,7 +10,7 @@ import { useRequireAuth } from '@/hooks/useRequireAuth'
 import { CHANGED, downloadRawCopies, listRecords, localOwner, rememberOwner } from '@/lib/offlineBooks/store'
 import { offlineSupported } from '@/lib/offlineBooks/prepare'
 import { syncAll } from '@/lib/offlineBooks/sync'
-import { mergeWorkspace, pagesToPrepare, summarizeWorkspace, editorHref } from '@/lib/offlineBooks/workspace'
+import { describeSyncResult, mergeWorkspace, pagesToPrepare, summarizeWorkspace, editorHref } from '@/lib/offlineBooks/workspace'
 import { collectEditorAssets, fetchWorkspace, prepareWorkspacePage, prepareWorkspaceShell, readWorkspaceSnapshot, saveWorkspaceSnapshot } from '@/lib/offlineBooks/workspaceClient'
 import WorkspaceBookCard from './WorkspaceBookCard'
 
@@ -95,10 +95,15 @@ function Workspace({ session, status, userId }) {
     }
   }, [userId, refreshLocal, markReachable])
 
-  const sync = useCallback(async () => {
+  // manual = לחיצה על "סנכרון עכשיו": רק אז מציגים תוצאה גם בהצלחה. סנכרון אוטומטי נשאר שקט.
+  const sync = useCallback(async ({ manual = false } = {}) => {
     if (!userId || navigator.onLine === false || !reachableRef.current) return
     setSyncing(true)
-    try { await syncAll(userId) } catch (error) { setMessage(error.message) }
+    if (manual) setMessage(null)
+    try {
+      const result = await syncAll(userId)
+      if (manual && mounted.current) setMessage(describeSyncResult(result))
+    } catch (error) { setMessage({ tone: 'warning', text: error.message }) }
     finally { setSyncing(false); refreshLocal() }
   }, [userId, refreshLocal])
 
@@ -161,8 +166,8 @@ function Workspace({ session, status, userId }) {
       refreshLocal()
     }
     setMessage(failed
-      ? `${queue.length - failed} עמודים הוכנו, ${failed} נכשלו. ${firstError || ''}`
-      : `${queue.length} עמודים מוכנים לעבודה בלי רשת.`)
+      ? { tone: 'warning', text: `${queue.length - failed} עמודים הוכנו, ${failed} נכשלו. ${firstError || ''}` }
+      : { tone: 'info', text: `${queue.length} עמודים מוכנים לעבודה בלי רשת.` })
   }
 
   if (status === 'loading' || (loading && !records.length && !serverBooks)) {
@@ -180,7 +185,7 @@ function Workspace({ session, status, userId }) {
             {connected && summary['not-prepared'] > 0 && (
               <Button icon="download" disabled={busy || !supported} onClick={() => prepare(null)}>הכנת כל העמודים ({summary['not-prepared']})</Button>
             )}
-            <Button variant="tonal" icon="sync" disabled={!connected || syncing || busy} onClick={() => void sync()}>
+            <Button variant="tonal" icon="sync" loading={syncing} disabled={!connected || busy} onClick={() => void sync({ manual: true })}>
               {syncing ? 'מסנכרן...' : 'סנכרון עכשיו'}
             </Button>
             {userId && <Button variant="outlined" icon="save" onClick={() => downloadRawCopies(userId)}>גיבוי העותקים</Button>}
@@ -197,7 +202,7 @@ function Workspace({ session, status, userId }) {
         )}
         {!loading && !connected && !needsLogin && <Notice tone="info" title="אין חיבור לשרת">מוצגים העמודים שהוכנו במכשיר. אפשר לערוך אותם; הסנכרון יתבצע אוטומטית כשהחיבור יחזור.</Notice>}
         {loadError && <Notice tone="error" role="alert">{loadError}</Notice>}
-        {message && <Notice tone={/נכשל|נותק/.test(message) ? 'warning' : 'info'}>{message}</Notice>}
+        {message && <Notice tone={message.tone}>{message.text}</Notice>}
         {progress && (
           <div className="rounded-xl border border-outline-subtle p-3">
             <p id="workspace-progress" className="mb-2 text-body-sm">

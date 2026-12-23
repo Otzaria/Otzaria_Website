@@ -20,7 +20,7 @@
     "otzaria": {
       "title": "הכנת סביבת הפיתוח של תוכנת אוצריא (Flutter)",
       "steps": [
-        "להתקין Flutter בגרסה שה-pubspec.yaml דורש (כרגע 3.47.9 ומעלה). משתמשי נטפרי: מדריך ההתקנה בוויקי נטפרי (קישור ב-README).",
+        "להתקין Flutter בגרסה שמופיעה בשדה flutter תחת environment ב-pubspec.yaml של הענף dev (הגרסה משתנה, לכן היא לא נכתבת כאן). משתמשי נטפרי: מדריך ההתקנה בוויקי נטפרי (קישור ב-README).",
         "לעשות Fork למאגר Otzaria/otzaria, לשכפל אותו ולפתוח ענף חדש מ-dev (הענף הראשי של התוכנה).",
         "להריץ flutter pub get, ולהעתיק פעם אחת את dart_defines.example.json ל-dart_defines.local.json.",
         "להריץ את התוכנה: flutter run --dart-define-from-file=dart_defines.local.json",
