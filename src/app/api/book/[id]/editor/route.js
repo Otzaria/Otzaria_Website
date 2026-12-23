@@ -19,7 +19,11 @@ export async function GET(request, { params }) {
     const userId = session?.user?._id || session?.user?.id
     if (!userId) return error(401, 'יש להתחבר כדי לערוך עמוד')
 
-    const value = new URL(request.url).searchParams.get('page')
+    const search = new URL(request.url).searchParams
+    if (search.has('expectedUserId') && search.get('expectedUserId') !== String(userId)) {
+      return error(403, 'יש להתחבר לחשבון שבו הוכנו העמודים')
+    }
+    const value = search.get('page')
     const pageNumber = Number(value)
     if (!/^\d+$/.test(value ?? '') || !Number.isSafeInteger(pageNumber) || pageNumber < 1) {
       return error(400, 'מספר עמוד לא תקין')

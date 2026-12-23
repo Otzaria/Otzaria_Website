@@ -5,7 +5,7 @@ import AppReport from '../../models/AppReport.js';
 import { storedEmailPattern } from '../validation-utils.js';
 import { issueHtmlUrl } from './github.js';
 import { buildOutboundComment } from './inbound.js';
-import { getProduct, issueFilter, originProductOf, productOf } from './products.js';
+import { getProduct, issueFilter, originProductOf } from './products.js';
 import { summarizeMinidump } from './minidump-summary.js';
 import { loadReportFile, loadReportImage, publishReport } from './service.js';
 import { MAX_TRIAGE_RUNS, isSharedTriageIssue, heldRepliesAfterLastQuestion, priorLinkedIssueRepo, requestRetriage, runTriageFollowUp, unlinkedFields, validateTriageDecision } from './triage.js';
@@ -142,10 +142,13 @@ export async function applyTriageDecision(reportId, raw, deps) {
   // ממתינים לתשובה רק כשאפשר באמת לשאול ולקבל תשובה; אחרת — בספק פותחים
   if (d.awaitingReply && !canAskTriageReporter(doc, deps)) Object.assign(d, { action: 'open', awaitingReply: false });
 
+  // הכפילות נקבעה בריפו של המוצר ששלח את הדיווח (חומר הבדיקה מוסר אותו), ו-unlinkedFields מחזיר אליו את product.
+  // לכן גם הקישור והבדיקה אם המדווח כבר קיבל מייל סגירה נעשים לפיו, לא לפי product שעוקב אחרי issue שהועבר.
+  const origin = originProductOf(doc);
   const decided = {
     ...doc.triage, state: d.action === 'open' ? 'opened' : 'held', decidedAt: now, verdict: d.verdict, confidence: d.confidence,
     summary: d.summary, questions: d.questions.length ? d.questions : undefined, awaitingReply: d.awaitingReply,
-    linkedIssue: d.linkIssue, linkedIssueRepo: d.linkIssue ? getProduct(productOf(doc)).repo : null, commentOnLink: d.commentOnLink, questionsSentAt: null, note: d.note,
+    linkedIssue: d.linkIssue, linkedIssueRepo: d.linkIssue ? getProduct(origin).repo : null, commentOnLink: d.commentOnLink, questionsSentAt: null, note: d.note,
     // הסבר למדווח נשלח במסלול של השאלות, רק כשהדיווח לא נפתח
     reporterMessage: d.action === 'hold' && d.reporterMessage ? d.reporterMessage : undefined,
     questionsPending: Boolean(d.questions.length || (d.action === 'hold' && d.reporterMessage)), questionsLeaseUntil: null,
@@ -168,14 +171,14 @@ export async function applyTriageDecision(reportId, raw, deps) {
 
   const link = d.linkIssue
     ? {
-      issueNumber: d.linkIssue, issueUrl: issueHtmlUrl(getProduct(productOf(doc)).repo, d.linkIssue), mergedIntoExisting: true,
+      issueNumber: d.linkIssue, issueUrl: issueHtmlUrl(getProduct(origin).repo, d.linkIssue), mergedIntoExisting: true,
       // בדיקת המצב הבאה (null קודם בתור) מעדכנת את מצב הכפילות ושולחת מייל סגירה אם היא סגורה
       issueCheckedAt: null,
     }
     : {};
   // המדווח כבר קיבל מייל סגירה על הכפילות הזו (מדיווח אחר): לא שולחים שוב
   const notified = d.linkIssue && doc.reporterEmail && await AppReport.exists({
-    ...issueFilter(productOf(doc), d.linkIssue), reporterEmail: storedEmailPattern(doc.reporterEmail), notifiedClosedAt: { $ne: null },
+    ...issueFilter(origin, d.linkIssue), reporterEmail: storedEmailPattern(doc.reporterEmail), notifiedClosedAt: { $ne: null },
   });
   // ההסבר למדווח אומר כבר שהבעיה תוקנה או הוחלטה: בלי מייל סגירה נוסף על ה-issue המקושר.
   // נשמר עם ההחלטה, לפני שה-cron יכול לבדוק את הכפילות; המייל עצמו מושלם ב-cron אם נכשל

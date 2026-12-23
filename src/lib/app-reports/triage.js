@@ -3,7 +3,8 @@
  * הערת השירות, ובדיקת ההחלטה שהוא מחזיר. בלי תלות ב-service.js, שמייבא מכאן.
  */
 import AppReport from '../../models/AppReport.js';
-import { GITHUB_BODY_LIMIT, buildLinkedReportComment, canAppendTriage, isCrashReport, isHangReport } from './issue-text.js';
+import { GITHUB_BODY_LIMIT, buildLinkedReportComment, canAppendTriage, isCrashReport, isHangReport, sanitizeUserText } from './issue-text.js';
+import { REDACTION_PLACEHOLDER_RE } from './redact.js';
 import { resolveGithubToken } from '../github/botToken.js';
 import { DEFAULT_PRODUCT, getProduct, isProductKey, originProductOf, productOf } from './products.js';
 import { IssueMovedError } from './github.js';
@@ -86,14 +87,19 @@ const VERDICT_HE = {
 };
 const CONFIDENCE_HE = { high: 'גבוהה', medium: 'בינונית', low: 'נמוכה' };
 
-/** תגובת הפענוח ב-issue. בלי תיוג משתמשים ובלי סימונים שמתחזים למרקרים. */
+// <user>, <email>... כתג HTML גולמי נבלע בעיבוד Markdown של GitHub ("C:\Users\" בלי השם), ולכן כאן הם מוצגים כטקסט
+const visiblePlaceholders = (text) => text.replace(REDACTION_PLACEHOLDER_RE, (m) => `&lt;${m.slice(1, -1)}&gt;`);
+
+/** תגובת הפענוח ב-issue. בלי תיוג משתמשים, בלי מידע אישי ובלי סימונים שמתחזים למרקרים. */
 export function triageComment(reportId, t) {
-  // הפענוח נגזר גם מטקסט המדווח: בלי תווי כיוון שמסתירים טקסט, ובלי תמונות שנטענות מבחוץ.
+  // הפענוח נגזר גם מטקסט המדווח: בלי תווי כיוון שמסתירים טקסט (והם מוסרים לפני ההשמטה, כדי שלא יסתירו מייל
+  // או טלפון ממנה), בלי מידע אישי (אותה השמטה כמו בשאר הטקסטים הציבוריים), ובלי תמונות שנטענות מבחוץ.
   // קישורים והפניות #123 נשארים בכוונה: הפענוח הוא Markdown שמפנה ל-PR-ים ול-issues.
-  const summary = String(t.summary || '').replace(BIDI_CONTROL_RE, '').replace(/<!--/g, '&lt;!--')
-    .replace(/@(?=[A-Za-z0-9])/g, '@\u200b').replace(/!\[/g, '!\u200b[');
+  const summary = visiblePlaceholders(sanitizeUserText(String(t.summary || '').replace(BIDI_CONTROL_RE, '')))
+    .replace(/!\[/g, '!\u200b[');
+  const note = t.note ? visiblePlaceholders(sanitizeUserText(String(t.note).replace(BIDI_CONTROL_RE, ''))).replace(/<|>/g, '').replace(/!\[/g, '!\u200b[') : '';
   const footer = [`בדיקה אוטומטית · ${t.commentOnLink ? 'מידע חדש מדיווח נוסף · ' : ''}${VERDICT_HE[t.verdict] || t.verdict} · ודאות ${CONFIDENCE_HE[t.confidence] || t.confidence}`,
-    t.note ? String(t.note).replace(BIDI_CONTROL_RE, '').replace(/<|>/g, '') : ''].filter(Boolean).join(' · ');
+    note].filter(Boolean).join(' · ');
   const markers = t.commentOnLink ? `${reportMarker(reportId)}\n${linkMarker(reportId, t.runs)}` : reportMarker(reportId);
   return `${TRIAGE_MARKER}\n${summary}\n\n---\n<sub>${footer}</sub>\n\n${markers}`;
 }

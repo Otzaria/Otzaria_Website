@@ -1,18 +1,19 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import CorrectionReportPage from './page'
 
 vi.mock('next/navigation', () => ({ useParams: () => ({ id: 'report-1' }) }))
 vi.mock('next-auth/react', () => ({ useSession: () => ({ data: { user: { id: 'volunteer' } } }) }))
-vi.mock('@/components/corrections/ReportActions', () => ({ default: () => null }))
 vi.mock('@/components/corrections/ReportNav', () => ({ default: () => null }))
 vi.mock('@/components/corrections/HistoryPanel', () => ({ default: () => null }))
 
 let detail
 beforeEach(() => {
   localStorage.clear()
+  Element.prototype.scrollIntoView = vi.fn()
   detail = {
+    permissions: {}, publishAttempts: [], history: [], changes: [],
     report: {
       bookTitle: 'ספר בדיקה', currentRef: 'פרק א', labels: [], generation: 1,
       kind: 'text_correction', currentRevision: 2, state: 'open', location: {},
@@ -26,7 +27,7 @@ beforeEach(() => {
   }
   vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => detail })))
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => { vi.unstubAllGlobals(); delete Element.prototype.scrollIntoView })
 
 async function comparison() {
   render(<CorrectionReportPage />)
@@ -100,5 +101,55 @@ describe('תצוגת ההשוואה בדיווח', () => {
     const section = await comparison()
     expect(afterText(section).textContent).toBe('')
     expect(within(section).queryByText('לא הוצע נוסח (ללא הצעה)')).toBeNull()
+  })
+})
+
+/** a מופיע לפני b בסדר ה-DOM (= סדר הקריאה והמקלדת) */
+const isBefore = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+const approveButton = () => screen.getByRole('button', { name: /^check אישור$/ })
+
+describe('סדר המסך (#304)', () => {
+  it('ההבדל ראשון, מיד אחריו הפעולות, ורק אז הטקסטים המלאים וממצאי השירות', async () => {
+    detail.report.verification = { decision: 'rejected', message: 'נימוק', evidence: [] }
+    const section = await comparison()
+    const explanation = screen.getByRole('heading', { name: 'הסבר המשתמש' })
+    const evidence = screen.getByRole('region', { name: 'ממצאי שירות הבדיקה' })
+    expect(isBefore(section, approveButton())).toBe(true)
+    expect(isBefore(approveButton(), explanation)).toBe(true)
+    expect(isBefore(explanation, evidence)).toBe(true)
+    // החלטת השירות נשארת ליד כפתור האישור, עם קישור לממצאים
+    expect(screen.getByRole('link', { name: 'לממצאים' }).getAttribute('href')).toBe(`#${evidence.id}`)
+  })
+
+  it('בלי הצעת תיקון אין הבדל להציג: הסבר המשתמש נשאר ראשון', async () => {
+    detail.report.proposals[0].newLine = null
+    const section = await comparison()
+    const explanation = screen.getByRole('heading', { name: 'הסבר המשתמש' })
+    expect(isBefore(explanation, section)).toBe(true)
+    expect(isBefore(section, approveButton())).toBe(true)
+  })
+
+  it('פתיחת טופס גוללת אליו — הסרגל מפסיק להיות דביק ועלול לרדת מתחת לקצה המסך', async () => {
+    await comparison()
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: /דחייה/ }))
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1)
+  })
+
+  it('השורה השתנתה: פתיחת השורה מהספר ועריכתה מוצגות זה מול זה', async () => {
+    detail.source = { status: 'source_changed', currentLine: null, path: 'ספר.txt' }
+    detail.report.location = { lineIndex: 4 }
+    await comparison()
+    const picked = {
+      path: 'ספר.txt', lineIndex: 4, blobSha: 'b', line: 'נוסח קודם ועוד', neighbors: [{ lineIndex: 4, text: 'נוסח קודם ועוד' }],
+      context: { firstLineIndex: 4, before: [], after: [], lineCount: 5, finalNewline: true },
+    }
+    fetch.mockImplementation(async () => ({ ok: true, json: async () => picked }))
+    fireEvent.click(screen.getByRole('button', { name: /הצגת שורה 5 שדווחה/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'עריכת השורה הזו ואישור' }))
+    const saved = screen.getByRole('heading', { name: 'כך ייראה השינוי שיישמר' }).closest('section')
+    expect(within(saved).queryByRole('table')).toBeNull()
+    expect(within(saved).getByText('לפני (השורה שנבחרה במקור)').nextElementSibling.textContent).toBe('נוסח קודם ועוד')
+    expect(within(saved).getByText('אחרי (הנוסח הערוך)').nextElementSibling.textContent).toBe('נוסח מתוקן ועוד')
   })
 })

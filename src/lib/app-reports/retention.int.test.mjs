@@ -11,6 +11,7 @@ import { handleIssueStateChange, trustedIssueClosedAt } from './state-change.js'
 import { runAppReportsSync, serializeReport, ensureReplyToken, ingestInboundReply } from './service.js';
 import { buildReplyAddress } from './inbound.js';
 import { ANIMATED_GIF } from './testing/gif-fixtures.js';
+import { createTestClock } from './testing/test-clock.js';
 
 let db, now, issues, seq;
 before(async () => { db = await startMongo(); });
@@ -20,7 +21,7 @@ beforeEach(async () => {
   await db.reset();
   await mongoose.connection.db.collection('uploads.files').deleteMany({});
   await mongoose.connection.db.collection('uploads.chunks').deleteMany({});
-  now = new Date('2026-11-05T12:00:00.000Z');
+  now = createTestClock().now();
   issues = new Map();
   seq = 0;
 });

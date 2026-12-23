@@ -10,6 +10,7 @@ import mongoose from 'mongoose';
 import OcrJob from '../../models/OcrJob.js';
 import {
   cancelLocalJob,
+  cancelQueuedTraining,
   cancelActiveOcrForBook,
   cancelActiveOcrForBooks,
   cancelLateOcrJobsQuiet,
@@ -17,6 +18,7 @@ import {
   OcrApplyInProgressError,
   isOcrApplyInProgress,
 } from './localCancel.js';
+import { statusUpdateFilter, statusUpdateSet } from './localStatusReport.js';
 import { startMongo } from '../corrections/testing/mongo.js';
 
 let db;
@@ -232,4 +234,84 @@ test('סיבה לא חוקית נדחית לפני כל כתיבה', async (t) =
   await assert.rejects(cancelLocalJob(job._id, { reason: 'whatever' }), TypeError);
   await assert.rejects(cancelActiveOcrForBook(job.book, { reason: 'whatever' }), TypeError);
   assert.equal((await raw(job._id)).status, 'queued');
+});
+
+test('cancelQueuedTraining: אימון בתור או בהמתנה לכרטיס נסגר מיד ומשחרר את הספר', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const now = new Date('2026-12-21T10:00:00Z');
+  for (const extra of [{ status: 'queued' }, { status: 'running', progressPhase: 'waiting_gpu' }, { status: 'paused_runner', progressPhase: 'waiting_gpu' },
+    { status: 'needs_attention', workerMessage: 'pipeline_misconfigured: the OCR pipeline on the worker is not installed or configured correctly' },
+    { status: 'needs_attention', workerMessage: 'device_missing', progressPhase: 'training' }]) {
+    const job = await localJob(oid(), { taskType: 'training', ...extra });
+    assert.deepEqual(await cancelQueuedTraining(job._id, { reason: 'admin', byName: 'מנהל OCR', now }), { ok: true });
+    const after = await raw(job._id);
+    assert.equal(after.status, 'cancelled');
+    assert.equal(after.active, false);
+    assert.equal(after.decision, 'cancel');
+    assert.equal(after.cancelRequested, true);
+    assert.equal(after.cancelledByName, 'מנהל OCR');
+    assert.equal(after.inputSha256, SHA);
+  }
+});
+
+test('cancelQueuedTraining: אימון שהתחנה כבר התחילה בו → already_started ושום דבר לא משתנה', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  for (const extra of [{ status: 'running', progressPhase: 'training' }, { status: 'running', progressPhase: 'snapshot_before' },
+    { status: 'paused_runner', progressPhase: 'training' }, { status: 'delivery_pending' }, { status: 'queued', decision: 'apply' },
+    { status: 'needs_attention', workerMessage: 'delivery_rejected: x' }, { status: 'needs_attention', workerMessage: '' },
+    { status: 'needs_attention', workerMessage: 'pipeline_misconfigured: x', progressPhase: 'activate' }]) {
+    const job = await localJob(oid(), { taskType: 'training', ...extra });
+    assert.deepEqual(await cancelQueuedTraining(job._id), { ok: false, code: 'already_started' });
+    const after = await raw(job._id);
+    assert.equal(after.status, extra.status);
+    assert.equal(after.active, true);
+    assert.equal(after.cancelRequested, false);
+  }
+});
+
+test('cancelQueuedTraining לא נוגע בעבודת OCR רגילה ובאימון שכבר נסגר', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const ocr = await localJob(oid());
+  assert.deepEqual(await cancelQueuedTraining(ocr._id), { ok: false, code: 'not_active' });
+  assert.equal((await raw(ocr._id)).status, 'queued');
+  const done = await localJob(oid(), { taskType: 'training', status: 'completed', active: false });
+  assert.deepEqual(await cancelQueuedTraining(done._id), { ok: false, code: 'not_active' });
+  assert.deepEqual(await cancelQueuedTraining(oid()), { ok: false, code: 'not_active' });
+});
+
+test('training work history survives empty attention phases and requeues, and blocks legacy jobs without history', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  for (const phase of ['snapshot_before', 'training', 'publish_after', 'activate']) {
+    const job = await localJob(oid(), { taskType: 'training', status: 'running', progressPhase: 'waiting_gpu' });
+    await OcrJob.updateOne(statusUpdateFilter(job._id, 'worker-1', 1), { $set: statusUpdateSet({
+      reportSeq: 1, state: 'running', attempt: 1, phase, pagesDone: 0, pagesTotal: 5 }, new Date()) });
+    for (const state of ['needs_attention', 'queued', 'running']) {
+      await OcrJob.updateOne({ _id: job._id }, { $set: statusUpdateSet({
+        reportSeq: 2, state, attempt: 2, phase: state === 'running' ? 'waiting_gpu' : '',
+        message: state === 'needs_attention' ? 'pipeline_misconfigured: x' : '', pagesDone: 0, pagesTotal: 5 }, new Date()) });
+      assert.deepEqual(await cancelQueuedTraining(job._id), { ok: false, code: 'already_started' });
+      assert.equal((await raw(job._id)).trainingWorkStarted, true);
+    }
+  }
+  const legacy = await localJob(oid(), { taskType: 'training' });
+  await OcrJob.collection.updateOne({ _id: legacy._id }, { $unset: { trainingWorkStarted: '' } });
+  assert.deepEqual(await cancelQueuedTraining(legacy._id), { ok: false, code: 'already_started' });
+});
+
+test('training cancellation and a first work report serialize on the same document', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const job = await localJob(oid(), { taskType: 'training', status: 'running', progressPhase: 'waiting_gpu' });
+  const [cancelled] = await Promise.all([
+    cancelQueuedTraining(job._id),
+    OcrJob.updateOne(statusUpdateFilter(job._id, 'worker-1', 1), { $set: statusUpdateSet({
+      reportSeq: 1, state: 'running', attempt: 1, phase: 'training', pagesDone: 0, pagesTotal: 5 }, new Date()) }),
+  ]);
+  const after = await raw(job._id);
+  if (cancelled.ok) {
+    assert.equal(after.status, 'cancelled');
+    assert.equal(after.trainingWorkStarted, false);
+  } else {
+    assert.equal(after.active, true);
+    assert.equal(after.trainingWorkStarted, true);
+  }
 });

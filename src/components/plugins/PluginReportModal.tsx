@@ -7,6 +7,7 @@ import Button from '@/components/ui/Button'
 import Chip from '@/components/ui/Chip'
 import AppIcon from '@/components/ui/AppIcon'
 import FormField from '@/components/plugins/form/FormField'
+import PluginReportImages from '@/components/plugins/PluginReportImages'
 import { FIELD_LABEL, fieldA11yProps, fieldClasses } from '@/components/ui/fieldStyles'
 
 // חלון קופץ לדיווח לבעל התוסף מתוך דף התוסף באתר.
@@ -27,6 +28,24 @@ const FORM_ID = 'plugin-report-form'
 
 const MAX_DETAILS_LENGTH = 5000
 
+// base64 של קובץ (בלי קידומת ה-data URL)
+function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result).split(',', 2)[1] || '')
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(file)
+  })
+}
+
+function submitErrorMessage(status: number, serverMessage?: string) {
+  if (status === 429) return 'נשלחו יותר מדי דיווחים. נסה שוב בעוד מספר דקות.'
+  if (status === 413) return 'התמונות גדולות מדי לשליחה. הקטן או הסר תמונות ונסה שוב.'
+  if (status === 422) return 'אחת התמונות אינה תקינה. ודא שמדובר בקובץ PNG, JPEG או GIF.'
+  if (status === 503) return 'שמירת התמונות נכשלה זמנית. נסה שוב בעוד רגע.'
+  return serverMessage || 'שגיאה בשליחת הדיווח'
+}
+
 interface PluginReportModalProps {
   plugin: { id: string; pluginUid?: string | null; name: string; version: string }
   defaultEmail?: string | null
@@ -45,6 +64,7 @@ export default function PluginReportModal({ plugin, defaultEmail, onClose, onSuc
   const [reportType, setReportType] = useState<ReportType>('bug')
   const [details, setDetails] = useState('')
   const [reporterEmail, setReporterEmail] = useState(defaultEmail || '')
+  const [imageFiles, setImageFiles] = useState<File[]>([])
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -58,6 +78,9 @@ export default function PluginReportModal({ plugin, defaultEmail, onClose, onSuc
     setSubmitting(true)
     setError(null)
     try {
+      const images = await Promise.all(
+        imageFiles.map(async (file) => ({ fileName: file.name, mimeType: file.type, data: await readFileAsBase64(file) }))
+      )
       const response = await fetch('/api/plugin-reports', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -71,15 +94,12 @@ export default function PluginReportModal({ plugin, defaultEmail, onClose, onSuc
           reporterEmail: reporterEmail.trim() || undefined,
           // מזהה מקור: קובע את נוסח המייל למפתח ("מדף התוסף באתר" ולא "מהתוכנה")
           platform: PLUGIN_REPORT_WEB_PLATFORM,
+          ...(images.length ? { attachments: { images } } : {}),
         }),
       })
       const result = await response.json().catch(() => ({}))
       if (!response.ok) {
-        throw new Error(
-          response.status === 429
-            ? 'נשלחו יותר מדי דיווחים. נסה שוב בעוד מספר דקות.'
-            : result?.error || 'שגיאה בשליחת הדיווח'
-        )
+        throw new Error(submitErrorMessage(response.status, result?.error))
       }
       onSuccess(Boolean(result?.duplicate))
     } catch (err) {
@@ -155,6 +175,8 @@ export default function PluginReportModal({ plugin, defaultEmail, onClose, onSuc
             {...fieldA11yProps('plugin-report-email', { hint: true })}
           />
         </FormField>
+
+        <PluginReportImages files={imageFiles} onChange={setImageFiles} disabled={submitting} />
 
         {error && (
           <p role="alert" className="flex items-start gap-2 rounded-(--radius-control) bg-error-container px-4 py-3 text-body-sm text-on-error-container">

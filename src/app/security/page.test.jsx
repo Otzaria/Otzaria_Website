@@ -44,13 +44,13 @@ describe('דף האבטחה (/security)', () => {
   })
 
   it('אחרי פרסום גרסה חתומה: "עדיין לא פורסמה" נעלם והתג מופיע (מתג יחיד ב-securityKeys.js)', () => {
-    SIGNED_RELEASE.publishedTag = 'v9.9.9'
+    SIGNED_RELEASE.publishedTag = '9.9.9+812'
     render(<SecurityPage />)
     const text = document.body.textContent
     expect(text).not.toMatch(/עדיין לא פורסמה גרסה חתומה/)
     expect(text).not.toMatch(/no signed release has been published yet/)
-    expect(text).toContain('v9.9.9')
-    expect(text).toContain('The first signed release is v9.9.9')
+    expect(text).toContain('9.9.9+812')
+    expect(text).toContain('The first signed release is 9.9.9+812')
   })
 
   it('אין חומר סודי בדף', () => {
