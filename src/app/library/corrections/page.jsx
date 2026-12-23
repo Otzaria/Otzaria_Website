@@ -8,6 +8,7 @@ import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import { HANDOFF_REASON_LABELS } from '@/lib/corrections/states'
 import { buildQueueQuery, FILTERS_KEY, HIDDEN_KEY, writeNavList } from '@/lib/corrections/queue-nav'
 import { mineCountLabel } from '@/lib/corrections/tabs'
+import { reportKindLabel } from '@/lib/corrections/link-target'
 
 const VIEWS = [
   { id: 'queued', label: 'פנויים ובטיפולי' },
@@ -300,7 +301,7 @@ export default function CorrectionsListPage() {
                   <div className="min-w-0">
                     <div className="font-bold text-on-surface truncate">{r.bookTitle} <span className="font-normal text-on-surface/60">— {r.currentRef}</span></div>
                     <div className="text-xs text-on-surface/60 mt-0.5 flex flex-wrap gap-x-3">
-                      <span>{r.kind === 'text_correction' ? 'הצעת תיקון' : 'דיווח חופשי'}</span>
+                      <span>{reportKindLabel(r.kind, r.linkProblem)}</span>
                       <span dir="ltr">{r.sourceFolder}</span>
                       <span>גרסת ספרייה: {r.libraryVersion || 'לא ידועה'}</span>
                       <span>{STATE_LABELS[r.state] || r.state}</span>

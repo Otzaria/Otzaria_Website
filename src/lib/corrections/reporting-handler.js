@@ -81,6 +81,7 @@ export async function handleReportingErrorsPost(request, deps = {}) {
       {
         ...payload, he_ref: validated.location?.heRef ?? null, correction: validated.correction,
         report_kind: validated.kind, link_context: validated.linkContext, proposed_target: validated.proposedTarget,
+        ...(validated.linkProblem && validated.linkProblem !== 'target' ? { link_problem: validated.linkProblem } : {}),
       },
       { excludeOtzaria: !emailOnly, validatedDigest: validated.contentDigest },
     );
@@ -92,6 +93,8 @@ export async function handleReportingErrorsPost(request, deps = {}) {
     savedToDatabase: true,
     correction_supported: true,
     ...(result.report.reportKind === 'link_target' ? { link_target_supported: true } : {}),
+    // A problem type other than "target" was validated and saved; an old server never says so.
+    ...(result.report.reportKind === 'link_target' && result.report.linkProblem ? { link_problem_supported: true } : {}),
     email_sent: Boolean(email.emailSent),
     duplicate: Boolean(email.duplicate),
     ...(result.outcome === 'replay' ? { idempotent_replay: true } : {}),
