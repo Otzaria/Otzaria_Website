@@ -10,6 +10,7 @@ import { FEED_LIFETIME_MS, FEED_PAGE, FEED_POLL_MS, conversationKey, feedFilter,
 import { createEventStream } from '@/lib/ai/runStream'
 import { SSE_HEADERS } from '@/lib/ai/sse'
 import { serverError, toObjectId } from '@/lib/ai/routeUtils'
+import { recoverStaleRun } from '@/lib/ai/runLock'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -34,8 +35,9 @@ export async function GET(request, { params }) {
   let lastConversationKey = null
 
   const poll = async () => {
-    const conversation = await AiConversation.findById(id).lean()
+    let conversation = await AiConversation.findById(id).lean()
     if (!conversation) return false
+    if (await recoverStaleRun(id, conversation.activeRun)) conversation = await AiConversation.findById(id).lean()
     const serialized = serializeConversation(conversation)
     const key = conversationKey(serialized)
     if (key !== lastConversationKey) {

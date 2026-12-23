@@ -14,6 +14,8 @@ import AiMessage from '@/models/AiMessage'
 import { startAiMongo } from '@/lib/ai/testing/mongo.js'
 import { createSseParser } from '@/lib/ai/sse'
 import { GET } from './route'
+import { GET as getConversation } from '../route'
+import { recoverStaleRun, STALE_MS } from '@/lib/ai/runLock'
 
 vi.setConfig({ testTimeout: 30000 })
 
@@ -55,6 +57,43 @@ function open(id, since) {
 }
 
 describe('GET /api/ai/conversations/[id]/events', () => {
+  async function interruptedConversation() {
+    const heartbeatAt = new Date(Date.now() - STALE_MS - 1000)
+    const c = await AiConversation.create({
+      createdBy: USER.id, createdByName: USER.name,
+      activeRun: { runId: 'interrupted', userId: USER.id, userName: USER.name, startedAt: heartbeatAt, heartbeatAt },
+    })
+    await AiMessage.create({ conversationId: c._id, seq: 0, kind: 'assistant', runId: 'interrupted', status: 'streaming', text: 'נשמר לפני האתחול' })
+    return c
+  }
+
+  it('קריאת שיחה משחררת ריצה שנקטעה ומאפשרת לממשק לנסות שוב בלי שליחה מוסתרת', async () => {
+    const c = await interruptedConversation()
+    const res = await getConversation(new Request('http://localhost/x'), { params: Promise.resolve({ id: String(c._id) }) })
+    const data = await res.json()
+    expect(data.conversation.activeRun).toBeNull()
+    expect(data.messages[0]).toMatchObject({ status: 'error', text: 'נשמר לפני האתחול', error: expect.stringContaining('נקטעה') })
+  })
+
+  it('גם צופה שכבר מחובר מקבל סיום לריצה שנקטעה', async () => {
+    const c = await interruptedConversation()
+    const feed = open(c._id)
+    try {
+      await feed.until((ev) => ev.some(([e, d]) => e === 'message' && d.message.status === 'error'))
+      expect(feed.events.find(([e]) => e === 'conversation')[1].conversation.activeRun).toBeNull()
+    } finally {
+      feed.abort()
+    }
+  })
+
+  it('צילום ישן לא משחרר נעילה שהתחדשה מאז ולא סוגר את ההודעה שלה', async () => {
+    const c = await interruptedConversation()
+    await AiConversation.updateOne({ _id: c._id }, { $set: { 'activeRun.heartbeatAt': new Date() } })
+    expect(await recoverStaleRun(c._id, c.activeRun)).toBe(false)
+    expect((await AiConversation.findById(c._id).lean()).activeRun.runId).toBe('interrupted')
+    expect((await AiMessage.findOne({ conversationId: c._id }).lean()).status).toBe('streaming')
+  })
+
   it('שולח את השיחה ואת ההודעות, ואחר כך רק עדכונים חדשים', async () => {
     const c = await AiConversation.create({ createdBy: USER.id, createdByName: USER.name, title: 'צפייה', messageCount: 2, nextSeq: 2 })
     await AiMessage.create({ conversationId: c._id, seq: 0, kind: 'user', text: 'שאלה', userName: 'יהודה' })

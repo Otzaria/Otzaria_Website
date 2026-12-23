@@ -165,6 +165,27 @@ describe('aiChatStore — זרם הצופים', () => {
 })
 
 describe('aiChatStore — רשימה, שינוי שם והסתעפות', () => {
+  it('חיפוש חדש בזמן טעינת עמוד נוסף לא משאיר את הדפדוף חסום ולא מכניס תוצאות מהחיפוש הישן', async () => {
+    let resolveOldPage
+    const fetchImpl = vi.fn(async (url) => {
+      if (url === '/api/ai/conversations') return json({ conversations: [conv('old')], nextCursor: 'old-next' })
+      if (url === '/api/ai/conversations?cursor=old-next') return new Promise((resolve) => { resolveOldPage = resolve })
+      if (url === '/api/ai/conversations?q=new') return json({ conversations: [conv('new')], nextCursor: 'new-next' })
+      if (url === '/api/ai/conversations?q=new&cursor=new-next') return json({ conversations: [conv('new-page')], nextCursor: null })
+      throw new Error(url)
+    })
+    const store = createAiChatStore({ fetchImpl, EventSourceImpl: null })
+    await store.loadList()
+    const oldPage = store.loadMore()
+    expect(store.getList().loadingMore).toBe(true)
+    await store.loadList('new')
+    resolveOldPage(json({ conversations: [conv('old-page')], nextCursor: null }))
+    await oldPage
+    expect(store.getList().loadingMore).toBe(false)
+    await store.loadMore()
+    expect(store.getList().items.map((c) => c.id).sort()).toEqual(['new', 'new-page'])
+  })
+
   it('טעינה, עמוד נוסף ושינוי שם מעדכן את הרשימה', async () => {
     const c = (id, d, over = {}) => conv(id, { messageCount: 2, lastMessageAt: `2026-12-${d}T10:00:00.000Z`, updatedAt: `2026-12-${d}T10:00:00.000Z`, ...over })
     const fetchImpl = vi.fn(async (url, init) => {

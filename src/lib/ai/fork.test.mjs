@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { messagesToCopy, forkTitle, copyMessage } from './fork.js'
+import { buildApiMessages } from './history.js'
+import { INTERRUPTED_TEXT, REJECTED_TEXT } from './actionResults.js'
 
 const msgs = [
   { _id: 'u1', seq: 0, kind: 'user' },
@@ -47,4 +49,23 @@ test('copyMessage: seq חדש, הפניה למקור, פעולה ממתינה נ
   assert.equal(copyMessage({ _id: 'e', kind: 'assistant', status: 'complete' }, 'c', 0).toolResultsDraft, undefined)
   // עותק של עותק — מצביע למקור הראשון
   assert.equal(copyMessage({ _id: 'b', copiedFrom: 'orig', kind: 'user', status: 'complete' }, 'c', 0).copiedFrom, 'orig')
+})
+
+test('הסתעפות בזמן אישור שומרת למודל את תוצאות הכתיבות שכבר בוצעו ולא מציגה ביצוע שרץ לעולם', () => {
+  const actions = [
+    { toolUseId: 'done', status: 'done', result: { summary: 'Committed abc123 to main' } },
+    { toolUseId: 'pending', status: 'pending' },
+    { toolUseId: 'running', status: 'approved' },
+  ]
+  const copied = copyMessage({
+    _id: 'original', kind: 'assistant', status: 'awaiting_approval', stopReason: 'tool_use', actions,
+    content: actions.map((a) => ({ type: 'tool_use', id: a.toolUseId, name: 'github_commit_changes', input: {} })),
+  }, 'fork', 1)
+  assert.deepEqual(copied.actions.map((a) => a.status), ['done', 'rejected', 'failed'])
+  const api = buildApiMessages([{ kind: 'user', text: 'בצע שינויים' }, copied, { kind: 'user', text: 'המשך' }])
+  assert.deepEqual(api[2].content.slice(0, 3).map((r) => [r.tool_use_id, Boolean(r.is_error), r.content]), [
+    ['done', false, 'Committed abc123 to main'],
+    ['pending', true, REJECTED_TEXT],
+    ['running', true, INTERRUPTED_TEXT],
+  ])
 })

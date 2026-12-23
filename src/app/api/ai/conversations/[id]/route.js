@@ -7,6 +7,7 @@ import { attachmentsMap, loadMessages, serializeConversation, serializeMessage }
 import { parseTitle } from '@/lib/ai/requestBodies'
 import { logAiAction } from '@/lib/ai/audit'
 import { actor, readJsonBody, serverError } from '@/lib/ai/routeUtils'
+import { recoverStaleRun } from '@/lib/ai/runLock'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -19,8 +20,9 @@ export async function GET(_request, { params }) {
   const { id } = await params
   if (!isObjectId(id)) return aiError(404, NOT_FOUND)
   try {
-    const conversation = await AiConversation.findById(id).lean()
+    let conversation = await AiConversation.findById(id).lean()
     if (!conversation) return aiError(404, NOT_FOUND)
+    if (await recoverStaleRun(id, conversation.activeRun)) conversation = await AiConversation.findById(id).lean()
     const [messages, forks] = await Promise.all([
       loadMessages(id),
       AiConversation.find({ 'forkedFrom.conversationId': id }).select('title createdByName createdAt forkedFrom.messageId').sort({ createdAt: 1 }).lean(),

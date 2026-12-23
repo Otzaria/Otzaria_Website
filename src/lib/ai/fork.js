@@ -6,6 +6,7 @@
  * הסתעפות מהודעה של אדם — עד ההודעה הזו, כולל.
  * עריכת הודעה ששלחת = הסתעפות עד לפניה (exclusive), ושליחת הנוסח החדש בשיחה החדשה.
  */
+import { buildToolResultsContent } from './actionResults.js'
 
 /**
  * ההודעות להעתקה.
@@ -44,7 +45,11 @@ export function forkTitle(sourceTitle) {
  */
 export function copyMessage(m, conversationId, seq) {
   const actions = Array.isArray(m.actions)
-    ? m.actions.map((a) => (a.status === 'pending' ? { ...a, status: 'rejected', result: { note: 'נסגר בהסתעפות' } } : a))
+    ? m.actions.map((a) => {
+      if (a.status === 'pending') return { ...a, status: 'rejected', result: { note: 'נסגר בהסתעפות' } }
+      if (a.status === 'approved') return { ...a, status: 'failed', result: { interrupted: true, error: 'הפעולה עדיין התבצעה בשיחה המקורית בעת יצירת ההסתעפות. יש לבדוק שם ובגיטהאב אם הושלמה לפני שמנסים שוב.' } }
+      return a
+    })
     : undefined
   return {
     conversationId,
@@ -61,7 +66,7 @@ export function copyMessage(m, conversationId, seq) {
     error: m.error ?? null,
     actions,
     // תוצאות כלי הקריאה מתור שהמתין לאישור — כדי שבשיחה החדשה הן לא יהפכו ל"לא בוצע" (history.js)
-    toolResultsDraft: m.toolResultsDraft ?? undefined,
+    toolResultsDraft: m.status === 'awaiting_approval' ? buildToolResultsContent(m.toolResultsDraft, actions) : m.toolResultsDraft ?? undefined,
     usage: m.usage,
     copiedFrom: m.copiedFrom || m._id,
     createdAt: m.createdAt,

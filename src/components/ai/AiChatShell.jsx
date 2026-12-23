@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import Header from '@/components/layout/Header'
 import { useDialogA11y } from '@/components/ui/useDialogA11y'
-import AiChatProvider, { useAiStore, useConversationList } from './AiChatProvider'
+import AiChatProvider, { useAiStore } from './AiChatProvider'
 import { AiSidebarContext } from './AiSidebarContext'
 import ConversationSidebar from './ConversationSidebar'
 
@@ -121,11 +121,11 @@ function MobileDrawer({ onClose }) {
 /** טעינת הרשימה בכניסה, ורענון שקט כל חצי דקה (כשהלשונית גלויה) ובחזרה ללשונית */
 function ListRefresher() {
   const store = useAiStore()
-  const list = useConversationList()
-  const loaded = list.loaded || list.loading
   useEffect(() => {
-    if (!loaded) store.loadList('')
-  }, [store, loaded])
+    const list = store.getList()
+    if (!list.loaded && !list.loading) store.loadList('')
+    // ניסיון כניסה אחד; כשל נשאר מוצג עם כפתור ניסיון חוזר והרענון התקופתי, בלי לולאת בקשות מיידית.
+  }, [store])
   useEffect(() => {
     const refresh = () => {
       if (document.visibilityState === 'visible') store.refreshList()

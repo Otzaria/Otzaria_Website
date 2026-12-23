@@ -34,6 +34,17 @@ test('buildApiMessages: תשובה ריקה (נכשלה לפני טקסט) מד�
   assert.equal(out[0].role, 'user')
 })
 
+test('buildApiMessages: טקסט שנשמר לפני אתחול או בהסתעפות בזמן כתיבה נשמר בהקשר של הודעת המשך', () => {
+  const messages = [
+    { kind: 'user', text: 'שאלה' },
+    { kind: 'assistant', content: [], text: 'החלק שכבר התקבל' },
+  ]
+  assert.deepEqual(buildApiMessages([...messages, { kind: 'user', text: 'המשך מהנקודה הזו' }])[1], {
+    role: 'assistant', content: [{ type: 'text', text: 'החלק שכבר התקבל' }],
+  })
+  assert.deepEqual(buildApiMessages(messages).map((m) => m.role), ['user'])
+})
+
 test('buildApiMessages: תשובות בסוף ההיסטוריה (ניסיון חוזר אחרי עצירה/שגיאה) לא נשלחות — אין prefill', () => {
   const tool = { type: 'tool_use', id: 't1', name: 'github_read_file', input: {} }
   // נעצרה עם טקסט חלקי, ואחריה ניסיון שנכשל לפני טקסט

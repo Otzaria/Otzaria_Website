@@ -103,7 +103,10 @@ export function buildApiMessages(messages) {
       blocks.push({ type: 'text', text: `${senderLine(m.userName)}\n${m.text || ''}` })
       push(out, 'user', blocks)
     } else if (m.kind === 'assistant') {
-      const content = replayAssistantContent(m.content)
+      let content = replayAssistantContent(m.content)
+      // אחרי אתחול שרת ובצילום של תשובה בזמן כתיבה נשמר לעיתים רק text, בלי בלוקי ה-API הסופיים.
+      // אם באה הודעת המשך, הטקסט שהמשתמש כבר ראה חייב להישאר בהקשר (ניסיון חוזר עדיין מסיר תשובות בסוף).
+      if (!content.length && typeof m.text === 'string' && m.text.trim()) content = [{ type: 'text', text: m.text }]
       if (content.length) push(out, 'assistant', content)
     } else if (m.kind === 'tool_results') {
       const content = Array.isArray(m.content) ? m.content : []

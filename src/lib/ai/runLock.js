@@ -12,6 +12,25 @@ import AiMessage from '@/models/AiMessage'
 export const STALE_MS = 90 * 1000
 
 /**
+ * משחרר ריצה שנקטעה גם בזמן צפייה: הממשק חוסם שליחה כשיש activeRun, ולכן אי אפשר להסתמך רק על acquireRun.
+ * התנאי נבדק בכתיבה האטומית — heartbeat שהתחדש בינתיים או נעילה חדשה לעולם לא משתחררים כאן.
+ */
+export async function recoverStaleRun(conversationId, activeRun) {
+  if (!activeRun || new Date(activeRun.heartbeatAt).getTime() >= Date.now() - STALE_MS) return false
+  const before = await AiConversation.findOneAndUpdate(
+    { _id: conversationId, 'activeRun.heartbeatAt': { $lt: new Date(Date.now() - STALE_MS) } },
+    { $set: { activeRun: null } },
+    { returnDocument: 'before', projection: { activeRun: 1 } }
+  ).lean()
+  if (!before?.activeRun?.runId) return false
+  await AiMessage.updateMany(
+    { conversationId, runId: before.activeRun.runId, status: 'streaming' },
+    { $set: { status: 'error', error: 'התשובה נקטעה (השרת הופעל מחדש). אפשר לנסות שוב.' } }
+  )
+  return true
+}
+
+/**
  * @param {string} conversationId
  * @param {{ id: string, name: string }} user
  * @returns {Promise<{ ok: true, runId: string } | { ok: false, holder: { userName?: string, startedAt?: Date } | null }>}

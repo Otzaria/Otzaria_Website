@@ -392,7 +392,7 @@ export function createAiChatStore({
 
   async function loadList(q = list.q) {
     const req = ++listRequest
-    setList({ q, loading: true, error: null, ...(q !== list.q ? { items: [], nextCursor: null } : {}) })
+    setList({ q, loading: true, loadingMore: false, error: null, ...(q !== list.q ? { items: [], nextCursor: null } : {}) })
     const r = await fetchListPage(q, null)
     if (req !== listRequest) return
     if (!r.ok) return setList({ loading: false, error: r.error })
