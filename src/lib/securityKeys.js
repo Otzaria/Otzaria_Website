@@ -1,10 +1,10 @@
 // נתוני עמוד /security: טביעות מפתחות החתימה ומצב הפרסום של הגרסה החתומה הראשונה.
 // הטביעות מועתקות מ-tool/signing/keys/keyring.json בריפו Otzaria/otzaria (ענף dev); כל שינוי בהן נעשה שם קודם.
-// securityKeys.test.mjs משווה אותן לעותק הנעול securityKeyring.fixture.json; לרענון העותק: node scripts/refresh-security-keyring-fixture.mjs
+// securityKeys.test.mjs משווה אותן לעותק הנעול securityKeyring.fixture.json; לרענון העותק מעתיקים את tool/signing/keys/keyring.json מענף dev כמות שהוא
 
 /**
  * מתג יחיד ל"עדיין לא פורסמה גרסה חתומה". כשהגרסה החתומה הראשונה מתפרסמת, מחליפים את null בתג שלה
- * (למשל 'v0.9.99'): הבאנר "עדיין לא פורסמה" והמשפט האנגלי המקביל נעלמים, והעמוד מציין מאיזו גרסה ואילך הגרסאות חתומות.
+ * (התג כפי שהוא ב-GitHub, בלי v, למשל '0.9.99+812'): הבאנר "עדיין לא פורסמה" והמשפט האנגלי המקביל נעלמים, והעמוד מציין מאיזו גרסה ואילך הגרסאות חתומות.
  * @type {{ publishedTag: string | null, checkedOn: string, checkedOnEn: string, latestUnsignedVersion: string }}
  */
 export const SIGNED_RELEASE = {

@@ -24,6 +24,7 @@ import { handleIssueFetchError, relocateIfMoved, repoOf } from './transfer.js';
 import { githubForRepo, locationOf, writeToIssue } from './issue-location.js';
 import { needsTriage, pendingTriage, dispatchTriage, heldRepliesAfterLastQuestion, requestRetriage, runTriageFollowUp, triageComment } from './triage.js';
 import { deliverTriageQuestions, ensureReplyToken } from './triage-questions.js';
+import { findOpenTransferredIssue, UNREACHABLE_STATUSES } from './transferred-signature.js';
 export { ensureReplyToken };
 export { hasAppReportsAccess } from '../roles.js';
 import { isAdmin } from '../roles.js';
@@ -343,7 +344,13 @@ export async function publishReport(reportId, deps) {
     if (plan.action === 'suppress' && ['opened', 'forced'].includes(leased.triage?.state)) {
       plan = { action: 'create', previousIssueNumber: plan.issueNumber };
     }
-    if (racing && plan.action === 'create') {
+    // דגל (כבוי כברירת מחדל): ה-issue עם אותה חתימה הועבר לריפו שאינו של מוצר ועדיין פתוח שם — מצטרפים אליו.
+    // בלי הדגל, או בלי issue פתוח נגיש שם, נפתח issue חדש כרגיל (ההתאמה למעלה מסננת issueRepo: null בכוונה).
+    let attach = null;
+    if (plan.action === 'create' && deps.config?.attachToTransferredIssues && leased.signatureHash && !shortRunnerHang) {
+      attach = await findOpenTransferredIssue(sameSignature, deps);
+    }
+    if (racing && plan.action === 'create' && !attach) {
       return await AppReport.findOneAndUpdate({ reportId }, { $set: { issueLeaseUntil: null } }, { returnDocument: 'after' }).lean();
     }
 
@@ -358,8 +365,29 @@ export async function publishReport(reportId, deps) {
       summaryPosted = true;
       return `${text}\n\n${decoded}`;
     };
-    let set;
-    if (plan.action === 'comment') {
+    let set = null;
+    if (attach) {
+      try {
+        await attach.client.createComment(attach.number, withDecode(buildMergeComment(leased)));
+        set = {
+          issueRepo: attach.repo, issueNumber: attach.number, issueUrl: attach.url || issueHtmlUrl(attach.repo, attach.number),
+          issueNodeId: attach.nodeId, issueState: 'open', issueClosedAt: null, mergedIntoExisting: true,
+        };
+      } catch (err) {
+        // הריפו או ה-issue אינם נגישים לכתיבה: לא מצרפים ולא תוקעים את הדיווח, ופותחים issue חדש
+        if (!UNREACHABLE_STATUSES.includes(err?.status)) throw err;
+        // The transferred target let us bypass the competing publisher above. If writing there
+        // fails, keep the same wait rule as the normal create path instead of opening a duplicate.
+        if (racing) {
+          return await AppReport.findOneAndUpdate({ reportId }, { $set: { issueLeaseUntil: null } }, { returnDocument: 'after' }).lean();
+        }
+        summaryPosted = false;
+        plan = { action: 'create', previousIssueNumber: null };
+      }
+    }
+    if (set) {
+      // צורף ל-issue שהועבר
+    } else if (plan.action === 'comment') {
       await github.createComment(plan.issueNumber, withDecode(buildMergeComment(leased)));
       set = {
         issueNumber: plan.issueNumber, issueUrl: plan.issueUrl || issueHtmlUrl(github.repo, plan.issueNumber),

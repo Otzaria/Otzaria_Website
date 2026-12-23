@@ -276,10 +276,10 @@ test('text actions cannot publish or verify a link report even if its state was 
     state: 'open', 'manual.status': 'claimed', 'manual.assignee': user._id,
     'manual.leaseExpiresAt': new Date(now.getTime() + 60_000),
   } });
-  for (const action of ['approve', 'edit_approve', 'resubmit', 'check_source_path', 'preview_source', 'claim', 'release', 'reassign', 'reject_approved']) {
+  for (const action of ['approve', 'edit_approve', 'resubmit', 'search_source_books', 'check_source_path', 'preview_source', 'claim', 'release', 'reassign', 'reject_approved']) {
     const result = await runReportAction({ user, id, config, deps, now, body: {
       action, generation: 1, revision: 0, baseLine: 'מקור', newLine: 'ערוך', reason: 'test reason',
-      path: 'ToratEmetToOtzaria/ספרים/אוצריא/ספר.txt', lineIndex: 0, targetUserId: String(user._id),
+      path: 'ToratEmetToOtzaria/ספרים/אוצריא/ספר.txt', lineIndex: 0, query: 'ספר', targetUserId: String(user._id),
     } });
     assert.equal(result.status, 409, `${action}: ${JSON.stringify(result.body)}`);
   }

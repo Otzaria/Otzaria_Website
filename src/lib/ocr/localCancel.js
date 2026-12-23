@@ -18,6 +18,7 @@
 // רק lean/updateOne מותנים, אף פעם doc.save() (ראו OcrJob.js). imports יחסיים בלבד.
 import OcrJob from '../../models/OcrJob.js';
 import { ACTIVE_STATUSES, activeFilter } from './localJobState.js';
+import { TRAINING_CANCELLABLE_QUERY } from './modelTraining.pure.js';
 
 const DURABLE = { writeConcern: { w: 1, j: true } };
 
@@ -48,6 +49,22 @@ function cancelDocFields({ reason = 'admin', byName = '', now = new Date() } = {
   return { cancelReason: reason, cancelledByName: String(byName || ''), cancelledAt: now };
 }
 
+// שדות הסגירה המיידית של ביטול local (משותף לעבודת OCR ולאימון שעוד לא התחיל)
+function localCancelSet(opts) {
+  const doc = cancelDocFields(opts);
+  return {
+    $set: {
+      ...doc,
+      decision: 'cancel',
+      cancelRequested: true,
+      status: 'cancelled',
+      active: false,
+      finishedAt: doc.cancelledAt,
+      prepLeaseUntil: null,
+    },
+  };
+}
+
 /**
  * ביטול עבודת local — סגירה מיידית בעדכון מותנה (j:true).
  * @param {any} jobId
@@ -55,7 +72,6 @@ function cancelDocFields({ reason = 'admin', byName = '', now = new Date() } = {
  * @returns {Promise<{ok:true} | {ok:false, code:'apply_started'|'not_active'}>}
  */
 export async function cancelLocalJob(jobId, opts = {}) {
-  const doc = cancelDocFields(opts);
   const res = await OcrJob.updateOne(
     {
       _id: jobId,
@@ -64,17 +80,7 @@ export async function cancelLocalJob(jobId, opts = {}) {
       status: { $in: ACTIVE_STATUSES },
       decision: null,
     },
-    {
-      $set: {
-        ...doc,
-        decision: 'cancel',
-        cancelRequested: true,
-        status: 'cancelled',
-        active: false,
-        finishedAt: doc.cancelledAt,
-        prepLeaseUntil: null,
-      },
-    },
+    localCancelSet(opts),
     DURABLE
   );
   if (res.matchedCount > 0) return { ok: true };
@@ -84,6 +90,20 @@ export async function cancelLocalJob(jobId, opts = {}) {
   if (current?.method === 'local' && current.decision === 'apply' && current.active === true) {
     return { ok: false, code: 'apply_started' };
   }
+  return { ok: false, code: 'not_active' };
+}
+
+/**
+ * ביטול עבודת אימון שעוד לא התחילה בפועל (בהכנה, בתור או בהמתנה לכרטיס — TRAINING_CANCELLABLE_QUERY).
+ * אותה סגירה מיידית כמו cancelLocalJob: התחנה רואה siteState=cancelled, ותוצאה מאוחרת מקבלת
+ * ack=cancelled בלי שדבר נכתב. אימון שכבר התקדם — already_started, והעצירה נעשית בתחנה.
+ * @returns {Promise<{ok:true} | {ok:false, code:'already_started'|'not_active'}>}
+ */
+export async function cancelQueuedTraining(jobId, opts = {}) {
+  const res = await OcrJob.updateOne({ _id: jobId, ...TRAINING_CANCELLABLE_QUERY }, localCancelSet(opts), DURABLE);
+  if (res.matchedCount > 0) return { ok: true };
+  const current = await OcrJob.findById(jobId).select('taskType active').lean();
+  if (current?.taskType === 'training' && current.active === true) return { ok: false, code: 'already_started' };
   return { ok: false, code: 'not_active' };
 }
 

@@ -2,8 +2,9 @@
  * קישור חשבון GitHub — תשתית שרת (פניות ל-GitHub ועדכוני מסד). הלוגיקה הטהורה ב-githubLink.js.
  * הכתיבות למסד מותנות (updateOne) כדי שלא יידרסו שדות אחרים ושלא ייווצר מצב-ביניים.
  */
+import { createHash } from 'crypto';
 import User from '@/models/User';
-import { GITHUB_LINK_ERRORS, parseGithubUser } from '@/lib/githubLink';
+import { GITHUB_LINK_ERRORS, GITHUB_LINK_STATE_TTL_MS, parseGithubUser } from '@/lib/githubLink';
 
 const TOKEN_URL = 'https://github.com/login/oauth/access_token';
 const USER_URL = 'https://api.github.com/user';
@@ -86,4 +87,28 @@ export async function unlinkGithubAccount(userId) {
     { $unset: { githubId: 1, githubLogin: 1, githubLinkedAt: 1 } }
   );
   return res.modifiedCount === 1;
+}
+
+const STATES_COLLECTION = 'github_link_states';
+let statesIndexReady;
+
+/**
+ * שימוש חד-פעמי ב-state, בצד השרת וחוצה תהליכים: רק hash של ה-state נשמר (עם TTL), והכנסה כפולה נכשלת באינדקס
+ * הייחודי של _id. כך הפעלה חוזרת של ה-callback נדחית גם כשהעוגייה נשלחה שוב (עוגייה היא בשליטת הלקוח).
+ * מחזיר true בפעם הראשונה בלבד.
+ */
+export async function consumeLinkState(state, now = new Date()) {
+  const col = User.db.collection(STATES_COLLECTION);
+  statesIndexReady ??= col.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }).catch((err) => { statesIndexReady = null; throw err; });
+  await statesIndexReady;
+  try {
+    await col.insertOne({
+      _id: createHash('sha256').update(String(state)).digest('hex'),
+      expiresAt: new Date(now.getTime() + 2 * GITHUB_LINK_STATE_TTL_MS),
+    });
+    return true;
+  } catch (err) {
+    if (isDuplicateKey(err)) return false;
+    throw err;
+  }
 }

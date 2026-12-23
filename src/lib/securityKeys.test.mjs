@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 
 import { KEYS, SIGNED_RELEASE } from './securityKeys.js'
 
-// עותק נעול של tool/signing/keys/keyring.json מ-Otzaria/otzaria; לרענון: node scripts/refresh-security-keyring-fixture.mjs
+// עותק נעול של tool/signing/keys/keyring.json מ-Otzaria/otzaria; לרענון: העתקה של הקובץ מענף dev כמות שהוא
 const keyring = JSON.parse(readFileSync(new URL('./securityKeyring.fixture.json', import.meta.url), 'utf8'))
 const active = keyring.keys.filter((key) => key.status === 'active' && key.environment === 'production')
 

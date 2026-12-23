@@ -36,7 +36,8 @@ export function queuedFilter(now, user = null) {
 export const failedPublishFilter = () => ({ state: 'open', 'publish.status': 'failed' });
 
 export const LIST_FILTERS = {
-  mine: (user) => ({ 'manual.status': 'claimed', 'manual.assignee': user._id }),
+  // גם המונה שליד הלשונית (mineCount ב-listReports). state — כמו ב-claimed: סגירה מנקה את השיוך, והספירה עוברת על האינדקס state+manual.status.
+  mine: (user) => ({ state: 'open', 'manual.status': 'claimed', 'manual.assignee': user._id }),
   queued: (user, now) => queuedFilter(now, user),
   claimed: () => ({ 'manual.status': 'claimed', state: 'open' }),
   auto: () => ({ state: 'open', 'verification.status': { $in: ['queued', 'in_progress'] } }),

@@ -75,6 +75,51 @@ describe('בחירת מקור ידנית', () => {
     await waitFor(() => expect(document.activeElement).toBe(pathInput()))
   })
 
+  describe('חיפוש לפי שם הספר', () => {
+    const OTHER = 'DictaToOtzaria/ערוך/ספרים/אוצריא/מוסר/חזון איש.txt'
+    const book = (path) => ({ path, name: 'חזון איש', folder: path.slice(0, path.lastIndexOf('/')) })
+    const probe = () => vi.fn(async ({ action }) => (action === 'search_source_books'
+      ? { ok: true, data: { books: [book(PATH), book(OTHER)], total: 2, incomplete: false } }
+      : { ok: true, data: { lineCount: 120 } }))
+
+    it('מקלידים שם, בוחרים בין ספרים בעלי אותו שם לפי התיקייה, וטוענים שורה', async () => {
+      const p = setup({ probe: probe() })
+      await userEvent.type(pathInput(), 'חזון איש')
+      const second = await screen.findByRole('button', { name: /DictaToOtzaria/ }, { timeout: 2000 })
+      expect(p.probe).toHaveBeenCalledWith({ action: 'search_source_books', query: 'חזון איש' })
+      expect(p.probe).not.toHaveBeenCalledWith(expect.objectContaining({ action: 'check_source_path' }))
+      expect(screen.getByText('נמצאו 2 ספרים.')).toBeTruthy()
+
+      await userEvent.click(second)
+      expect(screen.getByText(OTHER)).toBeTruthy()
+      expect(screen.queryByRole('button', { name: /ToratEmetToOtzaria/ })).toBeNull()
+      expect(document.activeElement).toBe(lineInput())
+      expect(p.onPreview).toHaveBeenCalledWith(null)
+      await userEvent.type(lineInput(), '5{Enter}')
+      expect(p.run).toHaveBeenCalledWith({ action: 'preview_source', path: OTHER, lineIndex: 4 }, { keep: true, quiet: true })
+    })
+
+    it('שם ספר אינו נשלח כנתיב, גם כשמספר השורה מולא', async () => {
+      const p = setup({ probe: probe() })
+      await userEvent.type(pathInput(), 'חזון איש')
+      await userEvent.type(lineInput(), '5{Enter}')
+      expect(screen.getByRole('button', { name: 'טעינת השורה' }).disabled).toBe(true)
+      expect(p.run).not.toHaveBeenCalled()
+    })
+
+    it('אין תוצאות, רשימה חלקית ושגיאה — נאמרות ליד השדה', async () => {
+      const answers = [
+        { ok: true, data: { books: [], total: 0, incomplete: true } },
+        { ok: false, data: { error: 'source_unavailable' } },
+      ]
+      setup({ probe: vi.fn(async () => answers.shift()) })
+      fireEvent.change(pathInput(), { target: { value: 'אאא' } })
+      expect((await screen.findByText(/לא נמצא ספר בשם הזה/, {}, { timeout: 2000 })).textContent).toMatch(/לא נסרקו/)
+      fireEvent.change(pathInput(), { target: { value: 'בבב' } })
+      expect((await screen.findByRole('alert', {}, { timeout: 2000 })).textContent).toBe('לא ניתן לקרוא את המקור מ-GitHub כרגע.')
+    })
+  })
+
   it('אנטר בשדה השורה טוען את השורה', async () => {
     const p = setup({ knownPath: PATH, probe: undefined })
     await userEvent.type(lineInput(), '5{Enter}')

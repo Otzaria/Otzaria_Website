@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { beforeEach, describe, it, expect } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import ReportActions from './ReportActions'
 
@@ -125,5 +125,32 @@ describe('אזהרה על הדבקת מילים', () => {
   it('תיקון רגיל — בלי אזהרה', () => {
     withProposal('ראה בתוספות ובש"כ שם שכתב', 'ראה בתוספות ובש"ך שם שכתב')
     expect(screen.queryByText(WARN)).toBeNull()
+  })
+})
+
+describe('תצוגת השינוי בעריכה', () => {
+  beforeEach(() => localStorage.clear())
+  const openEdit = (source) => {
+    const d = detail({ status: 'queued' })
+    d.report.proposals = [{ revision: 0, originalLine: 'נוסח קודם', newLine: 'נוסח מתוקן' }]
+    d.source = source
+    render(<ReportActions detail={d} meId="me" busy={false} run={async () => true} />)
+    fireEvent.click(screen.getByRole('button', { name: /עריכה ואז אישור/ }))
+  }
+
+  it('השורה במקור השתנתה: זה מול זה מול השורה העדכנית, ואפשר לעבור לתצוגת DIFF', () => {
+    openEdit({ status: 'source_changed', currentLine: 'נוסח קודם ועוד', lineIndex: 1, path: 'p' })
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.getByText('לפני (במקור)').nextElementSibling.textContent).toBe('נוסח קודם ועוד')
+    expect(screen.getByText('אחרי (הנוסח הערוך)').nextElementSibling.textContent).toBe('נוסח מתוקן ועוד')
+    expect(screen.getByText(/אין הקשר מהקובץ/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'תצוגת DIFF' }))
+    expect(screen.getByRole('table')).toBeTruthy()
+  })
+
+  it('השורה לא נמצאה: "לפני" הוא העותק מהתוכנה, לא המקור', () => {
+    openEdit({ status: 'selection_not_found', currentLine: null, path: 'p' })
+    expect(screen.getByText('לפני (העותק מהתוכנה)').nextElementSibling.textContent).toBe('נוסח קודם')
+    expect(screen.queryByText('לפני (במקור)')).toBeNull()
   })
 })
