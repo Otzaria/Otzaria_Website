@@ -4,6 +4,7 @@ import Ltr from '@/components/ui/Ltr'
 import RelativeTime from '@/components/ui/RelativeTime'
 import { priorityLabel } from '@/lib/devhub/projectFields'
 import ExternalLink from './ExternalLink'
+import LabelName from './LabelName'
 import RepoName from './RepoName'
 
 /**
@@ -35,7 +36,7 @@ export default function IssueCard({ issue, names, as = 'li' }) {
       </p>
       {issue.labels?.length > 0 && (
         <ul className="flex flex-wrap gap-1.5" aria-label="תוויות">
-          {issue.labels.map((l) => <li key={l}><Badge><Ltr>{l}</Ltr></Badge></li>)}
+          {issue.labels.map((l) => <li key={l}><Badge><LabelName name={l} /></Badge></li>)}
         </ul>
       )}
     </Card>

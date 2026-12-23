@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useId, useRef, useState } from 'react'
+import { useHebrewLabel } from '@/components/developers/LabelName'
 import TakeTaskButton from '@/components/developers/automation/TakeTaskButton'
 import Button from '@/components/ui/Button'
 import { FIELD_HINT, FIELD_LABEL, fieldClasses } from '@/components/ui/fieldStyles'
@@ -50,6 +51,7 @@ export default function InlineActionPanel({ item, milestones = [], viewerLogin =
   const [busy, setBusy] = useState(false)
   const confirmRef = useRef(null)
   const textId = useId()
+  const heLabel = useHebrewLabel()
   const actions = availableActions(item, { actionsEnabled })
   const takeAction = takeEnabled ? takeActionFor(item, viewerLogin) : null
   const spec = actionId ? INLINE_ACTIONS[actionId] : null
@@ -95,7 +97,7 @@ export default function InlineActionPanel({ item, milestones = [], viewerLogin =
     } else finish(await send(false))
   }
 
-  const labelOptions = (item.labels || []).map((l) => ({ value: l, label: l }))
+  const labelOptions = (item.labels || []).map((l) => { const he = heLabel(l); return he ? { value: l, label: he, hint: l } : { value: l, label: l } })
   const milestoneOptions = milestones.map((m) => ({ value: String(m.number), label: m.title }))
 
   return (
