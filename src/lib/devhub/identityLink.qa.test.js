@@ -102,11 +102,13 @@ describe('קישור לעולם לא מעניק תפקיד מפתח, וה-hub ר
 })
 
 describe('שליפה חוזרת, timeout וקישור כפול', () => {
-  it('replay: אותה קריאת callback פעם שנייה (code כבר נוצל) נכשלת בלי לשנות את הקישור', async () => {
+  it('replay: אותה קריאת callback פעם שנייה נדחית (ה-state חד-פעמי) בלי לשנות את הקישור ובלי פנייה ל-GitHub', async () => {
     const first = await fullLink(carol)
     const before = await User.findById(carol._id).lean()
+    vi.mocked(fetch).mockClear()
     const replay = await cb({ code: first.code, state: first.state, cookie: first.cookie })
-    expect(outcome(replay)).toEqual({ github: 'error', reason: 'github' })
+    expect(outcome(replay)).toEqual({ github: 'error', reason: 'state' })
+    expect(fetch).not.toHaveBeenCalled()
     const after = await User.findById(carol._id).lean()
     expect(after.githubId).toBe(before.githubId)
     expect(after.githubLinkedAt).toEqual(before.githubLinkedAt)
