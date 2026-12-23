@@ -42,7 +42,11 @@ export const RELOCATE_REASONS = Object.freeze(['source_changed', 'source_not_fou
  * דיווח בהמתנה מכוונת (publish.hold).
  */
 export const PR_CLOSED_REASONS = Object.freeze(['source_changed_after_pr_close']);
-const prClosedFilter = () => ({ ...backlogFilter({ reasons: PR_CLOSED_REASONS }), 'publish.status': 'failed', 'publish.hold': null });
+// האישור שממנו נפתח ה-PR (של השירות או של מתנדב) נשאר רשום בדיווח כזה, ולכן אינו תנאי; ר' ההגבלה על שליחה ב-relocateBacklog
+const prClosedFilter = () => {
+  const { 'approval.authority': _authority, ...rest } = backlogFilter({ reasons: PR_CLOSED_REASONS });
+  return { ...rest, 'publish.status': 'failed', 'publish.hold': null };
+};
 /** מגבלות ההרצה: אלה שבהן נמדדה ההדמיה מ-15.12.2026 (maxCells — גם תקרת המיזוג, 4 בתים לתא). */
 export const RELOCATE_LIMITS = Object.freeze({ maxWork: 400_000_000, maxPostings: 5_000_000, maxCells: 30_000_000, maxScan: 400_000_000 });
 /** קובץ גדול מזה אינו נטען (האינדקס שלו שוקל פי כמה ממנו) — הדיווח נשאר כמו שהוא. */
@@ -140,7 +144,7 @@ const snapshot = (r) => ({
   top: pick(r, ['state', 'status', 'closedAt', 'resolvedAt', 'closeReason']),
   manual: pick(r.manual, ['status', 'handoffReason', 'queuedAt']),
   verification: pick(r.verification, VERIFICATION_FIELDS),
-  approval: pick(r.approval, ['changeId']),
+  approval: { authority: r.approval?.authority ?? 'none', scope: r.approval?.scope ?? 'none', changeId: r.approval?.changeId ?? null },
   publish: pick(r.publish, ['status', 'conflictReason']),
 });
 
@@ -193,7 +197,9 @@ export async function relocateBacklog({ config, apply = false, reasons = RELOCAT
     const ms = Math.round(performance.now() - started);
     result.maxReportMs = Math.max(result.maxReportMs, ms);
     result.mainSha = source.commitSha ?? result.mainSha;
-    const action = relocateAction(source, rev);
+    // שליחה לשירות מבטלת את האישור הקיים: אישור של מתנדב אינו נזרק בהרצה אוטומטית — רק נסגר כשהתיקון כבר בספרייה
+    const wanted = relocateAction(source, rev);
+    const action = wanted === 'send' && r.approval?.authority === 'volunteer' ? 'left' : wanted;
     result.actions[action] += 1;
     if (source.relocateRule && action !== 'left') count(result.byRule, source.relocateRule);
     if (action === 'left') count(result.leftBy, `${source.status}${source.located ? `:${source.located.reason}` : ''}`);
