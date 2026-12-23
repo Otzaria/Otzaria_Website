@@ -1,6 +1,5 @@
 /**
- * מסלול ההעברה מקצה לקצה על ה-handlers והמתאמים האמיתיים: תצוגה מקדימה → אישור (approve-transfer) → אימות → סנכרון הלוח
- * (שירות הקליטה). GitHub הוא מצב בזיכרון ברמת ה-fetch, ומאגרי הניסוי בדויים: אין רשת ואין העברה חיה.
+ * מסלול ההעברה מקצה לקצה על ה-handlers והמתאמים האמיתיים: תצוגה מקדימה → אישור (approve-transfer) → אימות. GitHub הוא מצב בזיכרון ברמת ה-fetch, ומאגרי הניסוי בדויים: אין רשת ואין העברה חיה.
  * הרצה: node --test src/lib/devhub/transfer/transferFlow.qa.test.mjs
  */
 import { test } from 'node:test'
@@ -8,15 +7,13 @@ import assert from 'node:assert/strict'
 import { createActionsGithub } from '../../devhubActions/github.js'
 import { createIdempotencyStore, handleDevhubAction } from '../../devhubActions/handler.js'
 import { createMemoryStore } from '../automation/store.js'
-import { createIngestService } from '../../ingest/service.js'
-import { createMemoryStore as createIngestStore } from '../../ingest/store.memory.js'
-import { SECRET, NOW, deliver, issue as hookIssue, iso, liveCfg, repo as hookRepo, splitCfg, user } from '../../ingest/testFixtures.js'
 import { createTransferGithub } from './github.js'
 import { handleTransferOperation } from './handler.js'
 
 const ENV = {
   NEXTAUTH_URL: 'https://otzaria.org', DEVELOPER_HUB_ENABLED: '1', DEVELOPER_HUB_ACTIONS_ENABLED: '1', DEVELOPER_HUB_ACTION_APPROVE_TRANSFER: '1', DEVELOPER_HUB_ACTIONS_DRY_RUN: '0',
   GITHUB_DEVHUB_ACTIONS_TOKEN: 'w', DEVELOPER_HUB_TRANSFER_ENABLED: '1', DEVELOPER_HUB_TRANSFER_CLONE: '1', DEVELOPER_HUB_TRANSFER_TEST_REPOS: 'xfer-a,xfer-b',
+  DEVELOPER_HUB_TRANSFER_DRY_RUN: '0',
 }
 // בלי מאגרי בדיקה: השער של דיווח אמיתי חל
 const REAL_ENV = { ...ENV, DEVELOPER_HUB_TRANSFER_TEST_REPOS: '' }
@@ -142,31 +139,23 @@ test('דיווח שזוהה רק לפי הקישור במסד (בלי תווית
   assert.deepEqual([r.status, r.body.error, w.mutations.length], [409, 'transfer_blocked', 0])
 })
 
-test('סנכרון הלוח אחרי ההעברה: הפריט החדש נוסף פעם אחת עם השדות של הישן, הישן מסומן ולא מתעדכן יותר, ומשלוח חוזר אינו מוסיף', async () => {
-  const w = world()
-  const store = createIngestStore()
-  const svc = createIngestService({ store, cfg: liveCfg(), projectsCfg: splitCfg(), secret: SECRET, github: null, clock: () => NOW })
-  const [a, b] = [hookRepo('xfer-a'), hookRepo('xfer-b')]
-  const before = hookIssue(a, 5, { node_id: 'I_old', updated_at: iso(-4) })
-  const send = async (payload, id) => { await svc.receiveWebhook(deliver('issues', payload, { id })); await svc.processInbox() }
-  await send({ action: 'opened', issue: before, repository: a, sender: user() })
-  for (const op of await store.listOps()) await store.ackOp(op.opKey, NOW)
-  const rec = await store.getItem('issues', 'I_old')
-  await store.putItem({ ...rec, phase: 'added', projectItemId: 'PVTI_1', fields: { ...rec.fields, status: { optionName: 'בעבודה' }, area: { optionName: 'אתר' } } }, { expectV: rec.v })
+test('מתגי ההעברה חלים גם על האישור: בלי TRANSFER_DRY_RUN=0 רק תוכנית; מחוץ למאגרי הבדיקה 403; כתיבות ייצור במפורש — מותר', async () => {
+  const planOnly = world({ env: { ...ENV, DEVELOPER_HUB_TRANSFER_DRY_RUN: undefined } })
+  const dry = await planOnly.approve('gate-dry-run-01')
+  assert.equal(dry.status, 200)
+  assert.equal(dry.body.result, 'dry-run')
+  assert.equal(planOnly.mutations.length, 0)
 
-  assert.equal((await w.approve('approve-key-1')).body.result, 'done')
-  // האירוע ש-GitHub שולח על המצב שנוצר בפועל
-  const moved = hookIssue(b, w.it.number, { node_id: w.it.nodeId, updated_at: iso(-1) })
-  const event = { action: 'transferred', issue: { ...before, updated_at: iso(-1) }, repository: a, sender: user(), changes: { new_issue: moved, new_repository: b } }
-  await send(event, 'delivery-transfer-1')
-  await send(event, 'delivery-transfer-1') // אותו משלוח
-  await send(event, 'delivery-transfer-2') // משלוח חוזר במזהה אחר
-  const adds = (await store.listOps({ status: 'pending' })).filter((op) => op.type.startsWith('add'))
-  assert.equal(adds.length, 1, JSON.stringify(await store.listOps()))
-  const now = await store.getItem('issues', 'I_new')
-  assert.deepEqual([now.transferredFrom, now.fields.status.optionName, now.fields.area.optionName], ['I_old', 'בעבודה', 'אתר'])
-  assert.equal((await store.getItem('issues', 'I_old')).transferredTo, 'I_new')
-  const opsBefore = (await store.listOps()).length
-  await send({ action: 'closed', issue: { ...before, state: 'closed', updated_at: iso(0) }, repository: a, sender: user() })
-  assert.equal((await store.listOps()).length, opsBefore, 'אירוע על הצומת הישן אינו יוצר כתיבה')
+  for (const list of ['', 'xfer-a', 'other-a,other-b']) {
+    const w = world({ env: { ...ENV, DEVELOPER_HUB_TRANSFER_TEST_REPOS: list } })
+    const r = await w.approve('gate-scope-0001')
+    assert.equal(r.status, 403, `רשימה: "${list}"`)
+    assert.equal(r.body.error, 'write_scope')
+    assert.match(r.body.message, /מאגר בדיקה/)
+    assert.equal(w.mutations.length, 0)
+  }
+
+  const production = world({ env: { ...ENV, DEVELOPER_HUB_TRANSFER_TEST_REPOS: '', DEVELOPER_HUB_TRANSFER_PRODUCTION_WRITES: '1' } })
+  assert.equal((await production.approve('gate-production-1')).body.result, 'done')
+  assert.equal(production.mutations.length, 1)
 })
