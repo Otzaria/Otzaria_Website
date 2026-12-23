@@ -615,6 +615,8 @@ function renderText(payload, ccRecipients, view) {
 function linkTargetView(payload) {
   const c = payload.link_context;
   const problem = linkProblemOf(payload);
+  const proposed = problem === 'target' ? payload.proposed_target : (payload.proposed_target?.trim() ? payload.proposed_target : 'לא צוין');
+  if (problem === 'missing_link') return missingLinkView(payload, c, proposed);
   const sections = [
     ['מזהה דיווח', payload.report_id],
     ['ספר המקור', c.sourceBook.title],
@@ -624,7 +626,7 @@ function linkTargetView(payload) {
     ['מראה מקום נוכחי', c.targetLines.heRef || 'לא זמין'],
     ['סוף טווח היעד הנוכחי', c.targetLines.heRefEnd || 'לא זמין'],
     ['שורות היעד (החל מ־1)', `${c.targetLines.first}–${c.targetLines.last}`],
-    ['היעד המוצע', problem === 'target' ? payload.proposed_target : (payload.proposed_target?.trim() ? payload.proposed_target : 'לא צוין')],
+    ['היעד המוצע', proposed],
     ['הסבר המדווח', payload.error_details],
     ['מקור הטקסט', payload.source_folder],
     ['גרסת ספרייה', extractLibraryVersion(payload)],
@@ -635,6 +637,25 @@ function linkTargetView(payload) {
   if (problem !== 'target') sections.splice(1, 0, ['סוג הבעיה', LINK_PROBLEM_LABELS[problem]]);
   const title = problem === 'target' ? 'דיווח על יעד קישור' : `דיווח על קישור: ${LINK_PROBLEM_LABELS[problem]}`;
   return { title, instruction, sections, evidence };
+}
+
+// No link exists yet, so there are no target rows: the source and the text the user marked.
+function missingLinkView(payload, c, proposed) {
+  const sections = [
+    ['מזהה דיווח', payload.report_id],
+    ['סוג הבעיה', LINK_PROBLEM_LABELS.missing_link],
+    ['ספר המקור', c.sourceBook.title],
+    ['מיקום המקור', c.sourceReference || payload.current_ref],
+    ['שורות המקור (החל מ־1)', `${c.sourceLines.first}–${c.sourceLines.last}`],
+    ['הטקסט המסומן', c.selectedText],
+    ['היעד המוצע', proposed],
+    ['הסבר המדווח', payload.error_details],
+    ['מקור הטקסט', payload.source_folder],
+    ['גרסת ספרייה', extractLibraryVersion(payload)],
+    ['שולח', payload.sender_email],
+  ];
+  const instruction = 'הדיווח מיועד לבדיקת צוות אוצריא: המדווח סימן מקום שחסר בו קישור. יש לאמת את המקום ואת היעד לפני הוספת קישור.';
+  return { title: `דיווח על קישור: ${LINK_PROBLEM_LABELS.missing_link}`, instruction, sections, evidence: JSON.stringify(c, null, 2) };
 }
 
 function renderLinkTargetText({ title, instruction, sections, evidence }) {
