@@ -148,18 +148,23 @@ async function buildJobInputUnlimited({ jobId, pages, book = null, limits = read
     withHashes.push(entry);
     const sourceNumber = sourceDoc && sourcePdfPageFor(book, p);
     if (sourceNumber) {
-      const meta = await sharp(buf).metadata();
-      const sourcePage = sourceDoc.getPage(sourceNumber - 1);
-      dropPageLinks(sourcePage);
-      const box = sourcePage.getCropBox();
-      const quarterTurn = Math.abs(sourcePage.getRotation().angle % 180) === 90;
-      const sourceRatio = quarterTurn ? box.height / box.width : box.width / box.height;
-      const displayRatio = meta.width / meta.height;
-      if (Math.abs(sourceRatio / displayRatio - 1) < 0.02) {
-        const node = copier.copy(sourcePage.node);
-        pdfDoc.addPage(PDFPage.of(node, pdfDoc.context.register(node), pdfDoc));
-        entry.displayImageSize = [meta.width, meta.height];
-        continue;
+      try {
+        const meta = await sharp(buf).metadata();
+        const sourcePage = sourceDoc.getPage(sourceNumber - 1);
+        dropPageLinks(sourcePage);
+        const box = sourcePage.getCropBox();
+        const quarterTurn = Math.abs(sourcePage.getRotation().angle % 180) === 90;
+        const sourceRatio = quarterTurn ? box.height / box.width : box.width / box.height;
+        const displayRatio = meta.width / meta.height;
+        if (Math.abs(sourceRatio / displayRatio - 1) < 0.02) {
+          const node = copier.copy(sourcePage.node);
+          pdfDoc.addPage(PDFPage.of(node, pdfDoc.context.register(node), pdfDoc));
+          entry.displayImageSize = [meta.width, meta.height];
+          continue;
+        }
+      } catch (error) {
+        // עמוד מקור ש-pdf-lib לא מצליח לקרוא (למשל בלי MediaBox) — תמונת האתר, כמו במקור חסר
+        console.warn(`[ocr-input] original page ${sourceNumber} unusable: ${error?.code || error?.name || 'unknown'}`);
       }
     }
 
