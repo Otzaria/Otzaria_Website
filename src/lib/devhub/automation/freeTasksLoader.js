@@ -6,6 +6,7 @@
  */
 import { loadHubScreen } from '../hub/loader.js'
 import { buildFreeTasksModel } from './freeTasks.js'
+import { validateQueuesDraft } from './queueConfig.js'
 
 /** בקשות take ממתינות לפי nodeId: { [nodeId]: [{ by, at }] } */
 export async function pendingClaimsByNode(store) {
@@ -24,14 +25,8 @@ export async function pendingClaimsByNode(store) {
  * ערכים לא תקינים נזרקים; לא ממציאים תור ולא בעלים.
  */
 export function normalizeQueues(raw) {
-  const out = {}
-  for (const [name, q] of Object.entries(raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {})) {
-    if (!/^[a-z0-9][a-z0-9-]{0,40}$/.test(name) || !q || typeof q !== 'object') continue
-    const he = typeof q.he === 'string' && q.he.trim() ? q.he.trim().slice(0, 60) : name
-    const owners = (Array.isArray(q.owners) ? q.owners : []).filter((o) => typeof o === 'string' && /^[A-Za-z0-9-]{1,39}$/.test(o))
-    out[name] = { he, owners }
-  }
-  return out
+  // The management preview and every runtime consumer must use the same normalization.
+  return validateQueuesDraft(raw).queues
 }
 
 /**

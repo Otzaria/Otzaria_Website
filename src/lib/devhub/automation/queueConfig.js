@@ -38,9 +38,12 @@ export function validateQueuesDraft(raw) {
     else if (heRaw.length > HE_MAX) problems.push({ queue: name, field: 'he', message: `שם בעברית ארוך מ-${HE_MAX} תווים; יקוצר.` })
     const owners = []
     const seen = new Set()
-    for (const o of Array.isArray(q.owners) ? q.owners : (q.owners === undefined ? [] : [q.owners])) {
+    if (q.owners !== undefined && !Array.isArray(q.owners)) {
+      problems.push({ queue: name, field: 'owners', message: 'בעלים חייבים להיות מערך של שמות משתמש GitHub; הערך אינו נטען.' })
+    }
+    for (const o of Array.isArray(q.owners) ? q.owners : []) {
       if (typeof o !== 'string' || !OWNER_RE.test(o)) {
-        problems.push({ queue: name, field: 'owners', message: `בעלים לא תקין: ${typeof o === 'string' ? `"${o.slice(0, 45)}"` : String(o)} (שם משתמש GitHub בלבד).` })
+        problems.push({ queue: name, field: 'owners', message: `בעלים לא תקין: ${typeof o === 'string' ? `"${o.slice(0, 45)}"` : 'ערך שאינו מחרוזת'} (שם משתמש GitHub בלבד).` })
         continue
       }
       const key = o.toLowerCase()

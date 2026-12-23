@@ -47,6 +47,20 @@ test('בעלים כפול בתור אחד (באותיות שונות) מדווח
   assert.ok(r.problems.some((p) => p.field === 'owners' && /כפול/.test(p.message)))
 })
 
+test('המסך מציג בדיוק את הבעלים שהאתר טוען גם בקובץ עם ערכים פגומים וכפילויות', () => {
+  for (const owners of ['known-dev', null, {}, 7, ['Dev-A', 'dev-a', 'bad owner'], [{ toString: null }], undefined]) {
+    const raw = { queue: { he: 'תור', owners } }
+    const result = validateQueuesDraft(raw)
+    assert.deepEqual(result.queues, normalizeQueues(raw))
+    if (owners !== undefined && !Array.isArray(owners)) {
+      assert.deepEqual(result.queues.queue.owners, [])
+      assert.ok(result.problems.some((p) => p.field === 'owners'))
+    }
+  }
+  const raw = { queue: [] }
+  assert.deepEqual(validateQueuesDraft(raw).queues, normalizeQueues(raw))
+})
+
 test('describeQueues: בעלים שמופיע בטבלת המתחזקים — "בטבלה (לא מאושר)"; אחר — "לא מאומת"; בלי להמציא סמכות', () => {
   const rows = describeQueues({ q1: { he: 'א', owners: ['known-dev', 'ghost'] } }, { catalogLogins: new Set(['known-dev']) })
   assert.equal(rows.length, 1)
