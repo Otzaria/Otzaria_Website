@@ -1,14 +1,14 @@
 // מסך "משימות פנויות": אחראי ניתוב (route:<תור>) נפרד מהמפתח המבצע, שלמות הרשימה, כשל בבקשות ממתינות, ורענון אחרי לקיחה.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { makeIssue } from '@/lib/devhub/hub/testing/fixtures'
 import { buildFreeTasksModel } from '@/lib/devhub/automation/freeTasks'
 import FreeTasksScreen from './FreeTasksScreen'
 
 const nav = vi.hoisted(() => ({ refresh: vi.fn() }))
-vi.mock('next/navigation', () => ({ useRouter: () => nav }))
-beforeEach(() => nav.refresh.mockClear())
+vi.mock('next/navigation', () => ({ useRouter: () => nav, useSearchParams: () => null }))
+beforeEach(() => { nav.refresh.mockClear(); window.history.replaceState(null, '', '/') })
 afterEach(() => vi.unstubAllGlobals())
 
 const QUEUES = { search: { he: 'חיפוש', owners: ['maint'] } }
@@ -44,5 +44,54 @@ describe('FreeTasksScreen', () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ status: 200, json: async () => ({ ok: true, outcome: 'taken', dryRun: false, message: 'נלקחה.' }) })))
     await user.click(screen.getByRole('button', { name: 'קח לטיפולי' }))
     await waitFor(() => expect(nav.refresh).toHaveBeenCalledTimes(1))
+  })
+
+  describe('רשימה ארוכה', () => {
+    const many = [
+      ...Array.from({ length: 45 }, (_, i) => makeIssue({ number: i + 1, key: `otzaria#${i + 1}`, nodeId: `I_${i + 1}`, title: `משימה ${i + 1}`, repo: 'otzaria', repoHe: 'אוצריא' })),
+      makeIssue({ number: 90, key: 'Otzaria_Website#90', nodeId: 'I_90', title: 'עמוד הבית', repo: 'Otzaria_Website', repoHe: 'אתר אוצריא' }),
+      makeIssue({ number: 91, key: 'linker#91', nodeId: 'I_91', title: 'קישורים', repo: 'linker', repoHe: 'הלינקר' }),
+    ]
+    const show = () => render(<FreeTasksScreen model={model(many)} partial={false} reasons={[]} />)
+    const rows = () => screen.getAllByRole('button', { name: 'קח לטיפולי' })
+
+    test('בכל קבוצה מוצגות 20 שורות, והשאר בלחיצה; הספירה בכותרת מלאה', async () => {
+      const user = userEvent.setup()
+      show()
+      expect(screen.getByRole('heading', { name: /\(47\)/ })).toBeInTheDocument()
+      expect(rows()).toHaveLength(20)
+      await user.click(screen.getByRole('button', { name: /^הצגת עוד 20/ }))
+      expect(rows()).toHaveLength(40)
+      await user.click(screen.getByRole('button', { name: /^הצגת עוד 7/ }))
+      expect(rows()).toHaveLength(47)
+      expect(screen.queryByRole('button', { name: /^הצגת עוד/ })).toBeNull()
+    })
+
+    test('חיפוש לפי כותרת, מספר ומאגר, ונשמר בכתובת', async () => {
+      const user = userEvent.setup()
+      show()
+      const search = screen.getByLabelText('חיפוש משימה פנויה')
+      for (const q of ['עמוד הבית', '#90', 'Otzaria_Website', 'אתר אוצריא']) {
+        await user.clear(search)
+        await user.type(search, `${q}{Enter}`)
+        await waitFor(() => expect(rows()).toHaveLength(1))
+        expect(screen.getByText('עמוד הבית')).toBeInTheDocument()
+      }
+      expect(new URLSearchParams(window.location.search).get('q')).toBe('אתר אוצריא')
+      await user.clear(search)
+      await user.type(search, 'זזזז{Enter}')
+      expect(await screen.findByText('אין משימות פנויות שמתאימות לסינון')).toBeInTheDocument()
+    })
+
+    test('כמה מאגרים יחד', async () => {
+      const user = userEvent.setup()
+      show()
+      await user.click(screen.getByRole('button', { name: /^מאגרים/ }))
+      const list = screen.getByRole('listbox')
+      await user.click(within(list).getByRole('option', { name: /אתר אוצריא/ }))
+      await user.click(within(list).getByRole('option', { name: /הלינקר/ }))
+      expect(rows()).toHaveLength(2)
+      expect(new URLSearchParams(window.location.search).get('repos').split(',').sort()).toEqual(['Otzaria_Website', 'linker'])
+    })
   })
 })
