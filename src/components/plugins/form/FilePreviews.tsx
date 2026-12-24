@@ -6,7 +6,7 @@ import { cx } from '@/components/ui/cx'
 export function SelectedFile({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <p className={cx('flex min-w-0 items-center gap-1.5 text-body-sm font-semibold text-success', className)}>
-      <AppIcon name="check_circle" className="text-[1.15rem]" />
+      <AppIcon name="check_circle" className="shrink-0 text-[1.15rem]" />
       <span className="min-w-0 break-all">{children}</span>
     </p>
   )
