@@ -255,3 +255,40 @@ test('OCR input: a long chain of links between original pages neither fails nor 
   const pageObjects = pdf.context.enumerateIndirectObjects().filter(([, o]) => o.get?.(PDFName.of('Type')) === PDFName.of('Page'));
   assert.equal(pageObjects.length, 1, 'עמודים מקושרים לא נגררו לקובץ');
 });
+
+for (const [defect, damage] of [
+  ['missing MediaBox', (_doc, p) => p.node.delete(PDFName.of('MediaBox'))],
+  ['invalid CropBox', (doc, p) => p.node.set(PDFName.of('CropBox'), doc.context.obj('invalid'))],
+  ['invalid Rotate', (doc, p) => p.node.set(PDFName.of('Rotate'), doc.context.obj('invalid'))],
+]) test(`OCR input: ${defect} uses its site image, and the other pages stay original`, async () => {
+  const { storeBookSourcePdf } = await import('../bookSourcePdf.js');
+  const env = { ...process.env, BOOK_SOURCE_DIR: path.join(tmp, 'odd-source') };
+  const bookId = '1'.repeat(24);
+  const original = await PDFDocument.create();
+  damage(original, original.addPage([600, 800]));
+  original.addPage([500, 700]);
+  const sourcePdf = await storeBookSourcePdf(bookId, Buffer.from(await original.save()), 2, env);
+  const result = await buildJobInput({
+    jobId: '2'.repeat(24),
+    pages: [page(1, 'page.1.jpg'), page(2, 'page.2.jpg')],
+    book: { _id: bookId, folderPath: '/uploads/books/b', sourcePdf },
+    env,
+  });
+  assert.deepEqual(result.pageMap.map((entry) => entry.displayImageSize), [undefined, [100, 140]]);
+  const pdf = await PDFDocument.load(await fs.readFile(relToAbs(result.inputPath)));
+  assert.deepEqual(pdf.getPages().map((p) => p.getSize()), [{ width: 28.8, height: 38.4 }, { width: 500, height: 700 }]);
+});
+
+test('OCR input: a broken site image of an original page is reported by number, not as a temporary fault', async () => {
+  const { storeBookSourcePdf } = await import('../bookSourcePdf.js');
+  const env = { ...process.env, BOOK_SOURCE_DIR: path.join(tmp, 'broken-image-source') };
+  const bookId = '3'.repeat(24);
+  const original = await PDFDocument.create();
+  for (let i = 0; i < 6; i++) original.addPage([600, 800]);
+  const sourcePdf = await storeBookSourcePdf(bookId, Buffer.from(await original.save()), 6, env);
+  await rejectsWith(
+    buildJobInput({ jobId: '4'.repeat(24), pages: [page(6, 'page.6.jpg')], book: { _id: bookId, folderPath: '/uploads/books/b', sourcePdf }, env }),
+    'missing_image',
+    [6]
+  );
+});
