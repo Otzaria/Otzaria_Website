@@ -44,7 +44,7 @@ export const REPORT_TYPES = Object.freeze(['bug', 'crash', 'performance', 'sugge
 export const TRIGGERS = Object.freeze(['manual', 'crash_prompt', 'auto_crash']);
 export const PLATFORMS = Object.freeze(['windows', 'linux', 'macos', 'android', 'ios', 'other']);
 
-const REPORT_ID_RE = /^[A-Za-z0-9_-]{1,100}$/;
+export const REPORT_ID_RE = /^[A-Za-z0-9_-]{1,100}$/;
 const ISO_UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 const ISO_UTC_FRACTION_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{1,9}Z$/;
 
