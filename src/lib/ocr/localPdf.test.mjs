@@ -308,3 +308,28 @@ test('OCR input: site images of pages taken from the original PDF do not count t
   // בלי מקור התמונות עצמן נכנסות לקובץ, והתקרה חלה עליהן
   await rejectsWith(buildJobInput({ jobId: '7'.repeat(24), pages, env, limits }), 'input_too_large');
 });
+
+for (const defect of ['aspect ratio mismatch', 'missing MediaBox']) {
+  test(`OCR input: ${defect} counts fallback images before embedding past the limit`, async (t) => {
+    const { storeBookSourcePdf } = await import('../bookSourcePdf.js');
+    const env = { ...process.env, BOOK_SOURCE_DIR: path.join(tmp, 'limited-fallback', defect) };
+    const bookId = '8'.repeat(24);
+    const original = await PDFDocument.create();
+    for (let i = 0; i < 2; i++) {
+      const p = original.addPage([300, 300]);
+      if (defect === 'missing MediaBox') p.node.delete(PDFName.of('MediaBox'));
+    }
+    const sourcePdf = await storeBookSourcePdf(bookId, Buffer.from(await original.save()), 2, env);
+    const limits = { maxPages: 2, maxBytes: imgs.j1.length + imgs.j2.length - 1 };
+    assert.ok(sourcePdf.bytes < limits.maxBytes, 'the original passes the source-size check');
+    const embed = t.mock.method(PDFDocument.prototype, 'embedJpg');
+    await rejectsWith(buildJobInput({
+      jobId: '9'.repeat(24),
+      pages: [page(1, 'page.1.jpg'), page(2, 'page.2.jpg')],
+      book: { _id: bookId, folderPath: '/uploads/books/b', sourcePdf },
+      env,
+      limits,
+    }), 'input_too_large');
+    assert.equal(embed.mock.callCount(), 1, 'reject before embedding the image that exceeds the budget');
+  });
+}

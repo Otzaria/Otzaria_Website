@@ -127,7 +127,7 @@ async function buildJobInputUnlimited({ jobId, pages, book = null, limits = read
   }
 
   // רק תמונות שייכנסו לקובץ: עמוד שנלקח מהמקור לא מוסיף את תמונת האתר שלו
-  const totalBytes = sizes.reduce((sum, size, i) => sum + (sourceDoc && sourcePdfPageFor(book, pages[i]) ? 0 : size), 0);
+  let totalBytes = sizes.reduce((sum, size, i) => sum + (sourceDoc && sourcePdfPageFor(book, pages[i]) ? 0 : size), 0);
   const sizeErr = checkLimits({ count: pages.length, totalBytes }, limits);
   if (sizeErr) throw new LocalInputError(sizeErr.code, { messageHe: sizeErr.messageHe });
 
@@ -170,6 +170,13 @@ async function buildJobInputUnlimited({ jobId, pages, book = null, limits = read
         console.warn(`[ocr-input] original page ${sourceNumber} unusable: ${error?.code || error?.name || 'unknown'}`);
       }
     }
+
+    // מיפוי למקור הוא רק מועמד: יחס מידות שונה או עמוד פגום מחזירים לתמונה.
+    // סופרים אותה לפני ההטמעה כדי לא לצבור את כל תמונות הספר עד בדיקת הפלט.
+    // בתמונות שכבר נספרו מתקנים גם שינוי בגודל בין stat לקריאה.
+    totalBytes += sourceNumber ? buf.byteLength : buf.byteLength - sizes[i];
+    const fallbackSizeErr = checkLimits({ count: pages.length, totalBytes }, limits);
+    if (fallbackSizeErr) throw new LocalInputError(fallbackSizeErr.code, { messageHe: fallbackSizeErr.messageHe });
 
     const kind = sniffImageKind(buf);
     if (kind !== 'jpg' && kind !== 'png') {
