@@ -256,12 +256,16 @@ test('OCR input: a long chain of links between original pages neither fails nor 
   assert.equal(pageObjects.length, 1, 'עמודים מקושרים לא נגררו לקובץ');
 });
 
-test('OCR input: an original page pdf-lib cannot read uses its site image, and the other pages stay original', async () => {
+for (const [defect, damage] of [
+  ['missing MediaBox', (_doc, p) => p.node.delete(PDFName.of('MediaBox'))],
+  ['invalid CropBox', (doc, p) => p.node.set(PDFName.of('CropBox'), doc.context.obj('invalid'))],
+  ['invalid Rotate', (doc, p) => p.node.set(PDFName.of('Rotate'), doc.context.obj('invalid'))],
+]) test(`OCR input: ${defect} uses its site image, and the other pages stay original`, async () => {
   const { storeBookSourcePdf } = await import('../bookSourcePdf.js');
   const env = { ...process.env, BOOK_SOURCE_DIR: path.join(tmp, 'odd-source') };
   const bookId = '1'.repeat(24);
   const original = await PDFDocument.create();
-  original.addPage([600, 800]).node.delete(PDFName.of('MediaBox')); // pdf.js מניח Letter, ולכן ההעלאה מצליחה
+  damage(original, original.addPage([600, 800]));
   original.addPage([500, 700]);
   const sourcePdf = await storeBookSourcePdf(bookId, Buffer.from(await original.save()), 2, env);
   const result = await buildJobInput({
