@@ -309,3 +309,19 @@ test('training rendering shares admission control and releases the slot after ti
   assert.equal(pdfConversionGate.active, 0);
   assert.equal((await renderPdfPagesPng(data, [1], { dpi: 72 })).get(1).width, 72);
 });
+
+// pdf.js ממיר תמונות RGB ברצועות של 16 שורות. עד 6.4.299 שארית כל רצועה נקראה מתחילת התמונה: סריקה של כל
+// התמונה בכל רצועה (רוב זמן ההמרה של ספר סרוק), ופיקסלים שגויים בסוף הרצועה האחרונה.
+test('the last pixels of an RGB image come from its end, not from its first rows', { timeout: 20000 }, async () => {
+  const [width, height] = [5, 17];
+  const raw = Buffer.alloc(width * height * 3); // שחור
+  raw.fill(255, 0, width * 3); // רק השורה הראשונה לבנה
+  const doc = await PDFDocument.create();
+  const image = await doc.embedPng(await sharp(raw, { raw: { width, height, channels: 3 } }).png().toBuffer());
+  doc.addPage([width * 20, height * 20]).drawImage(image, { x: 0, y: 0, width: width * 20, height: height * 20 });
+  const [rendered] = (await renderPdfPagesPng(Buffer.from(await doc.save()), [1], { dpi: 72 })).values();
+  const { data, info } = await sharp(rendered.data).raw().toBuffer({ resolveWithObject: true });
+  const at = (column, row) => data[((row * 20 + 10) * info.width + column * 20 + 10) * info.channels];
+  assert.ok(at(4, 0) > 200, 'השורה הראשונה לבנה');
+  assert.ok(at(4, 16) < 60, 'הפיקסל האחרון שחור');
+});
