@@ -41,6 +41,8 @@ export interface Plugin {
   categories?: CategoryRef[]
   // תוסף שפועל מול שירות מקומי — ההורדה דרך "אפשרויות הורדה" (מתקין / תוסף)
   hasService?: boolean
+  requiresNetwork?: boolean
+  worksOffline?: boolean
   // מדור החנות וסימני האמון (src/lib/pluginSections.js) — תמיד בוליאניים ב-API
   isVerified?: boolean
   aiTorahContent?: boolean
@@ -69,6 +71,8 @@ export type PluginCardData = Pick<
   | 'originalDate'
   | 'updatedAt'
   | 'hasService'
+  | 'requiresNetwork'
+  | 'worksOffline'
   | 'isVerified'
   | 'aiTorahContent'
 > & { description?: string }

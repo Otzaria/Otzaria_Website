@@ -32,6 +32,7 @@ import { validatePluginArchive, OTZARIA_DESIGN_TAG } from '@/lib/pluginValidatio
 import { sendPluginReportNoticeIfNeeded } from '@/lib/systemMessages'
 import { isServicePlugin, serviceBlockedBody, serviceManageUrl } from '@/lib/servicePlugins/existingPaths'
 import { getServicePluginConfig } from '@/lib/servicePlugins/config'
+import { manifestWorksOffline, resolveWorksOffline } from '@/lib/pluginNetwork'
 import { readYesNoFormValue } from '@/lib/pluginSections'
 import { settleTrustMarks, trustMarksState } from '@/lib/pluginVerifiedArtifacts'
 import {
@@ -275,6 +276,12 @@ export async function PUT(request, { params }, { asOwner = false } = {}) {
     let requiresNetwork = isAdmin
       ? formData.get('requiresNetwork') === 'true'
       : (editableSource.requiresNetwork ?? livePlugin.requiresNetwork) === true
+    // worksOffline: כמו requiresNetwork. מנהל שלא שלח את השדה (ה-Action של הוולידטור) — נשמר הקיים,
+    // ובהחלפת קובץ נגזר מהמניפסט.
+    const sentWorksOffline = isAdmin && formData.has('worksOffline')
+    let worksOffline = sentWorksOffline
+      ? formData.get('worksOffline') === 'true'
+      : editableSource.worksOffline === true
 
     let tags
     try {
@@ -442,6 +449,7 @@ export async function PUT(request, { params }, { asOwner = false } = {}) {
         return bad(`המזהה (id) בקובץ (${manifestId}) חייב להיות זהה למזהה הקיים של התוסף (${existingId})`)
       }
       pluginUidToPersist = manifestId
+      if (!sentWorksOffline) worksOffline = manifestWorksOffline(newManifest)
 
       const manifestVersion = (newManifest.version || '').toString().trim()
       if (!manifestVersion) {
@@ -527,6 +535,7 @@ export async function PUT(request, { params }, { asOwner = false } = {}) {
       compatibleWith,
       maxAppVersion,
       requiresNetwork,
+      worksOffline: resolveWorksOffline(requiresNetwork, worksOffline),
       tags,
       homepage,
       pluginFileName: editableSource.pluginFileName || livePlugin.pluginFileName,
@@ -598,6 +607,7 @@ export async function PUT(request, { params }, { asOwner = false } = {}) {
       plugin.compatibleWith = nextPluginData.compatibleWith
       plugin.maxAppVersion = nextPluginData.maxAppVersion || null
       plugin.requiresNetwork = nextPluginData.requiresNetwork === true
+      plugin.worksOffline = nextPluginData.worksOffline
       plugin.tags = nextPluginData.tags
       plugin.homepage = nextPluginData.homepage
       plugin.pluginFileName = nextPluginData.pluginFileName

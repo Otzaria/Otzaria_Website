@@ -60,7 +60,7 @@ describe('PluginEditModal (עמוד התוסף + /library/admin/plugins)', () =>
     expect(url).toBe('/api/plugins/p1/edit')
     expect(init.method).toBe('PUT')
     expect([...new Set([...(init.body as FormData).keys()])]).toEqual([
-      'name', 'shortDescription', 'description', 'version', 'status', 'author', 'compatibleWith', 'requiresNetwork', 'tags', 'homepage',
+      'name', 'shortDescription', 'description', 'version', 'status', 'author', 'compatibleWith', 'requiresNetwork', 'worksOffline', 'tags', 'homepage',
       'aiTorahContent'
     ])
     // הערך הנוכחי (שדה ישן בלי ערך = "לא"); isVerified לעולם אינו נשלח מהטופס

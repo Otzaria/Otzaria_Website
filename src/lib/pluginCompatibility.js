@@ -2,6 +2,7 @@
 // ישירות מ-semverCompare ולא דרך pluginManifest.js (שמייצא מחדש את אותה
 // פונקציה) — pluginManifest מייבא את 'zlib', וכל מי שייבא את הקובץ הזה מרכיב
 // לקוח היה מושך את ה-polyfills של zlib/stream/buffer ל-bundle של הדפדפן.
+import { resolveWorksOffline } from './pluginNetwork.js'
 import { compareVersions } from './semverCompare.js'
 import { isServiceInEffect } from './servicePlugins/existingPaths.js'
 
@@ -37,6 +38,7 @@ export function buildLiveVersionEntry(plugin) {
     compatibleWith: plugin.compatibleWith || '',
     maxAppVersion: plugin.maxAppVersion || null,
     requiresNetwork: plugin.requiresNetwork === true,
+    worksOffline: resolveWorksOffline(plugin.requiresNetwork, plugin.worksOffline),
     pluginFileName: plugin.pluginFileName || '',
     pluginFileExt: plugin.pluginFileExt || '.otzplugin',
     pluginFileSize: plugin.pluginFileSize || 0,
@@ -61,6 +63,7 @@ export function buildVersionEntries(plugin) {
     compatibleWith: v.compatibleWith || '',
     maxAppVersion: v.maxAppVersion || null,
     requiresNetwork: v.requiresNetwork === true,
+    worksOffline: resolveWorksOffline(v.requiresNetwork, v.worksOffline),
     pluginFileName: v.pluginFileName || '',
     pluginFileExt: v.pluginFileExt || '.otzplugin',
     pluginFileSize: v.pluginFileSize || 0,
@@ -166,6 +169,7 @@ export function resolveForAppVersion(publicPlugin, appVersion) {
     compatibleWith: best.compatibleWith,
     maxAppVersion: best.maxAppVersion,
     requiresNetwork: best.requiresNetwork,
+    worksOffline: best.worksOffline === true,
     pluginFileSize: best.pluginFileSize,
     downloadUrl: best.downloadUrl,
     supportsDirectInstall: best.supportsDirectInstall,

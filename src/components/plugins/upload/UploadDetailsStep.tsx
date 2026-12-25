@@ -40,6 +40,12 @@ export default function UploadDetailsStep({ form, step }: { form: UploadPluginFo
 
       {form.pluginFile && <ManifestSummary formData={form.formData} />}
 
+      {form.pluginFile && form.formData.requiresNetwork && (
+        <FormNote icon="wifi">
+          התוסף משתמש ברשת. אם משהו שימושי בו עובד גם בלי חיבור, הוסיפו <ManifestKey>{'"required": false'}</ManifestKey> תחת <ManifestKey>network</ManifestKey> ב-<ManifestKey>manifest.json</ManifestKey>. תוסף שלא סומן כך לא ייכלל בעדכון למחשבים בלי רשת.
+        </FormNote>
+      )}
+
       <FormField id={id} label="תיאור מלא" required error={error}>
         <textarea
           value={form.formData.description}

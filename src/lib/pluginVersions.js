@@ -3,6 +3,7 @@ import path from 'path'
 import { artifactForVersion, isArtifactVerified } from './pluginVerifiedArtifacts.js'
 import { pluginArtifactTrustToken } from './pluginTrustToken.js'
 import { promises as fs } from 'fs'
+import { resolveWorksOffline } from './pluginNetwork.js'
 import {
   getPluginDir,
   ensureVersionDir,
@@ -46,6 +47,7 @@ export async function archiveCurrentVersion(plugin) {
     compatibleWith: plugin.compatibleWith || '',
     maxAppVersion: plugin.maxAppVersion || null,
     requiresNetwork: plugin.requiresNetwork === true,
+    worksOffline: resolveWorksOffline(plugin.requiresNetwork, plugin.worksOffline),
     shortDescription: plugin.shortDescription || '',
     description: plugin.description || '',
     archivedAt: new Date()
@@ -72,6 +74,7 @@ export function formatVersionForPublic(livePublic, plugin, versionEntry) {
     compatibleWith: versionEntry.compatibleWith || livePublic.compatibleWith,
     maxAppVersion: versionEntry.maxAppVersion || null,
     requiresNetwork: versionEntry.requiresNetwork === true,
+    worksOffline: resolveWorksOffline(versionEntry.requiresNetwork, versionEntry.worksOffline),
     shortDescription: versionEntry.shortDescription || livePublic.shortDescription,
     description: versionEntry.description || livePublic.description,
     pluginFileSize: versionEntry.pluginFileSize || 0,

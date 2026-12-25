@@ -104,7 +104,7 @@ export function pluginPublication(plugin, { now, known = false, siteUrl }) {
   const previous = (plugin.versions || []).at(-1);
   const lines = [plugin.shortDescription, '', `מפתח: ${plugin.author}`, `תאימות לאוצריא: ${plugin.compatibleWith}`];
   if (plugin.maxAppVersion) lines.push(`גרסת אוצריא מרבית: ${plugin.maxAppVersion}`);
-  lines.push(`חיבור לאינטרנט: ${plugin.requiresNetwork ? 'נדרש' : 'אינו נדרש'}`);
+  lines.push(`חיבור לאינטרנט: ${plugin.requiresNetwork ? (plugin.worksOffline ? 'נדרש (חלק מהתוסף עובד גם בלי רשת)' : 'נדרש') : 'אינו נדרש'}`);
   lines.push(`מצב: ${{ stable: 'יציב', beta: 'בטא', experimental: 'ניסיוני' }[plugin.status] || plugin.status}`);
   if (known && previous?.version) lines.push(`גרסה קודמת: ${previous.version}`);
   lines.push('', 'התיאור שפרסם המפתח:', plugin.description);
