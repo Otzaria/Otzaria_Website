@@ -7,7 +7,7 @@ import path from 'node:path';
 import fs from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, PDFName } from 'pdf-lib';
 
 const JOB = '64b7f0c2a1b2c3d4e5f6000a';
 const sha = (b) => createHash('sha256').update(b).digest('hex');
@@ -228,4 +228,30 @@ test('OCR input writes a resource shared by several original pages only once', a
   const first = pdf.indexOf(imgs.j1);
   assert.ok(first > 0);
   assert.equal(pdf.indexOf(imgs.j1, first + 1), -1, 'התמונה המשותפת נכתבה פעם אחת');
+});
+
+test('OCR input: a long chain of links between original pages neither fails nor drags in the linked pages', async () => {
+  const { storeBookSourcePdf } = await import('../bookSourcePdf.js');
+  const env = { ...process.env, BOOK_SOURCE_DIR: path.join(tmp, 'linked-source') };
+  const bookId = 'f'.repeat(24);
+  const original = await PDFDocument.create();
+  const sourcePages = Array.from({ length: 1000 }, () => original.addPage([600, 800]));
+  const annot = (dict) => original.context.register(original.context.obj({ Type: 'Annot', Rect: [0, 0, 9, 9], ...dict }));
+  sourcePages.forEach((p, i) => p.node.set(PDFName.of('Annots'), original.context.obj([
+    annot({ Subtype: 'Stamp' }),
+    ...(sourcePages[i + 1] ? [annot({ Subtype: 'Link', Dest: [sourcePages[i + 1].ref, 'Fit'] })] : []),
+  ])));
+  const sourcePdf = await storeBookSourcePdf(bookId, Buffer.from(await original.save()), 1000, env);
+  const result = await buildJobInput({
+    jobId: 'f'.repeat(24),
+    pages: [page(1, 'page.1.jpg')],
+    book: { _id: bookId, folderPath: '/uploads/books/b', sourcePdf },
+    env,
+  });
+  assert.deepEqual(result.pageMap[0].displayImageSize, [120, 160], 'העמוד מהמקור');
+  const pdf = await PDFDocument.load(await fs.readFile(relToAbs(result.inputPath)));
+  const subtypes = pdf.getPage(0).node.Annots().asArray().map((ref) => String(pdf.context.lookup(ref).get(PDFName.of('Subtype'))));
+  assert.deepEqual(subtypes, ['/Stamp'], 'הערה שאינה קישור נשמרת');
+  const pageObjects = pdf.context.enumerateIndirectObjects().filter(([, o]) => o.get?.(PDFName.of('Type')) === PDFName.of('Page'));
+  assert.equal(pageObjects.length, 1, 'עמודים מקושרים לא נגררו לקובץ');
 });

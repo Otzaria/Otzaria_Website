@@ -18,7 +18,7 @@
 import { jobInputBuildLimiter, JOB_INPUT_BUILD_WAIT_MS } from './localLimiters.js';
 import fs from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { PDFDocument, PDFObjectCopier, PDFPage } from 'pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFObjectCopier, PDFPage } from 'pdf-lib';
 import sharp from 'sharp';
 import { bookSourcePdfPath, sourcePdfPageFor } from '../bookSourcePdf.js';
 import { resolveImageFsPath } from './images.js';
@@ -82,6 +82,18 @@ export async function buildJobInput(args) {
   return jobInputBuildLimiter.run(() => buildJobInputUnlimited(args), { timeoutMs: JOB_INPUT_BUILD_WAIT_MS });
 }
 
+// קישור מעמוד לעמוד גורר העתקה של עמוד היעד, ושרשרת קישורים ("הבא" בכל עמוד) את כל הספר ברקורסיה
+// שגולשת מהמחסנית. קישורים וחוטי קריאה (B) אינם חלק ממה שמזהים; שאר ההערות (חותמות וכד') נשארות.
+function dropPageLinks(page) {
+  page.node.delete(PDFName.of('B'));
+  const annots = page.node.lookup(PDFName.of('Annots'));
+  if (!(annots instanceof PDFArray)) return;
+  for (let i = annots.size() - 1; i >= 0; i--) {
+    const annot = annots.lookup(i);
+    if (annot instanceof PDFDict && annot.get(PDFName.of('Subtype')) === PDFName.of('Link')) annots.remove(i);
+  }
+}
+
 async function buildJobInputUnlimited({ jobId, pages, book = null, limits = readLocalLimits(), env = process.env }) {
   if (typeof jobId !== 'string' || !JOB_ID_RE.test(jobId)) throw new Error('invalid_job_id');
   if (!Array.isArray(pages) || pages.length === 0) throw new LocalInputError('no_pages');
@@ -138,6 +150,7 @@ async function buildJobInputUnlimited({ jobId, pages, book = null, limits = read
     if (sourceNumber) {
       const meta = await sharp(buf).metadata();
       const sourcePage = sourceDoc.getPage(sourceNumber - 1);
+      dropPageLinks(sourcePage);
       const box = sourcePage.getCropBox();
       const quarterTurn = Math.abs(sourcePage.getRotation().angle % 180) === 90;
       const sourceRatio = quarterTurn ? box.height / box.width : box.width / box.height;
