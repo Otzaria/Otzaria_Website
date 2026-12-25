@@ -20,7 +20,12 @@ test('CI has a healthy isolated Mongo service and bounded selection deadline', (
   assert.deepEqual(job.services.mongodb.ports, ['27017:27017'])
   assert.match(job.services.mongodb.options, /mongosh.*ping:1/)
   assert.equal(workflow.jobs.deploy.env, undefined)
-  assert.equal(workflow.concurrency['cancel-in-progress'], false)
+  assert.equal(workflow.concurrency, undefined)
+  assert.equal(workflow.jobs.deploy.concurrency['cancel-in-progress'], false)
+  assert.equal(workflow.jobs.deploy.concurrency.queue, 'max')
+  assert.equal(workflow.jobs.deploy.concurrency.group, 'deploy-otzaria-web')
+  assert.equal(workflow.jobs.deploy.if, "needs.gate.outputs.deploy == 'true'")
+  assert.deepEqual(workflow.jobs.deploy.needs, ['gate', 'build-check'])
 })
 test('validator marker is conditional and follows successful SSH deployment', () => {
   const steps = workflow.jobs.deploy.steps
@@ -29,10 +34,75 @@ test('validator marker is conditional and follows successful SSH deployment', ()
   const save = steps.find(s => s.uses?.startsWith('actions/cache/save@'))
   assert.ok(marker > deploy)
   assert.equal(steps[marker].with['lookup-only'], true)
-  assert.equal(save.if, "steps.marker.outputs.cache-hit != 'true'")
+  assert.equal(save.if, "steps.current.outputs.deploy == 'true' && steps.marker.outputs.cache-hit != 'true'")
+  assert.equal(steps[deploy].if, "steps.current.outputs.deploy == 'true'")
+  assert.equal(steps[marker].if, steps[deploy].if)
   assert.equal(workflow.jobs['mark-deployed'], undefined)
   assert.ok(workflow.jobs['build-check'].steps.some(s => s.run === 'npm run test:deployment-regressions'))
 })
+// Execute the actual workflow shell with Git replaced locally; no GitHub or SSH writes.
+const currentStep = workflow.jobs.deploy.steps.find(step => step.id === 'current')
+const websiteSha = 'a'.repeat(40)
+const validatorSha = 'b'.repeat(40)
+for (const scenario of [
+  { name: 'current push', event: 'push', deploy: true },
+  { name: 'current scheduled validator update', event: 'schedule', deploy: true },
+  { name: 'current validator dispatch', event: 'repository_dispatch', deploy: true },
+  { name: 'older website build finishes last', website: 'c'.repeat(40), deploy: false },
+  { name: 'older validator build finishes last', validator: 'c'.repeat(40), deploy: false },
+  { name: 'annotated validator tag uses peeled commit', annotated: true, deploy: true },
+  { name: 'explicit manual rollback', event: 'workflow_dispatch', fail: true, deploy: true },
+  { name: 'missing website ref', website: '', error: true },
+  { name: 'missing validator ref', validator: '', error: true },
+  { name: 'remote lookup fails closed', fail: true, error: true },
+  { name: 'transient lookup failures are retried', failFirst: 2, deploy: true },
+  { name: 'lookup failing on every bounded attempt still fails closed', failFirst: 99, error: true },
+]) {
+  test(`serialized deployment freshness: ${scenario.name}`, () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'otzaria-deploy-current-'))
+    const git = path.join(root, 'git')
+    const output = path.join(root, 'output')
+    fs.writeFileSync(git, `#!/bin/sh
+if [ "$MOCK_FAIL" = true ]; then exit 1; fi
+if [ "$MOCK_FAIL_FIRST" -gt 0 ]; then
+  n=$(cat "$MOCK_COUNTER" 2>/dev/null || echo 0); n=$((n+1)); echo $n > "$MOCK_COUNTER"
+  if [ "$n" -le "$MOCK_FAIL_FIRST" ]; then exit 1; fi
+fi
+if [ "$2" = https://github.com/Otzaria/Otzaria_Website ]; then
+  if [ -n "$MOCK_WEBSITE" ]; then printf '%s\\trefs/heads/master\\n' "$MOCK_WEBSITE"; fi
+else
+  if [ -n "$MOCK_VALIDATOR" ]; then
+    if [ "$MOCK_ANNOTATED" = true ]; then
+      printf '%s\\trefs/tags/v1\\n' 1234567890123456789012345678901234567890
+      printf '%s\\trefs/tags/v1^{}\\n' "$MOCK_VALIDATOR"
+    else
+      printf '%s\\trefs/tags/v1\\n' "$MOCK_VALIDATOR"
+    fi
+  fi
+fi
+`, { mode: 0o700 })
+    const run = () => execFileSync('bash', ['-c', currentStep.run], {
+      env: {
+        ...process.env, PATH: `${root}:${process.env.PATH}`, GITHUB_OUTPUT: output,
+        EVENT_NAME: scenario.event ?? 'push', WEBSITE_SHA: websiteSha, VALIDATOR_SHA: validatorSha,
+        MOCK_WEBSITE: scenario.website ?? (scenario.website === '' ? '' : websiteSha),
+        MOCK_VALIDATOR: scenario.validator ?? (scenario.validator === '' ? '' : validatorSha),
+        MOCK_FAIL: String(scenario.fail ?? false), MOCK_FAIL_FIRST: String(scenario.failFirst ?? 0),
+        MOCK_COUNTER: path.join(root, 'counter'), LSREMOTE_RETRY_SLEEP: '0', MOCK_ANNOTATED: String(scenario.annotated ?? false),
+      }, stdio: 'pipe', timeout: 5000,
+    })
+    try {
+      assert.ok(workflow.jobs.deploy.steps.indexOf(currentStep) < workflow.jobs.deploy.steps.findIndex(step => step.name === 'Deploy using SSH'))
+      if (scenario.error) {
+        assert.throws(run)
+        assert.equal(fs.existsSync(output), false)
+      } else {
+        run()
+        assert.equal(fs.readFileSync(output, 'utf8'), `deploy=${scenario.deploy}\n`)
+      }
+    } finally { fs.rmSync(root, { recursive: true, force: true }) }
+  })
+}
 test('migration parses without running data writes and restores the async function boundary', () => {
   execFileSync(process.execPath, ['--check', 'scripts/migrate-old-data-improved.js'], { timeout: 10000 })
   const source = fs.readFileSync('scripts/migrate-old-data-improved.js', 'utf8')
