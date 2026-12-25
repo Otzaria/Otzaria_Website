@@ -39,12 +39,12 @@ import {
 const MISSING_CODES = new Set(['ENOENT', 'ENOTDIR', 'EISDIR', 'ENAMETOOLONG', 'ELOOP', 'ERR_INVALID_ARG_VALUE']);
 
 // שלב 1 (זול, בלי לקרוא תוכן): נתיב חוקי וקיים לכל עמוד, ומועד עדכון. מחזיר את הנתיבים
-// ואת סכום הגדלים לבדיקת התקרה. כל הבעיות נאספות ומדווחות יחד.
+// ואת הגדלים לבדיקת התקרה. כל הבעיות נאספות ומדווחות יחד.
 async function statPages(pages) {
   const missing = [];
   const missingTs = [];
   const fsPaths = [];
-  let totalBytes = 0;
+  const sizes = [];
   for (const p of pages) {
     if (!(p.updatedAt instanceof Date) || Number.isNaN(p.updatedAt.getTime())) missingTs.push(p.pageNumber);
     let fsPath = null;
@@ -52,7 +52,7 @@ async function statPages(pages) {
       fsPath = resolveImageFsPath(p.imagePath);
       const st = await fs.stat(/*turbopackIgnore: true*/ fsPath);
       if (!st.isFile()) throw Object.assign(new Error('not a file'), { code: 'EISDIR' });
-      totalBytes += st.size;
+      sizes.push(st.size);
     } catch (err) {
       // נתיב מחוץ לתיקיית ההעלאות (resolveImageFsPath זורק בלי code) או קובץ שאינו קיים
       if (err?.code && !MISSING_CODES.has(err.code)) throw err; // I/O זמני — ניתן לנסות שוב
@@ -62,7 +62,7 @@ async function statPages(pages) {
   }
   if (missing.length) throw new LocalInputError('missing_image', { pageNumbers: missing });
   if (missingTs.length) throw new LocalInputError('missing_timestamp', { pageNumbers: missingTs });
-  return { fsPaths, totalBytes };
+  return { fsPaths, sizes };
 }
 
 /**
@@ -101,9 +101,7 @@ async function buildJobInputUnlimited({ jobId, pages, book = null, limits = read
   const countErr = checkLimits({ count: pages.length, totalBytes: 0 }, limits);
   if (countErr) throw new LocalInputError(countErr.code, { messageHe: countErr.messageHe });
 
-  const { fsPaths, totalBytes } = await statPages(pages);
-  const sizeErr = checkLimits({ count: pages.length, totalBytes }, limits);
-  if (sizeErr) throw new LocalInputError(sizeErr.code, { messageHe: sizeErr.messageHe });
+  const { fsPaths, sizes } = await statPages(pages);
 
   // updateMetadata:false — בלי CreationDate/ModDate/Creator אוטומטיים (פלט דטרמיניסטי)
   const pdfDoc = await PDFDocument.create({ updateMetadata: false });
@@ -127,6 +125,11 @@ async function buildJobInputUnlimited({ jobId, pages, book = null, limits = read
       console.warn(`[ocr-input] original PDF unavailable: ${error?.code || error?.name || 'unknown'}`);
     }
   }
+
+  // רק תמונות שייכנסו לקובץ: עמוד שנלקח מהמקור לא מוסיף את תמונת האתר שלו
+  let totalBytes = sizes.reduce((sum, size, i) => sum + (sourceDoc && sourcePdfPageFor(book, pages[i]) ? 0 : size), 0);
+  const sizeErr = checkLimits({ count: pages.length, totalBytes }, limits);
+  if (sizeErr) throw new LocalInputError(sizeErr.code, { messageHe: sizeErr.messageHe });
 
   // מעתיק אחד לכל העמודים: copyPages פותח מעתיק חדש בכל קריאה, וגופן או תמונה משותפים היו מועתקים שוב לכל עמוד
   const copier = sourceDoc && PDFObjectCopier.for(sourceDoc.context, pdfDoc.context);
@@ -167,6 +170,13 @@ async function buildJobInputUnlimited({ jobId, pages, book = null, limits = read
         console.warn(`[ocr-input] original page ${sourceNumber} unusable: ${error?.code || error?.name || 'unknown'}`);
       }
     }
+
+    // מיפוי למקור הוא רק מועמד: יחס מידות שונה או עמוד פגום מחזירים לתמונה.
+    // סופרים אותה לפני ההטמעה כדי לא לצבור את כל תמונות הספר עד בדיקת הפלט.
+    // בתמונות שכבר נספרו מתקנים גם שינוי בגודל בין stat לקריאה.
+    totalBytes += sourceNumber ? buf.byteLength : buf.byteLength - sizes[i];
+    const fallbackSizeErr = checkLimits({ count: pages.length, totalBytes }, limits);
+    if (fallbackSizeErr) throw new LocalInputError(fallbackSizeErr.code, { messageHe: fallbackSizeErr.messageHe });
 
     const kind = sniffImageKind(buf);
     if (kind !== 'jpg' && kind !== 'png') {
