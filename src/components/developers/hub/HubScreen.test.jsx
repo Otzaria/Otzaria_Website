@@ -20,6 +20,8 @@ const base = {
   kind: 'issues', descriptors, items: issues, partial: false, reasons: [], repos: descriptors.map((d) => ({ repo: d.repo, ok: true, count: 1, truncated: false })),
   total: issues.length, fetchedAt: '2026-12-06T10:00:00Z', serverState: { state: 'open', includeArchived: false }, initialState: defaultHubState(), viewerLogin: 'dev-a', userId: 'u1',
 }
+// בקשות הנתונים בלבד: טעינת ההעדפות מהחשבון (/hub/prefs) היא בקשה נפרדת שנבדקת ב-HubScreenPrefs.test.jsx ו-useHubPrefs.test.jsx
+const dataCalls = (m) => m.mock.calls.filter(([url]) => !String(url).includes('/hub/prefs'))
 const titles = () => within(screen.getByRole('table')).getAllByRole('button', { name: /^פרטים:/ }).map((b) => b.textContent)
 
 beforeEach(() => { replace.mockClear(); window.localStorage.clear() })
@@ -102,11 +104,11 @@ describe('HubScreen', () => {
     const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, details }) }))
     vi.stubGlobal('fetch', fetchMock)
     render(<HubScreen {...base} />)
-    expect(fetchMock).not.toHaveBeenCalled()
+    expect(dataCalls(fetchMock)).toHaveLength(0)
     await user.click(screen.getByRole('button', { name: 'פרטים: באג בחיפוש' }))
     const dialog = await screen.findByRole('dialog', { name: 'באג בחיפוש' })
-    expect(fetchMock).toHaveBeenCalledTimes(1)
-    expect(String(fetchMock.mock.calls[0][0])).toBe('/api/developers/hub/item?kind=issue&repo=otzaria&number=1')
+    expect(dataCalls(fetchMock)).toHaveLength(1)
+    expect(String(dataCalls(fetchMock)[0][0])).toBe('/api/developers/hub/item?kind=issue&repo=otzaria&number=1')
     expect(await within(dialog).findByText(/onerror=alert\(1\)/)).toBeInTheDocument()
     expect(dialog.querySelector('img')).toBeNull()
   })
@@ -150,7 +152,7 @@ describe('HubScreen — טעינה מדורגת (§44)', () => {
     await waitFor(() => expect(screen.getByText(/נטענו כל האיסויים/)).toBeInTheDocument())
     expect(titles().sort()).toEqual(['הגיע ברקע', 'שלב ראשון'].sort())
     expect(screen.queryByText('הרשימה עדיין נטענת')).not.toBeInTheDocument()
-    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(dataCalls(fetchMock)).toHaveLength(1)
   })
 
   test('כשל בהמשך: אזהרת "הרשימה חלקית" עם הסבר, ומה שנטען נשאר; לא "נטענו כל"', async () => {

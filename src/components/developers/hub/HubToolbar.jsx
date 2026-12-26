@@ -9,13 +9,16 @@ import SelectMenu from '@/components/ui/SelectMenu'
 import { COLUMNS, defaultColumns, moveColumn, toggleColumn } from '@/lib/devhub/hub/columns'
 import { DENSITY_LABELS } from '@/lib/devhub/hub/labels'
 import { DEFAULT_SORT, SORT_KEYS, normalizeSort } from '@/lib/devhub/hub/sorting'
-import { PREFS_LIMITS } from '@/lib/devhub/hub/views'
+import { HUB_HOMES, PREFS_LIMITS } from '@/lib/devhub/hub/views'
 
 const SORT_CHOICES = {
   issues: ['targetVersion', 'priority', 'workState', 'updated', 'created', 'title', 'repo', 'number', 'comments', 'effort', 'waitingOn', 'ci'],
   prs: ['updated', 'created', 'title', 'repo', 'number', 'comments', 'ci', 'idle', 'waitingOn', 'targetVersion'],
 }
 const sortOptions = (kind) => SORT_CHOICES[kind].map((value) => ({ value, label: SORT_KEYS[value].label }))
+const HOME_LABELS = { hub: 'דף הבית של מרכז העבודה', issues: 'כל האיסויים', prs: 'כל ה-PR', mine: 'המשימות שלי', 'free-tasks': 'משימות פנויות' }
+const HOME_OPTIONS = HUB_HOMES.map((value) => ({ value, label: HOME_LABELS[value] }))
+const SYNC_TEXT = { local: 'נשמרות בדפדפן שלכם.', syncing: 'שומר בחשבון…', synced: 'נשמרות בחשבון שלכם ומסתנכרנות בין מכשירים.', offline: 'נשמרות בדפדפן שלכם בלבד כרגע (אין חיבור לחשבון); ינסו להסתנכרן בפעם הבאה.' }
 const DENSITY_OPTIONS = Object.entries(DENSITY_LABELS).map(([value, label]) => ({ value, label }))
 
 function SortLevel({ kind, label, spec, index, onChange, allowNone }) {
@@ -72,9 +75,10 @@ function ColumnsManager({ kind, columns, onChange }) {
  * @param {{ kind: 'issues'|'prs', sort: object[], onSortChange: (s: object[]) => void, density: string, onDensityChange: (d: string) => void,
  *   columns: {order:string[], hidden:string[]}, onColumnsChange: (c: object) => void,
  *   views: {id:string, name:string}[], activeViewId: string|null, onApplyView: (id: string) => void,
- *   onSaveView: (name: string) => void, onDeleteView: (id: string) => void }} props
+ *   onSaveView: (name: string) => void, onDeleteView: (id: string) => void, home?: string, onHomeChange?: (home: string) => void,
+ *   hasDefault?: boolean, canSaveDefault?: boolean, onSaveDefault?: () => void, onClearDefault?: () => void, sync?: string }} props
  */
-export default function HubToolbar({ kind, sort, onSortChange, density, onDensityChange, columns, onColumnsChange, views, activeViewId, onApplyView, onSaveView, onDeleteView }) {
+export default function HubToolbar({ kind, sort, onSortChange, density, onDensityChange, columns, onColumnsChange, views, activeViewId, onApplyView, onSaveView, onDeleteView, home = 'hub', onHomeChange = null, hasDefault = false, canSaveDefault = false, onSaveDefault = null, onClearDefault = null, sync = 'local' }) {
   const nameId = useId()
   const [name, setName] = useState('')
   const [error, setError] = useState('')
@@ -103,8 +107,15 @@ export default function HubToolbar({ kind, sort, onSortChange, density, onDensit
         </div>
         <Button variant="tonal" size="sm" icon="bookmark_add" onClick={save}>{activeViewId ? 'עדכון התצוגה' : 'שמירה'}</Button>
       </div>
+      {(onHomeChange || onSaveDefault) && (
+        <div className="flex flex-wrap items-end gap-3">
+          {onHomeChange && <SelectMenu label="מסך הפתיחה שלי" options={HOME_OPTIONS} value={home} onChange={(v) => v && onHomeChange(v)} placeholder="דף הבית" />}
+          {onSaveDefault && canSaveDefault && <Button variant="tonal" size="sm" icon="push_pin" onClick={onSaveDefault}>שמירה כברירת מחדל שלי</Button>}
+          {onClearDefault && hasDefault && <Button variant="text" size="sm" icon="close" onClick={onClearDefault}>ניקוי ברירת המחדל</Button>}
+        </div>
+      )}
       {error && <p role="alert" className="text-body-sm text-error">{error}</p>}
-      <p className="text-label-sm text-on-surface-variant">התצוגות השמורות כוללות מאגרים, מסננים ומיון, ונשמרות בדפדפן שלכם בלבד.</p>
+      <p className="text-label-sm text-on-surface-variant" role="status">התצוגות השמורות והעדפות התצוגה כוללות מאגרים, מסננים ומיון, ו{SYNC_TEXT[sync] ?? SYNC_TEXT.local}</p>
     </section>
   )
 }
