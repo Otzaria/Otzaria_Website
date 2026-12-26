@@ -5,6 +5,7 @@ import { isAutomationFeatureEnabled } from '@/lib/devhub/automation/flags'
 import { loadHubScreen } from '@/lib/devhub/hub/loader'
 import { mineTabById } from '@/lib/devhub/hub/mineTabs'
 import { devhubGithubContext } from '@/lib/devhub/serverContext'
+import { FETCH_DEFAULTS } from '@/lib/devhub/hub/fetch'
 import { isActionsEnabled } from '@/lib/devhubActions/flags'
 import HubScreen from './HubScreen'
 
@@ -28,7 +29,7 @@ export default async function HubPage({ kind, searchParams, mineTab = null, deps
   if (!ctx.configured) return <GithubNotConfigured section={section} />
   let data
   try {
-    data = await (deps.load ?? loadHubScreen)({ github: ctx.github, access: ctx.access, org: ctx.config.org, catalogRepos: catalog.repos, kind, searchParams: tab ? params : searchParams })
+    data = await (deps.load ?? loadHubScreen)({ github: ctx.github, access: ctx.access, org: ctx.config.org, catalogRepos: catalog.repos, kind, searchParams: tab ? params : searchParams, progressive: true })
   } catch (error) {
     console.error('Developer hub: all-items load failed:', githubErrorInfo(error).kind)
     return <GithubLoadError section={section} error={githubErrorInfo(error)} githubUrl={`https://github.com/orgs/${ctx.config.org}/${kind === 'issues' ? 'issues' : 'pulls'}`} />
@@ -39,7 +40,8 @@ export default async function HubPage({ kind, searchParams, mineTab = null, deps
       <VisibilityNote login={ctx.identity?.login} />
       <HubScreen kind={kind} descriptors={data.descriptors} items={data.items} partial={data.partial} reasons={data.reasons} repos={data.repos} total={data.total}
         fetchedAt={data.fetchedAt} serverState={data.serverState} initialState={initialState} viewerLogin={ctx.identity?.login ?? null} userId={ctx.session?.user?.id ?? null}
-        manage={manage} mineTab={tab?.id ?? null} />
+        manage={manage} mineTab={tab?.id ?? null}
+        progressive={data.continuation !== undefined ? { continuation: data.continuation, totals: data.totals ?? {}, ciRepos: data.ciRepos ?? [], ciDegraded: Boolean(data.ciDegraded), capped: Boolean(data.capped), limits: { maxPages: FETCH_DEFAULTS.maxPages, maxItems: FETCH_DEFAULTS.maxItems } } : null} />
     </div>
   )
 }
