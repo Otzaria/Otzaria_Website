@@ -62,6 +62,9 @@ scripts/*
 !scripts/check-perf-budget.mjs
 !scripts/copy-tesseract-assets.mjs
 !scripts/check-prefetch.mjs
+# CLI dry-run של שירות הקליטה (קריאה בלבד מ-GitHub; ראו src/lib/ingest/README.md)
+!scripts/ingest-dry-run.mjs
+!scripts/ingest-app-manifest.mjs
 # סריקת ערכי עיצוב קשיחים בניהול (npm run check:admin-tokens; הלוגיקה — src/lib/tokenAudit.js)
 !scripts/check-admin-tokens.mjs
 # תיקוני טקסט — מופעלים בייצור לפי docs/text-corrections/OPERATIONS.md
