@@ -10,9 +10,14 @@
  *     (DEVHUB_CACHE_TTL_MS ב-github.js), ולכן שלילת הרשאה במאגר פרטי תחול על האזור עד דקה אחרי השינוי ב-GitHub.
  *   - מאגר שאינו ברשימת מאגרי הארגון (או שהרשימה לא נטענה) — לא מוצג.
  */
+import { createLimiter } from './concurrency.js'
+
 const READ_PERMISSIONS = new Set(['admin', 'maintain', 'write', 'triage', 'read'])
 export const GITHUB_LOGIN_RE = /^[A-Za-z0-9-]{1,39}$/
 const MAX_REPO_PAGES = 5
+// בדיקת הרשאה למאגר פרטי נשמרת בלקוח רק 15 שניות (ולא דקה): ביטול גישה ב-GitHub חל במהירות, והעלות — בקשה אחת למאגר פרטי כל 15 שניות לכל צופה
+export const PERMISSION_TTL_MS = 15_000
+const PERMISSION_CONCURRENCY = 8
 
 /** מפה: שם המאגר באותיות קטנות → {name, private, archived} */
 export async function orgRepoIndex(github, org) {
@@ -34,6 +39,8 @@ export function createRepoAccess({ github, org, login = null }) {
   const viewer = typeof login === 'string' && GITHUB_LOGIN_RE.test(login) ? login : null
   let indexPromise = null
   const decisions = new Map()
+  // בדיקות ההרשאה למאגרים פרטיים מוגבלות במקביליות (הן יוצאות כולן יחד כשנבדקים כל המאגרים של הארגון)
+  const limit = createLimiter(PERMISSION_CONCURRENCY)
 
   async function decide(repo) {
     indexPromise ??= orgRepoIndex(github, org)
@@ -41,7 +48,7 @@ export function createRepoAccess({ github, org, login = null }) {
     if (!info) return false
     if (!info.private) return true
     if (!viewer) return false
-    const r = await github.restStatus(`/repos/${encodeURIComponent(org)}/${encodeURIComponent(info.name)}/collaborators/${encodeURIComponent(viewer)}/permission`)
+    const r = await limit(() => github.restStatus(`/repos/${encodeURIComponent(org)}/${encodeURIComponent(info.name)}/collaborators/${encodeURIComponent(viewer)}/permission`, { ttlMs: PERMISSION_TTL_MS }))
     return r.status === 200 && READ_PERMISSIONS.has(r.data?.permission)
   }
 

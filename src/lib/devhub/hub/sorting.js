@@ -5,7 +5,7 @@
  * (עד 4). ערך חסר (בלי גרסה, בלי עדיפות...) תמיד בסוף, בכל כיוון. תיקו אחרון: מאגר ואז מספר, כך שהסדר יציב.
  * מיון גרסת היעד נשען על versions.js (לא משווה עיוור בין מאגרים).
  */
-import { compareHe } from '../heNormalize.js'
+import { compareHe, compareNormalized, norm } from '../heNormalize.js'
 import { PRIORITIES } from '../projectFields.js'
 import { EFFORT_ORDER } from './labels.js'
 import { createTargetVersionComparator } from './versions.js'
@@ -31,8 +31,8 @@ export const SORT_KEYS = Object.freeze({
   updated: { label: 'עדכון אחרון', defaultDir: 'desc', get: (it) => time(it.updatedAt), cmp: num },
   created: { label: 'תאריך פתיחה', defaultDir: 'desc', get: (it) => time(it.createdAt), cmp: num },
   closed: { label: 'תאריך סגירה', defaultDir: 'desc', get: (it) => time(it.closedAt), cmp: num },
-  title: { label: 'כותרת', defaultDir: 'asc', get: (it) => it.title || null, cmp: compareHe },
-  repo: { label: 'מאגר', defaultDir: 'asc', get: (it) => it.repoHe || it.repo || null, cmp: compareHe },
+  title: { label: 'כותרת', defaultDir: 'asc', get: (it) => it.title || null, cmp: compareHe, prep: norm, prepCmp: compareNormalized },
+  repo: { label: 'מאגר', defaultDir: 'asc', get: (it) => it.repoHe || it.repo || null, cmp: compareHe, prep: norm, prepCmp: compareNormalized },
   number: { label: 'מספר', defaultDir: 'asc', get: (it) => it.number ?? null, cmp: num },
   comments: { label: 'תגובות', defaultDir: 'desc', get: (it) => it.commentsCount ?? null, cmp: num },
   effort: { label: 'Effort', defaultDir: 'asc', get: (it) => index(EFFORT_ORDER, it.effort), cmp: num },
@@ -68,6 +68,8 @@ export function normalizeSort(raw) {
  * @param {{ universe?: object[] }} [opts]
  */
 export function sortWorkItems(items, spec = DEFAULT_SORT, { universe = items } = {}) {
+  // ערך המיון של כל פריט (פענוח תאריך, נרמול עברית) מחושב פעם אחת לכל מפתח — לא בכל השוואה (n·log n פעמים; על אלפי פריטים זה
+  // ההבדל בין עשרות לעשרות-אלפי פעולות). ההשוואה עצמה ללא שינוי.
   const keys = normalizeSort(spec).map(({ key, dir }) => {
     const def = SORT_KEYS[key]
     if (def.custom) {
@@ -75,11 +77,20 @@ export function sortWorkItems(items, spec = DEFAULT_SORT, { universe = items } =
       return (a, b) => cmp(a, b)
     }
     const sign = dir === 'desc' ? -1 : 1
+    const cmp = def.prepCmp || def.cmp
+    const cache = new Map()
+    const valueOf = (it) => {
+      if (cache.has(it)) return cache.get(it)
+      const raw = def.get(it)
+      const v = raw == null || !def.prep ? raw : def.prep(raw)
+      cache.set(it, v)
+      return v
+    }
     return (a, b) => {
-      const va = def.get(a)
-      const vb = def.get(b)
+      const va = valueOf(a)
+      const vb = valueOf(b)
       if (va == null || vb == null) return va == null && vb == null ? 0 : va == null ? 1 : -1
-      return sign * def.cmp(va, vb)
+      return sign * cmp(va, vb)
     }
   })
   return [...items].sort((a, b) => {

@@ -1,6 +1,6 @@
 // מסך כל האיסויים / כל ה-PR: רינדור, שלמות הרשימה, סינון ומיון, כתובת בלי שם מאגר פרטי, טעינה מחדש רק כשצריך, וחלונית פרטים עצלה.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { makeIssue, makePr } from '@/lib/devhub/hub/testing/fixtures'
 import { defaultHubState } from '@/lib/devhub/hub/urlState'
@@ -130,5 +130,50 @@ describe('HubScreen', () => {
     const keys = Object.keys(window.localStorage)
     expect(keys).toEqual(['devhub.hub.prefs.v1:u1'])
     expect(JSON.parse(window.localStorage.getItem(keys[0])).density).toBe('expanded')
+  })
+})
+
+describe('HubScreen — טעינה מדורגת (§44)', () => {
+  const stage1 = [makeIssue({ repo: 'otzaria', repoHe: 'אוצריא', number: 1, title: 'שלב ראשון' })]
+  const progressive = (over = {}) => ({ continuation: [{ repo: 'otzaria', cursor: 'c1', pages: 1 }], totals: { otzaria: 2 }, ciRepos: [], ciDegraded: false, capped: false, limits: { maxPages: 15, maxItems: 8000 }, ...over })
+  const staged = (extra = {}) => ({ ...base, items: stage1, total: 1, partial: true, reasons: [{ code: 'loading-more', affectsCompleteness: true, he: 'עדיין נטענים' }], repos: [{ repo: 'otzaria', ok: true, count: 1, truncated: false }], ...extra })
+  const more = (data, ok = true) => vi.fn(async () => ({ ok, status: ok ? 200 : 502, json: async () => ({ ok, data }) }))
+
+  test('בזמן הטעינה: הודעה "עדיין נטענת" (לא "נטענו כל" ולא אזהרת כשל); אחרי ההמשך — "נטענו כל", עם הפריט שהגיע ברקע', async () => {
+    const fetchMock = more({ items: [makeIssue({ repo: 'otzaria', repoHe: 'אוצריא', number: 2, title: 'הגיע ברקע' })], repos: [{ repo: 'otzaria', ok: true, count: 1, truncated: false }], continuation: null, totals: { otzaria: 2 }, ciRepos: [], ci: null })
+    vi.stubGlobal('fetch', fetchMock)
+    render(<HubScreen {...staged()} progressive={progressive()} />)
+    expect(screen.getByText('הרשימה עדיין נטענת')).toBeInTheDocument()
+    expect(screen.queryByText(/נטענו כל/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/הרשימה חלקית, לא כל/)).not.toBeInTheDocument()
+    expect(screen.getByText(/עוד פריטים נטענים ברקע/)).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText(/נטענו כל האיסויים/)).toBeInTheDocument())
+    expect(titles().sort()).toEqual(['הגיע ברקע', 'שלב ראשון'].sort())
+    expect(screen.queryByText('הרשימה עדיין נטענת')).not.toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  test('כשל בהמשך: אזהרת "הרשימה חלקית" עם הסבר, ומה שנטען נשאר; לא "נטענו כל"', async () => {
+    vi.stubGlobal('fetch', more({}, false))
+    render(<HubScreen {...staged()} progressive={progressive()} />)
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('הרשימה חלקית'))
+    expect(screen.getByRole('alert')).toHaveTextContent('הטעינה ברקע של שאר הפריטים נכשלה')
+    expect(screen.queryByText(/נטענו כל/)).not.toBeInTheDocument()
+    expect(titles()).toEqual(['שלב ראשון'])
+  })
+
+  test('זמן העדכון האחרון מוצג גם כשהרשימה חלקית', () => {
+    const reasons = [{ code: 'truncated', affectsCompleteness: true, he: 'במאגר otzaria יש יותר פריטים ממה שנטען.' }]
+    render(<HubScreen {...base} partial reasons={reasons} />)
+    expect(screen.getByRole('alert')).toHaveTextContent(/נכון ל/)
+  })
+
+  test('סגירת המסך מבטלת את בקשת ההמשך שבדרך', async () => {
+    let signal
+    vi.stubGlobal('fetch', vi.fn((_u, init) => { signal = init.signal; return new Promise(() => {}) }))
+    const { unmount } = render(<HubScreen {...staged()} progressive={progressive()} />)
+    await waitFor(() => expect(signal).toBeDefined())
+    unmount()
+    expect(signal.aborted).toBe(true)
   })
 })

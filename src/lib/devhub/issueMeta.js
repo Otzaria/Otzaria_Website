@@ -5,9 +5,11 @@
  * issue שאינו בלוח: התחום נלקח מהתחום של המאגר בקטלוג (areaSource:'repo', מסומן כך בתצוגה), ו-Status
  * ועדיפות ריקים. כישלון ההעשרה לא מפיל את הרשימה: הפריטים חוזרים עם התחום של המאגר בלבד, ו-metaFailed:true.
  */
+import { chunk, mapLimit } from './concurrency.js'
 import { AREA_FIELD, PRIORITY_FIELD, PROJECT_NUMBER, PROJECT_OWNER, STATUS_FIELD } from './projectFields.js'
 
 const BATCH = 50
+const META_CONCURRENCY = 4
 
 export const ISSUE_META_QUERY = `query($ids:[ID!]!){nodes(ids:$ids){... on Issue{id updatedAt
  projectItems(first:10){nodes{id project{id number owner{... on Organization{login}}}
@@ -35,10 +37,10 @@ export function issueMetaFromNode(node, { owner = PROJECT_OWNER, number = PROJEC
 export async function fetchIssueMeta(github, nodeIds) {
   const ids = [...new Set(nodeIds.filter(Boolean))]
   const out = new Map()
-  for (let i = 0; i < ids.length; i += BATCH) {
-    const data = await github.graphql(ISSUE_META_QUERY, { ids: ids.slice(i, i + BATCH) })
-    for (const node of data?.nodes || []) if (node?.id) out.set(node.id, issueMetaFromNode(node))
-  }
+  // אצוות של 50 במקביל מוגבל (לא ברצף): 300 issues = 6 אצוות, לא 6 הלוך-חזור סדרתיים
+  const batches = chunk(ids, BATCH)
+  const results = await mapLimit(batches, META_CONCURRENCY, (batch) => github.graphql(ISSUE_META_QUERY, { ids: batch }))
+  for (const data of results) for (const node of data?.nodes || []) if (node?.id) out.set(node.id, issueMetaFromNode(node))
   return out
 }
 
