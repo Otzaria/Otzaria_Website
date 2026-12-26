@@ -18,4 +18,11 @@ describe('LibraryChrome', () => {
     expect(screen.queryByText('פוטר')).not.toBeInTheDocument()
     expect(container.querySelector('[data-editor-route]')).toHaveClass('h-dvh', 'overflow-hidden')
   })
+
+  it('בצ\'אט ה-AI — בלי פוטר, ובעוטף שממלא את החלון', () => {
+    pathname = '/library/ai/abc'
+    const { container } = render(<LibraryChrome footer={<footer>פוטר</footer>}><p>תוכן</p></LibraryChrome>)
+    expect(screen.queryByText('פוטר')).not.toBeInTheDocument()
+    expect(container.querySelector('[data-editor-route]')).toHaveClass('h-dvh', 'overflow-hidden')
+  })
 })

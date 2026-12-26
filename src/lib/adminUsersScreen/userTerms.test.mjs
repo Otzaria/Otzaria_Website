@@ -61,7 +61,7 @@ test('שם לתצוגה', () => {
 test('מה התפקיד רואה — מהסרגל עצמו, לפי התפקיד בלבד', () => {
   assert.deepEqual(roleAccessLines('user'), [])
   assert.deepEqual(roleAccessLines('user', { isSupervisor: true }), [])
-  assert.deepEqual(roleAccessLines('developer'), ['דיווחי תקלות'])
+  assert.deepEqual(roleAccessLines('developer'), ['מערכת: דיווחי תקלות, Otzaria AI'])
   assert.equal(roleAccessLines('admin_books_only')[0], 'לוח הניהול')
   const books = roleAccessLines('admin_books')
   assert.ok(books.some((l) => l.startsWith('ספרים: ') && l.includes('העלאות')))
@@ -88,7 +88,7 @@ test('חלון שינוי תפקיד', () => {
   assert.match(c.note, /כשהוא יתחבר מחדש/)
   // מתנדב תיקונים: "דיווחי טעויות" לא מגיע מהתפקיד "מפתח"
   const dev = roleChangeConfirm({ user: { ...USER, isCorrectionsVolunteer: true }, roles: ['developer'] })
-  assert.deepEqual(dev.details, ['דיווחי תקלות'])
+  assert.deepEqual(dev.details, ['מערכת: דיווחי תקלות, Otzaria AI'])
   const down = roleChangeConfirm({ user: { name: 'ב', role: 'admin' }, roles: ['admin_books'] })
   assert.match(down.lost, /^לא יראה יותר: .*משתמשים/)
   const none = roleChangeConfirm({ user: { name: 'א' }, roles: [] })

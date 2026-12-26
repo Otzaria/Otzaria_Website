@@ -74,6 +74,10 @@ export const ADMIN_NAV_ITEMS = {
   'app-reports': { id: 'app-reports', label: 'דיווחי תקלות', icon: 'bug_report', href: '/library/admin/app-reports', roles: ['admin', 'developer'] },
   'search-feedback': { id: 'search-feedback', label: 'משוב חיפוש', icon: 'feedback', href: '/library/admin/search-feedback', roles: ['admin', 'model_trainer'] },
   'private-sources': { id: 'private-sources', label: 'מקורות פרטיים', icon: 'copyright', href: '/library/admin/private-sources', roles: ['admin'] },
+  // צ'אט ה-AI (/library/ai) מחוץ ל-/library/admin אך באותה מעטפת; ה-proxy מתיר לכל מחובר והגישה נאכפת ב-API
+  // (hasAiChatAccess ב-roles.js: מנהל כללי ומפתח). מסך ההגדרות שלו הוא למנהל כללי בלבד.
+  ai: { id: 'ai', label: 'Otzaria AI', icon: 'smart_toy', href: '/library/ai', roles: ['admin', 'developer'] },
+  'ai-admin': { id: 'ai-admin', label: 'ניהול AI', icon: 'settings', href: '/library/admin/ai', roles: ['admin'] },
 }
 
 /**
@@ -86,7 +90,7 @@ export const ADMIN_NAV_GROUPS = [
   { id: 'training', label: 'אימון מודלים', items: ['ocr-training', 'ocr-lines', 'ocr-layout', 'page-proof', 'search-feedback'] },
   { id: 'plugins', label: 'תוספים', items: ['plugins', 'plugins-store', 'plugins-layout', 'plugins-service'] },
   { id: 'people', label: 'אנשים', items: ['users', 'messages', 'reminders'] },
-  { id: 'system', label: 'מערכת', items: ['app-reports', 'private-sources'] },
+  { id: 'system', label: 'מערכת', items: ['app-reports', 'private-sources', 'ai', 'ai-admin'] },
 ]
 
 /**

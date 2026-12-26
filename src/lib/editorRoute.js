@@ -10,6 +10,21 @@ export function isPageEditorPath(pathname) {
   return parts.length === 4 && parts[0] === 'library' && parts[1] === 'books'
 }
 
+/** האם הנתיב הוא צ'אט ה-AI (/library/ai או /library/ai/[id]) */
+export function isAiChatPath(pathname) {
+  if (typeof pathname !== 'string') return false
+  const parts = pathname.split('?')[0].split('#')[0].split('/').filter(Boolean)
+  return parts[0] === 'library' && parts[1] === 'ai' && parts.length <= 3
+}
+
+/**
+ * מסכי "אפליקציה" שממלאים את חלון הדפדפן (h-dvh) — בלי פוטר הספרייה ובלי גלילת דף; הגלילה בתוך
+ * האזורים של המסך עצמו (ראו LibraryChrome). היום: עורך העמוד וצ'אט ה-AI.
+ */
+export function isFullScreenAppPath(pathname) {
+  return isPageEditorPath(pathname) || isAiChatPath(pathname)
+}
+
 /**
  * האם מסך הטעינה של הספרייה (src/app/library/loading.jsx) מציג את כותרת הספרייה.
  * כמעט כל דפי הספרייה מציירים את הכותרת בעצמם; בלי כותרת במסך הטעינה היא נעלמה וחזרה בכל
