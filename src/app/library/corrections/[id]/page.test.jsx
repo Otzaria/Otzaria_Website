@@ -153,3 +153,32 @@ describe('סדר המסך (#304)', () => {
     expect(within(saved).getByText('אחרי (הנוסח הערוך)').nextElementSibling.textContent).toBe('נוסח מתוקן ועוד')
   })
 })
+
+describe('סוג הדיווח בכותרת', () => {
+  it('דיווח על קישור מציג את סוג הבעיה ולא "דיווח חופשי"', async () => {
+    detail.report = { ...detail.report, kind: 'link_target', linkProblem: 'not_a_link', state: 'email_only', proposals: [], currentRevision: 0 }
+    detail.source = null
+    render(<CorrectionReportPage />)
+    await screen.findByRole('heading', { name: /ספר בדיקה/ })
+    expect(screen.getByText('דיווח על קישור: זה לא קישור (יש להסיר את הקישור)')).toBeInTheDocument()
+    expect(screen.queryByText('דיווח חופשי')).toBeNull()
+  })
+
+  it('דיווח ישן על יעד קישור מוצג כהצעת יעד', async () => {
+    detail.report = { ...detail.report, kind: 'link_target', linkProblem: 'target', state: 'email_only', proposals: [], currentRevision: 0 }
+    detail.source = null
+    render(<CorrectionReportPage />)
+    await screen.findByRole('heading', { name: /ספר בדיקה/ })
+    expect(screen.getByText('דיווח על קישור: הצעת יעד מדויק לקישור')).toBeInTheDocument()
+  })
+})
+
+describe('דיווח על קישור חסר', () => {
+  it('הכותרת מציגה "קישור חסר"', async () => {
+    detail.report = { ...detail.report, kind: 'link_target', linkProblem: 'missing_link', state: 'email_only', proposals: [], currentRevision: 0 }
+    detail.source = null
+    render(<CorrectionReportPage />)
+    await screen.findByRole('heading', { name: /ספר בדיקה/ })
+    expect(screen.getByText('דיווח על קישור: קישור חסר')).toBeInTheDocument()
+  })
+})
