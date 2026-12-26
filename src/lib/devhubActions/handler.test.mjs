@@ -47,6 +47,7 @@ function deps(over = {}) {
     getIdentity: async () => ('identity' in over ? over.identity : { id: 1, login: 'dev-a' }),
     github: 'github' in over ? over.github : fakeGithub(),
     reports: over.reports,
+    transferPilot: over.transferPilot,
     idempotency: over.idempotency,
     logger: { info: (...a) => logs.push(['info', ...a]), warn: (...a) => logs.push(['warn', ...a]) },
     logs,
@@ -217,11 +218,37 @@ test('העברה: דיווח מהתוכנה חסום עד תיקון #322; issue
   const blocked = await handleDevhubAction({ request: req(), body: transfer }, deps({ github: fakeGithub({ perms, state: { labels: ['from-app'] } }) }))
   assert.equal(blocked.status, 409)
   assert.equal(blocked.body.error, 'transfer_blocked')
-  const allowed = await handleDevhubAction({ request: req(), body: transfer }, deps({ env: { DEVELOPER_HUB_TRANSFER_FIX_DEPLOYED: '1' }, github: fakeGithub({ perms, state: { labels: ['from-app'] } }) }))
+  // אחרי חיבור השער הקשיח (52 §4): "נפרס" לבדו כבר אינו מספיק — נדרשים גם "אומת בפיילוט" והדגל המפורש של הבעלים
+  // (Phase 7) גם שלושת הדגלים אינם מספיקים בלי ראיית פיילוט שנרשמה באתר (transferPilot) — ראו evidenceWiring.test.mjs
+  const allowed = await handleDevhubAction({ request: req(), body: transfer }, deps({ transferPilot: { load: async () => ({ ok: true }) }, env: { DEVELOPER_HUB_TRANSFER_FIX_DEPLOYED: '1', DEVELOPER_HUB_TRANSFER_FIX_VERIFIED: '1', DEVELOPER_HUB_TRANSFER_REAL_REPORTS: '1' }, github: fakeGithub({ perms, state: { labels: ['from-app'] } }) }))
   assert.equal(allowed.status, 200)
   const moved = await handleDevhubAction({ request: req(), body: AREA }, deps({ github: fakeGithub({ state: { repo: 'otzaria-library' } }) }))
   assert.equal(moved.status, 409)
   assert.equal(moved.body.error, 'moved')
+})
+
+test('העברה: השער הקשיח — הדגל "נפרס" לבדו אינו מספיק, וגם issue עם קישור דיווח בלי תווית חסום (evaluateTransferGate)', async () => {
+  const transfer = { action: 'approve-transfer', repo: 'otzaria', number: 5, targetRepo: 'otzaria-library', expected: 'otzaria' }
+  const perms = { otzaria: 'write', 'otzaria-library': 'write' }
+  const run = (over, state) => handleDevhubAction({ request: req(), body: transfer }, deps({ ...over, github: fakeGithub({ perms, state }) }))
+  // הדגל הישן לבדו (באג שנסגר): בשער הקודם פתח את ההעברה
+  const deployedOnly = await run({ env: { DEVELOPER_HUB_TRANSFER_FIX_DEPLOYED: '1' } }, { labels: ['from-app'] })
+  assert.equal(deployedOnly.status, 409)
+  assert.equal(deployedOnly.body.error, 'transfer_blocked')
+  assert.deepEqual(deployedOnly.body.blockers.map((b) => b.code).sort(), ['fix_not_verified', 'real_reports_flag_off'])
+  // כל שלושת הדגלים, וגם ראיית פיילוט שנרשמה — מותר
+  const all = await run({ transferPilot: { load: async () => ({ ok: true }) }, env: { DEVELOPER_HUB_TRANSFER_FIX_DEPLOYED: '1', DEVELOPER_HUB_TRANSFER_FIX_VERIFIED: '1', DEVELOPER_HUB_TRANSFER_REAL_REPORTS: '1' } }, { labels: ['from-app'] })
+  assert.equal(all.status, 200)
+  // issue בלי תווית אבל עם קישור דיווח (reports.byLocation): חסום בלי הדגלים
+  const linked = await run({ reports: { byLocation: async () => ({ reportId: 'rep-1', history: [] }) } }, { labels: ['bug'] })
+  assert.equal(linked.status, 409)
+  assert.equal(linked.body.error, 'transfer_blocked')
+  // issue רגיל (בלי תווית ובלי קישור): לא מושפע
+  assert.equal((await run({ reports: { byLocation: async () => null } }, { labels: ['bug'] })).status, 200)
+  // מתג חירום חוסם הכול
+  const killed = await run({ env: { DEVELOPER_HUB_TRANSFER_KILL: '1' } }, { labels: ['bug'] })
+  assert.equal(killed.status, 409)
+  assert.equal(killed.body.blockers[0].code, 'killed')
 })
 
 test('קישור דיווח: רק דיווח שממתין, רק במאגר המוצר; כתיבה מותנית שנכשלה — 409', async () => {
