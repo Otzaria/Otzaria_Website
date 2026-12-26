@@ -29,7 +29,7 @@ import { actionsWriteToken, isActionEnabled, isActionsEnabled, isDryRunForced } 
 
 const FROM_APP_LABELS = ['from-app', 'auto-report']
 const KEY_RE = /^[A-Za-z0-9_-]{8,100}$/
-const PROJECT_ACTIONS = new Set(['set-area', 'set-status', 'triage-decision'])
+const PROJECT_ACTIONS = new Set(['set-area', 'set-status', 'triage-decision', 'add-to-project'])
 
 const MESSAGES = {
   not_found: 'לא נמצא',
@@ -49,6 +49,7 @@ const MESSAGES = {
   report_not_pending: 'הדיווח כבר נפתח או קושר ל-issue, ולכן אי אפשר לקשר אותו מכאן.',
   repo_mismatch: 'אפשר לקשר את הדיווח רק ל-issue במאגר של המוצר שלו.',
   project_meta: 'לא נמצאו השדות של לוח העבודה ב-GitHub.',
+  effort_meta: 'שינוי Effort עדיין לא זמין: מזהי האפשרויות של השדה בארגון טרם הוגדרו באתר.',
 }
 /** Upstream error text goes to the server log and the audit collection: strip anything that looks like a GitHub credential. */
 const redactSecrets = (text) => String(text || '').replace(/(?:Bearer|token)\s+\S+|\b(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+/gi, '[redacted]')
@@ -258,7 +259,7 @@ export async function handleDevhubAction({ request, body }, deps) {
         try {
           steps = def.plan(state, v, ctx)
         } catch (err) {
-          if (err?.code === 'project_meta') return finish(fail(502, 'project_meta'))
+          if (err?.code === 'project_meta' || err?.code === 'effort_meta') return finish(fail(502, err.code))
           throw err
         }
         if (dryRun) {

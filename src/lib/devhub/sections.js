@@ -12,10 +12,13 @@ import { hasAppReportsAccess } from '../roles.js'
 
 export const DEVHUB_BASE = '/library/developers'
 
-/** @type {ReadonlyArray<{id:string, href:string, label:string, shortLabel?:string, icon:string, audience:'member'|'developer'}>} */
+/** @type {ReadonlyArray<{id:string, href:string, label:string, shortLabel?:string, icon:string, audience:'member'|'developer', requires?:'actions'|'take'|'rules'}>} */
 export const DEVHUB_SECTIONS = Object.freeze([
   { id: 'overview', href: DEVHUB_BASE, label: 'מסלול הצטרפות', shortLabel: 'הצטרפות', icon: 'school', audience: 'member' },
-  { id: 'mine', href: `${DEVHUB_BASE}/mine`, label: 'המשימות וה-PR שלי', shortLabel: 'שלי', icon: 'person', audience: 'member' },
+  { id: 'hub', href: `${DEVHUB_BASE}/hub`, label: 'מרכז העבודה', shortLabel: 'מרכז', icon: 'dashboard', audience: 'member' },
+  { id: 'mine', href: `${DEVHUB_BASE}/mine`, label: 'המשימות שלי', shortLabel: 'משימות שלי', icon: 'person', audience: 'member' },
+  { id: 'mine-prs', href: `${DEVHUB_BASE}/mine/prs`, label: 'ה-PRs שלי', shortLabel: 'PRs שלי', icon: 'call_merge', audience: 'member' },
+  { id: 'free-tasks', href: `${DEVHUB_BASE}/free-tasks`, label: 'משימות פנויות', shortLabel: 'פנויות', icon: 'volunteer_activism', audience: 'member', requires: 'take' },
   { id: 'repos', href: `${DEVHUB_BASE}/repos`, label: 'קטלוג המאגרים', shortLabel: 'מאגרים', icon: 'account_tree', audience: 'member' },
   { id: 'tasks', href: `${DEVHUB_BASE}/tasks`, label: 'משימות פתוחות', shortLabel: 'משימות', icon: 'task_alt', audience: 'member' },
   { id: 'issues', href: `${DEVHUB_BASE}/issues`, label: 'כל האיסויים', shortLabel: 'איסויים', icon: 'list_alt', audience: 'member' },
@@ -28,6 +31,7 @@ export const DEVHUB_SECTIONS = Object.freeze([
   { id: 'resolved', href: `${DEVHUB_BASE}/queues/resolved`, label: 'אימות פתרונות', shortLabel: 'אימות', icon: 'fact_check', audience: 'developer' },
   { id: 'logs', href: `${DEVHUB_BASE}/queues/logs`, label: 'לוגים ואבחון', shortLabel: 'לוגים', icon: 'terminal', audience: 'developer' },
   { id: 'actions', href: `${DEVHUB_BASE}/actions`, label: 'פעולות', shortLabel: 'פעולות', icon: 'edit', audience: 'developer', requires: 'actions' },
+  { id: 'rules', href: `${DEVHUB_BASE}/rules`, label: 'כללי הקצאה', shortLabel: 'כללים', icon: 'rule', audience: 'developer', requires: 'rules' },
 ])
 
 /** האם הצופה רשאי לראות לשונית מסוג audience */
@@ -37,11 +41,14 @@ export function canSeeAudience(user, audience) {
 }
 
 /**
- * הלשוניות שהצופה רואה, לפי הסדר. requires:'actions' — רק כשחבילת הפעולות פועלת (DEVELOPER_HUB_ACTIONS_ENABLED).
- * @param {{ actionsEnabled?: boolean }} [opts]
+ * הלשוניות שהצופה רואה, לפי הסדר. requires — לשונית שמאחורי מתג שרת, ומוצגת רק כשהוא דלוק:
+ *   actions — חבילת הפעולות (DEVELOPER_HUB_ACTIONS_ENABLED);  take — DEVELOPER_HUB_AUTOMATION_TAKE (משימות פנויות);
+ *   rules — DEVELOPER_HUB_AUTOMATION_RULES (כללי הקצאה). בלי המתג — הלשונית לא מוצגת והדף עצמו מחזיר 404.
+ * @param {{ actionsEnabled?: boolean, takeEnabled?: boolean, rulesEnabled?: boolean }} [opts]
  */
-export function devhubTabs(user, { actionsEnabled = false } = {}) {
-  return DEVHUB_SECTIONS.filter((s) => canSeeAudience(user, s.audience) && (s.requires !== 'actions' || actionsEnabled))
+export function devhubTabs(user, { actionsEnabled = false, takeEnabled = false, rulesEnabled = false } = {}) {
+  const on = { actions: actionsEnabled, take: takeEnabled, rules: rulesEnabled }
+  return DEVHUB_SECTIONS.filter((s) => canSeeAudience(user, s.audience) && (!s.requires || on[s.requires]))
 }
 
 /** הלשונית הפעילה לפי הכתובת: ההתאמה הארוכה ביותר (כך ש-/repos לא נבלע ב-/) */

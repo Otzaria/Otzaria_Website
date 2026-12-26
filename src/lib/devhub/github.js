@@ -241,7 +241,7 @@ export function createDevhubGithub({
     return { ...rate }
   }
 
-  return { rest, restStatus, graphql, rateLimit }
+  return { rest, restStatus, graphql, rateLimit, invalidate: () => cache.clear() }
 }
 
 // ===== מופע משותף לשרת =====
@@ -260,3 +260,6 @@ export function repoFromApiUrl(url) {
   const m = /\/repos\/[^/]+\/([^/?#]+)/.exec(String(url || ''))
   return m ? decodeURIComponent(m[1]) : null
 }
+
+/** Invalidate the current process cache after a write; other processes retain the bounded TTL. */
+export function invalidateDevhubCache() { shared?.client.invalidate() }

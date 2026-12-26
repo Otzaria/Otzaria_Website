@@ -35,7 +35,7 @@ test('issueStateFromNode / projectMetaFromNode', () => {
     id: 'I', number: 3, state: 'OPEN', updatedAt: 'u', repository: { name: 'otzaria' }, labels: { nodes: [{ name: 'bug' }] }, assignees: { nodes: [{ login: 'a' }] },
     projectItems: { nodes: [{ id: 'P', project: { number: 2, owner: { login: 'Otzaria' } }, status: { name: 'בעבודה' }, area: { name: 'PDF' } }] }, issueFieldValues: { nodes: [] },
   })
-  assert.deepEqual(s, { issueId: 'I', number: 3, repo: 'otzaria', repoOwner: null, state: 'OPEN', updatedAt: 'u', labels: ['bug'], assignees: ['a'], projectItemId: 'P', status: 'בעבודה', area: 'PDF', priority: null })
+  assert.deepEqual(s, { issueId: 'I', number: 3, repo: 'otzaria', repoOwner: null, state: 'OPEN', updatedAt: 'u', labels: ['bug'], assignees: ['a'], projectItemId: 'P', status: 'בעבודה', area: 'PDF', priority: null, effort: null, issueType: null, milestoneNumber: null })
   assert.equal(issueStateFromNode(null), null)
   assert.deepEqual(projectMetaFromNode({ id: 'PVT', fields: { nodes: [{ id: 'F', name: 'Status', options: [{ id: 'o1', name: 'בעבודה' }] }, {}] } }),
     { projectId: 'PVT', fields: { Status: { id: 'F', options: { 'בעבודה': 'o1' } } } })
