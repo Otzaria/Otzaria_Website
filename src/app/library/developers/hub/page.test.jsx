@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import { makeIssue, makePr } from '@/lib/devhub/hub/testing/fixtures'
 
-vi.mock('next/navigation', () => ({ usePathname: () => '/library/developers/hub' }))
+vi.mock('next/navigation', () => ({ usePathname: () => '/library/developers/hub', useRouter: () => ({ replace: vi.fn() }) }))
 vi.mock('@/lib/devhub/serverContext', () => ({ devhubGithubContext: vi.fn() }))
 
 import DevelopersHubPage from './page'

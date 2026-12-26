@@ -2,6 +2,7 @@
 // למסכים הקיימים. נטען עם הרשאות הצופה בלבד (loadHubScreen), והספירות מחושבות מאותם כללים שבמסכים עצמם (hub/overview.js).
 import { GithubLoadError, GithubNotConfigured, VisibilityNote } from '@/components/developers/GithubStates'
 import HubOverview from '@/components/developers/hub/HubOverview'
+import PreferredHome from '@/components/developers/hub/PreferredHome'
 import catalog from '@/data/developers/catalog.json'
 import routingQueues from '@/data/developers/routing-queues.json'
 import { isAutomationFeatureEnabled } from '@/lib/devhub/automation/flags'
@@ -39,6 +40,7 @@ export default async function DevelopersHubPage({ deps = {} } = {}) {
   const fetchedAt = loaded.map((d) => d.fetchedAt).filter(Boolean).sort()[0]
   return (
     <div className="flex flex-col gap-4">
+      <PreferredHome userId={ctx.session?.user?.id ?? null} />
       <VisibilityNote login={ctx.identity?.login} />
       <HubOverview overview={overview} sections={sections} reasons={reasons} fetchedAt={fetchedAt} />
     </div>
