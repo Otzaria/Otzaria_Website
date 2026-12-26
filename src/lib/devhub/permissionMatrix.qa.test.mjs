@@ -18,6 +18,8 @@ import { resolveScope, scopeFacets, searchRepos } from './hub/repoScope.js'
 import { handleAutomationRequest } from './automation/handler.js'
 import { handleRulesRequest } from './automation/rulesApi.js'
 import { createMemoryStore } from './automation/store.js'
+import { handleTransferOperation } from './transfer/handler.js'
+import { createTransferGithub } from './transfer/github.js'
 import { createActionsGithub } from '../devhubActions/github.js'
 import { handleDevhubAction } from '../devhubActions/handler.js'
 
@@ -27,7 +29,7 @@ const NAMES = [...PUBLIC, ...PRIVATE]
 const quiet = { info() {}, warn() {} }
 const ENV = {
   NEXTAUTH_URL: 'https://otzaria.org', DEVELOPER_HUB_ENABLED: '1', DEVELOPER_HUB_ACTIONS_ENABLED: '1', DEVELOPER_HUB_ACTION_SET_LABELS: '1',
-  DEVELOPER_HUB_AUTOMATION_ENABLED: '1', DEVELOPER_HUB_AUTOMATION_TAKE: '1', DEVELOPER_HUB_AUTOMATION_RULES: '1',
+  DEVELOPER_HUB_AUTOMATION_ENABLED: '1', DEVELOPER_HUB_AUTOMATION_TAKE: '1', DEVELOPER_HUB_AUTOMATION_RULES: '1', DEVELOPER_HUB_TRANSFER_ENABLED: '1', DEVELOPER_HUB_TRANSFER_CLONE: '1',
 }
 const post = (path) => new Request(`https://otzaria.org${path}`, { method: 'POST', headers: { origin: 'https://otzaria.org', 'sec-fetch-site': 'same-origin' } })
 
@@ -100,6 +102,7 @@ function world() {
       ...deps(who), github: actionsGithub, runAction: async () => ({ status: 200, body: { ok: true, result: 'dry-run', plan: [] } }),
       canSeeRepo: (name, identity) => createRepoAccess({ github, org: 'Otzaria', login: identity.login }).canSee(name),
     }),
+    clone: (who, repo, targetRepo) => handleTransferOperation({ request: post('/api/developers/transfer'), body: { op: 'clone-preview', repo, number: 1, targetRepo } }, { ...deps(who), github: createTransferGithub({ readToken: 'read', fetchImpl }) }),
     rule: (who, repos) => handleRulesRequest({ request: post('/api/developers/automation/rules'), body: { op: 'save', rule: { id: 'rule-a', name: 'r', description: 'כלל לבדיקה', priority: 5, conditions: { repos }, actions: [{ type: 'addLabel', label: 'x' }] } } }, { ...deps(who), github: actionsGithub, queues: {}, loadItems: async () => [] }),
   }
 }
@@ -144,8 +147,8 @@ for (const who of Object.keys(USERS)) {
 
 test('אורח בלי session: 401 בכל הנתיבים, בלי שום פנייה ל-GitHub על מאגר', async () => {
   const w = world()
-  const statuses = [await w.item(null, 'hidden-x'), await w.more(null, 'hidden-x'), await w.label(null, 'hidden-x'), await w.take(null, 'hidden-x'), await w.rule(null, ['hidden-x'])].map((r) => r.status)
-  assert.deepEqual(statuses, [401, 401, 401, 401, 401])
+  const statuses = [await w.item(null, 'hidden-x'), await w.more(null, 'hidden-x'), await w.label(null, 'hidden-x'), await w.take(null, 'hidden-x'), await w.clone(null, 'hidden-x', 'public-a'), await w.rule(null, ['hidden-x'])].map((r) => r.status)
+  assert.deepEqual(statuses, [401, 401, 401, 401, 401, 401])
   assert.ok(!w.urls.some((u) => u.includes('hidden-x')))
 })
 
@@ -153,18 +156,19 @@ test('פעולות: מה מותר ומה נחסם לכל סוג משתמש', asy
   const w = world()
   const table = {}
   for (const who of Object.keys(USERS)) {
-    const r = { labelPublic: await w.label(who, 'public-a'), labelHidden: await w.label(who, 'hidden-x'), takePublic: await w.take(who, 'public-a'), takeHidden: await w.take(who, 'hidden-x'), rule: await w.rule(who, ['public-b']) }
+    const r = { labelPublic: await w.label(who, 'public-a'), labelHidden: await w.label(who, 'hidden-x'), takePublic: await w.take(who, 'public-a'), takeHidden: await w.take(who, 'hidden-x'), clone: await w.clone(who, 'public-a', 'hidden-x'), rule: await w.rule(who, ['public-b']) }
     table[who] = Object.fromEntries(Object.entries(r).map(([k, v]) => [k, `${v.status} ${v.body.error ?? v.body.outcome ?? v.body.result}`]))
   }
   assert.deepEqual(table, {
-    unlinked: { labelPublic: '403 forbidden_role', labelHidden: '403 forbidden_role', takePublic: '403 github_not_linked', takeHidden: '403 github_not_linked', rule: '403 forbidden_role' },
-    volunteer: { labelPublic: '403 forbidden_role', labelHidden: '403 forbidden_role', takePublic: '200 would_request', takeHidden: '403 forbidden', rule: '403 forbidden_role' },
-    maintainer: { labelPublic: '200 dry-run', labelHidden: '200 dry-run', takePublic: '200 would_take', takeHidden: '200 would_take', rule: '403 forbidden' },
-    owner: { labelPublic: '200 dry-run', labelHidden: '200 dry-run', takePublic: '200 would_take', takeHidden: '200 would_take', rule: '200 created' },
+    unlinked: { labelPublic: '403 forbidden_role', labelHidden: '403 forbidden_role', takePublic: '403 github_not_linked', takeHidden: '403 github_not_linked', clone: '403 forbidden_role', rule: '403 forbidden_role' },
+    volunteer: { labelPublic: '403 forbidden_role', labelHidden: '403 forbidden_role', takePublic: '200 would_request', takeHidden: '403 forbidden', clone: '403 forbidden_role', rule: '403 forbidden_role' },
+    maintainer: { labelPublic: '200 dry-run', labelHidden: '200 dry-run', takePublic: '200 would_take', takeHidden: '200 would_take', clone: '200 preview', rule: '403 forbidden' },
+    owner: { labelPublic: '200 dry-run', labelHidden: '200 dry-run', takePublic: '200 would_take', takeHidden: '200 would_take', clone: '200 preview', rule: '200 created' },
   })
   // תפקיד באתר בלי הרשאה ב-GitHub: מאגר פרטי ומאגר שלא קיים — אותה דחייה
   const strip = (r, name) => JSON.parse(JSON.stringify([r.status, r.body]).replaceAll(name, 'R'))
   assert.deepEqual(strip(await w.label('maintainer', 'hidden-y'), 'hidden-y'), strip(await w.label('maintainer', 'no-such-repo'), 'no-such-repo'))
+  assert.deepEqual(strip(await w.clone('maintainer', 'hidden-y', 'public-a'), 'hidden-y'), strip(await w.clone('maintainer', 'no-such-repo', 'public-a'), 'no-such-repo'))
 })
 
 test('שינוי הרשאה: שלילה חוסמת פעולה מיד, והתצוגה נסגרת תוך חלון ההרשאה גם כשנתוני הפריטים עוד במטמון; הענקה נפתחת באותו אופן', async () => {
@@ -225,7 +229,7 @@ test('שינוי username: המזהה היציב קובע. אדם אחר שתפ�
 test('הורדת תפקיד באתר ומחיקת משתמש חלות מיד על פעולות (התפקיד מה-DB ולא מה-session)', async () => {
   const w = world()
   w.users.maintainer.role = 'user'
-  for (const r of [await w.label('maintainer', 'public-a'), await w.rule('maintainer', ['public-a'])]) assert.deepEqual([r.status, r.body.error], [403, 'forbidden_role'])
+  for (const r of [await w.label('maintainer', 'public-a'), await w.clone('maintainer', 'public-a', 'public-b'), await w.rule('maintainer', ['public-a'])]) assert.deepEqual([r.status, r.body.error], [403, 'forbidden_role'])
   delete w.users.maintainer
   assert.equal((await w.label('maintainer', 'public-a')).status, 401)
 })

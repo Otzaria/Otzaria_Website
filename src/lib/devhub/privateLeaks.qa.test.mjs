@@ -13,6 +13,8 @@ import { issueNodeToWorkItem, ISSUE_NODE_FIELDS } from './hub/workItems.js'
 import { handleAutomationRequest } from './automation/handler.js'
 import { handleRulesRequest } from './automation/rulesApi.js'
 import { createMemoryStore } from './automation/store.js'
+import { handleTransferOperation } from './transfer/handler.js'
+import { issueFactsFromNode } from './transfer/github.js'
 import { makeIssue } from './hub/testing/fixtures.js'
 
 const ORG = 'Otzaria'
@@ -99,6 +101,70 @@ test('רשימת האיסויים: סיכום משימות המשנה נספר �
   assert.equal(issueNodeToWorkItem(node({ total: 1, completed: 0 }, [sub(SECRET)]), ctx).subIssues, null)
   assert.deepEqual(issueNodeToWorkItem(node({ total: 3, completed: 2 }, [sub('public-repo'), sub(SECRET, 'CLOSED'), sub('public-repo', 'CLOSED')]), ctx).subIssues, { total: 2, completed: 1 })
   assert.deepEqual(issueNodeToWorkItem(node({ total: 40, completed: 9 }, [sub('public-repo')]), ctx).subIssues, { total: 40, completed: 9 }, 'הכול נראה: הסיכום המלא נשאר')
+})
+
+// ===== כלי ההעברה =====
+const facts = (repo, o = {}) => ({
+  repo, number: 5, nodeId: 'I_5', databaseId: 5, title: 't', body: '', url: 'u', state: 'open', stateReason: null, visibility: 'public', archived: false,
+  labels: [], assignees: [], milestone: null, issueType: null, commentsCount: 0, projectItems: [], linkedPrs: [], ...o,
+})
+function transferDeps({ github = {}, reports } = {}) {
+  return {
+    env: { DEVELOPER_HUB_ENABLED: '1', DEVELOPER_HUB_TRANSFER_ENABLED: '1', DEVELOPER_HUB_TRANSFER_CLONE: '1', DEVELOPER_HUB_TRANSFER_SPLIT: '1', NEXTAUTH_URL: 'https://otzaria.org' },
+    getSession: async () => ({ user: { id: 'u1' } }), loadUser: async () => ({ role: 'developer' }), getIdentity: async () => ({ id: 7, login: 'dev-a' }),
+    store: createMemoryStore(), reports, logger: { info() {}, warn() {} },
+    github: {
+      permission: async (repo) => (repo === SECRET ? null : 'write'), loadIssueFacts: async (repo) => facts(repo),
+      loadRepoFacts: async (repo) => ({ repo, found: true, archived: false, issuesEnabled: true, visibility: 'public', labels: [], milestones: [], issueTypes: [], assignableLogins: [] }),
+      listSubIssues: async () => [], resolveIssueLocation: async () => null, ...github,
+    },
+  }
+}
+const transfer = (body, deps) => handleTransferOperation({ request: post('/api/developers/transfer'), body }, deps)
+const PREVIEW = { op: 'transfer-preview', repo: 'public-repo', number: 5, targetRepo: 'other-public' }
+
+test('תצוגה מקדימה להעברה: PR מקושר במאגר לא נגיש לא נקרא בשמו ולא נספר; הגלוי נשאר', async () => {
+  const deps = transferDeps({ github: { loadIssueFacts: async (repo) => facts(repo, { linkedPrs: [{ key: `${SECRET}#3`, state: 'open' }, { key: 'public-repo#40', state: 'open' }] }) } })
+  const r = await transfer(PREVIEW, deps)
+  assert.equal(r.status, 200)
+  noSecret(r)
+  assert.deepEqual(r.body.preview.linkedPrs, { open: ['public-repo#40'], total: 1 })
+})
+
+test('תצוגה מקדימה להעברה: מיקום קודם של דיווח במאגר לא נגיש — ההיסטוריה נספרת, בלי השם', async () => {
+  const deps = transferDeps({ reports: { byLocation: async () => ({ reportId: 'rep-1', history: [{ repo: SECRET, number: 8, movedAt: '2026-01-01T00:00:00Z' }] }) } })
+  const r = await transfer(PREVIEW, deps)
+  assert.equal(r.status, 200)
+  noSecret(r)
+  assert.equal(r.body.preview.history.count, 1)
+  assert.ok(r.body.preview.warnings.some((w) => w.code === 'repeated_transfer'))
+})
+
+test('אימות העברה: issue שהגיע למאגר לא נגיש — 403 בלי שם המאגר', async () => {
+  const deps = transferDeps({ github: { resolveIssueLocation: async () => ({ repo: SECRET, number: 9, nodeId: 'I_5' }) } })
+  const preview = await transfer(PREVIEW, deps)
+  const r = await transfer({ op: 'transfer-verify', repo: 'public-repo', number: 5, snapshotKey: preview.body.snapshotKey }, deps)
+  assert.equal(r.status, 403)
+  noSecret(r)
+})
+
+test('סגירת אב: משימת משנה במאגר לא נגיש לא נקראת בשמה ולא נספרת, וגם לא מתירה סגירה', async () => {
+  const child = (repo, state) => ({ repo, number: 3, title: 't', body: '', state, stateReason: null })
+  const check = (subs) => transfer({ op: 'parent-close-check', repo: 'public-repo', number: 5 }, transferDeps({ github: { listSubIssues: async () => subs } }))
+  const mixed = await check([child('public-repo', 'closed'), child(SECRET, 'open')])
+  assert.equal(mixed.status, 200)
+  noSecret(mixed)
+  assert.equal(mixed.body.progress.total, 1)
+  assert.equal(mixed.body.verdict.allowed, false, 'אסור לומר "הכול סגור" כשלא הכול נבדק')
+  const hiddenClosed = await check([child('public-repo', 'closed'), child(SECRET, 'closed')])
+  assert.deepEqual(hiddenClosed.body, mixed.body, 'המצב של הפריט המוסתר לא נחשף')
+  assert.equal((await check([child('public-repo', 'closed')])).body.verdict.allowed, true)
+})
+
+test('PR מקושר מארגון אחר באותו שם מאגר אינו מוצג כאילו הוא מהארגון', () => {
+  const pr = (number, login) => ({ source: { number, state: 'OPEN', repository: { name: 'public-repo', owner: { login } } } })
+  const f = issueFactsFromNode('public-repo', {}, { id: 'I', number: 1, timelineItems: { nodes: [pr(1, 'someone-else'), pr(2, ORG)] } })
+  assert.deepEqual(f.linkedPrs, [{ key: 'public-repo#2', state: 'open' }])
 })
 
 // ===== כללי ההקצאה =====

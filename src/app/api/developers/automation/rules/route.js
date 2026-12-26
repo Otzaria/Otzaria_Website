@@ -23,7 +23,7 @@ import { handleDevhubAction } from '@/lib/devhubActions/handler'
 import { shouldInvalidateAfterAction } from '@/lib/devhubActions/invalidation'
 import { createMongoIdempotencyStore } from '@/lib/devhubActions/idempotency'
 import { createReportStore } from '@/lib/devhubActions/reportStore'
-import { actionAudit, actionRateLimit } from '@/lib/devhubActions/serverDeps'
+import { actionAudit, actionRateLimit, actionTransferPilot } from '@/lib/devhubActions/serverDeps'
 
 export const dynamic = 'force-dynamic'
 
@@ -63,7 +63,7 @@ export async function POST(request) {
       github: actionsGithub,
       queues: normalizeQueues(routingQueues),
       runAction: async (actionBody) => {
-        const actionResult = await handleDevhubAction({ request, body: actionBody }, { ...sessionDeps, github: actionsGithub, reports, idempotency, rateLimit: actionRateLimit, audit: actionAudit })
+        const actionResult = await handleDevhubAction({ request, body: actionBody }, { ...sessionDeps, github: actionsGithub, reports, idempotency, rateLimit: actionRateLimit, audit: actionAudit, transferPilot: actionTransferPilot })
         if (shouldInvalidateAfterAction(actionResult)) invalidateDevhubCache()
         return actionResult
       },

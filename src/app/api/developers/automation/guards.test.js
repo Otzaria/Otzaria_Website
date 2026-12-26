@@ -26,11 +26,12 @@ describe('POST /api/developers/automation — הגנות פעולת הכתיבה
   beforeEach(() => { captured.deps = null; captured.invalidate.mockClear(); captured.result = { status: 200, body: { ok: true } }; Object.assign(process.env, ENVS) })
   afterEach(() => { for (const k of Object.keys(ENVS)) delete process.env[k] })
 
-  test('handleDevhubAction מקבל הגבלת קצב ויומן', async () => {
+  test('handleDevhubAction מקבל הגבלת קצב, יומן וראיית פיילוט', async () => {
     const res = await POST(new Request('https://otzaria.org/api/developers/automation', { method: 'POST', headers: { origin: 'https://otzaria.org' }, body: JSON.stringify({ op: 'take' }) }))
     expect(res.status).toBe(200)
     expect(typeof captured.deps.rateLimit).toBe('function')
     expect(typeof captured.deps.audit?.write).toBe('function')
+    expect(typeof captured.deps.transferPilot?.load).toBe('function')
   })
 })
 

@@ -15,7 +15,7 @@ import { handleDevhubAction } from '@/lib/devhubActions/handler'
 import { shouldInvalidateAfterAction } from '@/lib/devhubActions/invalidation'
 import { createReportStore } from '@/lib/devhubActions/reportStore'
 import { createMongoIdempotencyStore } from '@/lib/devhubActions/idempotency'
-import { actionAudit, actionRateLimit } from '@/lib/devhubActions/serverDeps'
+import { actionAudit, actionRateLimit, actionTransferPilot } from '@/lib/devhubActions/serverDeps'
 
 export const dynamic = 'force-dynamic'
 
@@ -45,6 +45,7 @@ export async function POST(request) {
       getIdentity: (sessionUser) => getViewerGithubId(sessionUser),
       github: readToken ? createActionsGithub({ readToken, writeToken: actionsWriteToken() }) : null,
       reports,
+      transferPilot: actionTransferPilot,
       idempotency,
       rateLimit: actionRateLimit,
       audit: actionAudit,
