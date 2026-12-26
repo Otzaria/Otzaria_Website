@@ -80,6 +80,10 @@ test('devhubTabs: מרכז העבודה, המשימות שלי וה-PRs שלי �
   assert.ok(!ids({ role: 'developer' }, { takeEnabled: true }).includes('rules'))
   assert.ok(ids({ role: 'developer' }, { rulesEnabled: true }).includes('rules'))
   assert.ok(!ids({ role: 'user' }, { rulesEnabled: true }).includes('rules'))
+  // תורי האחריות באותו מתג כמו הכללים: בלעדיו אין לשונית, ורק מפתח רואה
+  assert.ok(ids({ role: 'developer' }, { rulesEnabled: true }).includes('queue-config'))
+  assert.ok(!ids({ role: 'developer' }, { takeEnabled: true }).includes('queue-config'))
+  assert.ok(!ids({ role: 'user' }, { rulesEnabled: true }).includes('queue-config'))
   assert.equal(activeSectionId('/library/developers/mine/prs'), 'mine-prs')
   assert.equal(activeSectionId('/library/developers/mine'), 'mine')
   assert.equal(activeSectionId('/library/developers/free-tasks'), 'free-tasks')
