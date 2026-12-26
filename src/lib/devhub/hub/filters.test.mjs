@@ -145,3 +145,10 @@ test('סיכומי אפשרויות (פאצטים) נספרים רק מהפרי�
   assert.deepEqual(f.sources.map((x) => [x.value, x.count]).sort(), [['agent', 1], ['automation', 1], ['human', 2]])
   assert.equal(f.owners[0].value, 'Y-PLONI')
 })
+
+test('פריטים בלי אחראי: owners=none מוצא אותם, משתלב עם אחראי מסוים, ונספר ברשימת האפשרויות', () => {
+  assert.deepEqual(run(ISSUES, { owners: ['none'] }), ['otzaria#2', 'otzaria-library#3', 'otzaria#5'])
+  assert.deepEqual(run(ISSUES, { owners: ['none', 'Y-PLONI'] }), ['otzaria#1', 'otzaria#2', 'otzaria-library#3', 'otzaria#5'])
+  const { owners } = filterFacets(ISSUES)
+  assert.deepEqual(owners, [{ value: 'Y-PLONI', count: 1 }, { value: 'none', count: 4 }])
+})

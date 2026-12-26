@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import Button from '@/components/ui/Button'
 import Chip from '@/components/ui/Chip'
 import SearchField from '@/components/ui/SearchField'
@@ -9,6 +9,7 @@ import { WAITING_ON } from '@/lib/devhub/prWaiting'
 import { matchesItem, repoOptions, sortItems, sortOptions, valueOptions } from '@/lib/devhub/listFilters'
 import { PROJECT_AREAS } from '@/lib/devhub/projectFields'
 import PrCard from './PrCard'
+import { useUrlState } from './useUrlState'
 
 const SORTS = sortOptions(['updated', 'idle', 'age'])
 
@@ -18,11 +19,11 @@ const SORTS = sortOptions(['updated', 'idle', 'age'])
  * @param {{ title: string, rows: object[], names?: Record<string,string>, empty: string }} props
  */
 export default function PrList({ title, rows, names = {}, empty }) {
-  const [q, setQ] = useState('')
-  const [repo, setRepo] = useState(null)
-  const [area, setArea] = useState(null)
-  const [waiting, setWaiting] = useState(null)
-  const [sort, setSort] = useState('updated')
+  const [q, setQ] = useUrlState('q', '')
+  const [repo, setRepo] = useUrlState('repo', null)
+  const [area, setArea] = useUrlState('area', null)
+  const [waiting, setWaiting] = useUrlState('waiting', null)
+  const [sort, setSort] = useUrlState('sort', 'updated', { allowed: SORTS.map((o) => o.value) })
   const repos = useMemo(() => repoOptions(rows, names), [rows, names])
   const areas = useMemo(() => valueOptions(rows, 'area', { order: PROJECT_AREAS }), [rows])
   const shown = useMemo(() => sortItems(rows.filter((r) => (!repo || r.repo === repo) && (!area || r.area === area)

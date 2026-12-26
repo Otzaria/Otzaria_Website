@@ -35,4 +35,14 @@ describe('HubPage', () => {
     expect(load).toHaveBeenCalledWith(expect.objectContaining({ org: 'Otzaria', kind: 'issues', searchParams, github: ctx.github, access: ctx.access }))
     expect(await findByText(/נטענו כל האיסויים/)).toBeInTheDocument()
   })
+  test('שילוב: לשונית "שלי" וטעינה מדורגת באותה קריאה — ה-loader מקבל progressive ואת מצב הלשונית, והמסך מציג לשוניות', async () => {
+    const load = vi.fn(async () => ({ ...loaded, continuation: null, totals: {}, ciRepos: [] }))
+    const ctx = { configured: true, github: { g: 1 }, access: { a: 1 }, config: { org: 'Otzaria' }, identity: { login: 'dev-a' }, session: { user: { id: 'u1' } } }
+    render(await HubPage({ kind: 'issues', searchParams: new URLSearchParams('q=x'), mineTab: 'done', deps: { context: async () => ctx, load, manage: { actionsEnabled: false, takeEnabled: false } } }))
+    const args = load.mock.calls[0][0]
+    expect(args.progressive).toBe(true)
+    expect(args.searchParams.get('state')).toBe('closed')
+    expect(args.searchParams.get('q')).toBe('x')
+    expect(screen.getByRole('tablist', { name: 'המשימות שלי' })).toBeInTheDocument()
+  })
 })
