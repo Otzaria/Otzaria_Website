@@ -3,6 +3,8 @@
  *  1. מתג (DEVELOPER_HUB_AUTOMATION_ENABLED + RULES) — כבוי: 404.   2. CSRF (אותו אתר) — אחרת 403.
  *  3. session — אחרת 401.   4. קלט תקין — אחרת 400.   5. תפקיד באתר (מפתח / מנהל כללי, מה-DB) — אחרת 403.
  *  6. חשבון GitHub מקושר — אחרת 403 (הסמכות לכלל נגזרת מההרשאה שלו במאגרים, rules.canManageRule).
+ * כלל שמגביל למאגר שהמפתח לא רשאי לראות אינו נראה לו כלל (רשימה, יומן, תצוגה מקדימה, עריכה: כמו כלל שלא קיים), כי הכלל נוקב
+ * בשם המאגר. מנהל כללי באתר רואה ומנהל את כולם.
  * פעולות קריאה (list / audit / preview) פתוחות למי שעבר את השערים; יצירה, עריכה, הפעלה, כיבוי ומחיקה — רק בסמכות הכלל
  * (rulesRunner.saveRule / deleteRule בודקים שוב). ההפעלה לא דורסת dry-run: כלל מופעל נשאר "תוכנית בלבד" עד ביטול מפורש,
  * והביצוע עצמו (apply-inventory) כפוף גם למתג RULES, לכיבוי החירום, ל-dry-run הגלובלי ולחבילת הפעולות של #330.
@@ -16,6 +18,7 @@ import { checkSameOrigin } from '../../corrections/http.js'
 import { writeAudit } from './audit.js'
 import { isAutomationDryRun, isAutomationFeatureEnabled } from './flags.js'
 import { activeRules, applyRules, approveInventory, deleteRule, listRules, saveRule } from './rulesRunner.js'
+import { permissionAtLeast } from '../../devhubActions/definitions.js'
 import { canManageRule, previewRules, validateRule } from './rules.js'
 
 export const RULES_OPS = Object.freeze(['list', 'audit', 'save', 'set-enabled', 'delete', 'preview', 'approve-inventory', 'apply-inventory'])
@@ -42,6 +45,17 @@ const fail = (status, error, extra = {}) => ({ status, body: { ok: false, error,
 export function trimPreview(preview) {
   const items = preview.perItem.map((r) => ({ itemKey: r.itemKey, matched: r.matched, planned: r.planned.map((p) => ({ ruleId: p.ruleId, action: p.action, field: p.field, value: p.value, simulated: p.simulated })), skipped: r.skipped }))
   return { totals: preview.totals, perRule: preview.perRule, digest: preview.digest, items: items.slice(0, MAX_PREVIEW_ITEMS), truncated: items.length > MAX_PREVIEW_ITEMS }
+}
+
+/** התצוגה המקדימה בלי אזכור של כללים שהמפתח לא רשאי לראות; הספירות והחתימה נשארות על התוכנית המלאה, שהיא מה שמאושר */
+function withoutRules(preview, hidden) {
+  if (!hidden.size) return preview
+  const shown = (id) => !hidden.has(id)
+  const hiddenWord = (w) => hidden.has(w) // "כבר נקבע בכלל <id>"
+  const perItem = preview.perItem.map((r) => ({
+    ...r, matched: r.matched.filter(shown), planned: r.planned.filter((p) => shown(p.ruleId)), skipped: r.skipped.filter((s) => shown(s.ruleId) && !String(s.he || '').split(' ').some(hiddenWord)),
+  })).filter((r) => r.matched.length || r.skipped.length)
+  return { ...preview, perItem, perRule: Object.fromEntries(Object.entries(preview.perRule).filter(([id]) => shown(id))) }
 }
 
 /**
@@ -85,6 +99,17 @@ export async function handleRulesRequest({ request, body }, deps) {
   }
   const actorFor = async (rules) => ({ login: identity.login, siteAdmin: isAdmin(user), permissionByRepo: await permissionsFor([...new Set(rules.flatMap((r) => r.conditions?.repos || []))]) })
   const runDeps = { store: deps.store, logger: deps.logger, now: deps.now, queues: deps.queues, env, runAction: deps.runAction }
+  const canReadRepos = async (repos) => {
+    if (isAdmin(user)) return true
+    const perms = await permissionsFor(repos)
+    return repos.every((r) => permissionAtLeast(perms[r], 'read'))
+  }
+  const canSeeRule = (rule) => canReadRepos(rule.conditions?.repos || [])
+  const hiddenIds = async (rules) => {
+    const seen = await Promise.all(rules.map(canSeeRule))
+    return new Set(rules.filter((_, i) => !seen[i]).map((r) => r.id))
+  }
+  const noRule = () => fail(404, 'not_found', { message: 'הכלל לא נמצא.' })
   const withCan = async (rules) => {
     const actor = await actorFor(rules)
     return rules.map((r) => ({ ...r, canManage: canManageRule(actor, r) }))
@@ -92,23 +117,35 @@ export async function handleRulesRequest({ request, body }, deps) {
 
   try {
     if (op === 'list') {
-      const rules = await withCan(activeRules(await listRules(deps.store)))
+      const all = activeRules(await listRules(deps.store))
+      const hidden = await hiddenIds(all)
+      const rules = await withCan(all.filter((r) => !hidden.has(r.id)))
       const globalActor = { siteAdmin: isAdmin(user), permissionByRepo: {} }
       return { status: 200, body: { ok: true, rules, queues: deps.queues || {}, canCreateGlobal: canManageRule(globalActor, { conditions: { repos: [] } }).ok, globalDryRun: isAutomationDryRun(env) } }
     }
     if (op === 'audit') {
       const rows = await deps.store.list('audit', { limit: 200 })
-      const entries = rows.map((r) => r.value).filter((v) => v.kind === 'rules' || v.kind === 'rules-apply').slice(0, 100)
+      const hidden = await hiddenIds(await listRules(deps.store)) // כולל כללים שנמחקו
+      const entries = []
+      for (const v of rows.map((r) => r.value).filter((x) => x.kind === 'rules' || x.kind === 'rules-apply')) {
+        if (entries.length === 100) break
+        const repo = typeof v.itemKey === 'string' ? v.itemKey.slice(0, v.itemKey.lastIndexOf('#')) : null
+        if (!hidden.has(v.ruleId) && (!repo || await canReadRepos([repo]))) entries.push(v)
+      }
       return { status: 200, body: { ok: true, entries } }
     }
     if (op === 'save') {
+      if (body.expectedVersion != null && typeof body.rule.id === 'string') {
+        const old = await deps.store.get('rules', body.rule.id)
+        if (old && !await canSeeRule(old.value)) return noRule()
+      }
       const actor = await actorFor([{ conditions: { repos: Array.isArray(body.rule.conditions?.repos) ? body.rule.conditions.repos.filter((x) => typeof x === 'string') : [] } }])
       const out = await saveRule(runDeps, { actor, rule: body.rule, expectedVersion: body.expectedVersion ?? null })
       return { status: out.ok ? 200 : STATUS[out.outcome] ?? 409, body: out }
     }
     if (op === 'set-enabled' || op === 'delete') {
       const rec = await deps.store.get('rules', body.id)
-      if (!rec || rec.value.deleted) return fail(404, 'not_found', { message: 'הכלל לא נמצא.' })
+      if (!rec || rec.value.deleted || !await canSeeRule(rec.value)) return noRule()
       const actor = await actorFor([rec.value])
       if (op === 'delete') {
         const out = await deleteRule(runDeps, { actor, id: body.id, expectedVersion: body.expectedVersion })
@@ -122,6 +159,7 @@ export async function handleRulesRequest({ request, body }, deps) {
 
     // ===== תצוגה מקדימה והחלה על מלאי =====
     const stored = activeRules(await listRules(deps.store))
+    const hidden = await hiddenIds(stored)
     let rules
     if (op === 'preview' && body.draft) {
       const v = validateRule(body.draft, { queues: deps.queues })
@@ -129,7 +167,7 @@ export async function handleRulesRequest({ request, body }, deps) {
       rules = [{ ...v.rule, enabled: true, dryRun: false, enabledAt: null }]
     } else if (op === 'preview' && body.ruleId) {
       const one = stored.find((r) => r.id === body.ruleId)
-      if (!one) return fail(404, 'not_found', { message: 'הכלל לא נמצא.' })
+      if (!one || hidden.has(one.id)) return noRule()
       rules = [{ ...one, enabled: true, dryRun: false, enabledAt: null }]
     } else {
       rules = stored.filter((r) => r.enabled)
@@ -137,11 +175,13 @@ export async function handleRulesRequest({ request, body }, deps) {
     const items = await deps.loadItems()
     const ctx = { queues: deps.queues, mode: 'inventory', assignees: deps.resolveAssignees ? await deps.resolveAssignees(rules) : {} }
     const preview = previewRules(rules, items, ctx)
-    if (op === 'preview') return { status: 200, body: { ok: true, preview: trimPreview(preview), ruleIds: rules.map((r) => r.id), globalDryRun: isAutomationDryRun(env) } }
+    if (op === 'preview') return { status: 200, body: { ok: true, preview: trimPreview(withoutRules(preview, hidden)), ruleIds: rules.map((r) => r.id).filter((id) => !hidden.has(id)), globalDryRun: isAutomationDryRun(env) } }
 
     // approve-inventory / apply-inventory: רק על כללים מופעלים ושמורים (לא טיוטה), ורק עם אישור מפורש
     if (body.confirmInventory !== true) return fail(400, 'confirm_required')
     if (preview.digest !== body.digest) return fail(409, 'digest_changed', { digest: preview.digest })
+    // כלל מוסתר שחל על פריט בתוכנית חוסם (אין סמכות לנהל אותו), אבל בלי לנקוב בו או במאגרים שלו
+    if (preview.perItem.some((i) => i.matched.some((id) => hidden.has(id)))) return fail(403, 'forbidden', { message: 'התוכנית כוללת כלל שאין לכם סמכות לנהל. פנו למנהל כללי.' })
     if (op === 'approve-inventory') {
       const out = await approveInventory(runDeps, { actor: await actorFor(rules), rules, preview })
       return { status: out.ok ? 200 : STATUS[out.outcome] ?? 409, body: { ...out, digest: preview.digest } }

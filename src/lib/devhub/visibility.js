@@ -8,7 +8,8 @@
  *   - בלי חשבון מקושר — מאגרים ציבוריים בלבד.
  *   - חלון עדכניות: תשובות GitHub (כולל בדיקת ההרשאה של הצופה) נשמרות במטמון השרת עד 60 שניות
  *     (DEVHUB_CACHE_TTL_MS ב-github.js), ולכן שלילת הרשאה במאגר פרטי תחול על האזור עד דקה אחרי השינוי ב-GitHub.
- *   - מאגר שאינו ברשימת מאגרי הארגון (או שהרשימה לא נטענה) — לא מוצג.
+ *   - מאגר שאינו ברשימת מאגרי הארגון (או שהרשימה לא נטענה) — לא מוצג. לצופה מקושר נשלחת גם עליו אותה בדיקת הרשאה כמו על
+ *     מאגר פרטי, והתשובה שלה לא משנה: אחרת מאגר פרטי היה נבדל ממאגר שלא קיים בזמן התגובה, ובשגיאה כש-GitHub לא עונה.
  */
 import { createLimiter } from './concurrency.js'
 
@@ -45,11 +46,10 @@ export function createRepoAccess({ github, org, login = null }) {
   async function decide(repo) {
     indexPromise ??= orgRepoIndex(github, org)
     const info = (await indexPromise).get(String(repo || '').toLowerCase())
-    if (!info) return false
-    if (!info.private) return true
+    if (info && !info.private) return true
     if (!viewer) return false
-    const r = await limit(() => github.restStatus(`/repos/${encodeURIComponent(org)}/${encodeURIComponent(info.name)}/collaborators/${encodeURIComponent(viewer)}/permission`, { ttlMs: PERMISSION_TTL_MS }))
-    return r.status === 200 && READ_PERMISSIONS.has(r.data?.permission)
+    const r = await limit(() => github.restStatus(`/repos/${encodeURIComponent(org)}/${encodeURIComponent(info?.name ?? String(repo || ''))}/collaborators/${encodeURIComponent(viewer)}/permission`, { ttlMs: PERMISSION_TTL_MS }))
+    return Boolean(info) && r.status === 200 && READ_PERMISSIONS.has(r.data?.permission)
   }
 
   /** האם הצופה רשאי לראות את המאגר (נשמר לכל אורך הבקשה) */

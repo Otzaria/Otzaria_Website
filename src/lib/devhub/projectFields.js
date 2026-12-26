@@ -1,14 +1,11 @@
 /**
- * לוח העבודה של הארגון ב-GitHub (Project v2 "Otzaria – Work", מספר 2) — שמות השדות והערכים, כפי שהוגדרו
- * בסקר הארגון (implementation/project/project-config.json) ונקראו מה-API ב-29.11.2026. טהור.
+ * לוחות העבודה של הארגון ב-GitHub (Projects v2) — שמות השדות והערכים, כפי שהוגדרו בסקר הארגון
+ * (implementation/project/project-config.json) ונקראו מה-API ב-29.11.2026. טהור, ומותר בדפדפן.
+ * איזה לוח שייך לכל סוג פריט (המספרים): projectBoards.js, בשרת בלבד.
  *
  * Status, תחום — שדות בחירה של ה-Project. Priority — שדה issue ברמת הארגון (Issue Field), לא של ה-Project.
  * אזור המפתחים קורא אותם; את הכתיבה (אם תופעל) עושה רק חבילת הפעולות (actions/), מאחורי מתגים.
  */
-export const PROJECT_OWNER = 'Otzaria'
-export const PROJECT_NUMBER = 2
-export const PROJECT_URL = `https://github.com/orgs/${PROJECT_OWNER}/projects/${PROJECT_NUMBER}`
-
 export const STATUS_FIELD = 'Status'
 export const AREA_FIELD = 'תחום'
 export const WAITING_FIELD = 'ממתין'

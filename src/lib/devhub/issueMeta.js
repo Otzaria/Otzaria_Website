@@ -6,7 +6,8 @@
  * ועדיפות ריקים. כישלון ההעשרה לא מפיל את הרשימה: הפריטים חוזרים עם התחום של המאגר בלבד, ו-metaFailed:true.
  */
 import { chunk, mapLimit } from './concurrency.js'
-import { AREA_FIELD, PRIORITY_FIELD, PROJECT_NUMBER, PROJECT_OWNER, STATUS_FIELD } from './projectFields.js'
+import { metaBoardItem } from './projectBoards.js'
+import { AREA_FIELD, PRIORITY_FIELD, STATUS_FIELD } from './projectFields.js'
 
 const BATCH = 50
 const META_CONCURRENCY = 4
@@ -18,11 +19,11 @@ export const ISSUE_META_QUERY = `query($ids:[ID!]!){nodes(ids:$ids){... on Issue
  issueFieldValues(first:10){nodes{... on IssueFieldSingleSelectValue{name optionId field{... on IssueFieldSingleSelect{id name}}}}}}}}`
 
 /**
- * השדות מתוך node של issue (צורת ISSUE_META_QUERY). טהור.
+ * השדות מתוך node של issue (צורת ISSUE_META_QUERY). השורה נלקחת רק מלוח ה-Issues (projectBoards.js), גם אם ה-issue מופיע בלוח נוסף.
  * @returns {{ projectItemId: string|null, status: string|null, area: string|null, priority: string|null, updatedAt: string|null }}
  */
-export function issueMetaFromNode(node, { owner = PROJECT_OWNER, number = PROJECT_NUMBER } = {}) {
-  const item = (node?.projectItems?.nodes || []).find((n) => n?.project?.number === number && n.project.owner?.login === owner)
+export function issueMetaFromNode(node) {
+  const item = metaBoardItem(node, 'issue')
   const priority = (node?.issueFieldValues?.nodes || []).find((v) => v?.field?.name === PRIORITY_FIELD)
   return {
     projectItemId: item?.id ?? null,

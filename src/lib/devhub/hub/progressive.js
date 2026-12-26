@@ -4,7 +4,7 @@
  * הייחודיים שנצברו אינו קטן מ-totalCount האחרון שדווח — אחרת partial עם סיבה בעברית (reasons.js), ואף פעם לא "שלמה".
  */
 import { buildReasons } from './reasons.js'
-import { attachLinkedPrState } from './workItems.js'
+import { attachLinkedPrState } from './linkedPrState.js'
 
 /**
  * @typedef {{ items: Map<string, object>, repos: Map<string, object>, continuation: {repo:string, cursor:string, pages:number}[]|null,
