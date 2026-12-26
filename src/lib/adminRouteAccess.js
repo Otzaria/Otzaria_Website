@@ -81,6 +81,7 @@ const BOOKS_ADMIN_BLOCKED_PAGES = [
   '/library/admin/page-proof',
   '/library/admin/private-sources',
   '/library/admin/search-feedback',
+  '/library/admin/board-sync',
 ];
 const BOOKS_ADMIN_BLOCKED_API = [
   '/api/admin/users',

@@ -6,6 +6,7 @@ import { getRequestAdminBadgeCounts } from '@/lib/adminBadgeCounts'
 import { EMPTY_ADMIN_BADGE_COUNTS } from '@/lib/adminBadgeScope'
 import { toAdminViewer } from '@/lib/adminNav'
 import { canDownloadBackup } from '@/lib/adminBackup'
+import { isIngestRouteEnabled } from '@/lib/ingest/flags'
 import AdminShell from './AdminShell'
 import '@/app/admin-utilities.css'
 
@@ -14,7 +15,8 @@ import '@/app/admin-utilities.css'
  * בלי כותרת: ה-h1 של כל עמוד הוא שם המסך שלו.
  */
 export default async function AdminFrame({ session, children }) {
-  const viewer = toAdminViewer(session?.user)
+  // מסך "סנכרון הלוחות" מוצג רק כששירות הקליטה מחובר לאתר (כבוי כברירת מחדל)
+  const viewer = toAdminViewer(isIngestRouteEnabled() && session?.user ? { ...session.user, features: ['boardSync'] } : session?.user)
 
   // המונים תלויים בתפקיד הצופה — נספרים לכל בקשה, בלי מטמון משותף. הדשבורד קורא לאותה
   // פונקציה באותו רינדור (React cache) ומשתמש באותה תוצאה לכרטיסי ההודעות וההעלאות. תפקיד בלי מונים (מתנדב

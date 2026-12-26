@@ -77,6 +77,14 @@ export const ADMIN_NAV_ITEMS = {
 }
 
 /**
+ * מסכים של שירות שכבוי כברירת מחדל: מוצגים רק כשהשרת מדווח שהשירות פועל (viewer.features, מ-AdminFrame).
+ * @type {Record<string, AdminNavItem & { feature: string, group: string }>}
+ */
+export const OPTIONAL_NAV_ITEMS = {
+  'board-sync': { id: 'board-sync', label: 'סנכרון הלוחות', icon: 'cloud_sync', href: '/library/admin/board-sync', roles: ['admin'], feature: 'boardSync', group: 'system' },
+}
+
+/**
  * הקבוצות בסדר התצוגה. label: null — בלי כותרת (הלוח בראש).
  * @type {{ id: string, label: string | null, items: string[] }[]}
  */
@@ -94,7 +102,7 @@ export const ADMIN_NAV_GROUPS = [
  * @param {keyof typeof ADMIN_NAV_ITEMS} id
  */
 export function adminScreenTitle(id) {
-  const item = ADMIN_NAV_ITEMS[id]
+  const item = ADMIN_NAV_ITEMS[id] ?? OPTIONAL_NAV_ITEMS[id]
   if (!item) throw new Error(`adminScreenTitle: אין פריט ניווט "${id}"`)
   return item.label
 }
@@ -118,7 +126,12 @@ export function adminNavGroupLabel(id) {
 export function toAdminViewer(viewer) {
   const roles = getRoles(viewer)
   if (!viewer || typeof viewer === 'string' || Array.isArray(viewer)) return { roles, isCorrectionsVolunteer: false, isSupervisor: false }
-  return { roles, isCorrectionsVolunteer: viewer.isCorrectionsVolunteer === true, isSupervisor: viewer.isSupervisor === true }
+  return {
+    roles,
+    isCorrectionsVolunteer: viewer.isCorrectionsVolunteer === true,
+    isSupervisor: viewer.isSupervisor === true,
+    ...(Array.isArray(viewer.features) && viewer.features.length > 0 ? { features: viewer.features } : null),
+  }
 }
 
 /**
@@ -140,8 +153,10 @@ export function canSeeNavItem(item, viewer) {
  */
 export function buildAdminNavGroups(viewer) {
   const groups = []
+  const features = toAdminViewer(viewer).features ?? []
+  const optional = Object.values(OPTIONAL_NAV_ITEMS).filter((item) => features.includes(item.feature))
   for (const group of ADMIN_NAV_GROUPS) {
-    const items = group.items.map((id) => ADMIN_NAV_ITEMS[id]).filter((item) => canSeeNavItem(item, viewer))
+    const items = [...group.items.map((id) => ADMIN_NAV_ITEMS[id]), ...optional.filter((item) => item.group === group.id)].filter((item) => canSeeNavItem(item, viewer))
     if (items.length === 0) continue
     groups.push({ id: group.id, label: items.length === 1 ? null : group.label, items })
   }

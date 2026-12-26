@@ -66,6 +66,14 @@ describe('AdminShell — הסרגל', () => {
     ])
   })
 
+  test('"סנכרון הלוחות" מוצג רק כשהשרת מדווח שהשירות פועל', () => {
+    const { unmount } = renderShell()
+    expect(sidebar().queryByRole('link', { name: 'סנכרון הלוחות' })).toBeNull()
+    unmount()
+    renderShell({ viewer: { role: 'admin', features: ['boardSync'] } })
+    expect(sidebar().getByRole('link', { name: 'סנכרון הלוחות' })).toHaveAttribute('href', '/library/admin/board-sync')
+  })
+
   test('בלי מונים — אין "ממתין לטיפולך"', () => {
     renderShell()
     expect(screen.queryByText('ממתין לטיפולך')).toBeNull()
