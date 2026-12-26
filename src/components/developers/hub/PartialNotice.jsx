@@ -1,5 +1,5 @@
 import Notice from '@/components/ui/Notice'
-import RelativeTime from '@/components/ui/RelativeTime'
+import FetchedAt from '@/components/developers/FetchedAt'
 
 /**
  * הודעת שלמות הרשימה (§ "לעולם לא להציג רשימה חלקית כשלמה"). כשהטעינה חלקית — אזהרה בולטת עם הסיבות; כששלמה — שורת
@@ -18,16 +18,16 @@ export default function PartialNotice({ partial, reasons, total, repoCount, fetc
     <div className="flex flex-col gap-2">
       {loading && incomplete.length === 0 ? (
         <Notice tone="info" role="status" title="הרשימה עדיין נטענת">
-          <p>נטענו עד כה {total} {noun}. הטעינה נמשכת ברקע: המספרים והמסננים מתייחסים רק למה שנטען עד עכשיו, ויתעדכנו.{fetchedAt && <> · <RelativeTime date={fetchedAt} prefix="נכון ל" /></>}</p>
+          <p>נטענו עד כה {total} {noun}. הטעינה נמשכת ברקע: המספרים והמסננים מתייחסים רק למה שנטען עד עכשיו, ויתעדכנו.{fetchedAt && <> · <FetchedAt date={fetchedAt} /></>}</p>
         </Notice>
       ) : partial ? (
         <Notice tone="warning" role="alert" title="הרשימה חלקית, לא כל הפריטים נטענו">
-          <p>המספרים והמסננים מתייחסים רק למה שנטען ({total} {noun}); ייתכנו פריטים נוספים שאינם מופיעים.{fetchedAt && <> · <RelativeTime date={fetchedAt} prefix="נכון ל" /></>}</p>
+          <p>המספרים והמסננים מתייחסים רק למה שנטען ({total} {noun}); ייתכנו פריטים נוספים שאינם מופיעים.{fetchedAt && <> · <FetchedAt date={fetchedAt} /></>}</p>
           {incomplete.length > 0 && <ul className="mt-1 list-disc ps-5">{incomplete.map((r) => <li key={r.code}>{r.he}</li>)}</ul>}
         </Notice>
       ) : (
         <p className="text-label-md text-on-surface-variant" role="status">
-          נטענו כל {nounDef} של {repoCount === 1 ? 'מאגר אחד' : `${repoCount} מאגרים`} ({total}){fetchedAt && <> · <RelativeTime date={fetchedAt} prefix="נכון ל" /></>}
+          נטענו כל {nounDef} של {repoCount === 1 ? 'מאגר אחד' : `${repoCount} מאגרים`} ({total}){fetchedAt && <> · <FetchedAt date={fetchedAt} /></>}
         </p>
       )}
       {notes.map((r) => <Notice key={r.code} tone="info" role={null}>{r.he}</Notice>)}

@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import Chip from '@/components/ui/Chip'
 import EmptyState from '@/components/ui/EmptyState'
 import Notice from '@/components/ui/Notice'
@@ -9,6 +9,8 @@ import SelectMenu from '@/components/ui/SelectMenu'
 import { filterItems, repoOptions, sortItems, sortOptions, valueOptions } from '@/lib/devhub/listFilters'
 import { PRIORITIES, PROJECT_AREAS, PROJECT_STATUSES, priorityLabel } from '@/lib/devhub/projectFields'
 import IssueCard from './IssueCard'
+import { useHebrewLabel } from './LabelName'
+import { useUrlState } from './useUrlState'
 
 const SORTS = sortOptions(['updated', 'created', 'oldest', 'comments', 'priority'])
 
@@ -18,13 +20,14 @@ const SORTS = sortOptions(['updated', 'created', 'oldest', 'comments', 'priority
  * @param {{ tasks: object[], names?: Record<string,string>, labels?: string[], truncated?: boolean, emptyText?: string, searchLabel?: string }} props
  */
 export default function TaskList({ tasks, names = {}, labels = [], truncated = false, emptyText = 'אין כרגע משימות פתוחות.', searchLabel = 'חיפוש משימה' }) {
-  const [q, setQ] = useState('')
-  const [repo, setRepo] = useState(null)
-  const [area, setArea] = useState(null)
-  const [priority, setPriority] = useState(null)
-  const [status, setStatus] = useState(null)
-  const [label, setLabel] = useState(null)
-  const [sort, setSort] = useState('updated')
+  const heLabel = useHebrewLabel()
+  const [q, setQ] = useUrlState('q', '')
+  const [repo, setRepo] = useUrlState('repo', null)
+  const [area, setArea] = useUrlState('area', null)
+  const [priority, setPriority] = useUrlState('priority', null)
+  const [status, setStatus] = useUrlState('status', null)
+  const [label, setLabel] = useUrlState('label', null)
+  const [sort, setSort] = useUrlState('sort', 'updated', { allowed: SORTS.map((o) => o.value) })
   const repos = useMemo(() => repoOptions(tasks, names), [tasks, names])
   const areas = useMemo(() => valueOptions(tasks, 'area', { order: PROJECT_AREAS }), [tasks])
   const priorities = useMemo(() => valueOptions(tasks, 'priority', { order: PRIORITIES.map((p) => p.value), labelOf: priorityLabel, noneLabel: 'בלי עדיפות' }), [tasks])
@@ -52,7 +55,7 @@ export default function TaskList({ tasks, names = {}, labels = [], truncated = f
       )}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-2.5">
         {labels.map((l) => (
-          <Chip key={l} selected={label === l} onClick={() => setLabel(label === l ? null : l)} count={tasks.filter((t) => t.labels.includes(l)).length}>{l}</Chip>
+          <Chip key={l} selected={label === l} onClick={() => setLabel(label === l ? null : l)} count={tasks.filter((t) => t.labels.includes(l)).length} title={l}>{heLabel(l) ?? l}</Chip>
         ))}
         <SelectMenu label="מיון" hideLabel variant="quiet" icon="sort_by_alpha" options={SORTS} value={sort} onChange={(v) => setSort(v || 'updated')} className="ms-auto" />
       </div>

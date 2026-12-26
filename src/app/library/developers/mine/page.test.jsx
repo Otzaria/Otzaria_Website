@@ -6,11 +6,11 @@ import { render, screen, within } from '@testing-library/react'
 import { makeIssue, makePr } from '@/lib/devhub/hub/testing/fixtures'
 import { defaultHubState } from '@/lib/devhub/hub/urlState'
 
-const state = vi.hoisted(() => ({ identity: null, load: null }))
+const state = vi.hoisted(() => ({ identity: null, linkedId: null, load: null }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }), usePathname: () => '/library/developers/mine' }))
 vi.mock('next-auth', () => ({ getServerSession: async () => ({ user: { id: 'u1', role: 'user' } }) }))
 vi.mock('@/app/api/auth/[...nextauth]/route', () => ({ authOptions: {} }))
-vi.mock('@/lib/devhub/identity', () => ({ GITHUB_IDENTITY_AVAILABLE: true, getViewerGithubIdentity: async () => state.identity }))
+vi.mock('@/lib/devhub/identity', () => ({ GITHUB_IDENTITY_AVAILABLE: true, getViewerGithubIdentity: async () => state.identity, getViewerGithubId: async () => state.linkedId }))
 vi.mock('@/lib/devhub/hub/loader', async (importOriginal) => ({ ...(await importOriginal()), loadHubScreen: (...args) => state.load(...args) }))
 
 import DevelopersMinePage from './page'
@@ -31,6 +31,7 @@ describe('המשימות שלי / ה-PRs שלי', () => {
   const saved = Object.fromEntries(['GITHUB_DEVHUB_TOKEN', 'DEVELOPER_HUB_ENABLED', 'DEVELOPER_HUB_ACTIONS_ENABLED', 'DEVELOPER_HUB_AUTOMATION_ENABLED'].map((k) => [k, process.env[k]]))
   beforeEach(() => {
     state.identity = null
+    state.linkedId = null
     state.load = vi.fn(async (args) => loaded('issues', [makeIssue({ number: 1, title: 'שלי', assignees: ['dev-a'] }), makeIssue({ number: 2, title: 'של אחר', assignees: ['x'] })], { state: new URLSearchParams(args.searchParams).get('state') || 'open', includeArchived: false }))
     process.env.GITHUB_DEVHUB_TOKEN = 'test-token'
     delete process.env.DEVELOPER_HUB_ACTIONS_ENABLED
@@ -53,6 +54,17 @@ describe('המשימות שלי / ה-PRs שלי', () => {
     await show(DevelopersMinePrsPage, {})
     expect(screen.getAllByRole('heading', { name: 'אין חשבון GitHub מקושר' })).toHaveLength(2)
     expect(state.load).not.toHaveBeenCalled()
+  })
+
+  test('חשבון מקושר ש-GitHub לא אישר כרגע (תקלה, מגבלת קצב): לא נאמר שאין קישור, אלא שהאימות נכשל', async () => {
+    state.linkedId = { id: 7 }
+    for (const page of [DevelopersMinePage, DevelopersMinePrsPage]) {
+      const { unmount } = await show(page, {})
+      expect(screen.queryByText('אין חשבון GitHub מקושר')).toBeNull()
+      expect(screen.getByRole('alert')).toHaveTextContent('לא הצלחנו לאמת את חשבון ה-GitHub שלכם')
+      expect(state.load).not.toHaveBeenCalled()
+      unmount()
+    }
   })
 
   test('עם זהות: לשונית ברירת מחדל "פתוחות", רק המשימות שלי, ובקשה לשרת במצב פתוח', async () => {

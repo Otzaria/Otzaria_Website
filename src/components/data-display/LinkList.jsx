@@ -19,9 +19,9 @@ export default function LinkList({ title, links = [], variant = 'default' }) {
   return (
     <div>
       {title && (
-        <h3 className="font-bold mb-4 text-on-surface text-lg">
+        <h2 className="font-bold mb-4 text-on-surface text-lg">
           {title}
-        </h3>
+        </h2>
       )}
       <ul className="space-y-3">
         {links.map((link, index) => (

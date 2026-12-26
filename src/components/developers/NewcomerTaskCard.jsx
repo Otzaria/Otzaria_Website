@@ -16,9 +16,10 @@ function Part({ title, children }) {
   )
 }
 
+// לא Ltr: הוא whitespace-nowrap, ונתיב קובץ ארוך הרחיב את הדף בטלפון
 const List = ({ items, ltr = false }) => (
   <ul className="flex list-disc flex-col gap-1 ps-5 text-body-md text-on-surface">
-    {items.map((x) => <li key={x}>{ltr ? <Ltr className="font-mono text-body-sm [overflow-wrap:anywhere]">{x}</Ltr> : x}</li>)}
+    {items.map((x) => <li key={x}>{ltr ? <bdi dir="ltr" className="font-mono text-body-sm [overflow-wrap:anywhere]">{x}</bdi> : x}</li>)}
   </ul>
 )
 
@@ -50,7 +51,7 @@ export default function NewcomerTaskCard({ task, names }) {
         <summary className={cx('w-fit cursor-pointer select-none rounded-(--radius-control) py-1 text-label-lg text-primary', FOCUS_RING)}>
           כל הפרטים: רקע, הכנה, קבצים, בדיקות ותנאי קבלה
         </summary>
-        <div className="mt-3 flex flex-col gap-4">
+        <div className="mt-3 flex flex-col gap-4 [overflow-wrap:anywhere]">
           <Part title="רקע טכני"><p className="text-body-md text-on-surface">{task.background}</p></Part>
           <Part title="המאגר">
             <p className="text-body-md"><ExternalLink href={task.repoUrl}><Ltr>Otzaria/{task.workRepo}</Ltr></ExternalLink></p>

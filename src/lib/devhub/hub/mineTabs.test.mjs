@@ -8,6 +8,7 @@ import { makeIssue, makePr } from './testing/fixtures.js'
 import { defaultMineTabId, mineTabById, mineTabsFor, normalizeMineTab, tabCounts, tabPredicate } from './mineTabs.js'
 import { buildOverview } from './overview.js'
 import { applyFilters, normalizeFilters } from './filters.js'
+import { decodeHubState } from './urlState.js'
 
 const ME = 'Dev-Me'
 const rows = (kind, tabId, items) => items.filter(tabPredicate(kind, tabId, 'dev-me')).map((i) => i.number)
@@ -118,4 +119,12 @@ test('תמונת מצב כשסוג אחד לא נטען: המדדים התלוי
   assert.equal(noPrs.partial, true)
   const noIssues = buildOverview({ issues: [], prs: [], viewerLogin: null, missing: ['issues'] })
   assert.deepEqual([by(noIssues).untriaged, by(noIssues).free, by(noIssues).review], [null, null, 0])
+})
+
+test('כל אריח שהקישור שלו מסנן PR מראה במסך בדיוק את מה שנספר בו (טיוטה עם בדיקות שנכשלו אינה נספרת ואינה מוצגת)', () => {
+  const prs = [makePr({ number: 1, ci: 'failing' }), makePr({ number: 2, ci: 'failing', draft: true }), makePr({ number: 3, ci: 'passing' })]
+  const tile = buildOverview({ issues: [], prs }).metrics.find((m) => m.id === 'failing-ci')
+  const shown = applyFilters(prs, decodeHubState(new URL(tile.href, 'https://x').searchParams).filters)
+  assert.equal(shown.length, tile.count)
+  assert.equal(tile.count, 1)
 })

@@ -4,7 +4,7 @@ import { render, screen } from '@testing-library/react'
 import { makeIssue } from '@/lib/devhub/hub/testing/fixtures'
 import { buildFreeTasksModel } from '@/lib/devhub/automation/freeTasks'
 
-vi.mock('next/navigation', () => ({ notFound: () => { throw new Error('NEXT_NOT_FOUND') }, useRouter: () => ({ refresh: vi.fn() }) }))
+vi.mock('next/navigation', () => ({ notFound: () => { throw new Error('NEXT_NOT_FOUND') }, useSearchParams: () => null, useRouter: () => ({ refresh: vi.fn() }) }))
 vi.mock('@/lib/devhub/serverContext', () => ({ devhubGithubContext: vi.fn() }))
 vi.mock('@/lib/devhub/automation/serverStore', () => ({ getAutomationStore: () => ({ list: async () => [] }) }))
 

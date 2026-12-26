@@ -20,7 +20,7 @@ export const AUTOMATION_OPS = Object.freeze(['take', 'release', 'cancel-claim', 
 
 const STATUS = {
   not_found: 404, moved: 409, closed: 409, closed_during: 409, not_free: 409, conflict: 409, not_pending: 409, claim_rejected: 409,
-  forbidden: 403, permission_changed: 403, verify_failed: 502, error: 502,
+  forbidden: 403, permission_changed: 403, action_disabled: 403, verify_failed: 502, error: 502,
 }
 const fail = (status, error, message) => ({ status, body: { ok: false, error, message } })
 const MESSAGES = {

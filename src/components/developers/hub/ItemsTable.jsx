@@ -6,6 +6,7 @@ import { cx } from '@/components/ui/cx'
 import { FOCUS_RING } from '@/components/ui/focusRing'
 import Ltr from '@/components/ui/Ltr'
 import { Fragment, useState } from 'react'
+import LabelName from '@/components/developers/LabelName'
 import { SORT_KEYS } from '@/lib/devhub/hub/sorting'
 import ItemCell, { ReadyBadge } from './ItemCells'
 
@@ -96,7 +97,7 @@ function TitleCell({ item, dense, onOpen }) {
           <Ltr>#{item.number}</Ltr>
           {item.blocked && <Badge size="sm" tone="error">חסום</Badge>}
           {item.draft && <Badge size="sm" tone="warning">טיוטה</Badge>}
-          {item.labels?.slice(0, 6).map((l) => <Badge key={l} size="sm"><Ltr>{l}</Ltr></Badge>)}
+          {item.labels?.slice(0, 6).map((l) => <Badge key={l} size="sm"><LabelName name={l} /></Badge>)}
         </div>
       )}
     </div>
