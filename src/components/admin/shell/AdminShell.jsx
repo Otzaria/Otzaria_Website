@@ -55,9 +55,11 @@ export default function AdminShell({ viewer: serverViewer, initialCounts, canBac
   const { roles, isCorrectionsVolunteer, isSupervisor } = toAdminViewer(session?.user ?? serverViewer)
   // מערך התפקידים נבנה מחדש בכל רינדור — התלות היא במחרוזת שלו, כדי שהזיכרון לא יתבטל סתם
   const rolesKey = roles.join(',')
+  // מסכים של שירות שכבוי כברירת מחדל — רק השרת יודע אם הוא פועל (לא ה-session)
+  const featuresKey = (serverViewer?.features ?? []).join(',')
   const viewer = useMemo(
-    () => ({ roles: rolesKey ? rolesKey.split(',') : [], isCorrectionsVolunteer, isSupervisor }),
-    [rolesKey, isCorrectionsVolunteer, isSupervisor]
+    () => ({ roles: rolesKey ? rolesKey.split(',') : [], isCorrectionsVolunteer, isSupervisor, features: featuresKey ? featuresKey.split(',') : [] }),
+    [rolesKey, isCorrectionsVolunteer, isSupervisor, featuresKey]
   )
   // המונים לפי התפקידים בלבד; בלי מונה (למשל מתנדב תיקונים) — בלי בקשות ל-/api/badge-counts
   const counts = useAdminBadgeCounts(viewer.roles, initialCounts)
