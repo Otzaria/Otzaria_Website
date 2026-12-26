@@ -11,6 +11,7 @@ import Skeleton from '@/components/ui/Skeleton'
 import { CI_LABELS, ITEM_STATE_LABELS, PR_STATE_LABELS, REVIEW_DECISION_LABELS, describeActivity, labelOf } from '@/lib/devhub/hub/labels'
 import { priorityLabel } from '@/lib/devhub/projectFields'
 import ExternalLink from '@/components/developers/ExternalLink'
+import LabelName, { useHebrewLabel } from '@/components/developers/LabelName'
 import { useItemDetails } from './useItemDetails'
 
 const REVIEW_STATE_LABELS = { APPROVED: 'אישר', CHANGES_REQUESTED: 'ביקש שינויים', COMMENTED: 'הוסיף הערות', DISMISSED: 'הסקירה בוטלה', PENDING: 'בהמתנה' }
@@ -39,7 +40,9 @@ function PlainText({ text, truncated }) {
   )
 }
 
-function Body({ item, state, details, retry }) {
+function Body({ item, state, details, retry, manage }) {
+  const heLabel = useHebrewLabel()
+  const activityText = (a) => describeActivity(a.detail?.label ? { ...a, detail: { ...a.detail, label: heLabel(a.detail.label) ?? a.detail.label } } : a)
   if (state === 'loading' || state === 'idle') return <div role="status" aria-label="טוען פרטים" className="flex flex-col gap-3"><Skeleton className="h-6 w-2/3" /><Skeleton className="h-24 w-full" /><Skeleton className="h-16 w-full" /></div>
   if (state === 'notfound') return <EmptyState tone="plain" icon="search_off" title="הפריט לא נמצא" description="ייתכן שהוא נמחק, הועבר, או שאין לכם הרשאה לראות אותו." />
   if (state === 'error') return <Notice tone="error" role="alert" action={<Button size="sm" variant="tonal" onClick={retry}>ניסיון חוזר</Button>}>טעינת הפרטים נכשלה.</Notice>
@@ -58,7 +61,9 @@ function Body({ item, state, details, retry }) {
         {details.author && <>נפתח ע״י <Ltr>{details.author}</Ltr> · </>}
         <RelativeTime date={details.createdAt} prefix="נפתח" /> · <RelativeTime date={details.updatedAt} prefix="עודכן" />
       </p>
+      {item.labels?.length > 0 && <ul className="flex flex-wrap gap-1.5" aria-label="תוויות">{item.labels.map((l) => <li key={l}><Badge size="sm"><LabelName name={l} /></Badge></li>)}</ul>}
       {item.assignees?.length > 0 && <p className="text-body-sm">מטפלים: {item.assignees.map((a) => <span key={a} className="me-2"><Ltr>{a}</Ltr></span>)}</p>}
+      {manage && <Section title="פעולות ניהול">{manage}</Section>}
       <Section title="תוכן"><PlainText text={details.body} truncated={details.bodyTruncated} /></Section>
       {isPr ? (
         <>
@@ -88,7 +93,7 @@ function Body({ item, state, details, retry }) {
       <Section title="היסטוריית פעילות">
         {details.activity.length ? (
           <ul className="flex flex-col gap-1 text-body-sm">
-            {details.activity.map((a, i) => <li key={`${a.at}-${i}`}>{a.actor ? <Ltr>{a.actor}</Ltr> : 'מערכת'} {describeActivity(a)} · <RelativeTime date={a.at} /></li>)}
+            {details.activity.map((a, i) => <li key={`${a.at}-${i}`}>{a.actor ? <Ltr>{a.actor}</Ltr> : 'מערכת'} {activityText(a)} · <RelativeTime date={a.at} /></li>)}
           </ul>
         ) : <p className="text-body-sm text-on-surface-variant">אין פעילות להצגה.</p>}
       </Section>
@@ -99,14 +104,22 @@ function Body({ item, state, details, retry }) {
 
 /**
  * חלונית הפרטים של פריט (§27): נפתחת מעל הרשימה בלי ניווט. התוכן נטען רק עכשיו (useItemDetails), פריט אחד בכל פעם.
- * @param {{ item: object, onClose: () => void, returnFocus?: any }} props
+ * manage — לוח הניהול הישיר (InlineActionPanel), מוצג מעל התוכן; reloadToken — עולה אחרי שינוי מוצלח וגורם לטעינה מחדש של הפרטים.
+ * ל-PR: קישורים ישירים ל-Diff ולבדיקות ב-GitHub (מיזוג וסקירה נשארים שם).
+ * @param {{ item: object, onClose: () => void, returnFocus?: any, manage?: import('react').ReactNode, reloadToken?: number }} props
  */
-export default function ItemDrawer({ item, onClose, returnFocus }) {
-  const { status, details, retry } = useItemDetails(item)
+export default function ItemDrawer({ item, onClose, returnFocus, manage = null, reloadToken = 0 }) {
+  const { status, details, retry } = useItemDetails(item, reloadToken)
   return (
     <Drawer title={item.title} subtitle={<span>{item.repoHe} <Ltr>#{item.number}</Ltr></span>} onClose={onClose} returnFocus={returnFocus}
-      footer={<ExternalLink href={item.url}>פתיחה ב-GitHub{item.kind === 'pr' ? ' (כולל Diff)' : ''}</ExternalLink>}>
-      <Body item={item} state={status} details={details} retry={retry} />
+      footer={(
+        <span className="flex flex-wrap gap-x-4 gap-y-1">
+          <ExternalLink href={item.url}>פתיחה ב-GitHub</ExternalLink>
+          {item.kind === 'pr' && <ExternalLink href={`${item.url}/files`}>Diff ב-GitHub</ExternalLink>}
+          {item.kind === 'pr' && <ExternalLink href={`${item.url}/checks`}>צפייה בבדיקות</ExternalLink>}
+        </span>
+      )}>
+      <Body item={item} state={status} details={details} retry={retry} manage={manage} />
     </Drawer>
   )
 }

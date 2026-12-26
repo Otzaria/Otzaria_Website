@@ -45,17 +45,19 @@ export default async function DevelopersTasksPage() {
   const names = repoHebrewNames(catalog.repos)
   const maintainers = maintainersByRepo(catalog.repos)
   const org = ctx.config.org
+  // שתי הקריאות (משימות למתחילים, רשימת המשימות הכללית) רצות ברצף ולא במקביל: אחרי מגבלת קצב של GitHub אסור לשלוח בקשות נוספות עד האיפוס,
+  // ובמקביל שתיהן יוצאות לפני שהראשונה מלמדת את הלקוח על המגבלה (הבדיקה "ובלי בקשות נוספות עד האיפוס"). הכשל של האחת עדיין לא מפיל את השנייה.
   const newcomer = await loadNewcomerTasks({ data: newcomerData, maintainersByRepo: maintainers, github: ctx.configured ? ctx.github : null, access: ctx.configured ? ctx.access : null, org })
-
+  const settled = ctx.configured
+    ? await fetchOpenTasks({ github: ctx.github, access: ctx.access, org, repoAreas: repoAreas(catalog.repos) }).then((value) => ({ value }), (error) => ({ error }))
+    : null
   let result = null
   let loadError = null
-  if (ctx.configured) {
-    try {
-      result = await fetchOpenTasks({ github: ctx.github, access: ctx.access, org, repoAreas: repoAreas(catalog.repos) })
-    } catch (error) {
-      console.error('Developer hub: open tasks failed:', error?.message)
-      loadError = githubErrorInfo(error)
-    }
+  if (settled?.error) {
+    console.error('Developer hub: open tasks failed:', settled.error?.message)
+    loadError = githubErrorInfo(settled.error)
+  } else if (settled) {
+    result = settled.value
   }
   let general
   if (!ctx.configured) general = <GithubNotConfigured section={SECTION} />

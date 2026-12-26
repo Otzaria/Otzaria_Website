@@ -8,6 +8,7 @@
  */
 import { withMeta, issueMetaFromNode } from './issueMeta.js'
 import { fetchRepoPrs } from './githubQueries.js'
+import { boardFor } from './projectBoards.js'
 import { AREA_FIELD, STATUS_AWAITING_INFO, STATUS_FIELD, WAITING_FIELD } from './projectFields.js'
 import { GITHUB_LOGIN_RE } from './visibility.js'
 
@@ -114,7 +115,7 @@ export async function fetchRepoIssues(github, org, repo, { now = Date.now(), rep
   const data = await github.graphql(MAINTAINER_ISSUES_QUERY, {
     recent: `${base} created:>=${dayString(now - NEW_REPORT_DAYS * DAY_MS)} sort:created-desc`,
     question: `${base} label:question sort:updated-desc`,
-    board: `${base} project:${org}/2 sort:updated-desc`,
+    board: `${base} project:${org}/${boardFor('issue').number} sort:updated-desc`,
   })
   const nodes = ['recent', 'question', 'board'].flatMap((k) => data?.[k]?.nodes || []).filter((n) => n?.number)
   const truncated = ['recent', 'question', 'board'].some((k) => (data?.[k]?.issueCount ?? 0) > (data?.[k]?.nodes?.length ?? 0))
@@ -127,8 +128,8 @@ export async function fetchRepoIssues(github, org, repo, { now = Date.now(), rep
  */
 export async function fetchMaintainerView({ github, access, org, login, repos, now = Date.now(), repoAreas = {} }) {
   if (typeof login !== 'string' || !GITHUB_LOGIN_RE.test(login)) throw new Error('invalid GitHub login')
-  const visible = []
-  for (const r of repos) if (await access.canSee(r)) visible.push(r)
+  const seen = await Promise.all(repos.map((r) => access.canSee(r)))
+  const visible = repos.filter((_, i) => seen[i])
   const results = await Promise.allSettled(visible.map(async (r) => {
     const [issues, prs] = await Promise.all([fetchRepoIssues(github, org, r, { now, repoAreas }), fetchRepoPrs(github, org, r, { now, access })])
     return { issues, prs }

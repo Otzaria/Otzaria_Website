@@ -10,7 +10,10 @@
 import { issueMetaFromNode } from '../issueMeta.js'
 import { classify, PR_FIELDS } from '../prWaiting.js'
 import { AREA_FIELD, STATUS_FIELD } from '../projectFields.js'
+import { deriveIssueWaitingOn } from './linkedPrState.js'
 import { deriveItemVersion } from './versions.js'
+
+export { attachLinkedPrState, deriveIssueWaitingOn } from './linkedPrState.js'
 
 export const ISSUE_NODE_FIELDS = `id number title url state stateReason createdAt updatedAt closedAt
  author{login __typename} repository{name owner{login}}
@@ -20,7 +23,7 @@ export const ISSUE_NODE_FIELDS = `id number title url state stateReason createdA
   status:fieldValueByName(name:"${STATUS_FIELD}"){... on ProjectV2ItemFieldSingleSelectValue{name optionId}}
   area:fieldValueByName(name:"${AREA_FIELD}"){... on ProjectV2ItemFieldSingleSelectValue{name optionId}}}}
  issueFieldValues(first:10){nodes{... on IssueFieldSingleSelectValue{name optionId field{... on IssueFieldSingleSelect{id name}}}}}
- subIssuesSummary{total completed} parent{number repository{name owner{login}}}
+ subIssuesSummary{total completed} subIssues(first:20){nodes{state repository{name owner{login}}}} parent{number repository{name owner{login}}}
  blockedBy(first:10){nodes{number state repository{name owner{login}}}}
  closedByPullRequestsReferences(first:5,includeClosedPrs:true){nodes{id number state isDraft merged repository{name owner{login}}}}`
 
@@ -62,20 +65,17 @@ function repoContext({ descriptors = [], org = null }) {
   }
 }
 
-/** "הבא בתור": על מי מחכה issue — היוריסטיקה מתועדת, לא עובדה רשמית */
-export function deriveIssueWaitingOn(issue) {
-  if (issue.state === 'closed') return 'none'
-  if (issue.status === 'ממתין לסיווג') return 'triage'
-  if (issue.status === 'ממתין למידע') return 'info'
-  if (issue.status === 'מוזג – טרם שוחרר') return 'release'
-  const open = (issue.linkedPrs || []).filter((p) => p.state === 'open' && !p.merged)
-  if (open.length) {
-    if (open.some((p) => p.draft || p.ci === 'failing')) return 'author'
-    if (open.some((p) => p.ci === 'pending')) return 'ci'
-    return 'reviewer'
-  }
-  if (issue.status === 'בסקירה') return 'reviewer'
-  return issue.assignees?.length ? 'none' : 'maintainer'
+/**
+ * סיכום משימות המשנה בלי לספור מאגר שהצופה לא רואה: כשיש פריט מוסתר סופרים רק את הגלויים; כשאין — הסיכום של GitHub,
+ * שמדויק גם ל-issue עם יותר משימות מאלה שנטענו.
+ */
+function visibleSubIssues(node, visibleRef) {
+  const total = node.subIssuesSummary?.total ?? 0
+  if (!total) return null
+  const nodes = (node.subIssues?.nodes || []).filter(Boolean)
+  const seen = nodes.filter((n) => visibleRef(n.repository))
+  if (seen.length === nodes.length) return { total, completed: node.subIssuesSummary?.completed ?? 0 }
+  return seen.length ? { total: seen.length, completed: seen.filter((n) => lower(n.state) === 'closed').length } : null
 }
 
 function commonFields(node, d, repo, names_) {
@@ -117,7 +117,6 @@ export function issueNodeToWorkItem(node, ctx = {}) {
   const labels = names(node.labels)
   const author = node.author?.login || null
   const src = computeSource({ login: author, type: node.author?.__typename })
-  const subTotal = node.subIssuesSummary?.total ?? 0
   const item = {
     ...commonFields(node, d, repo, ctx.names),
     kind: 'issue',
@@ -139,7 +138,7 @@ export function issueNodeToWorkItem(node, ctx = {}) {
     blockedBy: blockers.map((b) => `${b.repository.name}#${b.number}`),
     blocked: labels.some((l) => BLOCKED_LABEL.test(l)) || blockers.some((b) => lower(b.state) === 'open'),
     parent: parentOk ? `${node.parent.repository.name}#${node.parent.number}` : null,
-    subIssues: subTotal > 0 ? { total: subTotal, completed: node.subIssuesSummary?.completed ?? 0 } : null,
+    subIssues: visibleSubIssues(node, visibleRef),
     linkedPrs: (node.closedByPullRequestsReferences?.nodes || [])
       .filter((p) => p && visibleRef(p.repository))
       .map((p) => ({ key: `${p.repository.name}#${p.number}`, state: lower(p.state) === 'open' ? 'open' : 'closed', merged: Boolean(p.merged), draft: Boolean(p.isDraft), ci: 'unknown' })),
@@ -219,23 +218,5 @@ export function prNodesToWorkItems(nodes, ctx = {}) {
       readyToMerge,
       idleDays: node.updatedAt ? Math.max(0, Math.round((now - Date.parse(node.updatedAt)) / DAY_MS)) : null,
     }
-  })
-}
-
-/**
- * מצב ה-CI של PR מקושר לכל issue, מתוך ה-PR שנטענו (אחרת "לא ידוע"), וחישוב מחדש של "ממתין ל-". לא משנה את הקלט.
- * @param {object[]} issues  WorkItem של issue
- * @param {object[]} prs  WorkItem של PR
- */
-export function attachLinkedPrState(issues, prs) {
-  const byKey = new Map(prs.map((p) => [p.key, p]))
-  return issues.map((issue) => {
-    if (!issue.linkedPrs.length) return issue
-    const linkedPrs = issue.linkedPrs.map((l) => {
-      const pr = byKey.get(l.key)
-      return pr ? { ...l, ci: pr.ci, draft: pr.draft } : l
-    })
-    const next = { ...issue, linkedPrs }
-    return { ...next, waitingOn: deriveIssueWaitingOn(next) }
   })
 }

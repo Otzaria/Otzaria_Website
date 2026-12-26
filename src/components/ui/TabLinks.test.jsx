@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 
 vi.mock('next/link', () => ({
   default: ({ href, prefetch, children, ...rest }) => <a href={href} {...rest}>{children}</a>,
@@ -61,5 +61,58 @@ describe('TabLinks', () => {
   test('countLabel — המספר מוסבר לקורא המסך ("נכנסות, 8 חדשות")', () => {
     render(<TabLinks label="x" items={[{ id: 'in', href: '/i', label: 'נכנסות', count: 8, countLabel: '8 חדשות' }]} activeId="in" />)
     expect(screen.getByRole('link', { name: 'נכנסות, 8 חדשות' })).toBeInTheDocument()
+  })
+
+  describe('שורה שגולשת מהמסך (אזור המפתחים: עשרות לשוניות ב-1366px)', () => {
+    const overflow = (scrollWidth, clientWidth) => {
+      const w = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(scrollWidth)
+      const c = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(clientWidth)
+      return () => { w.mockRestore(); c.mockRestore() }
+    }
+
+    test('בלי גלישה — אין סימון גלישה באף צד', () => {
+      const restore = overflow(300, 300)
+      render(<TabLinks label="x" items={ITEMS} activeId="queue" />)
+      const nav = screen.getByRole('navigation', { name: 'x' })
+      expect(nav).not.toHaveAttribute('data-overflow-left')
+      expect(nav).not.toHaveAttribute('data-overflow-right')
+      restore()
+    })
+
+    test('RTL, בתחילת הגלילה: התוכן הנסתר משמאל מסומן (דהייה בקצה), ולא מימין', () => {
+      const restore = overflow(900, 300)
+      render(<div dir="rtl"><TabLinks label="x" items={ITEMS} activeId="queue" /></div>)
+      const nav = screen.getByRole('navigation', { name: 'x' })
+      expect(nav).toHaveAttribute('data-overflow-left', '')
+      expect(nav).not.toHaveAttribute('data-overflow-right')
+      expect(nav.style.maskImage || nav.style.webkitMaskImage).toContain('linear-gradient')
+      restore()
+    })
+
+    test('אחרי גלילה בתוך השורה הסימון מתעדכן', () => {
+      const restore = overflow(900, 300)
+      render(<div dir="rtl"><TabLinks label="x" items={ITEMS} activeId="queue" /></div>)
+      const nav = screen.getByRole('navigation', { name: 'x' })
+      nav.scrollLeft = -600
+      fireEvent.scroll(nav)
+      expect(nav).not.toHaveAttribute('data-overflow-left')
+      expect(nav).toHaveAttribute('data-overflow-right', '')
+      restore()
+    })
+
+    test('wrap: במסך רחב השורה עוברת לשורות נוספות במקום לגלול, ובטלפון נשארת נגללת', () => {
+      render(<TabLinks label="x" items={ITEMS} activeId="queue" wrap />)
+      const nav = screen.getByRole('navigation', { name: 'x' })
+      expect(nav.className).toContain('md:overflow-visible')
+      expect(nav.querySelector('ul').className).toContain('md:flex-wrap')
+      expect(nav.querySelector('ul').className).toContain('md:min-w-0')
+    })
+
+    test('בלי wrap: ברירת המחדל לא משתנה (גלילה בלבד)', () => {
+      render(<TabLinks label="x" items={ITEMS} activeId="queue" />)
+      const nav = screen.getByRole('navigation', { name: 'x' })
+      expect(nav.className).not.toContain('md:overflow-visible')
+      expect(nav.querySelector('ul').className).not.toContain('md:flex-wrap')
+    })
   })
 })

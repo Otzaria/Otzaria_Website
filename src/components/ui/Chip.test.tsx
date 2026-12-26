@@ -14,6 +14,12 @@ describe('Chip', () => {
     expect(link.textContent).toMatch(/תפילה\s+\(3\)/)
   })
 
+  it('מונה בשבב נבחר: בלי opacity (ניגודיות color-contrast של axe על הרקע הטונלי של הנבחר)', () => {
+    render(<Chip selected count={12}>כלי לימוד</Chip>)
+    const counter = screen.getByText('(12)')
+    expect(counter.className).not.toMatch(/opacity/)
+  })
+
   it('בלי href → כפתור דו-מצבי (aria-pressed) שמפעיל onClick', async () => {
     const onClick = vi.fn()
     render(<Chip selected={false} onClick={onClick}>כלי עזר</Chip>)

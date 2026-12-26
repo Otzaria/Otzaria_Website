@@ -143,7 +143,7 @@ export default function RepoScopePicker({ descriptors, scope, onScopeChange, gro
               <Button variant="tonal" size="sm" icon="bookmark_add" onClick={saveGroup} disabled={!resolved.count}>שמירת קבוצה</Button>
             </div>
             {groupError && <p role="alert" className="text-body-sm text-error">{groupError}</p>}
-            <p className="text-label-sm text-on-surface-variant">הקבוצות והמועדפים נשמרים בדפדפן שלכם בלבד.</p>
+            <p className="text-label-sm text-on-surface-variant">הקבוצות והמועדפים נשמרים בחשבון שלכם (ובדפדפן, כגיבוי) ואינם משנים הרשאות.</p>
           </div>
         </div>
       )}

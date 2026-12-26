@@ -9,13 +9,16 @@
 import { createDevhubGithub, createTtlCache, DevhubGithubError } from '../devhub/github.js'
 import { GITHUB_LOGIN_RE } from '../devhub/visibility.js'
 import { issueMetaFromNode } from '../devhub/issueMeta.js'
-import { AREA_FIELD, PROJECT_NUMBER, STATUS_FIELD } from '../devhub/projectFields.js'
+import { boardFor } from '../devhub/projectBoards.js'
+import { AREA_FIELD, STATUS_FIELD } from '../devhub/projectFields.js'
+
+const EFFORT_FIELD = 'Effort'
 
 const API = 'https://api.github.com'
 const TIMEOUT_MS = 20_000
 
 const ISSUE_STATE_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){issue(number:$number){
- id number state updatedAt repository{name owner{login}}
+ id number state updatedAt repository{name owner{login}} milestone{number} issueType{name}
  labels(first:100){pageInfo{hasNextPage} nodes{name}} assignees(first:100){pageInfo{hasNextPage} nodes{login}}
  projectItems(first:100){pageInfo{hasNextPage} nodes{id project{id number owner{... on Organization{login}}}
   status:fieldValueByName(name:"${STATUS_FIELD}"){... on ProjectV2ItemFieldSingleSelectValue{name optionId}}
@@ -47,6 +50,9 @@ export function issueStateFromNode(issue) {
     status: meta.status,
     area: meta.area,
     priority: meta.priority,
+    effort: (issue.issueFieldValues?.nodes || []).find((v) => v?.field?.name === EFFORT_FIELD)?.name ?? null,
+    issueType: issue.issueType?.name ?? null,
+    milestoneNumber: issue.milestone?.number ?? null,
   }
 }
 
@@ -77,9 +83,12 @@ export function createActionsGithub({ readToken, writeToken = null, fetchImpl = 
     return data?.repository?.id ?? null
   }
 
-  async function projectMeta(number = PROJECT_NUMBER) {
-    const data = await read.graphql(PROJECT_META_QUERY, { org, number })
-    return projectMetaFromNode(data?.organization?.projectV2)
+  /** הפעולות כותבות רק ל-issues, ולכן תמיד לוח ה-Issues. מזהה שאינו זה שבתצורה = null, והפעולה נכשלת סגור (project_meta). */
+  async function projectMeta() {
+    const board = boardFor('issue')
+    const data = await read.graphql(PROJECT_META_QUERY, { org, number: board.number })
+    const meta = projectMetaFromNode(data?.organization?.projectV2)
+    return meta && board.id && meta.projectId !== board.id ? null : meta
   }
 
   /** ההרשאה של login במאגר (role_name: read/triage/write/maintain/admin), או null כשאין */
