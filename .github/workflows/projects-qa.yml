@@ -1,12 +1,16 @@
-name: Projects config QA
+name: Projects config and ingest QA
 
-# src/lib/projects/** לא היה מכוסה בשום workflow (שאר ה-QA מוגבלים ב-paths), ולכן ל-PR של התצורה לא נרשמו בדיקות כלל.
+# src/lib/projects/** ו-src/lib/ingest/** לא היו מכוסים בשום workflow (שאר ה-QA מוגבלים ב-paths), ולכן ל-PRs שלהם לא נרשמו בדיקות כלל.
 on:
   pull_request:
     paths:
       - '.github/workflows/projects-qa.yml'
       - 'package*.json'
       - 'src/lib/projects/**'
+      - 'src/lib/ingest/**'
+      - 'src/app/api/ingest/**'
+      - 'src/app/api/cron/ingest-sync/**'
+      - 'docs/project-sync/**'
   workflow_dispatch:
 
 permissions:
@@ -19,7 +23,12 @@ concurrency:
 jobs:
   projects:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
+    env:
+      MONGOMS_VERSION: '7.0.24'
+      MONGOMS_DOWNLOAD_DIR: ${{ github.workspace }}/.mongodb-binaries
+      # בדיקות האחסון והקליטה רצות גם מול mongod אמיתי; בלי זה הן מסומנות "לא מוגדרות" בשקט
+      REQUIRE_MONGODB_TESTS: '1'
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -31,9 +40,12 @@ jobs:
           cache: npm
       - name: התקנת התלויות הנעולות
         run: npm ci --no-audit --no-fund
-      - name: תצורה מרכזית של שני הלוחות
+      - name: תצורה מרכזית של שני הלוחות ושירות הקליטה (כולל mongod אמיתי ובכמה תהליכים)
         run: |
-          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/projects/*.test.mjs
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/projects/*.test.mjs src/lib/ingest/*.test.mjs
+      - name: routes של הקליטה (כבויים כברירת מחדל)
+        run: |
+          node node_modules/vitest/vitest.mjs run src/app/api/ingest
       - name: בדיקת הקוד
         run: |
-          node node_modules/eslint/bin/eslint.js src/lib/projects
+          node node_modules/eslint/bin/eslint.js src/lib/projects src/lib/ingest src/app/api/ingest src/app/api/cron/ingest-sync
