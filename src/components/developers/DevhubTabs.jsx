@@ -11,5 +11,5 @@ import { activeSectionId } from '@/lib/devhub/sections'
  */
 export default function DevhubTabs({ tabs, className }) {
   const pathname = usePathname()
-  return <TabLinks label="אזור המפתחים" items={tabs} activeId={activeSectionId(pathname, tabs)} className={className} />
+  return <TabLinks label="אזור המפתחים" items={tabs} activeId={activeSectionId(pathname, tabs)} className={className} wrap />
 }

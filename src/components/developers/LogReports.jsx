@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import Link from 'next/link'
 import Badge from '@/components/ui/Badge'
 import Card from '@/components/ui/Card'
@@ -15,6 +15,7 @@ import { cx } from '@/components/ui/cx'
 import { FOCUS_RING } from '@/components/ui/focusRing'
 import { matches } from '@/lib/devhub/heNormalize'
 import { REPORT_TYPES } from '@/lib/devhub/triageLabels'
+import { useUrlState } from './useUrlState'
 
 // עותק של התוויות מ-logsQueue.js — הוא צד שרת (מודל ה-DB) ואי אפשר לייבא אותו לרכיב לקוח
 const FILE_LABELS = { diagnostics: 'אבחון', errors: 'יומן שגיאות', minidump: 'קובץ קריסה' }
@@ -26,10 +27,10 @@ const SORTS = [{ value: 'new', label: 'החדשים קודם' }, { value: 'old',
  * @param {{ rows: object[], total: number }} props
  */
 export default function LogReports({ rows, total }) {
-  const [q, setQ] = useState('')
-  const [kind, setKind] = useState(null)
-  const [type, setType] = useState(null)
-  const [sort, setSort] = useState('new')
+  const [q, setQ] = useUrlState('q', '')
+  const [kind, setKind] = useUrlState('kind', null)
+  const [type, setType] = useUrlState('type', null)
+  const [sort, setSort] = useUrlState('sort', 'new', { allowed: SORTS.map((o) => o.value) })
   const types = useMemo(() => {
     const c = new Map()
     for (const r of rows) c.set(r.type, (c.get(r.type) || 0) + 1)
@@ -61,7 +62,7 @@ export default function LogReports({ rows, total }) {
           {shown.map((r) => (
             <Card as="li" key={r.reportId} tone="raised" padding="sm" className="flex flex-col gap-2">
               <h3 className="min-w-0 text-title-sm text-on-surface">
-                <Link href={r.adminUrl} prefetch={false} className={cx('rounded text-primary underline-offset-2 hover:underline', FOCUS_RING)}>{r.title}</Link>
+                <Link href={r.adminUrl} prefetch={false} className={cx('inline-flex min-h-[24px] items-center rounded text-primary underline-offset-2 hover:underline', FOCUS_RING)}>{r.title}</Link>
               </h3>
               <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm text-on-surface-variant">
                 <span>{REPORT_TYPES[r.type] || r.type}</span>

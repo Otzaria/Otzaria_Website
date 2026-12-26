@@ -1,6 +1,7 @@
 import Badge from '@/components/ui/Badge'
 import Ltr from '@/components/ui/Ltr'
 import RelativeTime from '@/components/ui/RelativeTime'
+import LabelName from '@/components/developers/LabelName'
 import { ROUTE_LABEL_PREFIX } from '@/lib/devhub/automation/freeTasks'
 import { INFERRED_LABEL } from '@/lib/devhub/catalog'
 import { PRIORITIES, priorityLabel } from '@/lib/devhub/projectFields'
@@ -42,7 +43,7 @@ export default function ItemCell({ id, item }) {
         ? <span title={INFERRED_LABEL} className="flex flex-wrap gap-x-2">{item.maintainers.map((m) => <span key={m.login}><Ltr>{m.login}</Ltr></span>)}<span className="text-label-sm text-on-surface-variant">(משוער)</span></span>
         : dash
     }
-    case 'labels': return item.labels?.length ? <span className="flex flex-wrap gap-1">{item.labels.map((l) => <Badge key={l} size="sm"><Ltr>{l}</Ltr></Badge>)}</span> : dash
+    case 'labels': return item.labels?.length ? <span className="flex flex-wrap gap-1">{item.labels.map((l) => <Badge key={l} size="sm"><LabelName name={l} /></Badge>)}</span> : dash
     case 'type': return item.issueType ? <span>{labelOf(ISSUE_TYPE_LABELS, item.issueType)}</span> : dash
     case 'priority':
       return item.priority

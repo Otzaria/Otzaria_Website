@@ -20,6 +20,7 @@ import ItemDrawer from './ItemDrawer'
 import ItemsTable from './ItemsTable'
 import PartialNotice from './PartialNotice'
 import RepoScopePicker from './RepoScopePicker'
+import UnscannedRepos, { unscannedRepos } from './UnscannedRepos'
 import { useHubPrefs } from './useHubPrefs'
 import { useProgressiveHub } from './useProgressiveHub'
 
@@ -147,9 +148,12 @@ export default function HubScreen({ kind, descriptors, items: serverItems, parti
     render: (item, { expanded, toggle, panelId }) => (
       <Button variant={expanded ? 'filled' : 'tonal'} size="sm" onClick={toggle} aria-expanded={expanded} aria-controls={expanded ? panelId : undefined} aria-label={`ניהול: ${item.title}`}>ניהול</Button>
     ),
-    renderPanel: (item) => <div className="max-w-xl">{panelFor(item)}</div>,
+    // הטבלה רחבה וגוללת לרוחב; הכפתור בעמודה האחרונה והלוח בשורה שמתחתיו נפתח בתחילת השורה — sticky שומר אותו בתחום הנראה בכל גלילה
+    renderPanel: (item) => <div className="sticky start-0 w-[min(36rem,calc(100vw-4rem))]">{panelFor(item)}</div>,
   } : null
   const shown = model.rows.slice(0, limit)
+  const unscanned = useMemo(() => (staleServer ? [] : unscannedRepos(model.scopeRepos, descriptors, repos)), [staleServer, model.scopeRepos, descriptors, repos])
+  const noneScanned = unscanned.length > 0 && unscanned.length === model.scopeRepos.length
   const Panel = tabs ? 'div' : Fragment
   const panelProps = tabs ? { ...tabPanelProps('mine', tab), className: 'flex flex-col gap-4' } : {}
 
@@ -167,6 +171,7 @@ export default function HubScreen({ kind, descriptors, items: serverItems, parti
       <RepoScopePicker descriptors={descriptors} scope={state.scope} onScopeChange={(scope) => { setActiveViewId(null); patch({ scope }) }}
         groups={prefs.groups} onGroupsChange={(groups) => update((p) => ({ ...p, groups }))}
         favorites={prefs.favorites} onFavoritesChange={(favorites) => update((p) => ({ ...p, favorites }))} viewerLogin={viewerLogin} repoCounts={repoCounts} />
+      <UnscannedRepos key={String(noneScanned)} repos={unscanned} kind={kind} open={noneScanned} />
       <HubFilterBar kind={kind} filters={state.filters} onChange={(filters) => { setActiveViewId(null); patch({ filters }) }} facets={model.facets} viewerLogin={viewerLogin} />
       <HubToolbar kind={kind} sort={state.sort} onSortChange={(sort) => patch({ sort })} density={state.density} onDensityChange={setDensity}
         columns={prefs.columns[kind]} onColumnsChange={(c) => update((p) => ({ ...p, columns: { ...p.columns, [kind]: c } }))}
@@ -178,6 +183,8 @@ export default function HubScreen({ kind, descriptors, items: serverItems, parti
 
       {pending || stale ? <Loader label="טוען מחדש מ-GitHub" /> : model.scopeRepos.length === 0 ? (
         <EmptyState tone="plain" icon="account_tree" title="לא נבחרו מאגרים" description="בחרו מאגר אחד או יותר, או חזרו ל״כל המאגרים״." />
+      ) : noneScanned ? (
+        <EmptyState tone="plain" icon="account_tree" role="status" title="המאגרים שנבחרו אינם נסרקים" description="הסיבה והקישורים ל-GitHub מופיעים מתחת לבחירת המאגרים." />
       ) : model.rows.length === 0 ? (
         <EmptyState tone="plain" icon="search_off" role="status" title={nouns.empty} description="נסו להסיר מסננים או להרחיב את בחירת המאגרים." />
       ) : (

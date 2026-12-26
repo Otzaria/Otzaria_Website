@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import Link from 'next/link'
 import Badge from '@/components/ui/Badge'
 import Card from '@/components/ui/Card'
@@ -15,6 +15,7 @@ import { cx } from '@/components/ui/cx'
 import { FOCUS_RING } from '@/components/ui/focusRing'
 import { matches } from '@/lib/devhub/heNormalize'
 import { REPORT_TYPES, TRIAGE_BUCKETS } from '@/lib/devhub/triageLabels'
+import { useUrlState } from './useUrlState'
 
 const SORTS = [{ value: 'new', label: 'החדשים קודם' }, { value: 'old', label: 'הוותיקים קודם' }]
 
@@ -24,10 +25,10 @@ const SORTS = [{ value: 'new', label: 'החדשים קודם' }, { value: 'old',
  * @param {{ rows: object[], total: number }} props
  */
 export default function TriageQueue({ rows, total }) {
-  const [q, setQ] = useState('')
-  const [bucket, setBucket] = useState(null)
-  const [type, setType] = useState(null)
-  const [sort, setSort] = useState('new')
+  const [q, setQ] = useUrlState('q', '')
+  const [bucket, setBucket] = useUrlState('bucket', null)
+  const [type, setType] = useUrlState('type', null)
+  const [sort, setSort] = useUrlState('sort', 'new', { allowed: SORTS.map((o) => o.value) })
   const types = useMemo(() => Object.entries(REPORT_TYPES).map(([value, label]) => ({ value, label, count: rows.filter((r) => r.type === value).length })).filter((o) => o.count), [rows])
   const counts = useMemo(() => rows.reduce((a, r) => ({ ...a, [r.bucket]: (a[r.bucket] || 0) + 1 }), {}), [rows])
   const shown = useMemo(() => {
@@ -58,7 +59,7 @@ export default function TriageQueue({ rows, total }) {
             <Card as="li" key={r.reportId} tone="raised" padding="sm" className="flex flex-col gap-2">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <h3 className="min-w-0 text-title-sm text-on-surface">
-                  <Link href={r.adminUrl} prefetch={false} className={cx('rounded text-primary underline-offset-2 hover:underline', FOCUS_RING)}>{r.title}</Link>
+                  <Link href={r.adminUrl} prefetch={false} className={cx('inline-flex min-h-[24px] items-center rounded text-primary underline-offset-2 hover:underline', FOCUS_RING)}>{r.title}</Link>
                 </h3>
                 <Badge tone={TRIAGE_BUCKETS[r.bucket]?.tone}>{TRIAGE_BUCKETS[r.bucket]?.label}</Badge>
               </div>

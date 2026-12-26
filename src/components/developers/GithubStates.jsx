@@ -42,6 +42,19 @@ export function GithubLoadError({ section, error = null, githubUrl = 'https://gi
   )
 }
 
+/** יש קישור לחשבון GitHub, אבל GitHub לא אישר אותו כרגע (תקלה, מגבלת קצב, חשבון שנמחק) — לא לומר "אין חשבון מקושר" */
+export function GithubIdentityUnverified() {
+  return (
+    <EmptyState
+      icon="sync_problem"
+      title="לא הצלחנו לאמת את חשבון ה-GitHub שלכם"
+      description="החשבון מקושר, אבל GitHub לא אישר אותו כרגע. נסו שוב בעוד דקה; אם זה נמשך, קשרו את החשבון מחדש באזור האישי."
+      role="alert"
+      actions={<ExternalLink href="https://github.com/Otzaria">פתיחה ב-GitHub</ExternalLink>}
+    />
+  )
+}
+
 /** מה הצופה רואה: ציבורי בלבד, או גם מאגרים פרטיים שלחשבון המקושר יש בהם הרשאה */
 export function VisibilityNote({ login }) {
   return login ? (
@@ -50,7 +63,7 @@ export function VisibilityNote({ login }) {
     </Notice>
   ) : (
     <Notice tone="info" role={null}>
-      מוצגים מאגרים ציבוריים בלבד (אין חשבון GitHub מקושר). הנתונים מתעדכנים מ-GitHub כל דקה.
+      מוצגים מאגרים ציבוריים בלבד (אין חשבון GitHub מקושר, או שלא ניתן היה לאמת אותו כרגע). הנתונים מתעדכנים מ-GitHub כל דקה.
     </Notice>
   )
 }

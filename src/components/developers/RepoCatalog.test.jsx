@@ -1,5 +1,5 @@
 // קטלוג המאגרים: חיפוש עברי, Fork מוסתרים כברירת מחדל, תגיות "לא מאושר"/"שם מוצע" וקישורים ישירים ל-GitHub.
-import { describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import RepoCatalog from './RepoCatalog'
@@ -15,6 +15,9 @@ const REPOS = [
 ]
 
 const cards = () => screen.getAllByRole('listitem').filter((li) => li.querySelector('h3'))
+
+// המסננים נשמרים בכתובת (useUrlState), ובין בדיקות באותו קובץ הכתובת נשארת — מאפסים
+afterEach(() => window.history.replaceState(null, '', '/'))
 
 describe('RepoCatalog', () => {
   test('ברירת מחדל: בלי Fork; שם מוצע ומתחזקים "לפי פעילות, לא רשמי"; קישורים ל-GitHub בלשונית חדשה', () => {

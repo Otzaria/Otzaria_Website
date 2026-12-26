@@ -46,7 +46,7 @@ export function buildOverview({ issues, prs, viewerLogin = null, queues = {}, pa
     { id: 'untriaged', label: 'ממתינים לסיווג', count: untriaged, href: `${DEVHUB_BASE}/issues?status=${encodeURIComponent('ממתין לסיווג')}`, hint: 'איסויים פתוחים שטרם סווגו' },
     { id: 'free', label: 'משימות פנויות', count: freeTakeable, href: `${DEVHUB_BASE}/free-tasks`, hint: 'מוכנות לפיתוח, בלי מטפל, אפשר לקחת' },
     { id: 'review', label: 'ממתינים לסקירה', count: inReview, href: `${DEVHUB_BASE}/prs?waiting=reviewer`, hint: 'PR פתוחים שממתינים לסוקר' },
-    { id: 'failing-ci', label: 'בדיקות נכשלות', count: failing, href: `${DEVHUB_BASE}/prs?ci=failing`, hint: 'PR פתוחים (לא טיוטה) שהבדיקות שלהם נכשלו' },
+    { id: 'failing-ci', label: 'בדיקות נכשלות', count: failing, href: `${DEVHUB_BASE}/prs?ci=failing&prstate=open`, hint: 'PR פתוחים (לא טיוטה) שהבדיקות שלהם נכשלו' },
     {
       id: 'conflicts', label: 'עם התנגשות מיזוג', count: conflicts, href: `${DEVHUB_BASE}/prs?waiting=author`,
       hint: 'PR פתוחים (לא טיוטה) עם התנגשות', note: 'המסך שמוצג כולל גם PR שממתינים לכותב מסיבות אחרות',
@@ -54,7 +54,7 @@ export function buildOverview({ issues, prs, viewerLogin = null, queues = {}, pa
     {
       id: 'awaiting-me', label: 'ממתינים לי', count: awaitingMe, href: `${DEVHUB_BASE}/mine?tab=awaiting`,
       hint: 'משימות שהכדור אצלי, PR לסקירה שלי ו-PR שממתינים לתיקון שלי',
-      note: viewerLogin ? undefined : 'דורש חשבון GitHub מקושר',
+      note: viewerLogin ? 'הקישור פותח את המשימות; ה-PR נמצאים ב"ה-PRs שלי"' : 'דורש חשבון GitHub מקושר',
     },
   ]
   const DEPENDS = { untriaged: ['issues'], free: ['issues'], review: ['prs'], 'failing-ci': ['prs'], conflicts: ['prs'], 'awaiting-me': ['issues', 'prs'] }

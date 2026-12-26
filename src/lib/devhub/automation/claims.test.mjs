@@ -21,6 +21,7 @@ function world({ assignees = [], state = 'OPEN', perms = {}, repo = 'otzaria', n
   async function runAction(body) {
     w.actions.push(body)
     if (w.hooks.beforeAction) await w.hooks.beforeAction(body)
+    if (w.hooks.actionDisabled) return { status: 403, body: { ok: false, error: 'action_disabled' } }
     if (w.hooks.forbid) return { status: 403, body: { ok: false, error: 'github_permission' } }
     if (body.dryRun) return { status: 200, body: { ok: true, result: 'dry-run', plan: [{ kind: 'rest', description: body.action }] } }
     if (w.hooks.failUncertain) { if (w.hooks.failUncertain === 'wrote') w.assignees.push(body.assignee); return { status: 502, body: { ok: false, error: 'github_unavailable', uncertain: true } } }
@@ -233,4 +234,22 @@ test('יומן: כל תוצאה מהותית נרשמת, ללא טוקנים', a
   await take(deps, dev('alice'))
   const log = (await store.list('audit')).map((a) => a.value)
   assert.ok(log.some((e) => e.kind === 'claims' && e.outcome === 'taken' && e.actor === 'alice' && e.itemKey === 'otzaria#5'))
+})
+
+test('מתג פעולת assign כבוי (403 action_disabled): הודעה ברורה "כבויה באתר", לא "הפעולה נכשלה, בדקו ב-GitHub" ולא בקשת claim', async () => {
+  const { w, deps, store } = world({ perms: { alice: 'triage' } })
+  w.hooks.actionDisabled = true
+  const r = await take(deps, dev('alice'))
+  assert.deepEqual([r.ok, r.outcome], [false, 'action_disabled'])
+  assert.match(r.message, /כבויה/)
+  assert.doesNotMatch(r.message, /בדקו/)
+  assert.deepEqual(w.assignees, [])
+  assert.deepEqual(await listPendingClaims({ store }, { nodeId: 'I_5' }), [])
+})
+
+test('מתג פעולת unassign כבוי: שחרור ישיר מחזיר action_disabled באותה הודעה', async () => {
+  const { w, deps } = world({ assignees: ['alice'], perms: { alice: 'triage' } })
+  w.hooks.actionDisabled = true
+  const r = await releaseTask(deps, { actor: dev('alice'), repo: 'otzaria', number: 5 })
+  assert.deepEqual([r.ok, r.outcome], [false, 'action_disabled'])
 })

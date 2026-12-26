@@ -10,10 +10,15 @@ import { authOptions } from '@/app/api/auth/[...nextauth]/route'
 import Header from '@/components/layout/Header'
 import PageHeader from '@/components/ui/PageHeader'
 import DevhubTabs from '@/components/developers/DevhubTabs'
+import { LabelNamesProvider } from '@/components/developers/LabelName'
+import { labelNamesOf } from '@/components/developers/labelNames'
+import glossary from '@/data/developers/glossary.json'
 import { isAutomationFeatureEnabled } from '@/lib/devhub/automation/flags'
 import { isDevhubEnabled } from '@/lib/devhub/flags'
 import { devhubTabs } from '@/lib/devhub/sections'
 import { isActionsEnabled } from '@/lib/devhubActions/flags'
+
+const LABEL_NAMES = labelNamesOf(glossary.terms)
 
 export const dynamic = 'force-dynamic'
 
@@ -35,7 +40,7 @@ export default async function DevelopersLayout({ children }) {
             subtitle="איך מצטרפים לפיתוח אוצריא, אילו מאגרים יש, ומה פירוש המונחים — הכול במקום אחד, עם קישורים ישירים ל-GitHub."
           />
           <DevhubTabs tabs={devhubTabs(session?.user, { actionsEnabled: isActionsEnabled(), takeEnabled: isAutomationFeatureEnabled('TAKE'), rulesEnabled: isAutomationFeatureEnabled('RULES') })} className="mb-6" />
-          {children}
+          <LabelNamesProvider names={LABEL_NAMES}>{children}</LabelNamesProvider>
         </div>
       </main>
     </>
