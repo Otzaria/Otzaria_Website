@@ -10,14 +10,14 @@ const readJson = (name) => JSON.parse(readFileSync(new URL(`../../data/developer
 
 const repo = (o) => ({ repo: 'x', heName: '', heDescription: '', technology: '', area: '', kind: 'פעיל', maintainersUnconfirmed: [], newcomerFit: false, ...o })
 const REPOS = [
-  repo({ repo: 'otzaria_search_engine', heName: 'מנוע החיפוש', heDescription: 'אינדקס וחיפוש לאוצריא.', technology: 'Rust', area: 'חיפוש', newcomerFit: true }),
+  repo({ repo: 'SeforimSearchEngine', heName: 'מנוע החיפוש', heDescription: 'אינדקס וחיפוש לאוצריא.', technology: 'Rust', area: 'חיפוש', newcomerFit: true }),
   repo({ repo: 'Otzaria_Website', heName: 'אתר אוצריא', technology: 'Next.js', area: 'אתר', maintainersUnconfirmed: ['dev-a'] }),
   repo({ repo: 'otzaria-library', heName: 'ספריית אוצריא', technology: 'טקסט/Python', area: 'ספרייה ונתונים', newcomerFit: true }),
   repo({ repo: 'bidi', kind: 'Fork', technology: 'Dart' }),
 ]
 
 test('filterRepos: חיפוש עברי (אותיות שימוש, כתיב מלא), שם באנגלית ומתחזק', () => {
-  assert.deepEqual(filterRepos(REPOS, { q: 'החיפוש' }).map((r) => r.repo), ['otzaria_search_engine'])
+  assert.deepEqual(filterRepos(REPOS, { q: 'החיפוש' }).map((r) => r.repo), ['SeforimSearchEngine'])
   assert.deepEqual(filterRepos(REPOS, { q: 'ספריה' }).map((r) => r.repo), ['otzaria-library'])
   assert.deepEqual(filterRepos(REPOS, { q: 'website' }).map((r) => r.repo), ['Otzaria_Website'])
   assert.deepEqual(filterRepos(REPOS, { q: 'dev-a' }).map((r) => r.repo), ['Otzaria_Website'])
@@ -27,8 +27,8 @@ test('filterRepos: Fork מוסתרים כברירת מחדל; סינון לפי 
   assert.ok(!filterRepos(REPOS).some((r) => r.kind === 'Fork'))
   assert.equal(filterRepos(REPOS, { includeForks: true }).length, 4)
   assert.deepEqual(filterRepos(REPOS, { area: 'אתר' }).map((r) => r.repo), ['Otzaria_Website'])
-  assert.deepEqual(filterRepos(REPOS, { technology: 'Rust' }).map((r) => r.repo), ['otzaria_search_engine'])
-  assert.deepEqual(filterRepos(REPOS, { newcomer: true }).map((r) => r.repo).sort(), ['otzaria-library', 'otzaria_search_engine'])
+  assert.deepEqual(filterRepos(REPOS, { technology: 'Rust' }).map((r) => r.repo), ['SeforimSearchEngine'])
+  assert.deepEqual(filterRepos(REPOS, { newcomer: true }).map((r) => r.repo).sort(), ['SeforimSearchEngine', 'otzaria-library'])
 })
 
 test('sortRepos: לפי שם בעברית, לפי שם המאגר, ומתאים למתחילים קודם — בלי לשנות את המקור', () => {
@@ -76,6 +76,13 @@ test('נתונים: הקטלוג כולל רק מאגרים ציבוריים ש�
     assert.ok(Array.isArray(r.maintainersUnconfirmed), r.repo)
     assert.ok(!names.has(r.repo.toLowerCase()), r.repo)
     names.add(r.repo.toLowerCase())
+  }
+})
+
+test('נתונים: יעדי ההעברה המוצעים הם מאגרים שבקטלוג', () => {
+  const names = new Set(readJson('catalog.json').repos.map((r) => r.repo))
+  for (const p of readJson('transfer-proposals.json').proposals) {
+    for (const target of [p.targetRepo, ...p.alternatives]) assert.ok(names.has(target), `#${p.number} → ${target}`)
   }
 })
 

@@ -1,6 +1,6 @@
 {
  "_meta": {
-  "source": "סקר הארגון, data/repository-dependencies.csv (29.11.2026), נמצא בסריקת קבצי התלויות וה-workflows של המאגרים",
+  "source": "סקר הארגון, data/repository-dependencies.csv (29.11.2026), נמצא בסריקת קבצי התלויות וה-workflows של המאגרים; תלויות מנועי החיפוש נבדקו מול המאגרים ב-27.12.2026",
   "scope": "רק תלויות בין מאגרים ציבוריים שבקטלוג; בלי אזכורים בתיעוד בלבד (doc-link). צילום — לא מתעדכן מעצמו.",
   "kinds": {
    "code": "תלות קוד (pubspec / cargo / npm)",
@@ -172,10 +172,10 @@
   },
   {
    "from": "otzaria",
-   "to": "otzaria_search_engine",
+   "to": "SeforimSearchEngine",
    "kind": "code",
-   "type": "pubspec-hosted-dep(pub.dev, Otzaria-published)",
-   "evidence": "pubspec.yaml:dependencies.otzaria_search_engine"
+   "type": "pubspec-git-dep",
+   "evidence": "pubspec.yaml:dependencies.otzaria_search (path otzaria)"
   },
   {
    "from": "otzaria",
@@ -312,17 +312,10 @@
   },
   {
    "from": "otzaria_mcp",
-   "to": "otzaria_search_engine",
+   "to": "SeforimSearchEngine",
    "kind": "code",
    "type": "cargo-git-dep",
-   "evidence": "mcp/Cargo.toml:28 search_engine"
-  },
-  {
-   "from": "otzaria_mcp",
-   "to": "otzaria_search_engine",
-   "kind": "code",
-   "type": "cargo-git-patch",
-   "evidence": "Cargo.toml:9 tantivy-fst"
+   "evidence": "mcp/Cargo.toml:dependencies.seforim_engine"
   },
   {
    "from": "otzaria_mcp",
@@ -337,34 +330,6 @@
    "kind": "code",
    "type": "pubspec-git-dep",
    "evidence": "launcher_app/pubspec.yaml:dependencies.seforim_library_updater ; library_manager/pubspec.yaml:dependencies.seforim_library_updater"
-  },
-  {
-   "from": "Otzaria_Offline_update",
-   "to": "otzaria_search_engine",
-   "kind": "code",
-   "type": "pubspec-hosted-dep(pub.dev, Otzaria-published)",
-   "evidence": "library_manager/pubspec.yaml:dependencies.otzaria_search_engine"
-  },
-  {
-   "from": "otzaria_search_engine",
-   "to": "otzaria-semantic-search",
-   "kind": "code",
-   "type": "cargo-git-dep",
-   "evidence": "rust/Cargo.toml:150 otzaria-semantic-search"
-  },
-  {
-   "from": "otzaria_search_engine",
-   "to": "otzaria-semantic-search",
-   "kind": "workflow",
-   "type": "workflow-checkout",
-   "evidence": ".github/workflows/rust-quality.yml:411"
-  },
-  {
-   "from": "otzaria_search_engine",
-   "to": "tantivy",
-   "kind": "code",
-   "type": "cargo-git-patch",
-   "evidence": "rust/Cargo.toml:171 tantivy"
   },
   {
    "from": "Otzaria_Website",
@@ -498,6 +463,27 @@
    "kind": "trigger",
    "type": "workflow-dispatch(serial pipeline)",
    "evidence": "LinkerToOtzaria .github/workflows/relink.yml:10 (SeforimLibrary build dispatches relink in SERIAL MODE)"
+  },
+  {
+   "from": "SeforimLibrary",
+   "to": "SeforimSemanticSearch",
+   "kind": "workflow",
+   "type": "workflow-git-clone",
+   "evidence": ".github/scripts/vectors/pins.env:SIDECAR_REPO"
+  },
+  {
+   "from": "SeforimSearchEngine",
+   "to": "SeforimSemanticSearch",
+   "kind": "code",
+   "type": "git-submodule",
+   "evidence": ".gitmodules:engine/SeforimSemanticSearch"
+  },
+  {
+   "from": "SeforimSearchEngine",
+   "to": "SeforimSemanticSearch",
+   "kind": "workflow",
+   "type": "workflow-release-asset(pinned tag)",
+   "evidence": "dev/faiss-prebuilt/fetch_prebuilt.sh:30"
   },
   {
    "from": "zmanenu-library",

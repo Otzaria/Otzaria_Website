@@ -9,7 +9,7 @@ const repo = (o) => ({
   technology: '', maintenance: '', maintainersUnconfirmed: [], maintainerConfidence: 'none', hasContributing: false, newcomerFit: false, newcomerFitBasis: '', ...o,
 })
 const REPOS = [
-  repo({ repo: 'otzaria_search_engine', heName: 'מנוע החיפוש', heDescription: 'אינדקס וחיפוש לאוצריא.', descriptionSource: 'proposed', technology: 'Rust', area: 'חיפוש', newcomerFit: true, maintainersUnconfirmed: ['dev-a'] }),
+  repo({ repo: 'SeforimSearchEngine', heName: 'מנוע החיפוש', heDescription: 'אינדקס וחיפוש לאוצריא.', descriptionSource: 'proposed', technology: 'Rust', area: 'חיפוש', newcomerFit: true, maintainersUnconfirmed: ['dev-a'] }),
   repo({ repo: 'otzaria-library', heName: 'ספריית אוצריא', technology: 'Python', area: 'ספרייה ונתונים' }),
   repo({ repo: 'bidi', kind: 'Fork', technology: 'Dart' }),
 ]
@@ -26,7 +26,7 @@ describe('RepoCatalog', () => {
     expect(within(card).getByText('שם מוצע')).toBeInTheDocument()
     expect(within(card).getByText('(תיאור מוצע)', { exact: false })).toBeInTheDocument()
     const link = within(card).getByRole('link', { name: /^המאגר/ })
-    expect(link).toHaveAttribute('href', 'https://github.com/Otzaria/otzaria_search_engine')
+    expect(link).toHaveAttribute('href', 'https://github.com/Otzaria/SeforimSearchEngine')
     expect(link).toHaveAttribute('target', '_blank')
     expect(link).toHaveAttribute('rel', 'noopener noreferrer')
   })
