@@ -39,13 +39,14 @@ export async function loadRun({ store, runKey }) {
 /**
  * @param {{
  *  store: any, runKey: string, kind: string, planHash: string, owner?: string, now?: () => number, leaseMs?: number,
+ *  shouldAbort?: () => boolean | Promise<boolean>,   // נבדק לפני כל צעד; true = עוצרים (state: partial, aborted: true)
  *  steps: { id: string, dependsOn?: string[], safeToRetry?: boolean,
  *           perform: (ctx: { results: Record<string, any> }) => Promise<any>,
  *           recover?: (ctx: { results: Record<string, any> }) => Promise<{ found: boolean, result?: any }> }[],
  * }} opts
  * @returns {Promise<{ state: 'done'|'partial'|'replayed'|'in_progress'|'conflict'|'abandoned', run?: object, results?: Record<string, any>, needsManual?: string[] }>}
  */
-export async function runSteps({ store, runKey, kind, planHash, steps, owner = 'proc', now = Date.now, leaseMs = LEASE_MS }) {
+export async function runSteps({ store, runKey, kind, planHash, steps, owner = 'proc', now = Date.now, leaseMs = LEASE_MS, shouldAbort }) {
   const fresh = { kind, planHash, status: 'running', lease: null, steps: {} }
   const ins = await store.insertIfAbsent(NS, runKey, fresh)
   let rec = ins.record
@@ -72,10 +73,14 @@ export async function runSteps({ store, runKey, kind, planHash, steps, owner = '
     return v
   })
 
+  let aborted = false
   for (const step of steps) {
     const current = await loadRun({ store, runKey })
     if (current?.status === 'abandoned') return { state: 'abandoned', run: current, results }
     if (current?.lease?.token !== leaseToken) return { state: 'in_progress', run: current, results }
+    // מתג חירום / שינוי היקף הכתיבה באמצע ריצה: לא מתחילים צעד חדש, והריצה נשמרת כחלקית (ניתנת להמשך)
+    if (shouldAbort && !aborted && await shouldAbort()) aborted = true
+    if (aborted) break
     const cur = current.steps?.[step.id]
     if (cur?.status === 'done') { results[step.id] = cur.result; continue }
     if ((step.dependsOn || []).some((d) => !(d in results))) continue
@@ -109,7 +114,7 @@ export async function runSteps({ store, runKey, kind, planHash, steps, owner = '
   }
   const run = last.value
   const needsManual = Object.entries(run?.steps || {}).filter(([, s]) => s.status === 'unknown').map(([id]) => id)
-  return { state: run?.status === 'done' ? 'done' : 'partial', run, results, needsManual }
+  return { state: run?.status === 'done' ? 'done' : 'partial', run, results, needsManual, ...(aborted ? { aborted: true } : {}) }
 }
 
 /** ויתור על ריצה חלקית: לא מוחק ולא סוגר דבר ב-GitHub; מחזיר מה שנוצר כדי שיטופל ידנית */

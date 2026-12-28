@@ -47,6 +47,7 @@ const mkDeps = (o = {}) => {
   }
 }
 const call = (body, deps = mkDeps(), r = req()) => handleTransferOperation({ request: r, body }, deps)
+const previewOf = async (body, deps) => (await call({ ...body, op: body.op === 'split' ? 'split-preview' : 'clone-preview' }, deps)).body.digest
 const CLONE = { op: 'clone', repo: 'xfer-a', number: 5, targetRepo: 'xfer-b', edits: {} }
 
 test('שערים לפי הסדר: מתג ראשי 404, CSRF 403, בלי session 401, תפקיד 403, כלי כבוי 403, קלט 400, בלי חשבון מקושר 403', async () => {
@@ -87,12 +88,14 @@ test('ברירת מחדל dry-run: שכפול מחזיר תוכנית ולא כ�
 test('כתיבה אמיתית מחוץ למאגרי בדיקה: 403 write_scope ואין כתיבה — גם כש-dry-run כבוי וכל המתגים דולקים', async () => {
   const gh = fakeGithub()
   const env = { ...WRITE_ENV, DEVELOPER_HUB_TRANSFER_TEST_REPOS: 'xfer-a' }
-  const r = await call(CLONE, mkDeps({ github: gh, env }))
+  const scoped = mkDeps({ github: gh, env })
+  const r = await call({ ...CLONE, digest: await previewOf(CLONE, scoped) }, scoped)
   assert.equal(r.status, 403)
   assert.equal(r.body.error, 'write_scope')
   assert.match(r.body.message, /מאגר בדיקה/)
   assert.equal(gh.writes.length, 0)
-  const killed = await call(CLONE, mkDeps({ github: gh, env: { ...WRITE_ENV, DEVELOPER_HUB_TRANSFER_KILL: '1' } }))
+  const killDeps = mkDeps({ github: gh, env: { ...WRITE_ENV, DEVELOPER_HUB_TRANSFER_KILL: '1' } })
+  const killed = await call({ ...CLONE, digest: await previewOf(CLONE, killDeps) }, killDeps)
   assert.equal(killed.status, 403)
   assert.equal(gh.writes.length, 0)
 })
@@ -149,7 +152,7 @@ test('פיצול: תצוגה מקדימה ו-dry-run בלי כתיבה; ביצו
   assert.equal(real.body.result, 'done')
   assert.equal(gh.created.length, 2)
   assert.equal(gh.writes.filter((w) => w[0] === 'attach').length, 2)
-  const again = await call(SPLIT, deps)
+  const again = await call({ ...SPLIT, digest: preview.body.digest }, deps)
   assert.equal(again.body.result, 'replayed')
   assert.equal(gh.created.length, 2)
 })
@@ -161,12 +164,13 @@ test('פיצול עם כישלון חלקי: 207, המצב נשמר, והמשך 
   gh.addSubIssue = async (...a) => { if (failOnce) { failOnce = false; throw Object.assign(new Error('bad gateway'), { status: 502 }) } return orig(...a) }
   const store = createMemoryStore()
   const deps = mkDeps({ github: gh, env: WRITE_ENV, store })
-  const first = await call(SPLIT, deps)
+  const digest = await previewOf(SPLIT, deps)
+  const first = await call({ ...SPLIT, digest }, deps)
   assert.equal(first.status, 207)
   assert.equal(first.body.result, 'partial')
   assert.equal(first.body.resumable, true)
   assert.equal(gh.created.length, 2)
-  const second = await call(SPLIT, mkDeps({ github: gh, env: WRITE_ENV, store }))
+  const second = await call({ ...SPLIT, digest }, mkDeps({ github: gh, env: WRITE_ENV, store }))
   assert.equal(second.body.result, 'done')
   assert.equal(gh.created.length, 2, 'בלי יצירה כפולה')
 })
@@ -258,4 +262,81 @@ test('verification works when the original GraphQL issue is gone after transfer'
   const r = await call({ op: 'transfer-verify', repo: 'xfer-a', number: 5, snapshotKey: preview.body.snapshotKey }, deps)
   assert.equal(r.status, 200)
   assert.equal(r.body.result, 'verification')
+})
+
+test('כתיבה אמיתית בשכפול ובפיצול דורשת digest: בלעדיו 400 digest_required ואין כתיבה; ב-dry-run ובתצוגה מקדימה אין צורך', async () => {
+  for (const body of [CLONE, SPLIT]) {
+    const gh = fakeGithub()
+    const deps = mkDeps({ github: gh, env: WRITE_ENV })
+    const r = await call(body, deps)
+    assert.equal(r.status, 400)
+    assert.equal(r.body.error, 'digest_required')
+    assert.equal(gh.writes.length, 0)
+    const dry = await call(body, mkDeps({ github: gh }))
+    assert.equal(dry.body.result, 'dry-run')
+  }
+})
+
+test('הגבלת קצב: 429 עם retry-after אחרי בדיקת התפקיד ולפני כל קריאה ל-GitHub; תפקיד לא מתאים נשאר 403', async () => {
+  const gh = fakeGithub()
+  let reads = 0
+  gh.permission = async () => { reads += 1; return 'write' }
+  const seen = []
+  const rateLimit = async (id) => { seen.push(id); return { ok: false, retryAfter: 7 } }
+  const r = await call(CLONE, { ...mkDeps({ github: gh }), rateLimit })
+  assert.equal(r.status, 429)
+  assert.equal(r.body.error, 'rate_limited')
+  assert.equal(r.headers['retry-after'], '7')
+  assert.equal(reads, 0)
+  assert.deepEqual(seen, ['u1'])
+  const role = await call(CLONE, { ...mkDeps({ github: gh, user: { role: 'user' } }), rateLimit })
+  assert.equal(role.status, 403)
+  assert.equal(seen.length, 1, 'תפקיד לא מתאים לא צורך מכסה')
+  const ok = await call({ ...CLONE, op: 'clone-preview' }, { ...mkDeps({ github: gh }), rateLimit: async () => ({ ok: true }) })
+  assert.equal(ok.status, 200)
+})
+
+test('מתג חירום שנדלק באמצע ריצה עוצר לפני הצעד הבא: 207 partial עם aborted, בלי צעדים נוספים; ההמשך אחרי הכיבוי משלים', async () => {
+  const gh = fakeGithub()
+  const env = { ...WRITE_ENV }
+  const store = createMemoryStore()
+  const deps = mkDeps({ github: gh, env, store })
+  const digest = await previewOf(SPLIT, deps)
+  const create = gh.createIssue
+  gh.createIssue = async (...a) => { const c = await create(...a); env.DEVELOPER_HUB_TRANSFER_KILL = '1'; return c }
+  const first = await call({ ...SPLIT, digest }, deps)
+  assert.equal(first.status, 207)
+  assert.equal(first.body.aborted, true)
+  assert.equal(gh.created.length, 1, 'נוצרה משימה אחת בלבד לפני העצירה')
+  assert.equal(gh.writes.filter((w) => w[0] === 'attach' || w[0] === 'comment').length, 0)
+  delete env.DEVELOPER_HUB_TRANSFER_KILL
+  gh.createIssue = create
+  const second = await call({ ...SPLIT, digest }, deps)
+  assert.equal(second.body.result, 'done')
+  assert.equal(gh.created.length, 2, 'בלי יצירה כפולה')
+})
+
+test('שכפול ממאגר ציבורי למאגר פרטי: ההערה בציבורי לא חושפת את שם המאגר הפרטי; פיצול מאב ציבורי למאגר פרטי — הערת הסיכום לא חושפת שם, מספר או כותרת', async () => {
+  const gh = fakeGithub()
+  gh.loadRepoFacts = async (repo) => repoFacts(repo, repo === 'xfer-b' ? { visibility: 'private' } : {})
+  const comments = []
+  gh.commentOnIssue = async (repo, number, text) => { comments.push(text); return { id: 1 } }
+  const deps = mkDeps({ github: gh, env: WRITE_ENV })
+  const digest = await previewOf(CLONE, deps)
+  assert.ok((await call({ ...CLONE, op: 'clone-preview' }, deps)).body.plan.warnings.some((w) => w.code === 'link_back_redacted'))
+  assert.equal((await call({ ...CLONE, digest }, deps)).body.result, 'done')
+  assert.equal(comments.length, 1)
+  assert.doesNotMatch(comments[0], /xfer-b/)
+  assert.doesNotMatch(comments[0], /#30/)
+
+  const gh2 = fakeGithub()
+  gh2.loadRepoFacts = gh.loadRepoFacts
+  const notes = []
+  gh2.commentOnIssue = async (repo, number, text) => { notes.push(text); return { id: 1 } }
+  const deps2 = mkDeps({ github: gh2, env: WRITE_ENV })
+  const d2 = await previewOf(SPLIT, deps2)
+  assert.equal((await call({ ...SPLIT, digest: d2 }, deps2)).body.result, 'done')
+  assert.equal(notes.length, 1)
+  assert.doesNotMatch(notes[0], /xfer-b/)
+  assert.doesNotMatch(notes[0], /משימה א/)
 })

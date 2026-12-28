@@ -194,3 +194,22 @@ test('a worker that loses its lease cannot overwrite a newer recovered result or
   assert.equal(staleWrites, 0)
   assert.equal((await loadRun({ store, runKey: 'run-1' })).steps.a.result.number, 2)
 })
+
+test('shouldAbort: נבדק לפני כל צעד; true עוצר, הריצה נשמרת partial עם aborted, וההמשך משלים רק את החסר', async () => {
+  const { store, clock } = mkStore()
+  const calls = []
+  let stop = false
+  const steps = [
+    { id: 'a', perform: async () => { calls.push('a'); stop = true; return { n: 1 } } },
+    { id: 'b', perform: async () => { calls.push('b'); return { n: 2 } } },
+  ]
+  const r1 = await runSteps({ ...base(store, clock), steps, shouldAbort: () => stop })
+  assert.equal(r1.state, 'partial')
+  assert.equal(r1.aborted, true)
+  assert.deepEqual(calls, ['a'])
+  assert.equal(r1.run.lease, null, 'ההשכרה שוחררה')
+  stop = false
+  const r2 = await runSteps({ ...base(store, clock), steps, shouldAbort: () => stop })
+  assert.equal(r2.state, 'done')
+  assert.deepEqual(calls, ['a', 'b'])
+})

@@ -25,6 +25,10 @@ const lc = (s) => String(s ?? '').toLowerCase()
 const has = (list, x) => (list || []).some((y) => lc(y) === lc(x))
 const sha = (s) => createHash('sha256').update(s).digest('hex')
 
+/** פתיחות מאגר: ציבורי > פנימי > פרטי. ערך לא ידוע נחשב פרטי (כשל סגור). */
+const VIS_RANK = { public: 2, internal: 1, private: 0 }
+export const visibilityRank = (v) => VIS_RANK[lc(v)] ?? 0
+
 export const cloneMarker = (key) => `<!-- otzaria-clone:${key} -->`
 export const cloneLinkMarker = (key) => `<!-- otzaria-clone-link:${key} -->`
 
@@ -82,7 +86,15 @@ export function buildClonePlan({ source, target, edits = {}, ordinal = 1, existi
   if (target?.found && target.archived) block('target_archived', 'מאגר היעד בארכיון.')
   if (target?.found && !target.issuesEnabled) block('issues_disabled', 'ב-Issues של מאגר היעד כבויים.')
   if (lc(source.repo) === lc(target?.repo)) block('same_repo', 'מאגר היעד זהה למאגר המקור. שכפול הוא בין מאגרים שונים.')
-  if (source.visibility === 'private' && target?.visibility === 'public') block('private_to_public', 'אי אפשר לשכפל ממאגר פרטי למאגר ציבורי: התוכן היה נחשף.')
+  // תוכן עובר מהמקור ליעד: יעד פתוח יותר מהמקור חושף אותו. שם היעד נכתב במקור (link-back): מקור פתוח יותר מהיעד חושף את שם המאגר.
+  const srcRank = visibilityRank(source.visibility)
+  const tgtRank = visibilityRank(target?.visibility)
+  if (target?.found && srcRank < tgtRank) {
+    block(lc(source.visibility) === 'private' && lc(target.visibility) === 'public' ? 'private_to_public' : 'visibility_leak',
+      'אי אפשר לשכפל ממאגר מוגבל יותר למאגר פתוח יותר (פרטי ← פנימי/ציבורי, פנימי ← ציבורי): התוכן היה נחשף.')
+  }
+  const linkBackRedacted = Boolean(target?.found) && tgtRank < srcRank
+  if (linkBackRedacted) warn('link_back_redacted', 'מאגר היעד מוגבל יותר מהמקור: ההערה שתיכתב במקור לא תכלול את שם המאגר, המספר או הקישור, כדי לא לחשוף אותם.')
 
   const cloneKey = sha(`clone|${source.nodeId}|${lc(target?.repo)}|${ordinal}`).slice(0, 32)
   const marker = cloneMarker(cloneKey)
@@ -143,7 +155,7 @@ export function buildClonePlan({ source, target, edits = {}, ordinal = 1, existi
   const draft = { title, body, labels, assignees, milestone }
   return {
     ok: blockers.length === 0,
-    blockers, warnings, cloneKey, marker, draft, dropped,
+    blockers, warnings, cloneKey, marker, draft, dropped, linkBackRedacted,
     scrub: scrubbed.removed,
     source: { repo: source.repo, number: source.number, url: source.url },
     targetRepo: target?.repo ?? null,
@@ -160,19 +172,21 @@ export function buildClonePlan({ source, target, edits = {}, ordinal = 1, existi
   }
 }
 
-const linkBackBody = (plan, created) => `שוכפל ל-[Otzaria/${plan.targetRepo}#${created.number}](${created.url}). ה-issue הזה נשאר פתוח, וההתקדמות בשכפול נפרדת.\n\n${cloneLinkMarker(plan.cloneKey)}`
+export const linkBackBody = (plan, created) => (plan.linkBackRedacted
+  ? `שוכפל למאגר מוגבל (הפרטים אינם מוצגים כאן). ה-issue הזה נשאר פתוח, וההתקדמות בשכפול נפרדת.\n\n${cloneLinkMarker(plan.cloneKey)}`
+  : `שוכפל ל-[Otzaria/${plan.targetRepo}#${created.number}](${created.url}). ה-issue הזה נשאר פתוח, וההתקדמות בשכפול נפרדת.\n\n${cloneLinkMarker(plan.cloneKey)}`)
 
 /**
  * @param {{ plan: ReturnType<typeof buildClonePlan>, github: { createIssue: Function, commentOnIssue: Function, findIssueByMarker: Function, findCommentByMarker: Function }, store: any, now?: () => number, owner?: string }} deps
  */
-export async function executeClone({ plan, github, store, now = Date.now, owner = 'proc' }) {
+export async function executeClone({ plan, github, store, now = Date.now, owner = 'proc', shouldAbort }) {
   if (!plan.ok) return { state: 'blocked', blockers: plan.blockers }
   const payload = {
     title: plan.draft.title, body: plan.draft.body, labels: plan.draft.labels, assignees: plan.draft.assignees,
     milestone: plan.draft.milestone?.number ?? null,
   }
   const r = await runSteps({
-    store, now, owner, runKey: `clone:${plan.cloneKey}`, kind: 'clone', planHash: plan.planHash,
+    store, now, owner, runKey: `clone:${plan.cloneKey}`, kind: 'clone', planHash: plan.planHash, shouldAbort,
     steps: [
       {
         id: 'create',

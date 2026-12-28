@@ -3,7 +3,7 @@
  * src/app/api/developers/actions/route.js). כל השערים בצד השרת, לפי הסדר:
  *
  *  1. מתג ראשי DEVELOPER_HUB_TRANSFER_ENABLED — כבוי: 404;  2. CSRF (Origin / Sec-Fetch-Site) — 403;  3. session — 401;
- *  4. תפקיד מה-DB (מפתח / מנהל כללי) — 403;  5. מתג הכלי (CLONE / SPLIT) — 403;  6. אימות קלט — 400;
+ *  4. תפקיד מה-DB (מפתח / מנהל כללי) — 403; הגבלת קצב למשתמש (deps.rateLimit) — 429 + retry-after, לפני כל קריאה ל-GitHub;  5. מתג הכלי (CLONE / SPLIT) — 403;  6. אימות קלט — 400;
  *  7. חשבון GitHub מקושר (403) והרשאה טרייה במאגרים המעורבים (403);
  *  8. עובדות טריות מ-GitHub, ובניית תוכנית (חוסמים ← 409);
  *  9. זיהוי שינוי: body.digest מול התוכנית הנוכחית — שונה: 409;
@@ -52,6 +52,8 @@ const MESSAGES = {
   github_permission: 'לחשבון ה-GitHub המקושר אין הרשאה מספיקה במאגר הזה.',
   issue_not_found: 'ה-issue לא נמצא.',
   blocked: 'התוכנית חסומה. אפשר לראות את הסיבות ולתקן.',
+  rate_limited: 'יותר מדי פעולות בזמן קצר. נסו שוב בעוד רגע.',
+  digest_required: 'כתיבה אמיתית דורשת את ה-digest של התצוגה המקדימה. מריצים תצוגה מקדימה ומאשרים אותה.',
   conflict: 'התוכנית השתנתה מאז שהוצגה. הציגו אותה שוב ואשרו מחדש.',
   write_scope: 'כתיבה אמיתית אינה מותרת כאן.',
   location_not_visible: 'ה-issue נמצא עכשיו במקום שלחשבון ה-GitHub המקושר אין גישה אליו.',
@@ -101,6 +103,7 @@ function validateInput(op, b) {
  *   github: ReturnType<import('./github.js').createTransferGithub> | null, store: any,
  *   reports?: { byLocation?: (repo:string, number:number) => Promise<{reportId:string, history:{repo:string, number:number, movedAt?:string}[]}|null>,
  *               verificationData?: (snapshot:object, location:{repo:string, number:number}) => Promise<{report:object|null, notifications:object[], bystander:object|null}> },
+ *   rateLimit?: (userId: string) => Promise<{ ok: boolean, retryAfter?: number }>,
  *   logger?: { info: Function, warn: Function }, now?: () => number,
  * }} deps
  * @returns {Promise<{ status: number, body: object }>}
@@ -122,6 +125,10 @@ export async function handleTransferOperation({ request, body }, deps) {
   }
   const user = await deps.loadUser(session.user)
   if (!user || !hasAppReportsAccess(user)) return done(fail(403, 'forbidden_role'))
+  if (deps.rateLimit) {
+    const rl = await deps.rateLimit(String(session.user.id))
+    if (!rl.ok) return done({ ...fail(429, 'rate_limited', { message: 'יותר מדי פעולות בזמן קצר. נסו שוב בעוד רגע.', retryAfter: rl.retryAfter }), headers: { 'retry-after': String(rl.retryAfter) } })
+  }
   if (!op) return done(fail(400, 'unknown_op'))
   if (FEATURE_OF[op] && !isTransferFeatureEnabled(FEATURE_OF[op], env)) return done(fail(403, 'feature_disabled'))
   const v = validateInput(op, body)
@@ -232,9 +239,10 @@ export async function handleTransferOperation({ request, body }, deps) {
       if (body.digest != null && body.digest !== digest) return done(fail(409, 'conflict'))
       if (!plan.ok) return done(fail(409, 'blocked', { blockers: plan.blockers }))
       if (writeDryRun) return done({ status: 200, body: { ok: true, result: 'dry-run', message: 'תוכנית בלבד — לא נשלח דבר ל-GitHub.', plan, digest } }, { dryRun: true, planned: plan.steps.length })
+      if (typeof body.digest !== 'string') return done(fail(400, 'digest_required'))
       const scope = realWriteScope([v.repo, v.targetRepo], env)
       if (!scope.allowed) return done(fail(403, 'write_scope', { message: scope.he }))
-      const r = await executeClone({ plan, github: gh, store: deps.store, now, owner: `${identity.login}:${now()}` })
+      const r = await executeClone({ plan, github: gh, store: deps.store, now, owner: `${identity.login}:${now()}`, shouldAbort: () => !realWriteScope([v.repo, v.targetRepo], deps.env || process.env).allowed })
       return done(execResult(r, 'שכפול'), { dryRun: false, planned: plan.steps.length })
     }
 
@@ -268,9 +276,10 @@ export async function handleTransferOperation({ request, body }, deps) {
     if (body.digest != null && body.digest !== digest) return done(fail(409, 'conflict'))
     if (!plan.ok) return done(fail(409, 'blocked', { blockers: plan.blockers }))
     if (writeDryRun) return done({ status: 200, body: { ok: true, result: 'dry-run', message: 'תוכנית בלבד — לא נשלח דבר ל-GitHub.', plan, digest } }, { dryRun: true, planned: plan.steps.length })
+    if (typeof body.digest !== 'string') return done(fail(400, 'digest_required'))
     const scope = realWriteScope([v.repo, ...repos], env)
     if (!scope.allowed) return done(fail(403, 'write_scope', { message: scope.he }))
-    const r = await executeSplit({ plan, github: gh, store: deps.store, now, owner: `${identity.login}:${now()}` })
+    const r = await executeSplit({ plan, github: gh, store: deps.store, now, owner: `${identity.login}:${now()}`, shouldAbort: () => !realWriteScope([v.repo, ...repos], deps.env || process.env).allowed })
     return done(execResult(r, 'פיצול'), { dryRun: false, planned: plan.steps.length })
   } catch (error) {
     return done(githubFailure(error))
@@ -279,11 +288,12 @@ export async function handleTransferOperation({ request, body }, deps) {
 
 /** תוצאת ביצוע (journal) → תשובת API בעברית */
 function execResult(r, label) {
-  const base = { ok: true, state: r.state, children: r.children, clone: r.clone, needsManual: r.needsManual }
+  const base = { ok: true, state: r.state, children: r.children, clone: r.clone, needsManual: r.needsManual, aborted: r.aborted === true || undefined }
   switch (r.state) {
     case 'done': return { status: 200, body: { ...base, result: 'done', message: `${label}: בוצע.` } }
     case 'replayed': return { status: 200, body: { ...base, result: 'replayed', message: `${label}: הבקשה כבר בוצעה. לא נשלח דבר נוסף.` } }
-    case 'partial': return { status: 207, body: { ...base, result: 'partial', message: `${label}: בוצע בחלקו. המצב נשמר; אפשר להמשיך באותה בקשה והחסר יושלם בלי ליצור שוב מה שנוצר.`, resumable: true } }
+    case 'partial': if (r.aborted) return { status: 207, body: { ...base, result: 'partial', message: `${label}: הופסק באמצע (מתג חירום או שינוי בהיקף הכתיבה). מה שכבר נוצר נשאר; אפשר להמשיך באותה בקשה אחרי שהכתיבה מותרת שוב.`, resumable: true } }
+      return { status: 207, body: { ...base, result: 'partial', message: `${label}: בוצע בחלקו. המצב נשמר; אפשר להמשיך באותה בקשה והחסר יושלם בלי ליצור שוב מה שנוצר.`, resumable: true } }
     case 'in_progress': return { status: 409, body: { ok: false, error: 'action_in_progress', result: 'in_progress', message: `${label} כבר מתבצע. המתינו וראו את התוצאה.` } }
     case 'abandoned': return { status: 409, body: { ok: false, error: 'abandoned', result: 'abandoned', message: 'הבקשה הזו נזנחה. פותחים בקשה חדשה.' } }
     case 'blocked': return { status: 409, body: { ok: false, error: 'blocked', message: MESSAGES.blocked, blockers: r.blockers } }

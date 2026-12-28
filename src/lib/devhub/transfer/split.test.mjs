@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createMemoryStore } from '../automation/store.js'
 import { abandonRun } from './journal.js'
-import { buildSplitPlan, computeSplitProgress, evaluateParentClose, executeSplit, guardParentClose } from './split.js'
+import { buildSplitPlan, computeSplitProgress, evaluateParentClose, executeSplit, guardParentClose, noteBody } from './split.js'
 
 const parent = (o = {}) => ({ repo: 'otzaria', number: 100, nodeId: 'I_100', title: 'ספרייה חדשה: ייבוא וחיפוש', url: 'https://github.com/Otzaria/otzaria/issues/100', state: 'open', visibility: 'public', existingChildren: [], ...o })
 const tgt = (o = {}) => ({ found: true, archived: false, issuesEnabled: true, visibility: 'public', labels: ['bug', 'enhancement'], assignableLogins: ['dev-a', 'dev-b'], milestones: [{ title: 'v1.11', number: 5 }], ...o })
@@ -282,4 +282,24 @@ test('changed split payload under the same request key conflicts before any furt
   let writes = 0
   assert.equal((await executeSplit({ plan: plan({ children: changed }), store, github: { createIssue: async () => { writes++ } } })).state, 'conflict')
   assert.equal(writes, 0)
+})
+
+test('אב ציבורי עם משימת משנה במאגר פרטי/פנימי: הערת הסיכום לא חושפת שם מאגר, מספר או כותרת, ויש אזהרה', () => {
+  for (const visibility of ['private', 'internal']) {
+    const p = plan({ targets: targets({ otzariaLinker: undefined, OtzariaLinker: tgt({ assignableLogins: ['dev-b'], visibility }) }) })
+    assert.equal(p.ok, true)
+    assert.ok(codes(p.warnings).includes('note_redacted'))
+    const created = Object.fromEntries(p.order.map((k, i) => [k, { number: 200 + i, url: `https://github.com/Otzaria/x/issues/${200 + i}` }]))
+    const note = noteBody(p, created)
+    assert.doesNotMatch(note, /OtzariaLinker|ליצור קישורים לספרים החדשים/)
+    assert.doesNotMatch(note, new RegExp(`#${200 + p.order.indexOf('link')}\\b`))
+    assert.match(note, /להוסיף את הספרים לספרייה/, 'משימות במאגרים פתוחים כמו האב מופיעות כרגיל')
+  }
+})
+
+test('אב פרטי עם משימת משנה ציבורית: אזהרת visibility_mix; האב פרטי ומשימת המשנה פרטית — בלי הסתרה', () => {
+  assert.ok(codes(plan({ parent: parent({ visibility: 'internal' }) }).warnings).includes('visibility_mix'))
+  const allPrivate = plan({ parent: parent({ visibility: 'private' }), targets: targets({ otzaria: tgt({ visibility: 'private' }), 'otzaria-library': tgt({ visibility: 'private' }), OtzariaLinker: tgt({ visibility: 'private', assignableLogins: ['dev-b'] }) }) })
+  assert.ok(!codes(allPrivate.warnings).includes('note_redacted'))
+  assert.ok(!codes(allPrivate.warnings).includes('visibility_mix'))
 })

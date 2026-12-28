@@ -7,6 +7,9 @@ vi.mock('@/app/api/auth/[...nextauth]/route', () => ({ authOptions: {} }))
 vi.mock('@/lib/db', () => ({ default: async () => {} }))
 vi.mock('@/models/User', () => ({ default: { findById: () => ({ select: () => ({ lean: async () => ({ role: 'developer' }) }) }) } }))
 
+const { actionRateLimit } = vi.hoisted(() => ({ actionRateLimit: vi.fn(async () => ({ ok: true })) }))
+vi.mock('@/lib/devhubActions/serverDeps', () => ({ actionRateLimit, actionAudit: vi.fn(), actionTransferPilot: vi.fn() }))
+
 import { POST } from './route'
 
 const KEYS = ['DEVELOPER_HUB_ENABLED', 'DEVELOPER_HUB_TRANSFER_ENABLED']
@@ -53,6 +56,20 @@ describe('POST /api/developers/transfer', () => {
     const res = await post(JSON.stringify({ op: 'transfer-preview', repo: 'otzaria', number: 1, targetRepo: 'otzaria-library' }))
     expect(res.status).toBe(503)
     expect((await res.json()).error).toBe('not_configured')
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  test('הגבלת קצב: ה-route מעביר את actionRateLimit; חריגה — 429 עם retry-after ו-no-store, בלי רשת', async () => {
+    process.env.DEVELOPER_HUB_ENABLED = '1'
+    process.env.DEVELOPER_HUB_TRANSFER_ENABLED = '1'
+    actionRateLimit.mockResolvedValueOnce({ ok: false, retryAfter: 9 })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const res = await post(JSON.stringify({ op: 'transfer-preview', repo: 'otzaria', number: 1, targetRepo: 'otzaria-library' }))
+    expect(res.status).toBe(429)
+    expect(res.headers.get('retry-after')).toBe('9')
+    expect(res.headers.get('cache-control')).toBe('private, no-store')
+    expect((await res.json()).error).toBe('rate_limited')
+    expect(actionRateLimit).toHaveBeenCalledWith('u1')
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 })

@@ -7,7 +7,7 @@
  * הערת סיכום באב. כישלון בצעד אחד לא מבטל מה שכבר נוצר: המצב נשמר וההמשך משלים רק את החסר. אין מחיקה או סגירה אוטומטית.
  */
 import { createHash } from 'node:crypto'
-import { scrubCloneText } from './clone.js'
+import { scrubCloneText, visibilityRank } from './clone.js'
 import { runSteps } from './journal.js'
 
 const MIN_CHILDREN = 2
@@ -86,9 +86,14 @@ export function buildSplitPlan({ parent, children, targets, requestKey }) {
       if (m) milestone = { title: m.title, number: m.number }
       else block('milestone_missing', `גרסת היעד "${c.targetVersion}" לא קיימת ב-${c.repo}.`)
     }
-    if (parent.visibility === 'private' && t?.visibility === 'public') warn('visibility_mix', `האב במאגר פרטי ומשימת המשנה ב-${c.repo} ציבורי: הקישור לאב לא ייראה לציבור, אבל כדאי לוודא שהתכולה ניתנת לפרסום.`)
+    const parentRank = visibilityRank(parent.visibility)
+    const childRank = visibilityRank(t?.visibility)
+    if (parentRank < childRank) warn('visibility_mix', `האב במאגר מוגבל יותר מ-${c.repo} (נראות המאגר שם פתוחה יותר): הקישור לאב לא ייראה למי שאין לו גישה, אבל כדאי לוודא שהתכולה ניתנת לפרסום.`)
+    // האב פתוח יותר ממאגר המשנה: הערת הסיכום בגוף האב לא תכלול את שם המאגר, המספר והכותרת
+    const redactInNote = t?.found !== false && childRank < parentRank
+    if (redactInNote) warn('note_redacted', `משימת המשנה ב-${c.repo} במאגר מוגבל יותר מהאב: הערת הסיכום באב לא תכלול את שם המאגר, המספר או הכותרת שלה.`)
     const labels = (c.labels || []).filter((l) => has(t?.labels, l))
-    planned.push({ key: c.key, repo: c.repo, title, assignees, labels, milestone, dependsOn: [...new Set(c.dependsOn || [])], scope: scope.text })
+    planned.push({ key: c.key, repo: c.repo, title, assignees, labels, milestone, dependsOn: [...new Set(c.dependsOn || [])], scope: scope.text, redactInNote })
   }
 
   // תלויות
@@ -127,12 +132,12 @@ export function buildSplitPlan({ parent, children, targets, requestKey }) {
   }
 }
 
-const noteBody = (plan, created) => `פוצל ל-${plan.children.length} משימות משנה:\n${plan.order.map((k) => { const c = plan.children.find((x) => x.key === k); const r = created[k]; return `- [Otzaria/${c.repo}#${r.number}](${r.url}): ${c.title}` }).join('\n')}\n\nהאב נשאר פתוח עד שכל משימות המשנה נסגרות.\n\n${splitNoteMarker(plan.runId)}`
+export const noteBody = (plan, created) => `פוצל ל-${plan.children.length} משימות משנה:\n${plan.order.map((k) => { const c = plan.children.find((x) => x.key === k); const r = created[k]; return c.redactInNote ? '- משימת משנה במאגר מוגבל (הפרטים אינם מוצגים כאן)' : `- [Otzaria/${c.repo}#${r.number}](${r.url}): ${c.title}` }).join('\n')}\n\nהאב נשאר פתוח עד שכל משימות המשנה נסגרות.\n\n${splitNoteMarker(plan.runId)}`
 
 /**
  * @param {{ plan: ReturnType<typeof buildSplitPlan>, github: { createIssue: Function, addSubIssue: Function, addBlockedBy: Function, commentOnIssue: Function, findIssueByMarker: Function, findCommentByMarker: Function }, store: any, now?: () => number, owner?: string }} deps
  */
-export async function executeSplit({ plan, github, store, now = Date.now, owner = 'proc' }) {
+export async function executeSplit({ plan, github, store, now = Date.now, owner = 'proc', shouldAbort }) {
   if (!plan.ok) return { state: 'blocked', blockers: plan.blockers }
   const byKey = Object.fromEntries(plan.children.map((c) => [c.key, c]))
   const steps = []
@@ -165,7 +170,7 @@ export async function executeSplit({ plan, github, store, now = Date.now, owner 
     recover: async () => { const f = await github.findCommentByMarker(plan.parent.repo, plan.parent.number, splitNoteMarker(plan.runId)); return f ? { found: true, result: f } : { found: false } },
   })
 
-  const r = await runSteps({ store, now, owner, runKey: `split:${plan.runId}`, kind: 'split', planHash: plan.planHash, steps })
+  const r = await runSteps({ store, now, owner, runKey: `split:${plan.runId}`, kind: 'split', planHash: plan.planHash, steps, shouldAbort })
   const st = r.run?.steps || {}
   const childStatus = (k) => {
     const create = st[`create:${k}`]?.status

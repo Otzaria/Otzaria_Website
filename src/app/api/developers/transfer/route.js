@@ -15,6 +15,7 @@ import { isTransferEnabled } from '@/lib/devhub/transfer/flags'
 import { createTransferGithub } from '@/lib/devhub/transfer/github'
 import { handleTransferOperation } from '@/lib/devhub/transfer/handler'
 import { actionsWriteToken } from '@/lib/devhubActions/flags'
+import { actionRateLimit } from '@/lib/devhubActions/serverDeps'
 import { createReportStore } from '@/lib/devhubActions/reportStore'
 
 export const dynamic = 'force-dynamic'
@@ -45,8 +46,9 @@ export async function POST(request) {
       github: config.token ? createTransferGithub({ readToken: config.token, writeToken: actionsWriteToken() }) : null,
       store: getAutomationStore(),
       reports,
+      rateLimit: actionRateLimit,
     })
-    return json(result.body, result.status)
+    return Response.json(result.body, { status: result.status, headers: { ...NO_STORE, ...result.headers } })
   } catch {
     console.error('[devhub-transfer] request failed before completion')
     return json({ ok: false, error: 'server_error', message: 'הפעולה נכשלה. בדקו את המצב לפני ניסיון חדש.' }, 500)

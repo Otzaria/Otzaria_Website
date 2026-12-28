@@ -224,3 +224,32 @@ test('refreshing the editable clone body keeps exactly one provenance banner and
   assert.equal(repeated.draft.body, first.draft.body)
   assert.equal(repeated.planHash, first.planHash)
 })
+
+test('נראות: מקור פחות מגביל מהיעד חוסם (פרטי←פנימי/ציבורי, פנימי←ציבורי); ערך לא ידוע נחשב פרטי', () => {
+  assert.ok(codes(plan({ source: source({ visibility: 'internal' }) }).blockers).includes('visibility_leak'))
+  assert.ok(codes(plan({ source: source({ visibility: 'private' }), target: target({ visibility: 'internal' }) }).blockers).includes('visibility_leak'))
+  assert.ok(codes(plan({ source: source({ visibility: undefined }) }).blockers).includes('visibility_leak'))
+  assert.equal(plan({ source: source({ visibility: 'internal' }), target: target({ visibility: 'internal' }) }).ok, true)
+  assert.equal(plan({ source: source({ visibility: 'internal' }), target: target({ visibility: 'private' }) }).ok, true)
+})
+
+test('ציבורי←פרטי / פנימי: ההערה במקור לא כוללת את שם המאגר, המספר או הקישור, ויש אזהרה', async () => {
+  for (const visibility of ['private', 'internal']) {
+    const p = plan({ target: target({ visibility }) })
+    assert.equal(p.ok, true)
+    assert.equal(p.linkBackRedacted, true)
+    assert.ok(codes(p.warnings).includes('link_back_redacted'))
+    const comments = []
+    const gh = {
+      createIssue: async () => ({ id: 1, number: 77, url: 'https://github.com/Otzaria/otzaria-library/issues/77', body: p.draft.body }),
+      commentOnIssue: async (repo, n, text) => { comments.push(text); return { id: 9 } },
+      findIssueByMarker: async () => null, findCommentByMarker: async () => null,
+    }
+    await executeClone({ plan: p, github: gh, store: createMemoryStore() })
+    assert.equal(comments.length, 1)
+    assert.doesNotMatch(comments[0], /otzaria-library|#77|issues\/77/)
+    assert.match(comments[0], /<!-- otzaria-clone-link:/)
+  }
+  const same = plan()
+  assert.equal(same.linkBackRedacted, false)
+})
