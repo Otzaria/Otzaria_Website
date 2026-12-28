@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { normalizeRepoName, isRepoAllowed, isSafeRepoPath, isSafeBranchName, validateChanges, applyEdits, unifiedDiff } from './githubEdits.js'
+import { normalizeRepoName, isRepoAllowed, isSafeRepoPath, isProtectedWritePath, isSafeBranchName, validateChanges, applyEdits, unifiedDiff } from './githubEdits.js'
 
 test('normalizeRepoName: שם, org/שם, כתובת; ארגון אחר או תווים לא חוקיים → null', () => {
   assert.equal(normalizeRepoName('otzaria'), 'otzaria')
@@ -79,4 +79,17 @@ test('unifiedDiff: קובץ חדש, קובץ שנמחק, וחיתוך', () => {
   const big = unifiedDiff('', Array.from({ length: 50 }, (_, i) => String(i)).join('\n') + '\n', { maxLines: 10 })
   assert.equal(big.truncated, true)
   assert.equal(big.diff.split('\n').length, 10)
+})
+
+test('isProtectedWritePath + validateChanges: חסימת .github ו-CODEOWNERS (בלי תלות באותיות, אחרי נרמול)', () => {
+  for (const bad of ['.github/workflows/ci.yml', '.GitHub/Workflows/x.yml', '.github/dependabot.yml', '.github/CODEOWNERS', 'CODEOWNERS', 'codeowners', 'docs/CodeOwners', './CODEOWNERS', '.github', 'a/./b/CODEOWNERS']) {
+    assert.equal(isProtectedWritePath(bad), true, bad)
+  }
+  for (const ok of ['src/lib/a.js', 'docs/github/ci.yml', 'CODEOWNERS.md', 'src/.githubx/a']) assert.equal(isProtectedWritePath(ok), false, ok)
+  const err = validateChanges([{ path: '.github/workflows/ci.yml', action: 'create', content: 'x' }])
+  assert.match(err, /מוגן מפני כתיבה/)
+  assert.match(validateChanges([{ path: 'docs/CODEOWNERS', action: 'update', content: 'x' }]), /מוגן מפני כתיבה/)
+  assert.equal(validateChanges([{ path: 'src/a.js', action: 'create', content: 'x' }]), null)
+  // קריאה לא נחסמת
+  assert.equal(isSafeRepoPath('.github/workflows/ci.yml'), true)
 })

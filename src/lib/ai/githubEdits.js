@@ -41,6 +41,18 @@ export function isSafeRepoPath(p) {
   return s.split('/').every((seg) => seg && seg !== '.' && seg !== '..' && seg.toLowerCase() !== '.git')
 }
 
+/**
+ * נתיב מוגן מכתיבה (רשימת חסימה): הגדרות CI/אוטומציה והרשאות סקירה — כל מה שתחת `.github/` (workflows, dependabot וכו')
+ * וקובץ CODEOWNERS בכל מקום (שורש, docs, .github). השוואה בלי תלות באותיות, אחרי נרמול הנתיב (קו נטוי כפול / "." / סיומת "/").
+ * מיועד לכתיבה בלבד (validateChanges); קריאה נשארת מותרת.
+ * @returns {boolean}
+ */
+export function isProtectedWritePath(p) {
+  const segs = String(p || '').normalize('NFKC').toLowerCase().split('/').filter((seg) => seg && seg !== '.')
+  if (segs.length === 0) return false
+  return segs[0] === '.github' || segs[segs.length - 1] === 'codeowners'
+}
+
 /** שם ענף תקין (כללי git check-ref-format, בקירוב שמרני) */
 export function isSafeBranchName(b) {
   const s = String(b || '')
@@ -61,6 +73,7 @@ export function validateChanges(changes) {
   for (const c of changes) {
     if (!c || typeof c !== 'object') return 'each change must be an object'
     if (!isSafeRepoPath(c.path)) return `invalid path: ${c.path}`
+    if (isProtectedWritePath(c.path)) return `הנתיב ${c.path} מוגן מפני כתיבה (תיקיית .github וקובצי CODEOWNERS) — יש לערוך אותו ידנית`
     if (seen.has(c.path)) return `duplicate path: ${c.path}`
     seen.add(c.path)
     if (!['create', 'update', 'delete'].includes(c.action)) return `invalid action for ${c.path}: ${c.action}`
