@@ -41,7 +41,7 @@ const COMMENTS = 'comments(first:30){totalCount nodes{id createdAt author{login}
 const ISSUE_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){issue(number:$number){
  id number title url state stateReason body createdAt updatedAt closedAt author{login}
  ${COMMENTS}
- subIssues(first:30){totalCount nodes{number title state repository{name owner{login}}}}
+ subIssues(first:30){totalCount pageInfo{hasNextPage} nodes{number title state repository{name owner{login}}}}
  blockedBy(first:20){nodes{number title state repository{name owner{login}}}}
  closedByPullRequestsReferences(first:10,includeClosedPrs:true){nodes{number title state merged isDraft repository{name owner{login}}}}
  ${TIMELINE}}}}`
@@ -151,7 +151,10 @@ export async function fetchItemDetails({ github, access, org, kind, repo, number
     ...details,
     subIssues: refs(node.subIssues, (n) => ({ key: keyOf(n), title: n.title, state: stateOf(n.state) })),
     // פריט במאגר שהצופה לא רואה אינו נספר (כמו שאינו מוצג)
-    subIssuesTotal: Math.max(0, (node.subIssues?.totalCount ?? 0) - (node.subIssues?.nodes || []).filter((n) => n && !seesRepo(n.repository)).length),
+    // רק 30 הצמתים הראשונים נקראים: כשיש עוד עמוד אי אפשר לדעת כמה מהשאר נסתרים מהצופה, ולכן מוצג "N+" ולא סכום מנופח
+    subIssuesTotal: node.subIssues?.pageInfo?.hasNextPage
+      ? `${(node.subIssues?.nodes || []).filter((n) => n && seesRepo(n.repository)).length}+`
+      : Math.max(0, (node.subIssues?.totalCount ?? 0) - (node.subIssues?.nodes || []).filter((n) => n && !seesRepo(n.repository)).length),
     blockedBy: refs(node.blockedBy, (n) => ({ key: keyOf(n), title: n.title, state: stateOf(n.state) })),
     linkedPrs: refs(node.closedByPullRequestsReferences, (n) => ({ key: keyOf(n), title: n.title, state: stateOf(n.state), merged: Boolean(n.merged), draft: Boolean(n.isDraft) })),
   }

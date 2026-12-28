@@ -140,3 +140,11 @@ test('references in another organization cannot inherit access from a same-named
   const p = await get(setup({ field: 'pullRequest', node: pr({ closingIssuesReferences: { nodes: [foreign] } }) }), { kind: 'pr' })
   assert.deepEqual(p.closingIssues, [])
 })
+
+test('subIssuesTotal: כשיש עמוד נוסף מוצג "N+" (לא סכום מנופח); בלעדיו — הסכום המדויק בניכוי נסתרים', async () => {
+  const sub = (n, repo = 'otzaria') => ({ number: n, title: `m${n}`, state: 'OPEN', repository: { name: repo } })
+  const paged = setup({ node: issue({ subIssues: { totalCount: 45, pageInfo: { hasNextPage: true }, nodes: [sub(1), sub(2), sub(3, 'secret-plan')] } }) })
+  assert.equal((await get(paged)).subIssuesTotal, '2+')
+  const whole = setup({ node: issue({ subIssues: { totalCount: 3, pageInfo: { hasNextPage: false }, nodes: [sub(1), sub(2), sub(3, 'secret-plan')] } }) })
+  assert.equal((await get(whole)).subIssuesTotal, 2)
+})
