@@ -118,6 +118,7 @@ export function validateIntakePayload(raw) {
   let client = null;
   let linkContext = null;
   let proposedTarget = null;
+  let linkProblem = null;
 
   if (schemaVersion === 2) {
     if (typeof raw.report_id !== 'string' || !raw.report_id.trim()) return fail('report_id_required');
@@ -170,9 +171,10 @@ export function validateIntakePayload(raw) {
       if (!r.ok) return r;
       linkContext = r.linkContext;
       proposedTarget = r.proposedTarget;
+      linkProblem = r.linkProblem;
     }
   }
-  if (kind !== LINK_TARGET_KIND && (raw.link_context != null || raw.proposed_target != null)) {
+  if (kind !== LINK_TARGET_KIND && (raw.link_context != null || raw.proposed_target != null || raw.link_problem != null)) {
     return fail('link_target_fields_not_allowed');
   }
 
@@ -187,5 +189,5 @@ export function validateIntakePayload(raw) {
     if (typeof raw.content_digest !== 'string' || raw.content_digest.toLowerCase() !== contentDigest) return fail('digest_mismatch');
   }
 
-  return { ok: true, schemaVersion, kind, correction, location, sourceHint, client, contentDigest, linkContext, proposedTarget };
+  return { ok: true, schemaVersion, kind, correction, location, sourceHint, client, contentDigest, linkContext, proposedTarget, linkProblem };
 }

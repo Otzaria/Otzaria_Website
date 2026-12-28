@@ -57,6 +57,7 @@ function buildDoc({ legacy, validated, config, now }) {
   if (validated.kind === 'link_target') {
     doc.linkContext = validated.linkContext;
     doc.proposedTarget = validated.proposedTarget;
+    if (validated.linkProblem !== 'target') doc.linkProblem = validated.linkProblem;
   }
 
   const plan = planIntakeRouting({
@@ -111,7 +112,8 @@ function matchesLinkReport(existing, validated) {
   if (validated.kind !== 'link_target' || existing.reportKind !== 'link_target'
     || validated.schemaVersion !== 2 || existing.schemaVersion !== 2
     || existing.contentDigest !== validated.contentDigest || !existing.linkContext
-    || existing.proposedTarget !== validated.proposedTarget) return false;
+    || existing.proposedTarget !== validated.proposedTarget
+    || (existing.linkProblem ?? 'target') !== validated.linkProblem) return false;
 
   try {
     return canonicalJson(existing.linkContext) === canonicalJson(validated.linkContext);
