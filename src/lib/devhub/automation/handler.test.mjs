@@ -142,3 +142,32 @@ test('public task remains available to a volunteer without direct assignment per
   assert.equal(r.body.outcome, 'requested')
   assert.equal(d.actions.length, 0)
 })
+
+test('הגבלת קצב: take / release / cancel-claim עוברים דרך המונה המשותף — 429 + retry-after, בלי לגעת ב-GitHub; pending-claims לא נספר', async () => {
+  for (const op of ['take', 'release', 'cancel-claim']) {
+    const d = deps()
+    const seen = []
+    d.rateLimit = async (userId) => { seen.push(userId); return { ok: false, retryAfter: 7 } }
+    d.github.loadIssueState = async () => assert.fail('מעבר לתקרה אסור לקרוא מ-GitHub')
+    const r = await call(d, { ...TAKE, op })
+    assert.deepEqual([r.status, r.body.error, r.headers['retry-after']], [429, 'rate_limited', '7'], op)
+    assert.deepEqual(seen, ['u1'])
+    assert.equal(d.actions.length, 0)
+  }
+  const d = deps()
+  let calls = 0
+  d.rateLimit = async () => { calls++; return { ok: false, retryAfter: 1 } }
+  assert.equal((await call(d, { ...TAKE, op: 'pending-claims' })).status, 200)
+  assert.equal(calls, 0)
+  const ok = deps()
+  ok.rateLimit = async () => ({ ok: true })
+  assert.equal((await call(ok)).status, 200)
+})
+
+test('תקרת בקשות claim ממתינות — 429 too_many_claims', async () => {
+  const store = createMemoryStore()
+  for (let i = 0; i < 20; i++) await store.insertIfAbsent('claims', `N${i}:dev-a:take`, { nodeId: `N${i}`, claimant: 'dev-a', kind: 'take', status: 'pending' })
+  const d = deps({ user: { role: 'user' }, permission: 'read', store })
+  const r = await call(d)
+  assert.deepEqual([r.status, r.body.error ?? r.body.outcome], [429, 'too_many_claims'])
+})

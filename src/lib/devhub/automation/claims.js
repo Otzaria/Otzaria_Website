@@ -21,6 +21,8 @@ import { developersOf } from './freeTasks.js'
 
 export const CLAIM_REJECT_COOLDOWN_MS = 24 * 60 * 60_000
 export const INTENT_WINDOW_MS = 2 * 60_000
+/** תקרת בקשות claim ממתינות למשתמש (take + release יחד): מונעת הצפה שמסתירה בקשות אחרות ברשימות מוגבלות-אורך */
+export const MAX_PENDING_CLAIMS_PER_USER = 20
 const lower = (s) => String(s || '').toLowerCase()
 
 export const CLAIM_MESSAGES = Object.freeze({
@@ -39,6 +41,7 @@ export const CLAIM_MESSAGES = Object.freeze({
   requested: 'אין לכם הרשאת שיוך ישיר, ולכן נשמרה בקשה לאישור מתחזק.',
   already_requested: 'הבקשה שלכם כבר ממתינה לאישור מתחזק.',
   claim_rejected: 'הבקשה הקודמת נדחתה. אפשר לנסות שוב מאוחר יותר.',
+  too_many_claims: 'יש לכם יותר מדי בקשות ממתינות. בטלו בקשות קיימות או המתינו להכרעה לפני בקשה חדשה.',
   cancelled: 'הבקשה בוטלה.',
   would_cancel: 'תוכנית בלבד: הבקשה הייתה מבוטלת.',
   not_pending: 'הבקשה כבר אינה ממתינה (אושרה, נדחתה או בוטלה).',
@@ -56,7 +59,8 @@ export const CLAIM_MESSAGES = Object.freeze({
 })
 
 const out = (ok, outcome, extra = {}) => ({ ok, outcome, message: CLAIM_MESSAGES[outcome] || outcome, ...extra })
-const requestKey = (userId, clientKey, tag) => `${tag}_${createHash('sha256').update(`${userId}:${clientKey || 'auto'}:${tag}`).digest('hex').slice(0, 40)}`
+// בלי clientKey המפתח נגזר גם מהפריט (repo#number): אחרת אותה פעולה על שני issues שונים הייתה חולקת מפתח idempotency
+const requestKey = (userId, clientKey, tag, itemKey = '') => `${tag}_${createHash('sha256').update(`${userId}:${clientKey || `auto:${lower(itemKey)}`}:${tag}`).digest('hex').slice(0, 40)}`
 const claimKey = (nodeId, login, kind) => `${nodeId}:${lower(login)}:${kind}`
 
 async function load(deps, repo, number) {
@@ -112,7 +116,7 @@ export async function takeTask(deps, { actor, repo, number, dryRun = false, clie
   if (!direct) return requestClaim(deps, { actor, state, repo, number, dryRun, kind: 'take' })
 
   if (!dryRun) await recordIntent(deps, actor, state)
-  const res = await deps.runAction({ action: 'assign', repo, number, assignee: actor.login, expected: [...state.assignees], dryRun, idempotencyKey: requestKey(actor.userId, clientKey, 'take') })
+  const res = await deps.runAction({ action: 'assign', repo, number, assignee: actor.login, expected: [...state.assignees], dryRun, idempotencyKey: requestKey(actor.userId, clientKey, 'take', `${repo}#${number}`) })
   const b = res.body || {}
   if (res.status === 200 && b.result === 'dry-run') return out(true, 'would_take', { plan: b.plan })
   if (res.status === 403 && b.error === 'action_disabled') return out(false, 'action_disabled')
@@ -164,16 +168,23 @@ async function requestClaim(deps, { actor, state, repo, number, dryRun, kind }) 
   const value = (status = 'pending') => ({ nodeId, repo, number, key: `${repo}#${number}`, claimant: actor.login, kind, status, createdAt: new Date(now).toISOString(), decidedAt: null, decidedBy: null, reason: null })
   const existing = await deps.store.get('claims', key)
   if (dryRun) return out(true, wouldOutcome, { claim: existing?.value ?? null })
+  const pendingCap = async () => {
+    const rows = await deps.store.list('claims', { keySuffix: `:${lower(actor.login)}:${kind}`, limit: 1000 })
+    const other = await deps.store.list('claims', { keySuffix: `:${lower(actor.login)}:${kind === 'take' ? 'release' : 'take'}`, limit: 1000 })
+    return [...rows, ...other].filter((r) => r.value?.status === 'pending').length >= MAX_PENDING_CLAIMS_PER_USER
+  }
   const others = async () => (await deps.store.list('claims', { keyPrefix: `${nodeId}:`, limit: 50 })).map((r) => r.value).filter((v) => v.status === 'pending' && v.kind === kind && lower(v.claimant) !== lower(actor.login)).map((v) => v.claimant)
   if (existing) {
     const v = existing.value
     if (v.status === 'pending') return out(true, 'already_requested', { claim: v, otherPending: await others() })
     if (v.status === 'rejected' && now - Date.parse(v.decidedAt) < CLAIM_REJECT_COOLDOWN_MS) return out(false, 'claim_rejected', { claim: v })
+    if (await pendingCap()) return out(false, 'too_many_claims')
     const rep = await deps.store.replaceIfVersion('claims', key, existing.version, value())
     if (!rep.ok) return out(true, 'already_requested', { claim: rep.record?.value ?? null })
     await audit(deps, actor, { itemKey: `${repo}#${number}`, nodeId, claimId: key, outcome: 'claim-reopened' })
     return out(true, outcome, { claim: rep.record.value, otherPending: await others() })
   }
+  if (await pendingCap()) return out(false, 'too_many_claims')
   const ins = await deps.store.insertIfAbsent('claims', key, value())
   if (!ins.inserted) return out(true, 'already_requested', { claim: ins.record?.value ?? null })
   await audit(deps, actor, { itemKey: `${repo}#${number}`, nodeId, claimId: key, outcome: 'claim-created' })
@@ -246,7 +257,7 @@ export async function decideClaim(deps, { actor, repo, number, claimant, decisio
     if (!dryRun) await settle(deps, rec, 'expired', actor.login, 'already-released')
     return out(true, 'already_released')
   }
-  const res = await deps.runAction({ action: kind === 'take' ? 'assign' : 'unassign', repo, number, assignee: claimant, expected: [...state.assignees], dryRun, idempotencyKey: requestKey(actor.userId, clientKey, `${kind}-${lower(claimant)}`) })
+  const res = await deps.runAction({ action: kind === 'take' ? 'assign' : 'unassign', repo, number, assignee: claimant, expected: [...state.assignees], dryRun, idempotencyKey: requestKey(actor.userId, clientKey, `${kind}-${lower(claimant)}`, `${repo}#${number}`) })
   const b = res.body || {}
   if (res.status === 200 && b.result === 'dry-run') return out(true, kind === 'take' ? 'would_take' : 'would_release', { plan: b.plan })
   if (res.status === 403 && b.error === 'action_disabled') return out(false, 'action_disabled')
@@ -274,7 +285,7 @@ export async function releaseTask(deps, { actor, repo, number, assignee = null, 
     if (!self) return out(false, 'forbidden')
     return requestClaim(deps, { actor, state, repo, number, dryRun, kind: 'release' })
   }
-  const res = await deps.runAction({ action: 'unassign', repo, number, assignee: target, expected: [...state.assignees], dryRun, idempotencyKey: requestKey(actor.userId, clientKey, `release-${lower(target)}`) })
+  const res = await deps.runAction({ action: 'unassign', repo, number, assignee: target, expected: [...state.assignees], dryRun, idempotencyKey: requestKey(actor.userId, clientKey, `release-${lower(target)}`, `${repo}#${number}`) })
   const b = res.body || {}
   if (res.status === 200 && b.result === 'dry-run') return out(true, 'would_release', { plan: b.plan })
   if (res.status === 403 && b.error === 'action_disabled') return out(false, 'action_disabled')

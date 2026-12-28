@@ -57,13 +57,14 @@ export async function POST(request) {
       github,
       canSeeRepo: (repo, identity) => createRepoAccess({ github: getDevhubGithub(config), org: config.org, login: identity.login }).canSee(repo),
       store,
+      rateLimit: actionRateLimit,
       runAction: async (actionBody) => {
         const actionResult = await handleDevhubAction({ request, body: actionBody }, { ...sessionDeps, github, reports, idempotency, rateLimit: actionRateLimit, audit: actionAudit })
         if (shouldInvalidateAfterAction(actionResult)) invalidateDevhubCache()
         return actionResult
       },
     })
-    return json(result.body, result.status)
+    return Response.json(result.body, { status: result.status, headers: { ...NO_STORE, ...result.headers } })
   } catch {
     console.error('[devhub-automation] request failed before completion')
     return json({ ok: false, error: 'server_error', message: 'הפעולה נכשלה. בדקו את המצב לפני ניסיון חדש.' }, 500)

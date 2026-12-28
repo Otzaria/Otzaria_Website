@@ -18,8 +18,9 @@ const LOGIN_RE = GITHUB_LOGIN_RE
 const KEY_RE = /^[A-Za-z0-9_-]{8,100}$/
 export const AUTOMATION_OPS = Object.freeze(['take', 'release', 'cancel-claim', 'decide-claim', 'pending-claims'])
 
+const RATE_LIMITED_OPS = Object.freeze(['take', 'release', 'cancel-claim'])
 const STATUS = {
-  not_found: 404, moved: 409, closed: 409, closed_during: 409, not_free: 409, conflict: 409, not_pending: 409, claim_rejected: 409,
+  too_many_claims: 429, not_found: 404, moved: 409, closed: 409, closed_during: 409, not_free: 409, conflict: 409, not_pending: 409, claim_rejected: 409,
   forbidden: 403, permission_changed: 403, action_disabled: 403, verify_failed: 502, error: 502,
 }
 const fail = (status, error, message) => ({ status, body: { ok: false, error, message } })
@@ -34,7 +35,7 @@ const MESSAGES = {
 /**
  * @param {{ request: Request, body: any }} req
  * @param {{ env?: object, getSession: Function, loadUser: Function, getIdentity: Function, github: any, store: any,
- *   runAction: (body: object) => Promise<{status:number, body:object}>, logger?: any, now?: () => number }} deps
+ *   runAction: (body: object) => Promise<{status:number, body:object}>, rateLimit?: (userId: string) => Promise<{ok:boolean, retryAfter?:number}>, logger?: any, now?: () => number }} deps
  */
 export async function handleAutomationRequest({ request, body }, deps) {
   const env = deps.env || process.env
@@ -58,6 +59,11 @@ export async function handleAutomationRequest({ request, body }, deps) {
     if (body.reason != null && (typeof body.reason !== 'string' || body.reason.length > 300)) return invalid('הסיבה ארוכה מדי.')
   }
   if (!deps.github) return fail(503, 'not_configured', MESSAGES.not_configured)
+  // אותו מונה משותף של פעולות האתר: take / release / cancel-claim כותבים ל-store ול-GitHub ולכן מוגבלים בקצב למשתמש
+  if (deps.rateLimit && RATE_LIMITED_OPS.includes(op)) {
+    const rl = await deps.rateLimit(session.user.id)
+    if (!rl.ok) return { status: 429, headers: { 'retry-after': String(rl.retryAfter) }, body: { ok: false, error: 'rate_limited', message: 'יותר מדי פעולות בזמן קצר. נסו שוב בעוד רגע.', retryAfter: rl.retryAfter } }
+  }
   const identity = await deps.getIdentity(session.user)
   if (!identity?.login) return fail(403, 'github_not_linked', MESSAGES.github_not_linked)
   // The service token can read private repositories. Check visibility before claims expose their state.

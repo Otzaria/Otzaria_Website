@@ -6,7 +6,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createMemoryStore } from './store.js'
-import { cancelClaim, decideClaim, listPendingClaims, releaseTask, takeTask, CLAIM_REJECT_COOLDOWN_MS } from './claims.js'
+import { cancelClaim, decideClaim, listPendingClaims, releaseTask, takeTask, CLAIM_REJECT_COOLDOWN_MS, MAX_PENDING_CLAIMS_PER_USER } from './claims.js'
 
 const silent = { info() {}, warn() {} }
 
@@ -252,4 +252,36 @@ test('מתג פעולת unassign כבוי: שחרור ישיר מחזיר action
   w.hooks.actionDisabled = true
   const r = await releaseTask(deps, { actor: dev('alice'), repo: 'otzaria', number: 5 })
   assert.deepEqual([r.ok, r.outcome], [false, 'action_disabled'])
+})
+
+test('מפתח idempotency בלי clientKey כולל את הפריט (repo#number); עם clientKey — לא תלוי בפריט', async () => {
+  const keyOf = async (repo, clientKey) => {
+    const { w, deps } = world({ perms: { maint: 'write' }, repo })
+    await takeTask(deps, { actor: dev('maint'), repo, number: 5, clientKey })
+    return w.actions[0].idempotencyKey
+  }
+  assert.notEqual(await keyOf('otzaria', undefined), await keyOf('otzaria-library', undefined))
+  assert.equal(await keyOf('otzaria', undefined), await keyOf('otzaria', undefined), 'אותו פריט — אותו מפתח (ניסיון חוזר)')
+  assert.equal(await keyOf('otzaria', 'client-key-1'), await keyOf('otzaria-library', 'client-key-1'))
+})
+
+test('תקרת בקשות claim ממתינות למשתמש: מעליה — too_many_claims; בקשה קיימת, בקשות של אחר ובקשות שהוכרעו אינן נספרות; ביטול מפנה מקום', async () => {
+  const { deps, store } = world({ perms: {} })
+  const seed = async (i, login, status, kind = 'take') => store.insertIfAbsent('claims', `N${i}:${login}:${kind}`, { nodeId: `N${i}`, claimant: login, kind, status })
+  for (let i = 0; i < MAX_PENDING_CLAIMS_PER_USER - 2; i++) await seed(i, 'vol', 'pending')
+  await seed(100, 'vol', 'rejected')
+  await seed(101, 'vol', 'cancelled')
+  for (let i = 200; i < 230; i++) await seed(i, 'other', 'pending')
+  await seed(300, 'vol', 'pending', 'release') // release נספר יחד עם take
+  assert.equal((await take(deps, volunteer('vol'))).outcome, 'requested', 'עדיין מתחת לתקרה (19 ממתינות)')
+  const over = await take(deps, volunteer('vol'), { number: 5 })
+  assert.equal(over.outcome, 'already_requested', 'בקשה קיימת אינה נחסמת')
+  const { deps: d2 } = world({ perms: {} })
+  d2.store = deps.store
+  d2.github.loadIssueState = async () => ({ issueId: 'I_6', number: 6, repo: 'otzaria', repoOwner: 'Otzaria', state: 'OPEN', labels: [], assignees: [] })
+  const blocked = await takeTask(d2, { actor: volunteer('vol'), repo: 'otzaria', number: 6 })
+  assert.deepEqual([blocked.ok, blocked.outcome], [false, 'too_many_claims'])
+  assert.equal(await store.get('claims', 'I_6:vol:take'), null, 'לא נשמרה רשומה')
+  await cancelClaim(deps, { actor: volunteer('vol'), repo: 'otzaria', number: 5 })
+  assert.equal((await takeTask(d2, { actor: volunteer('vol'), repo: 'otzaria', number: 6 })).outcome, 'requested')
 })

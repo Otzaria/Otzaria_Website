@@ -8,7 +8,7 @@
  *   replaceIfVersion(ns, key, version, value, {ttlMs}) → { ok, record } (רק אם הגרסה עדיין זו שנקראה)
  *   remove(ns, key)                           → boolean
  *   append(ns, value)                         → record                  (יומן: הוספה בלבד)
- *   list(ns, {keyPrefix, limit})              → record[]                (החדשות ראשונות)
+ *   list(ns, {keyPrefix, keySuffix, limit})            → record[]                (החדשות ראשונות)
  *
  * record = { ns, key, value, version, createdAt, updatedAt, expiresAt|null }. ערכים הם JSON טהור.
  *
@@ -70,9 +70,9 @@ export function createMemoryStore({ backing = new Map(), now = Date.now } = {}) 
       backing.set(id(ns, key), rec)
       return out(rec)
     },
-    async list(ns, { keyPrefix = '', limit = 100 } = {}) {
+    async list(ns, { keyPrefix = '', keySuffix = '', limit = 100 } = {}) {
       assertNs(ns)
-      const rows = [...backing.values()].filter((r) => r.ns === ns && r.key.startsWith(keyPrefix) && live(r))
+      const rows = [...backing.values()].filter((r) => r.ns === ns && r.key.startsWith(keyPrefix) && r.key.endsWith(keySuffix) && live(r))
       rows.sort((a, b) => (a.createdAt === b.createdAt ? (a.key < b.key ? 1 : -1) : a.createdAt < b.createdAt ? 1 : -1))
       return rows.slice(0, Math.max(1, Math.min(limit, 1000))).map(out)
     },
@@ -146,10 +146,11 @@ export function createMongoStore({ getCollection, now = Date.now }) {
       await (await collection()).insertOne(doc)
       return toRecord(doc)
     },
-    async list(ns, { keyPrefix = '', limit = 100 } = {}) {
+    async list(ns, { keyPrefix = '', keySuffix = '', limit = 100 } = {}) {
       assertNs(ns)
-      const esc = keyPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      const filter = { ns, ...(keyPrefix ? { key: { $regex: `^${esc}` } } : {}), $or: [{ expiresAt: { $exists: false } }, { expiresAt: { $gt: new Date(now()) } }] }
+      const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const pattern = `${keyPrefix ? `^${esc(keyPrefix)}` : ''}${keySuffix ? `${esc(keySuffix)}$` : ''}`
+      const filter = { ns, ...(pattern ? { key: { $regex: pattern } } : {}), $or: [{ expiresAt: { $exists: false } }, { expiresAt: { $gt: new Date(now()) } }] }
       const rows = await (await collection()).find(filter).sort({ createdAt: -1, key: -1 }).limit(Math.max(1, Math.min(limit, 1000))).toArray()
       return rows.map(toRecord)
     },
