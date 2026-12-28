@@ -2,10 +2,10 @@
  * מנוע הסינון של כל ה-issues וכל ה-PR (§25 במפרט). טהור, רץ בצד הלקוח על שורות WorkItem שכבר סוננו להרשאה בשרת.
  *
  * סמנטיקה: בין סוגי מסננים — וגם (AND); בתוך סוג עם כמה ערכים — או (OR). "none" הוא "בלי ערך" (עדיפות, סטטוס,
- * Effort, גרסה, סוג, תחום). "ללא מטפל" + מטפלים נבחרים = או ביניהם. "@me" במטפלים הוא הצופה עצמו (כך שכתובת
+ * Effort, גרסה, סוג, תחום, אחראי ניתוב). "ללא מטפל" + מטפלים נבחרים = או ביניהם. "@me" במטפלים הוא הצופה עצמו (כך שכתובת
  * משותפת לא נושאת את שם המשתמש של מי ששיתף). noPr חל על issues בלבד. לוגינים מושווים בלי תלות באותיות.
  */
-import { matches } from '../heNormalize.js'
+import { createMatcher } from '../heNormalize.js'
 import { PRIORITIES, PROJECT_AREAS, PROJECT_STATUSES } from '../projectFields.js'
 import { EFFORT_ORDER, WAITING_ON_LABELS } from './labels.js'
 import { compareVersions, parseVersion } from './versions.js'
@@ -91,12 +91,14 @@ function inRange(iso, from, to) {
   return true
 }
 
-function matchesQuery(item, q) {
+/** מתאם לשאילתה אחת — מהודר פעם אחת לכל סינון (לא לכל פריט): מספר ("#12"), או חיפוש טקסט חופשי בשדות הפריט */
+function queryMatcher(q) {
   const query = q.trim()
-  if (!query) return true
+  if (!query) return () => true
   const num = /^#?(\d+)$/.exec(query)
-  if (num) return String(item.number) === num[1]
-  return matches([item.title, item.repo, item.repoHe, item.author, item.key, ...(item.labels || [])].filter(Boolean).join(' '), query)
+  if (num) return (item) => String(item.number) === num[1]
+  const text = createMatcher(query)
+  return (item) => text([item.title, item.repo, item.repoHe, item.author, item.key, ...(item.labels || [])].filter(Boolean).join(' '))
 }
 
 const stateOk = (item, state) => {
@@ -118,14 +120,15 @@ export function applyFilters(items, f, { viewerLogin = null } = {}) {
   const wantAssignees = new Set(f.assignees.map((a) => (a === ME ? (viewerLogin ? lower(viewerLogin) : null) : lower(a))).filter(Boolean))
   const wantOwners = new Set(f.owners.map(lower))
   const wantLabels = f.labels.map(lower)
+  const matchesQuery = queryMatcher(f.q)
   return items.filter((item) => {
     if (!stateOk(item, f.state)) return false
-    if (!matchesQuery(item, f.q)) return false
+    if (!matchesQuery(item)) return false
     if (f.assignees.length || f.noAssignee) {
       const mine = (item.assignees || []).some((a) => wantAssignees.has(lower(a)))
       if (!(mine || (f.noAssignee && !(item.assignees || []).length))) return false
     }
-    if (wantOwners.size && !(item.maintainers || []).some((m) => wantOwners.has(lower(m.login)))) return false
+    if (wantOwners.size && !((item.maintainers || []).length ? item.maintainers.some((m) => wantOwners.has(lower(m.login))) : wantOwners.has(NONE))) return false
     if (wantLabels.length) {
       const have = new Set((item.labels || []).map(lower))
       if (!(f.labelsMode === 'all' ? wantLabels.every((l) => have.has(l)) : wantLabels.some((l) => have.has(l)))) return false
@@ -180,7 +183,7 @@ export function filterFacets(items) {
   const one = (key) => (it) => [it[key]]
   return {
     assignees: entries(tally(items, (it) => it.assignees || []), byCount),
-    owners: entries(tally(items, (it) => (it.maintainers || []).map((m) => m.login)), byCount),
+    owners: entries(tally(items, (it) => (it.maintainers || []).map((m) => m.login), { none: true }), byCount),
     labels: entries(tally(items, (it) => it.labels || []), byCount),
     types: entries(tally(items, one('issueType'), { none: true }), byCount),
     areas: entries(tally(items, one('area'), { none: true }), orderBy(PROJECT_AREAS)),

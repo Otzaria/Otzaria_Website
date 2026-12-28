@@ -63,7 +63,7 @@ function content({ icon, count, children }: CommonProps) {
           {/* הרווח החזותי בא מ-gap, אבל שם נגיש מחבר טקסט של פריטי flex בלי רווח ("כלי לימוד(20)") —
               רווח אמיתי לקורא המסך */}
           <span className="sr-only"> </span>
-          <span className="text-label-sm font-normal opacity-80 tabular-nums">({count.toLocaleString('he-IL')})</span>
+          <span className="text-label-sm font-normal tabular-nums">({count.toLocaleString('he-IL')})</span>
         </>
       )}
     </>

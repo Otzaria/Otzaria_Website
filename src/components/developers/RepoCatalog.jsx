@@ -1,12 +1,13 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import Chip from '@/components/ui/Chip'
 import EmptyState from '@/components/ui/EmptyState'
 import SearchField from '@/components/ui/SearchField'
 import SelectMenu from '@/components/ui/SelectMenu'
 import { REPO_SORTS, facetOptions, filterRepos, sortRepos } from '@/lib/devhub/catalog'
 import RepoCard from './RepoCard'
+import { useUrlState } from './useUrlState'
 
 /**
  * קטלוג המאגרים: חיפוש עברי (heNormalize), סינון לפי תחום/טכנולוגיה/מתאים למתחילים, הצגת Fork ומיון.
@@ -14,12 +15,12 @@ import RepoCard from './RepoCard'
  * @param {{ repos: object[] }} props
  */
 export default function RepoCatalog({ repos }) {
-  const [q, setQ] = useState('')
-  const [area, setArea] = useState(null)
-  const [technology, setTechnology] = useState(null)
-  const [newcomer, setNewcomer] = useState(false)
-  const [includeForks, setIncludeForks] = useState(false)
-  const [sort, setSort] = useState('name')
+  const [q, setQ] = useUrlState('q', '')
+  const [area, setArea] = useUrlState('area', null)
+  const [technology, setTechnology] = useUrlState('technology', null)
+  const [newcomer, setNewcomer] = useUrlState('newcomer', false)
+  const [includeForks, setIncludeForks] = useUrlState('forks', false)
+  const [sort, setSort] = useUrlState('sort', 'name', { allowed: REPO_SORTS.map((o) => o.value) })
 
   const base = useMemo(() => (includeForks ? repos : repos.filter((r) => r.kind !== 'Fork')), [repos, includeForks])
   const areaOptions = useMemo(() => facetOptions(base, 'area'), [base])

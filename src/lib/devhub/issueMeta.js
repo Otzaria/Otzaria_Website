@@ -5,9 +5,12 @@
  * issue שאינו בלוח: התחום נלקח מהתחום של המאגר בקטלוג (areaSource:'repo', מסומן כך בתצוגה), ו-Status
  * ועדיפות ריקים. כישלון ההעשרה לא מפיל את הרשימה: הפריטים חוזרים עם התחום של המאגר בלבד, ו-metaFailed:true.
  */
-import { AREA_FIELD, PRIORITY_FIELD, PROJECT_NUMBER, PROJECT_OWNER, STATUS_FIELD } from './projectFields.js'
+import { chunk, mapLimit } from './concurrency.js'
+import { metaBoardItem } from './projectBoards.js'
+import { AREA_FIELD, PRIORITY_FIELD, STATUS_FIELD } from './projectFields.js'
 
 const BATCH = 50
+const META_CONCURRENCY = 4
 
 export const ISSUE_META_QUERY = `query($ids:[ID!]!){nodes(ids:$ids){... on Issue{id updatedAt
  projectItems(first:10){nodes{id project{id number owner{... on Organization{login}}}
@@ -16,11 +19,11 @@ export const ISSUE_META_QUERY = `query($ids:[ID!]!){nodes(ids:$ids){... on Issue
  issueFieldValues(first:10){nodes{... on IssueFieldSingleSelectValue{name optionId field{... on IssueFieldSingleSelect{id name}}}}}}}}`
 
 /**
- * השדות מתוך node של issue (צורת ISSUE_META_QUERY). טהור.
+ * השדות מתוך node של issue (צורת ISSUE_META_QUERY). השורה נלקחת רק מלוח ה-Issues (projectBoards.js), גם אם ה-issue מופיע בלוח נוסף.
  * @returns {{ projectItemId: string|null, status: string|null, area: string|null, priority: string|null, updatedAt: string|null }}
  */
-export function issueMetaFromNode(node, { owner = PROJECT_OWNER, number = PROJECT_NUMBER } = {}) {
-  const item = (node?.projectItems?.nodes || []).find((n) => n?.project?.number === number && n.project.owner?.login === owner)
+export function issueMetaFromNode(node) {
+  const item = metaBoardItem(node, 'issue')
   const priority = (node?.issueFieldValues?.nodes || []).find((v) => v?.field?.name === PRIORITY_FIELD)
   return {
     projectItemId: item?.id ?? null,
@@ -35,10 +38,10 @@ export function issueMetaFromNode(node, { owner = PROJECT_OWNER, number = PROJEC
 export async function fetchIssueMeta(github, nodeIds) {
   const ids = [...new Set(nodeIds.filter(Boolean))]
   const out = new Map()
-  for (let i = 0; i < ids.length; i += BATCH) {
-    const data = await github.graphql(ISSUE_META_QUERY, { ids: ids.slice(i, i + BATCH) })
-    for (const node of data?.nodes || []) if (node?.id) out.set(node.id, issueMetaFromNode(node))
-  }
+  // אצוות של 50 במקביל מוגבל (לא ברצף): 300 issues = 6 אצוות, לא 6 הלוך-חזור סדרתיים
+  const batches = chunk(ids, BATCH)
+  const results = await mapLimit(batches, META_CONCURRENCY, (batch) => github.graphql(ISSUE_META_QUERY, { ids: batch }))
+  for (const data of results) for (const node of data?.nodes || []) if (node?.id) out.set(node.id, issueMetaFromNode(node))
   return out
 }
 
