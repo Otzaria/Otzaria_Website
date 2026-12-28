@@ -71,7 +71,7 @@ const ErrorReportSchema = new mongoose.Schema({
   linkContext: { type: mongoose.Schema.Types.Mixed, default: undefined },
   proposedTarget: { type: String, default: undefined },
   // Only for a link report that is not the original "target" report (CONTRACT §2.6).
-  linkProblem: { type: String, enum: ['not_a_link', 'wrong_target'], default: undefined },
+  linkProblem: { type: String, enum: ['not_a_link', 'wrong_target', 'missing_link'], default: undefined },
   contentDigest: { type: String, default: null },
   location: {
     type: { lineIndex: Number, bookId: Number, libraryBuildId: String, heRef: String, _id: false },

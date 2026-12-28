@@ -309,6 +309,7 @@ service_capacity         unsupported_capability   manual_required
 | חסר, `null` או `"target"` | הדיווח המקורי: הקישור קיים, והמדווח מציע יעד מדויק. | חובה, לא ריק (כמו קודם) |
 | `"not_a_link"` | זה לא קישור: יש להסיר את הקישור. | רשות (חסר, `null` או מחרוזת עד 2,000) |
 | `"wrong_target"` | הקישור לא נכון, והמדווח אולי לא יודע מה היעד הנכון. | רשות (חסר, `null` או מחרוזת עד 2,000) |
+| `"missing_link"` | קישור חסר: אין קישור במקום שהמדווח סימן. `link_context` אחר — ראו למטה. | רשות (חסר, `null` או מחרוזת עד 2,000) |
 
 - ערך אחר (גם רישיות שונה, רווח או טיפוס אחר) → `400 invalid_link_problem`. `proposed_target`
   שאינו מחרוזת → `400 invalid_proposed_target`; ארוך מ־2,000 → `413 proposed_target_too_long`.
@@ -322,6 +323,19 @@ service_capacity         unsupported_capability   manual_required
 - הניתוב, מצב `email_only`, האירוע `link_target_review` והחסימות מול שירות הבדיקה, המפרסם ורשימת
   המתנדבים — בדיוק כמו בכל `link_target`. המייל ומסך הניהול מציגים את סוג הבעיה בעברית,
   ו"לא צוין" כשאין יעד מוצע.
+
+**`link_context` של `"missing_link"`** (`version: 1`, רשימת מפתחות סגורה): אין קישור קיים, ולכן אין בו
+אף שדה של יעד או של קישור (`targetBook`, `targetLines`, `connectionType`, `anchor`, `targetAnchor`,
+`legacySpan`, `selectedAnchorIndex`, `linkedText`). שדה כזה, או חסר חובה → `400 invalid_missing_link_context`.
+
+| שדה | |
+|---|---|
+| `line_index_base: 1`, `sourceBook`, `sourceLines` | חובה, בדיוק כמו בדיווח על קישור קיים (כולל ההתאמה ל־`location`). |
+| `sourceReference`, `sourceText`, `readerReference` | רשות, כמו בדיווח על קישור קיים. |
+| `selectedText` | חובה: הטקסט שהמדווח סימן, לא ריק, עד 20,000 יחידות UTF-16. |
+| `selection` | רשות (חסר או `null`): `{start, end, unit: "utf16_code_units", coordinate_space: "visible_text_with_notes"}` של הסימון בטקסט המוצג של המקור; `start`/`end` עשויים להיות `null`. |
+
+דיווח קישור חסר נשלח תמיד לצוות אוצריא, גם בספר שהטקסט שלו מספריא, כמו כל `link_target`.
 
 הדוגמאות המחייבות: `fixtures/link_problem_reports_schema2.json` (גוף, `digestInput`, `canonical`,
 `sha256` לכל מקרה). הקובץ יועתק בייט־לבייט לחבילת החוזה בתוכנה.
