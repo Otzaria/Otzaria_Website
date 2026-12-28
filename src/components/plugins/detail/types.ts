@@ -11,6 +11,7 @@ export interface PluginVersionEntry {
   compatibleWith?: string
   maxAppVersion?: string | null
   requiresNetwork?: boolean
+  worksOffline?: boolean
   pluginFileSize?: number
   downloadUrl?: string
   releasedAt?: string | null
@@ -33,6 +34,7 @@ export interface Plugin {
   compatibleWith: string
   maxAppVersion?: string | null
   requiresNetwork?: boolean
+  worksOffline?: boolean
   tags: string[]
   image: string
   screenshots: string[]

@@ -3,12 +3,13 @@ import { cx } from '@/components/ui/cx'
 import RatingSummary from '@/components/plugins/RatingSummary'
 import StatusBadge from '@/components/plugins/StatusBadge'
 import ServiceBadge from '@/components/plugins/service/ServiceBadge'
+import { networkSupportLabel } from '@/lib/pluginNetwork'
 
 /**
  * שורת המטא של תוסף — משותפת לכרטיס (PluginCard) ולשורת תוצאת החיפוש (listing/PluginResultRow), כדי
  * שכל פרט יהיה באותו מקום ובאותו מראה בשתיהן:
  *
- *   (קטגוריה)  ★ 4.6 (12)  ⤓ 2,473  גרסה 1.2.0 [בטא]
+ *   (קטגוריה)  ★ 4.6 (12)  ⤓ 2,473  גרסה 1.2.0 [בטא]  עובד בלי רשת
  *
  * - דירוג מקוצר (כוכב אחד) — רק כשיש מדרגים.
  * - הגרסה ותג הסטטוס הם יחידה אחת שלא נשברת (whitespace-nowrap): התג תמיד צמוד לגרסה, ולא יורד
@@ -30,6 +31,8 @@ export interface PluginMetaData {
   ratingAvg?: number
   ratingCount?: number
   hasService?: boolean
+  requiresNetwork?: boolean
+  worksOffline?: boolean
 }
 
 export default function PluginMeta({ plugin, category, className }: {
@@ -56,6 +59,12 @@ export default function PluginMeta({ plugin, category, className }: {
         <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
           {plugin.version && <span className="tabular-nums">גרסה {plugin.version}</span>}
           {showsStatusBadge(plugin.status) && <StatusBadge status={plugin.status as string} />}
+        </span>
+      )}
+      {typeof plugin.requiresNetwork === 'boolean' && (
+        <span className="inline-flex items-center gap-1 whitespace-nowrap">
+          <AppIcon name={plugin.requiresNetwork && !plugin.worksOffline ? 'wifi' : 'wifi_off'} className="text-[1.1em]" />
+          {networkSupportLabel(plugin)}
         </span>
       )}
       {plugin.hasService && <ServiceBadge />}

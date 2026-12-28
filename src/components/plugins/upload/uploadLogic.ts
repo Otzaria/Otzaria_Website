@@ -1,5 +1,6 @@
 import { compareVersions } from '@/lib/semverCompare'
 import { normalizeTagList } from '@/lib/pluginTags'
+import { manifestWorksOffline } from '@/lib/pluginNetwork'
 
 /**
  * הלוגיקה הטהורה של טופס העלאת התוסף (/plugins/upload) — חולצה מ-page.tsx כמו שהיא:
@@ -19,6 +20,9 @@ export type UploadFormFields = {
   compatibleWith: string
   tags: string[]
   homepage: string
+  /** תצוגה בלבד — השרת קורא את שניהם מה-manifest */
+  requiresNetwork: boolean
+  worksOffline: boolean
 }
 
 export const EMPTY_UPLOAD_FORM: UploadFormFields = {
@@ -30,7 +34,9 @@ export const EMPTY_UPLOAD_FORM: UploadFormFields = {
   author: '',
   compatibleWith: '',
   tags: [],
-  homepage: ''
+  homepage: '',
+  requiresNetwork: false,
+  worksOffline: false
 }
 
 /** השדות בטופס שאליהם אפשר לשייך הודעת שגיאה */
@@ -50,7 +56,9 @@ export function readManifestFields(manifest: Record<string, unknown>) {
     shortDescription: str(manifest.description),
     stability: str(manifest.stability),
     minAppVersion: str(manifest.minAppVersion),
-    homepage: str(manifest.homepage)
+    homepage: str(manifest.homepage),
+    requiresNetwork: (manifest.network as { enabled?: unknown } | null | undefined)?.enabled === true,
+    worksOffline: manifestWorksOffline(manifest)
   }
 }
 
@@ -82,7 +90,9 @@ export function manifestToFormValues(fields: ManifestFields): Partial<UploadForm
     shortDescription: fields.shortDescription,
     status: fields.stability as PluginStatusValue,
     compatibleWith: fields.minAppVersion,
-    homepage: fields.homepage
+    homepage: fields.homepage,
+    requiresNetwork: fields.requiresNetwork,
+    worksOffline: fields.worksOffline
   }
 }
 

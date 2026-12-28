@@ -44,6 +44,9 @@ const PluginSchema = new mongoose.Schema(
     // האם התוסף דורש חיבור אינטרנט (נקרא מ-network.enabled ב-manifest.json)
     requiresNetwork: { type: Boolean, default: false },
 
+    // משהו שימושי בתוסף עובד גם בלי רשת (network.required: false ב-manifest.json); false כשאין שימוש ברשת
+    worksOffline: { type: Boolean, default: false },
+
     // תגיות
     tags: [{ type: String, trim: true }],
 
@@ -218,6 +221,7 @@ const PluginSchema = new mongoose.Schema(
       compatibleWith: { type: String, default: '' },
       maxAppVersion: { type: String, default: null },
       requiresNetwork: { type: Boolean, default: false },
+      worksOffline: { type: Boolean, default: false },
       shortDescription: { type: String, default: '' },
       description: { type: String, default: '' },
       // תוסף שירות: ההגשה שבאחסונה נמצא קובץ הגרסה

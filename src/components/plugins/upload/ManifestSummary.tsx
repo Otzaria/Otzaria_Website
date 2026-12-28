@@ -1,4 +1,5 @@
 import { formatPluginStatus } from '@/lib/pluginStatus'
+import { networkSupportLabel } from '@/lib/pluginNetwork'
 import type { UploadFormFields } from './uploadLogic'
 
 /** סדר השדות והתוויות (אותן תוויות כמו בחלון העריכה — PluginEditModal) */
@@ -13,13 +14,19 @@ const ROWS: Array<{ key: keyof UploadFormFields; label: string; ltr?: boolean; w
 ]
 
 export function manifestSummaryRows(formData: UploadFormFields) {
-  return ROWS
+  const rows = ROWS
     .map(({ key, label, ltr, wide }) => {
       const raw = formData[key]
       const value = typeof raw !== 'string' || !raw ? '' : key === 'status' ? formatPluginStatus(raw) : raw
       return { key, label, value, ltr: Boolean(ltr), wide: Boolean(wide) }
     })
     .filter((row) => row.value)
+  // אחרי שקובץ נקרא (יש גרסה) — גם מה שזוהה לגבי רשת, לפני התיאור הקצר הרחב
+  if (formData.version) {
+    const wideAt = rows.findIndex((row) => row.wide)
+    rows.splice(wideAt < 0 ? rows.length : wideAt, 0, { key: 'requiresNetwork', label: 'רשת', value: networkSupportLabel(formData), ltr: false, wide: false })
+  }
+  return rows
 }
 
 /**

@@ -44,7 +44,7 @@ export async function GET(request, { params }) {
     await dbConnect()
     // תוסף מושהה אינו נחשף בנתיב הציבורי הזה (ראו pluginVisibility)
     const plugin = await Plugin.findOne({ _id: id, ...PUBLIC_PLUGIN_FILTER })
-      .select('name slug version status compatibleWith maxAppVersion requiresNetwork pluginFileExt pluginFileSize pluginFileSha256 versions updatedAt hasService isApproved serviceState.lastRegularVersion serviceState.currentPluginReview')
+      .select('name slug version status compatibleWith maxAppVersion requiresNetwork worksOffline pluginFileExt pluginFileSize pluginFileSha256 versions updatedAt hasService isApproved serviceState.lastRegularVersion serviceState.currentPluginReview')
       .lean()
     if (!plugin) {
       return notFound('Plugin not found')
@@ -91,6 +91,7 @@ export async function GET(request, { params }) {
         compatibleWith: selected.compatibleWith,
         maxAppVersion: selected.maxAppVersion,
         requiresNetwork: selected.requiresNetwork,
+        worksOffline: selected.worksOffline,
         pluginFileSize: selected.pluginFileSize,
         sha256: selected.sha256,
         releasedAt: selected.releasedAt,
