@@ -227,6 +227,11 @@ export async function handleDevhubAction({ request, body }, deps) {
       if (!state) return finish(fail(404, 'issue_not_found'))
       if ((state.repo && state.repo.toLowerCase() !== repo.toLowerCase()) || (state.repoOwner && state.repoOwner.toLowerCase() !== 'otzaria') || state.number !== v.number) return finish(fail(409, 'moved'))
     }
+    if (def.id === 'link-reference') {
+      // ההפניה כותבת שם מאגר אחר בתגובה: אסור לחשוף קיום מאגר שהמבצע עצמו לא רואה (לא נבדק קיום הפריט: loadIssueState לא מכסה PR)
+      const refRepo = String(v.reference).split('#')[0]
+      if (!permissionAtLeast(await deps.github.permission(refRepo, login), 'read')) return finish(fail(404, 'issue_not_found', { message: 'ההפניה לא נמצאה.' }))
+    }
     if (def.secondRepo) {
       state.targetRepositoryId = await deps.github.repositoryId(v[def.secondRepo])
       if (!state.targetRepositoryId) return finish(fail(404, 'issue_not_found', { message: 'מאגר היעד לא נמצא.' }))

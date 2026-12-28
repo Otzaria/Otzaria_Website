@@ -68,6 +68,16 @@ test('link-reference: תגובה עם ההפניה; הפניה לא תקינה /
   }
 })
 
+test('link-reference: מאגר היעד שהמבצע לא רואה — 404 בלי לחשוף קיום, ונשלח דבר; מאגר גלוי — עובר', async () => {
+  const d = deps()
+  d.github.permission = async (repo) => (repo === 'secret-plan' ? null : 'triage')
+  const hidden = await run(d, { action: 'link-reference', reference: 'secret-plan#3', expected: null })
+  assert.deepEqual([hidden.status, hidden.body.error], [404, 'issue_not_found'])
+  assert.ok(!JSON.stringify(hidden.body).includes('secret-plan'))
+  assert.equal(d.calls.execute.length, 0)
+  assert.equal((await run(d, { action: 'link-reference', reference: 'otzaria-library#12', expected: null })).body.result, 'dry-run')
+})
+
 test('set-effort נכשל סגור: מזהי האפשרויות לא הוגדרו — 502 effort_meta בעברית, ולא נשלח דבר', async () => {
   const d = deps({ effort: 'S' })
   const r = await run(d, { action: 'set-effort', value: 'L', expected: 'S' })
