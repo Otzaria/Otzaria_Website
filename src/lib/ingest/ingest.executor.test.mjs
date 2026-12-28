@@ -263,6 +263,19 @@ test('kill toggled during a drain stops before the next mutation and releases th
 })
 
 
+test('maxOps and deadline stop the drain and leave the rest pending for the next tick', async () => {
+  const { registry, cfg: pcfg } = registryFor(); const cfg = liveCfg()
+  const mk = async () => { const s = createMemoryStore(); await enqueueItems(s, cfg, pcfg, [rn('issue', issue(repo('otzaria'), 1)), rn('issue', issue(repo('otzaria'), 2))]); return s }
+  const total = await (await mk()).countOps('pending')
+  const s1 = await mk(); const c1 = mkClock()
+  const r1 = await run({ store: s1, cfg, projectsCfg: pcfg, writer: fakeWriter(), getRegistry: async () => registry, ...c1, maxOps: 1 })
+  assert.equal(r1.opsDone, 1); assert.equal(await s1.countOps('pending'), total - 1)
+  const s2 = await mk(); const c2 = mkClock()
+  const w2 = fakeWriter()
+  const r2 = await run({ store: s2, cfg, projectsCfg: pcfg, writer: w2, getRegistry: async () => registry, ...c2, deadlineAt: NOW })
+  assert.equal(r2.stoppedBy, 'deadline'); assert.equal(w2.calls.length, 0); assert.equal(await s2.countOps('pending'), total)
+})
+
 test('queued add cannot restore content removed before drain', async () => {
   const { registry, cfg: pcfg } = registryFor(); const cfg = liveCfg()
   const store = createMemoryStore(); const c = mkClock(); const writer = fakeWriter()

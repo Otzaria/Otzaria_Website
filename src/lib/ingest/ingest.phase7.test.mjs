@@ -334,7 +334,7 @@ test('webhook refresh events: check_suite / pull_request_review / synchronize re
 })
 
 test('GitHub App manifest: permissions split by stage (dry-run reads everything, Projects write only when live), webhook inactive until live, no extra permission', () => {
-  const urls = { webhookUrl: 'https://example.org/api/ingest/webhook', redirectUrl: 'https://example.org/api/ingest/app-created' }
+  const urls = { webhookUrl: 'https://example.org/api/ingest/webhook', redirectUrl: 'https://example.org/library' }
   const dry = buildGithubAppManifest(urls)
   const live = buildGithubAppManifest({ ...urls, stage: 'live' })
   assert.equal(dry.default_permissions.organization_projects, 'read'); assert.equal(live.default_permissions.organization_projects, 'write')

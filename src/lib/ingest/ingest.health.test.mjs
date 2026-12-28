@@ -20,6 +20,16 @@ function setup({ cfg = liveCfg(), writer = null, getRegistry = null, github = tr
   return { store, svc, w, a, later: (ms) => { t += ms } }
 }
 
+test('runIngestTask passes a bounded drain budget (maxOps + deadline) to the service', async () => {
+  const seen = []
+  const svc = { processInbox: async () => ({}), drain: async (o) => { seen.push(o); return {} } }
+  await runIngestTask(svc, 'tick', { now: () => 1000, budgetMs: 500, maxOps: 7 })
+  await runIngestTask(svc, 'drain', { now: () => 1000, budgetMs: 500, maxOps: 7 })
+  assert.deepEqual(seen, [{ maxOps: 7, deadlineAt: 1500 }, { maxOps: 7, deadlineAt: 1500 }])
+  await runIngestTask(svc, 'tick')
+  assert.ok(Number.isFinite(seen[2].maxOps) && Number.isFinite(seen[2].deadlineAt))
+})
+
 test('health: sync times, repositories, gap per board, inbox, write budget - counts only, no repository names', async () => {
   const { store, svc, a } = setup()
   await runIngestTask(svc, 'nightly')

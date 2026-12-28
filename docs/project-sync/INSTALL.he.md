@@ -59,7 +59,7 @@ PRs שממתינים לסקירה וכדומה), ולהשאיר בלי הפיל�
 ## שלבי ההתקנה (כל שלב באישור owner)
 
 1. **יצירת האפליקציה בשלב בדיקה** (Projects: read, webhook כבוי):
-   `node scripts/ingest-app-manifest.mjs --webhook-url=https://<האתר>/api/ingest/webhook --redirect-url=https://<האתר>/api/ingest/app-created --stage=dry-run`
+   `node scripts/ingest-app-manifest.mjs --webhook-url=https://<האתר>/api/ingest/webhook --redirect-url=https://<האתר>/library --stage=dry-run`
    מדפיס את ה-JSON להגשה ל-GitHub (Settings ← Developer settings ← GitHub Apps ← New, או manifest flow). האפליקציה פרטית (`public: false`).
 2. **סוד ה-webhook:** ליצור ערך אקראי (`openssl rand -hex 32`), להדביק בשדה Webhook secret של האפליקציה, ולשמור בשרת כ-`OTZ_INGEST_WEBHOOK_SECRET` (secret manager או קובץ env מחוץ לריפו). **לא בריפו, לא ביומן, לא בצילום מסך.** הקוד דוחה סוד קצר מ-16 תווים וסוד חסר (נכשל סגור).
 3. **מפתח פרטי:** להפיק Private key (PEM) מעמוד האפליקציה, לשמור בשרת כ-`OTZ_INGEST_APP_PRIVATE_KEY` ובנוסף `OTZ_INGEST_APP_ID`, `OTZ_INGEST_INSTALLATION_ID`. הקוד (`appAuth.js`) יוצר JWT ל-9 דקות וטוקן התקנה לשעה, בזיכרון בלבד.

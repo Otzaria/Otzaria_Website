@@ -5,6 +5,7 @@ import { runIngestTask, TASKS } from '@/lib/ingest/runner';
 import { getIngestRuntime } from '@/lib/ingest/serverDeps';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
 
 // ההרצה התקופתית של שירות הקליטה, מקרון חיצוני עם CRON_SECRET: ?task=tick (כל דקה) | incremental (15 דק') | hourly | nightly.
 // כבויה כברירת מחדל (404 לפני בדיקת הסוד). במצב dry-run אין כתיבה ל-GitHub: drain מחזיר no_writer.

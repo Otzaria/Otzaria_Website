@@ -47,8 +47,9 @@ function resolveValue({ op, key, registry, projectsCfg }) {
  * @param {() => Promise<object>} d.getRegistry מחזיר registry (buildRegistry) טרי
  * @param {() => number} d.clock @param {(ms:number)=>Promise<void>} d.sleep @param {() => number} [d.rand]
  * @param {number} [d.maxOps]
+ * @param {number} [d.deadlineAt] זמן clock() מוחלט; אחרי שחלף לא נתבעת פעולה חדשה (stoppedBy='deadline'), והשאר נשאר לטיק הבא
  */
-export async function drain({ store, cfg, projectsCfg, writer, getRegistry, clock = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), rand = Math.random, maxOps = Infinity }) {
+export async function drain({ store, cfg, projectsCfg, writer, getRegistry, clock = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), rand = Math.random, maxOps = Infinity, deadlineAt = Infinity }) {
   const rep = { executedSteps: 0, opsDone: 0, skippedSteps: 0, deadLettered: 0, retried: 0, deferred: 0, stoppedBy: null, nextEligibleAt: null }
   if (!cfg.writesAllowed) return { ...rep, dryRun: true, stoppedBy: 'dry_run' }
   if (cfg.killAll || (await store.getState('kill'))?.on) return { ...rep, stoppedBy: 'kill_switch' }
@@ -56,6 +57,7 @@ export async function drain({ store, cfg, projectsCfg, writer, getRegistry, cloc
   if (registry.problems.length) return { ...rep, stoppedBy: 'registry_problems', problems: registry.problems }
 
   while (rep.opsDone + rep.deadLettered < maxOps) {
+    if (clock() >= deadlineAt) { rep.stoppedBy = 'deadline'; break }
     if ((await store.getState('kill'))?.on) { rep.stoppedBy = 'kill_switch'; break }
     const br = await breakerStatus(store, clock())
     if (br.open) { rep.stoppedBy = 'breaker_open'; rep.nextEligibleAt = br.openUntil; break }

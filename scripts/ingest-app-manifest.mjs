@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * מדפיס את מניפסט ה-GitHub App "Otzaria Project Sync" (קריאה בלבד מהקוד; לא יוצר דבר ולא פונה לרשת).
- *   node scripts/ingest-app-manifest.mjs --webhook-url=https://<site>/api/ingest/webhook --redirect-url=https://<site>/api/ingest/app-created [--stage=dry-run|live]
+ *   node scripts/ingest-app-manifest.mjs --webhook-url=https://<site>/api/ingest/webhook --redirect-url=https://<site>/library [--stage=dry-run|live]
  * ה-owner מגיש את ה-JSON ל-GitHub (Settings → Developer settings → GitHub Apps → New, או manifest flow). ראו docs/project-sync/INSTALL.he.md.
  */
 import { buildGithubAppManifest } from '../src/lib/ingest/permissions.js'
