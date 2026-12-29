@@ -9,6 +9,8 @@ vi.mock('@/lib/db', () => ({ default: async () => {} }))
 vi.mock('@/models/User', () => ({ default: { findById: () => ({ select: () => ({ lean: async () => (state.dbRole ? { _id: 'u1', role: state.dbRole } : null) }) }) } }))
 vi.mock('next/navigation', () => ({ notFound: () => { throw new Error('NEXT_NOT_FOUND') } }))
 
+vi.mock('@/lib/devhub/automation/serverStore', () => ({ getAutomationStore: () => ({ get: async () => null }) }))
+
 import DevelopersQueueConfigPage from './page'
 
 const KEYS = ['DEVELOPER_HUB_ENABLED', 'DEVELOPER_HUB_AUTOMATION_ENABLED', 'DEVELOPER_HUB_AUTOMATION_RULES']
@@ -42,11 +44,11 @@ describe('DevelopersQueueConfigPage', () => {
     expect(screen.queryByText('תורי אחריות לניתוב')).not.toBeInTheDocument()
   })
 
-  test('מפתח: המסך מוצג עם הסבר ומצב ריק ברור (הקובץ הוא {}), בלי קריאות רשת', async () => {
+  test('מפתח: המסך מציג תורי ברירת מחדל בלי קריאות רשת', async () => {
     on()
     render(await DevelopersQueueConfigPage())
     expect(screen.getByRole('heading', { name: 'תורי אחריות לניתוב' })).toBeInTheDocument()
-    expect(screen.getByText('לא הוגדרו תורים')).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'תורים נוכחיים' })).toBeInTheDocument()
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 

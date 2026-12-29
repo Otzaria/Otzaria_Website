@@ -65,18 +65,21 @@ function QueueFields({ row, onChange, onRemove }) {
  * @param {{ current: Record<string,{he:string, owners:string[]}>, fileProblems: {queue:string|null, field:string, message:string}[],
  *   catalogLogins: string[], org?: string, repo?: string, branch?: string }} props
  */
-export default function QueueConfigScreen({ current, fileProblems = [], catalogLogins = [], org = 'Otzaria', repo = 'Otzaria_Website', branch = 'master' }) {
+export default function QueueConfigScreen({ current, fileProblems = [], catalogLogins = [], org = 'Otzaria', repo = 'Otzaria_Website', branch = 'master', canSave = false, version = null, storageUnavailable = false }) {
   const known = useMemo(() => new Set(catalogLogins.map((l) => l.toLowerCase())), [catalogLogins])
   const [rows, setRows] = useState(() => rowsOf(current))
   const [copied, setCopied] = useState('')
-  const initial = useMemo(() => serializeQueues(current), [current])
+  const [saved, setSaved] = useState(current)
+  const [savedVersion, setSavedVersion] = useState(version)
+  const [saving, setSaving] = useState(false)
+  const initial = useMemo(() => serializeQueues(saved), [saved])
 
   const { raw, problems: rowProblems } = useMemo(() => rowsToDraft(rows), [rows])
   const { queues, problems: draftProblems } = useMemo(() => validateQueuesDraft(raw), [raw])
   const problems = [...rowProblems, ...draftProblems]
   const text = useMemo(() => serializeQueues(queues), [queues])
   const changed = text !== initial
-  const currentRows = useMemo(() => describeQueues(current, { catalogLogins: known }), [current, known])
+  const currentRows = useMemo(() => describeQueues(saved, { catalogLogins: known }), [saved, known])
   const draftRows = useMemo(() => describeQueues(queues, { catalogLogins: known }), [queues, known])
   const unverified = draftRows.flatMap((r) => r.owners.filter((o) => o.status === 'unverified').map((o) => `${o.login} (${r.name})`))
   const fileUrl = `https://github.com/${org}/${repo}/edit/${branch}/${QUEUES_FILE}`
@@ -86,14 +89,32 @@ export default function QueueConfigScreen({ current, fileProblems = [], catalogL
     try { await navigator.clipboard.writeText(text); setCopied('הועתק. הדביקו בקובץ ופתחו PR.') } catch { setCopied('ההעתקה נכשלה. סמנו את הטקסט והעתיקו ידנית.') }
   }
 
+  async function save() {
+    if (!canSave || saving || !changed || problems.length) return
+    setSaving(true)
+    try {
+      const res = await fetch('/api/developers/automation/rules', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'save-queues', queues, expectedVersion: savedVersion }) })
+      const body = await res.json()
+      if (!res.ok || !body.ok) {
+        setCopied(res.status === 409 ? 'התורים השתנו במקביל. רעננו לפני שמירה נוספת.' : 'השמירה נכשלה; נדרש מנהל כללי עם חשבון GitHub מקושר.')
+        return
+      }
+      setSaved(body.queues)
+      setSavedVersion(body.version)
+      setCopied('התורים נשמרו וייכנסו לשימוש ללא פריסה.')
+    } catch { setCopied('לא ניתן לאמת שמירה; רעננו ובדקו לפני ניסיון נוסף.') }
+    finally { setSaving(false) }
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <section aria-labelledby="qc-what" className="flex flex-col gap-2">
         <h2 id="qc-what" className="text-title-lg text-on-surface">תורי אחריות לניתוב</h2>
         <p className="text-body-md">תור אחריות הוא שם (למשל <Ltr className="font-mono">library-data</Ltr>) שמקבץ סוג עבודה ואת מי שאחראי עליו. כלל הקצאה יכול לנתב פריט לתור (תווית <Ltr className="font-mono">route:&lt;תור&gt;</Ltr>) בלי לשייך אותו למפתח, והפריט נשאר ברשימת המשימות הפנויות.</p>
-        <p className="text-body-sm text-on-surface-variant">ההגדרות נשמרות בקובץ <Ltr className="font-mono">{QUEUES_FILE}</Ltr> בריפו. המסך לא כותב אליו: הוא טוען, בודק ומכין טקסט לשינוי שנסקר ב-PR. שמות הבעלים לא נוחשו: מי שאינו בטבלת המתחזקים מסומן &quot;לא מאומת&quot;.</p>
+        <p className="text-body-sm text-on-surface-variant">ברירת המחדל נמצאת בקובץ <Ltr className="font-mono">{QUEUES_FILE}</Ltr>. מנהל כללי יכול לשמור תצורה באתר; מפתחים יכולים להכין שינוי ל-PR. שמות הבעלים לא נוחשו: מי שאינו בטבלת המתחזקים מסומן &quot;לא מאומת&quot;.</p>
       </section>
 
+      {storageUnavailable && <Notice tone="warning" title="התצורה השמורה אינה זמינה">מוצגות ברירות המחדל בלבד; שמירה אינה זמינה כרגע.</Notice>}
       {fileProblems.length > 0 && (
         <Notice tone="error" title="הקובץ הנוכחי כולל ערכים שהאתר מתעלם מהם" role="alert">
           <ul className="list-disc ps-5">{fileProblems.map((p, i) => <li key={i}>{p.queue ? <><Ltr className="font-mono">{p.queue}</Ltr>: </> : null}{p.message}</li>)}</ul>
@@ -140,7 +161,8 @@ export default function QueueConfigScreen({ current, fileProblems = [], catalogL
         <textarea id="qc-text" readOnly dir="ltr" rows={Math.min(18, text.split('\n').length + 1)} value={text} className={`${fieldClasses({ kind: 'textarea' })} font-mono`} />
         <p className={FIELD_HINT}>לאחר ההעתקה: עורכים את הקובץ בריפו (קישור למטה), שומרים כ-PR, ומתחזק מאשר. השינוי נכנס לאתר רק עם הפריסה הבאה.</p>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="filled" icon="content_copy" onClick={copy} disabled={!changed || problems.some((p) => p.field === 'root')}>העתקה</Button>
+          {canSave && <Button type="button" variant="filled" onClick={save} disabled={saving || !changed || problems.length > 0}>{saving ? 'שומר…' : 'שמירת תורים באתר'}</Button>}
+          <Button type="button" variant="filled" icon="content_copy" onClick={copy} disabled={!changed || problems.length > 0}>העתקה</Button>
           <Button href={fileUrl} variant="outlined" iconEnd="open_in_new" external>עריכת הקובץ ב-GitHub</Button>
         </div>
         <p role="status" className="text-body-sm">{copied}</p>
