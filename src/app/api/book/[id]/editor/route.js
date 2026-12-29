@@ -6,6 +6,7 @@ import Book from '@/models/Book'
 import Page from '@/models/Page'
 import { releaseExpiredPageClaims } from '@/lib/bookPageClaims'
 import { isPersonalBook } from '@/lib/pageClaimPolicy'
+import { HIDDEN_PAGE_FORBIDDEN, isPageHiddenFrom } from '@/lib/hiddenPages'
 import { hasBookLibraryAccess } from '@/lib/roles'
 import { formatEditorPageContent } from '@/lib/editor/pageContent'
 import { normalizeBookFinishQuestions } from '@/lib/finishQuestions'
@@ -45,6 +46,7 @@ export async function GET(request, { params }) {
     if ((book.isHidden || book.isPrivate) && !isAdmin && !isOwner) {
       return error(403, 'אין הרשאות לצפייה בספר זה')
     }
+    if (isPageHiddenFrom(book, pageNumber, { isAdmin, userId })) return error(403, HIDDEN_PAGE_FORBIDDEN)
 
     if (!isPersonalBook(book)) await releaseExpiredPageClaims({ bookId: book._id })
 

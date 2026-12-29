@@ -9,6 +9,7 @@ import { unauthorized, badRequest, notFound, forbidden, serverError } from '@/li
 import { pageVersion, pageVersionGuard, sameSavedText } from '@/lib/offlineBooks/version';
 import { formatEditorPageContent } from '@/lib/editor/pageContent';
 import { ocrReviewRevision, validOcrReviewState } from '@/lib/editor/ocrReviewState';
+import { HIDDEN_PAGE_FORBIDDEN, isPageHiddenFrom } from '@/lib/hiddenPages';
 
 // שמירת תוכן (Auto-save)
 export async function POST(request) {
@@ -77,6 +78,7 @@ export async function POST(request) {
     if (!currentPage) return notFound('Page not found');
     const sourceBook = await Book.findById(currentPage.book);
     if (!sourceBook || ((sourceBook.isHidden || sourceBook.isPrivate) && !isAdmin && String(sourceBook.ownerId) !== String(userId))) return forbidden('אין הרשאות לצפייה בספר זה');
+    if (isPageHiddenFrom(sourceBook, currentPage.pageNumber, { isAdmin, userId })) return forbidden(HIDDEN_PAGE_FORBIDDEN);
 
     // לוגיקת הרשאות ועדכון סטטוס:
     let updateFields = {
@@ -235,6 +237,7 @@ export async function GET(request) {
         }
 
         if ((book.isHidden || book.isPrivate) && !isAdmin && String(book.ownerId) !== String(userId)) return forbidden('אין הרשאות לצפייה בספר זה');
+        if (isPageHiddenFrom(book, page.pageNumber, { isAdmin, userId })) return forbidden(HIDDEN_PAGE_FORBIDDEN);
 
         // --- בדיקת הרשאות צפייה/עריכה ---
 

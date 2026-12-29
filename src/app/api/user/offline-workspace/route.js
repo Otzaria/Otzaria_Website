@@ -27,7 +27,7 @@ export async function GET() {
     const owner = new mongoose.Types.ObjectId(String(userId))
     const [claimedPages, personalBooks] = await Promise.all([
       Page.find({ claimedBy: owner, status: 'in-progress' }).select('book pageNumber status claimedBy').limit(MAX_CLAIMED_PAGES).lean(),
-      Book.find({ ownerId: owner }).select('name slug ownerId isHidden isPrivate totalPages completedPages').sort({ _id: 1 }).limit(MAX_PERSONAL_BOOKS).lean(),
+      Book.find({ ownerId: owner }).select('name slug ownerId isHidden isPrivate totalPages completedPages hiddenPageRanges').sort({ _id: 1 }).limit(MAX_PERSONAL_BOOKS).lean(),
     ])
     const personalIds = personalBooks.map(book => book._id)
     const [personalPages, claimedBooks] = await Promise.all([
@@ -37,7 +37,7 @@ export async function GET() {
           .lean()
         : [],
       Book.find({ _id: { $in: [...new Set(claimedPages.map(page => String(page.book)))] } })
-        .select('name slug ownerId isHidden isPrivate totalPages completedPages').lean(),
+        .select('name slug ownerId isHidden isPrivate totalPages completedPages hiddenPageRanges').lean(),
     ])
 
     const truncated = claimedPages.length >= MAX_CLAIMED_PAGES || personalBooks.length >= MAX_PERSONAL_BOOKS

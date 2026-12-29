@@ -6,6 +6,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import { hasBookLibraryAccess } from '@/lib/roles';
 import { serverError } from '@/lib/apiResponse';
+import { firstVisiblePage, hiddenPageConditions, hiddenPagesCount } from '@/lib/hiddenPages';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,15 +28,20 @@ export async function GET(request) {
 
     let booksQuery = Book.find(query)
       .select(catalogView
-        ? 'name slug totalPages category updatedAt isHidden ownerId isPrivate'
-        : 'name slug totalPages category updatedAt isHidden editingInfo ownerId originalOwnerId isPrivate')
+        ? 'name slug totalPages category updatedAt isHidden ownerId isPrivate hiddenPageRanges'
+        : 'name slug totalPages category updatedAt isHidden editingInfo ownerId originalOwnerId isPrivate hiddenPageRanges')
       .populate('ownerId', 'name');
     if (!catalogView) booksQuery = booksQuery.populate('originalOwnerId', 'name');
     const books = await booksQuery
       .sort({ updatedAt: -1 })
       .lean();
 
+    // לציבור המספרים (והתמונה) מתייחסים לעמודים הגלויים בלבד
+    const hiddenPages = isAdmin ? [] : books.flatMap(book =>
+      hiddenPageConditions(book.hiddenPageRanges).map(range => ({ book: book._id, ...range })));
+
     const stats = await Page.aggregate([
+      ...(hiddenPages.length ? [{ $match: { $nor: hiddenPages } }] : []),
       {
         $group: {
           _id: '$book',
@@ -56,20 +62,23 @@ export async function GET(request) {
 
     const formattedBooks = books.map(book => {
       const bookStats = statsMap[book._id.toString()] || { completed: 0, inProgress: 0 };
+      const totalPages = isAdmin ? book.totalPages : book.totalPages - hiddenPagesCount(book.hiddenPageRanges, book.totalPages);
+      const thumbnailPage = isAdmin ? 1 : firstVisiblePage(book.hiddenPageRanges);
       
       return {
         id: book._id,
         name: book.name,
         path: book.slug,
-        thumbnail: `/uploads/books/${book.slug}/page.1.jpg`,
-        totalPages: book.totalPages,
+        thumbnail: `/uploads/books/${book.slug}/page.${thumbnailPage}.jpg`,
+        totalPages,
         completedPages: bookStats.completed,
         inProgressPages: bookStats.inProgress,
-        availablePages: Math.max(0, book.totalPages - bookStats.completed - bookStats.inProgress),
+        availablePages: Math.max(0, totalPages - bookStats.completed - bookStats.inProgress),
         category: book.category || 'כללי',
-        status: bookStats.completed === book.totalPages ? 'completed' : 'in-progress',
+        status: bookStats.completed === totalPages ? 'completed' : 'in-progress',
         lastUpdated: book.updatedAt,
         isHidden: book.isHidden || false,
+        ...(isAdmin && book.hiddenPageRanges?.length ? { hiddenPageRanges: book.hiddenPageRanges } : {}),
         editingInfo: book.editingInfo || null,
         
         ownerId: book.ownerId,

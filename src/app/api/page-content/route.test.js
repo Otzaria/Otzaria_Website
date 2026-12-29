@@ -226,6 +226,13 @@ describe('offline compare-and-swap and receipts', () => {
     await Page.updateOne({ _id: page._id }, { $set: { imagePath: '/new.jpg' } })
     expect(await offlineSave(slug, 'אופליין', loaded.contentVersion)).toMatchObject({ status: 409 })
   })
+  it('עמוד מוסתר בספר גלוי: אין שמירה גם למי שתפס אותו', async () => {
+    const { slug, page } = await setup()
+    await Book.updateOne({ _id: page.book }, { hiddenPageRanges: [{ from: 1, to: 1 }] })
+    expect((await save(slug, 'חדש', 1)).status).toBe(403)
+    expect((await Page.findById(page._id).lean()).content).toBe('מקורי')
+  })
+
   it('refuses account switching, expired sessions, reassigned pages, and hidden books', async () => {
     const { slug, page } = await setup()
     const loaded = await read(slug)

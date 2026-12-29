@@ -9,6 +9,7 @@ import { unauthorized, forbidden, notFound, serverError } from '@/lib/apiRespons
 import { normalizeBookFinishQuestions } from '@/lib/finishQuestions';
 import { releaseExpiredPageClaims, countActiveClaims } from '@/lib/bookPageClaims';
 import { isPersonalBook, MAX_ACTIVE_PAGE_CLAIMS, PAGE_RELEASE_AFTER_DAYS } from '@/lib/pageClaimPolicy';
+import { canSeeHiddenPages, isPageHidden } from '@/lib/hiddenPages';
 
 export async function GET(request, { params }) {
   try {
@@ -62,7 +63,12 @@ export async function GET(request, { params }) {
       .populate('claimedBy', 'name email') 
       .lean();
 
-    const formattedPages = pages.map(p => ({
+    // עמודים מוסתרים (הסתרה חלקית): לציבור לא נשלחים כלל; למי שרואה אותם — מסומנים
+    const seesHidden = canSeeHiddenPages(book, { isAdmin, userId });
+    const visiblePages = seesHidden ? pages : pages.filter(p => !isPageHidden(book.hiddenPageRanges, p.pageNumber));
+
+    const formattedPages = visiblePages.map(p => ({
+      ...(seesHidden && isPageHidden(book.hiddenPageRanges, p.pageNumber) ? { isHidden: true } : {}),
       id: p._id,
       number: p.pageNumber,
       status: p.status,
@@ -90,7 +96,8 @@ export async function GET(request, { params }) {
         finishQuestions: normalizeBookFinishQuestions(book.finishQuestions),
         examplePage: book.examplePage || null,
         isPrivate: book.isPrivate || false,
-        isOwner: isOwner
+        isOwner: isOwner,
+        hasHiddenPages: Boolean(book.hiddenPageRanges?.length),
       },
       pages: formattedPages,
       claimPolicy: {

@@ -6,6 +6,7 @@ import Book from '@/models/Book';
 import Page from '@/models/Page';
 import { notFound, serverError } from '@/lib/apiResponse';
 import { hasBookLibraryAccess } from '@/lib/roles';
+import { isPageHidden, canSeeHiddenPages } from '@/lib/hiddenPages';
 
 export async function GET(request, { params }) {
   try {
@@ -35,6 +36,14 @@ export async function GET(request, { params }) {
         return notFound('לא הוגדר עמוד דוגמא לספר זה');
     }
 
+    // עמוד דוגמה שהוסתר: לציבור אין דוגמה; התשובה למי שרואה אותו לא נשמרת במטמון משותף
+    const hiddenExample = isPageHidden(book.hiddenPageRanges, book.examplePage);
+    if (hiddenExample) {
+      const user = (await getServerSession(authOptions))?.user;
+      const viewer = { isAdmin: hasBookLibraryAccess(user), userId: user?._id || user?.id };
+      if (!canSeeHiddenPages(book, viewer)) return notFound('לא הוגדר עמוד דוגמא לספר זה');
+    }
+
     const page = await Page.findOne({
         book: book._id,
         pageNumber: book.examplePage
@@ -59,7 +68,7 @@ export async function GET(request, { params }) {
       pageNumber: book.examplePage,
       image: page.imagePath || page.thumbnail, 
       text: contentData
-    }, restricted ? { headers: { 'Cache-Control': 'private, no-store' } } : undefined);
+    }, restricted || hiddenExample ? { headers: { 'Cache-Control': 'private, no-store' } } : undefined);
 
   } catch (error) {
     console.error('Error fetching example page:', error);

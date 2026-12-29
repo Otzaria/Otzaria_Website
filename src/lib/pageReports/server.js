@@ -4,6 +4,7 @@ import PageReport from '../../models/PageReport.js'
 import Page from '../../models/Page.js'
 import Book from '../../models/Book.js'
 import { hasBooksAccess, hasBookLibraryAccess } from '../roles.js'
+import { HIDDEN_PAGE_FORBIDDEN, isPageHiddenFrom } from '../hiddenPages.js'
 import { canViewPageContent } from '../pageEditAccess.js'
 import {
   normalizeReportInput, normalizeDecision, statusAfter, REPORT_KINDS,
@@ -43,6 +44,7 @@ async function findBookAndPage(bookPath, pageNumber, user) {
   const book = await findBook(bookPath)
   if (!book) return fail(404, 'הספר לא נמצא')
   if (!canSeeBook(book, user)) return fail(403, 'אין הרשאות לצפייה בספר זה')
+  if (isPageHiddenFrom(book, pageNumber, { isAdmin: hasBookLibraryAccess(user), userId: userIdOf(user) })) return fail(403, HIDDEN_PAGE_FORBIDDEN)
   const page = await Page.findOne({ book: book._id, pageNumber }).select(PAGE_TEXT_FIELDS).lean()
   if (!page) return fail(404, 'העמוד לא נמצא')
   return { ok: true, book, page }

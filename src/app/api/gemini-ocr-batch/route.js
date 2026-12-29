@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
+import { HIDDEN_PAGE_FORBIDDEN, isPageHiddenFrom } from '@/lib/hiddenPages';
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import connectDB from '@/lib/db';
 import Book from '@/models/Book';
@@ -14,7 +15,7 @@ import {
   callGemini,
   matchGeminiResults,
 } from '@/lib/ocr/gemini';
-import { isAdmin as isAdminUser } from '@/lib/roles';
+import { isAdmin as isAdminUser, hasBookLibraryAccess } from '@/lib/roles';
 
 // ============================================================
 // הגדרות קבועות לעריכה ידנית
@@ -215,6 +216,10 @@ export async function POST(request) {
     const results = [];
     const workable = [];
     for (const num of pageNumbers) {
+      if (isPageHiddenFrom(book, num, { isAdmin: hasBookLibraryAccess(session.user), userId })) {
+        results.push({ pageNumber: num, success: false, error: HIDDEN_PAGE_FORBIDDEN });
+        continue;
+      }
       const p = dbByNumber.get(num);
       if (!p) {
         results.push({ pageNumber: num, success: false, error: 'הדף לא נמצא במסד' });

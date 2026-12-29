@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import Page from '@/models/Page';
 import Book from '@/models/Book';
+import { hiddenPageConditions } from '@/lib/hiddenPages';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { getClientIp } from '@/lib/client-ip';
 import { apiError, serverError } from '@/lib/apiResponse';
@@ -33,9 +34,17 @@ export async function GET(request) {
         ).lean();
         const restrictedIds = restrictedBooks.map(book => book._id);
 
+        // ספרים גלויים שחלק מהעמודים בהם מוסתר — רק העמודים האלה יוצאים מהחיפוש
+        const partlyHidden = await Book.find(
+            { _id: { $nin: restrictedIds }, 'hiddenPageRanges.0': { $exists: true } },
+            { hiddenPageRanges: 1 }
+        ).lean();
+        const hiddenPages = partlyHidden.flatMap(book =>
+            hiddenPageConditions(book.hiddenPageRanges).map(range => ({ book: book._id, ...range })));
+
         // חיפוש טקסט מלא במונגו (דורש אינדקס טקסט ב-Schema)
         const pages = await Page.find(
-            { $text: { $search: query }, book: { $nin: restrictedIds } },
+            { $text: { $search: query }, book: { $nin: restrictedIds }, ...(hiddenPages.length ? { $nor: hiddenPages } : {}) },
             { score: { $meta: "textScore" } }
         )
         .sort({ score: { $meta: "textScore" } })

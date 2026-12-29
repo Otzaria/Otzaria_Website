@@ -7,6 +7,8 @@ import Page from '@/models/Page';
 import Book from '@/models/Book';
 import PageLayout from '@/models/PageLayout';
 import { canViewPageContent, canWritePageLayout } from '@/lib/pageEditAccess';
+import { hasBookLibraryAccess } from '@/lib/roles';
+import { HIDDEN_PAGE_FORBIDDEN, isPageHiddenFrom } from '@/lib/hiddenPages';
 import { apiError, badRequest, forbidden, notFound, serverError, unauthorized } from '@/lib/apiResponse';
 import { inspectPageImage } from '@/lib/ocr/ocrPageData';
 import { decodeBookPathParam, INVALID_BOOK_PATH_HE } from '@/lib/ocr/ocrDataQuery.pure';
@@ -69,6 +71,9 @@ async function loadAccessiblePage(ids, user) {
   if (!found.page) return { response: notFound('העמוד לא נמצא') };
   const access = canViewPageContent(found.page, user);
   if (!access.ok) return { response: forbidden(access.error) };
+  const book = await Book.findById(found.page.book).select('ownerId hiddenPageRanges').lean();
+  const viewer = { isAdmin: hasBookLibraryAccess(user), userId: user._id || user.id };
+  if (isPageHiddenFrom(book, found.page.pageNumber, viewer)) return { response: forbidden(HIDDEN_PAGE_FORBIDDEN) };
   return { page: found.page };
 }
 

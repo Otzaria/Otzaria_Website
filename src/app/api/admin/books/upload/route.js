@@ -17,6 +17,7 @@ import { removeBookSourcePdf } from '@/lib/bookSourcePdf';
 import { keepBookSourcePdf } from '@/lib/bookSourcePdfStore';
 import { CACHE_TAGS, revalidateNow } from '@/lib/cacheTags';
 import { badRequest, requireAccess, serverError } from '@/lib/apiResponse';
+import { parseHiddenPagesInput } from '@/lib/hiddenPages';
 
 // סכמת אימות להעלאת ספרים
 const uploadBookSchema = z.object({
@@ -54,6 +55,10 @@ export async function POST(request) {
     const category = normalizeOptionalText(formData.get('category')) || 'כללי';
     const isHidden = formData.get('isHidden') === 'true';
     const sendNotification = formData.get('sendNotification') === 'true';
+    // עמודים להסתרה ("1-5, 8") — הספר גלוי, והעמודים האלה רק למנהלים. נבדק שוב מול מספר העמודים אחרי ההמרה
+    const hiddenPagesText = formData.get('hiddenPages') || '';
+    const hiddenPagesInput = parseHiddenPagesInput(hiddenPagesText);
+    if (!hiddenPagesInput.ok) return badRequest(hiddenPagesInput.error);
 
     // 4. אימות קלט עם Zod
     const validationResult = uploadBookSchema.safeParse({
@@ -111,6 +116,12 @@ export async function POST(request) {
       throw new Error('Conversion failed');
     }
 
+    const hiddenPages = parseHiddenPagesInput(hiddenPagesText, { total: result.length });
+    if (!hiddenPages.ok) {
+      await fs.remove(bookFolder);
+      return badRequest(hiddenPages.error);
+    }
+
     const newBook = await Book.create({
       name: bookName,
       slug: slug,
@@ -118,7 +129,8 @@ export async function POST(request) {
       folderPath: `/uploads/books/${slug}`,
       totalPages: result.length,
       completedPages: 0,
-      isHidden: isHidden
+      isHidden: isHidden,
+      ...(hiddenPages.ranges.length ? { hiddenPageRanges: hiddenPages.ranges } : {})
     });
     
     createdBookId = newBook._id;
