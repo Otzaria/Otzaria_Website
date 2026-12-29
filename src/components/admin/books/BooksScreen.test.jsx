@@ -217,6 +217,21 @@ describe('BooksScreen — בחירה ופעולות מרובות', () => {
 })
 
 describe('BooksScreen — פעולות על ספר', () => {
+  test('"הסתרת חלק מהעמודים": הטווחים נשמרים והשורה מסומנת "חלק מוסתר"', async () => {
+    const user = userEvent.setup()
+    renderScreen()
+    await user.click(within(row('חוות דעת')).getByRole('button', { name: 'פעולות נוספות: חוות דעת' }))
+    await user.click(screen.getByRole('menuitem', { name: 'הסתרת חלק מהעמודים' }))
+    const dialog = screen.getByRole('dialog', { name: 'הסתרת חלק מהעמודים' })
+    const save = within(dialog).getByRole('button', { name: 'שמור' })
+    expect(save).toBeDisabled()
+    await user.type(within(dialog).getByLabelText('עמודים להסתרה'), '1-3, 5')
+    await user.click(save)
+    await screen.findByText(/הוסתרו/)
+    expect(writes()).toEqual([{ url: '/api/admin/books/update', method: 'PUT', body: { bookId: '1', hiddenPageRanges: [{ from: 1, to: 3 }, { from: 5, to: 5 }] }, redirect: 'manual' }])
+    expect(within(row('חוות דעת')).getAllByText('חלק מוסתר').length).toBeGreaterThan(0)
+  })
+
   test('"שנה קטגוריה" מ-⋮: חלון עם בורר הקטגוריה בלבד, ושמירה שולחת את הקטגוריה', async () => {
     const user = userEvent.setup()
     renderScreen()
@@ -399,7 +414,7 @@ describe('BooksScreen — מגירת הספר', () => {
     // הפעולות: ראשית אחת בולטת, ושאר הפעולות ברשימה שקטה — כולל "שנה קטגוריה"; "מחק לצמיתות" אחרון
     expect(within(drawer).getByRole('link', { name: /פתח בספרייה/ })).toBeInTheDocument()
     const list = within(drawer).getByRole('group', { name: 'פעולות על חוות דעת' })
-    expect(within(list).getAllByRole('button').map((b) => b.textContent.replace(/^[a-z_]+/, ''))).toEqual(['שנה שם', 'שנה קטגוריה', 'הסתר', 'מזג עם ספרים אחרים', 'הורד טקסט', 'הורד PDF'])
+    expect(within(list).getAllByRole('button').map((b) => b.textContent.replace(/^[a-z_]+/, ''))).toEqual(['שנה שם', 'שנה קטגוריה', 'הסתר', 'הסתרת חלק מהעמודים', 'מזג עם ספרים אחרים', 'הורד טקסט', 'הורד PDF'])
     expect(within(within(drawer).getByRole('group', { name: 'מחיקה' })).getByRole('button', { name: /מחק לצמיתות/ })).toBeInTheDocument()
     await user.click(within(drawer).getByRole('tab', { name: 'זיהוי טקסט אוטומטי' }))
     expect(window.location.search).toBe('?book=1&view=ocr')

@@ -349,7 +349,7 @@ export default function BooksScreen({ initialBooks, initialCategories, initialEr
         />
       )}
       {dialog?.kind === 'hidePages' && (
-        <HiddenPagesDialog book={dialog.payload} onSave={saveHiddenPages} onClose={() => setDialog(null)} />
+        <HiddenPagesDialog book={dialog.payload} onSave={saveHiddenPages} onClose={closeDialog} />
       )}
       {dialog?.kind === 'show' && (
         <ShowBookDialog

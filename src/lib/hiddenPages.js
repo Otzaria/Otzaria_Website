@@ -59,10 +59,10 @@ export function parseHiddenPagesInput(input, { total } = {}) {
   if (!text) return { ok: true, ranges: [] }
   const ranges = []
   for (const part of text.split(/[\s,;]+/).filter(Boolean)) {
-    const match = /^(\d+)(?:-(\d+))?$/.exec(part)
-    if (!match) return { ok: false, error: `לא הבנו את "${part}". כתבו מספרי עמודים וטווחים, למשל 1-5, 8, 20-30.` }
-    const from = Number(match[1])
-    const to = match[2] === undefined ? from : Number(match[2])
+    const ends = part.split('-')
+    if (ends.length > 2 || !ends.every((end) => /^\d+$/.test(end))) return { ok: false, error: `לא הבנו את "${part}". כתבו מספרי עמודים וטווחים, למשל 1-5, 8, 20-30.` }
+    const from = Number(ends[0])
+    const to = Number(ends[ends.length - 1])
     if (!validPage(from) || !validPage(to)) return { ok: false, error: `"${part}" אינו מספר עמוד.` }
     if (from > to) return { ok: false, error: `בטווח "${part}" עמוד הסוף לפני עמוד ההתחלה.` }
     ranges.push({ from, to })
