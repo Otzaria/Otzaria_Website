@@ -14,6 +14,11 @@ const BookSchema = new mongoose.Schema({
   examplePage: { type: Number, default: null },
   folderPath: { type: String },
   isHidden: { type: Boolean, default: false },
+  // הסתרה חלקית של ספר גלוי: טווחי עמודים שרק מנהלים ובעל הספר רואים (lib/hiddenPages.js)
+  hiddenPageRanges: {
+    type: [new mongoose.Schema({ from: Number, to: Number }, { _id: false })],
+    default: undefined,
+  },
   
   ownerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   originalOwnerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
