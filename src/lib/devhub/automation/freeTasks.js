@@ -62,7 +62,7 @@ export function developersOf(item, routingOnly = new Set()) {
 export function classifyFreeTask(item, ctx = {}) {
   if (item.kind !== 'issue') return { free: false, reason: 'not-issue', bucket: null, reasons: [] }
   if (item.state !== 'open') return { free: false, reason: 'closed', bucket: null, reasons: [] }
-  if (item.repoArchived || item.repoFork || item.repoActive === false) return { free: false, reason: 'repo-not-active', bucket: null, reasons: [] }
+  if (item.repoArchived) return { free: false, reason: 'repo-not-active', bucket: null, reasons: [] }
   if (developersOf(item, new Set(ctx.routingOnlyAssignees || [])).length) return { free: false, reason: 'assigned', bucket: null, reasons: [] }
   if ((item.linkedPrs || []).some((p) => p.state === 'open' && !p.merged)) return { free: false, reason: 'has-open-pr', bucket: null, reasons: [] }
   if (item.claim && item.claim.source === 'assignee') return { free: false, reason: 'assigned', bucket: null, reasons: [] }

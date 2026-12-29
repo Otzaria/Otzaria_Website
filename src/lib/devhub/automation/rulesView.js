@@ -5,10 +5,10 @@
  * הבחנה שמוצגת תמיד: "שיוך לתור אחריות" קובע אחראי ניתוב בתווית route:<תור> ואינו משייך מפתח מבצע; "הקצאה למפתח" משייכת assignee.
  */
 // בכוונה אין ייבוא מ-rules.js: הוא תלוי ב-node:crypto ולא ייכנס לחבילת הלקוח. rulesView.test.mjs בודק שהרשימות זהות.
-export const RULE_ACTION_TYPES = Object.freeze(['routingQueue', 'assign', 'addLabel', 'setArea', 'setPriority', 'setStatus', 'addToProject'])
+export const RULE_ACTION_TYPES = Object.freeze(['routingQueue', 'assign', 'addLabel', 'setArea', 'setPriority', 'setStatus', 'addToProject', 'comment'])
 export const RULE_ACTION_LABELS = Object.freeze({
   routingQueue: 'שיוך לתור אחריות', assign: 'הקצאה למפתח', addLabel: 'הוספת תווית', setArea: 'קביעת תחום',
-  setPriority: 'קביעת עדיפות', setStatus: 'קביעת סטטוס', addToProject: 'שיוך ללוח העבודה',
+  setPriority: 'קביעת עדיפות', setStatus: 'קביעת סטטוס', addToProject: 'שיוך ללוח העבודה', comment: 'תגובה אוטומטית',
 })
 
 export const ROUTE_PREFIX = 'route:'
@@ -56,6 +56,7 @@ function cleanAction(a) {
     case 'setArea': return { type: a.type, area: String(a.area || '') }
     case 'setPriority': return { type: a.type, priority: String(a.priority || '') }
     case 'setStatus': return { type: a.type, status: String(a.status || '') }
+    case 'comment': return { type: a.type, value: String(a.value || '').trim() }
     case 'addToProject': return { type: a.type }
     default: return null
   }
@@ -85,6 +86,7 @@ export function describeAction(a, queues = {}) {
     case 'setArea': return `${RULE_ACTION_LABELS.setArea}: ${a.area}`
     case 'setPriority': return `${RULE_ACTION_LABELS.setPriority}: ${a.priority}`
     case 'setStatus': return `${RULE_ACTION_LABELS.setStatus}: ${a.status}`
+    case 'comment': return `${RULE_ACTION_LABELS.comment}: ${a.value}`
     case 'addToProject': return RULE_ACTION_LABELS.addToProject
     default: return String(a?.type || '')
   }

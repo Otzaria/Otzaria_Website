@@ -19,7 +19,7 @@ export default function RepoCatalog({ repos }) {
   const [area, setArea] = useUrlState('area', null)
   const [technology, setTechnology] = useUrlState('technology', null)
   const [newcomer, setNewcomer] = useUrlState('newcomer', false)
-  const [includeForks, setIncludeForks] = useUrlState('forks', false)
+  const [includeForks, setIncludeForks] = useUrlState('forks', true)
   const [sort, setSort] = useUrlState('sort', 'name', { allowed: REPO_SORTS.map((o) => o.value) })
 
   const base = useMemo(() => (includeForks ? repos : repos.filter((r) => r.kind !== 'Fork')), [repos, includeForks])

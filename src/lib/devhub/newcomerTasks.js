@@ -4,7 +4,7 @@
  *
  * - עם חיבור ל-GitHub: מוצגות רק משימות שעדיין פתוחות, בלי assignee, ובמאגר שהצופה רשאי לראות.
  *   משימה שנסגרה או שויכה — לא מוצגת. כישלון בבדיקה של משימה — לא מוצגת (לא מציגים מה שלא אומת).
- * - בלי חיבור: מוצג הצילום, מסומן בתאריך הבדיקה (live:false).
+ * - בלי חיבור: הצילום אינו מוצג עד אימות הרשאות (live:false).
  *
  * איש הקשר: רק מטבלת המתחזקים המשוערת בקטלוג (maintainersUnconfirmed — "לפי פעילות, לא רשמי");
  * בלעדיה — "מתחזק המאגר". אין כאן שמות שלא הגיעו מהטבלה.
@@ -46,11 +46,12 @@ export async function loadNewcomerTasks({ data, maintainersByRepo = {}, github =
   const tasks = data.tasks || []
   const verifiedAt = data._meta?.verifiedAt || null
   if (!github || !access) {
-    return { rows: tasks.map((t) => toNewcomerRow(t, data, maintainersByRepo)), live: false, verifiedAt, hidden: 0 }
+    return { rows: [], live: false, verifiedAt, hidden: 0 }
   }
+  const hiddenForPermission = Symbol('not-visible')
   const checked = await Promise.all(tasks.map(async (t) => {
     try {
-      if (!(await access.canSee(t.repo))) return null
+      if (!(await access.canSee(t.repo)) || !(await access.canSee(t.workRepo || t.repo))) return hiddenForPermission
       const issue = await github.rest(`/repos/${encodeURIComponent(org)}/${encodeURIComponent(t.repo)}/issues/${t.number}`)
       if (!isStillAvailable(issue)) return null
       return toNewcomerRow(t, data, maintainersByRepo, {
@@ -63,6 +64,6 @@ export async function loadNewcomerTasks({ data, maintainersByRepo = {}, github =
       return null
     }
   }))
-  const rows = checked.filter(Boolean)
-  return { rows, live: true, verifiedAt, hidden: tasks.length - rows.length }
+  const rows = checked.filter((r) => r && r !== hiddenForPermission)
+  return { rows, live: true, verifiedAt, hidden: checked.filter((r) => r === null).length }
 }

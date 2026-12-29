@@ -47,3 +47,14 @@ test('no permission, no stable rule identity, existing inventory, manual assignm
     assert.equal(operations.length, 0)
   }
 })
+
+test('automatic comments in a non-pilot fork are authorized, identity-bound and deduplicated', async () => {
+  const { deps, operations } = await setup({ saved: { ...rule, actions: [{ type: 'comment', value: 'תודה על הדיווח' }] },
+    changes: { repo: { ...repo, fork: true } } })
+  assert.equal((await processIncomingIssue(deps)).outcome, 'applied')
+  await processIncomingIssue(deps)
+  assert.equal(operations.length, 1)
+  assert.equal(operations[0].action, 'add-comment')
+  assert.equal(operations[0].expected, 'I_test')
+  assert.equal(operations[0].kind, 'issue')
+})

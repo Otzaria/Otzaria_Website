@@ -179,7 +179,7 @@ export async function handleDevhubAction({ request, body }, deps) {
   const githubFailure = (error, uncertain = false) => {
     const info = githubErrorInfo(error)
     const { title, description } = describeGithubError(info)
-    return finish({ status: info.kind === 'rate-limit' ? 429 : 502, body: { ok: false, error: `github_${info.kind}`, message: `${title}. ${description}${uncertain ? ' ייתכן שהפעולה בוצעה בחלקה. בדקו ב-GitHub לפני ניסיון חדש.' : ''}`, uncertain, resetAt: info.resetAt } }, { githubError: redactSecrets(error?.message).slice(0, 200) })
+    return finish({ status: info.kind === 'rate-limit' ? 429 : 502, body: { ok: false, error: `github_${info.kind}`, message: `${title}. ${description}${uncertain ? ' ייתכן שהפעולה בוצעה בחלקה. בדקו ב-GitHub לפני ניסיון חדש.' : ''}`, uncertain, resetAt: info.resetAt } }, { githubError: def.id === 'add-comment' ? '[comment-error]' : redactSecrets(error?.message).slice(0, 200) })
   }
 
   // העברה כפופה גם למתגי כלי ההעברה (כמו שכפול ופיצול): בלי DEVELOPER_HUB_TRANSFER_DRY_RUN=0 היא תוכנית בלבד
@@ -226,10 +226,12 @@ export async function handleDevhubAction({ request, body }, deps) {
       if ((issue.repo && issue.repo.toLowerCase() !== repo.toLowerCase()) || (issue.repoOwner && issue.repoOwner.toLowerCase() !== 'otzaria') || issue.number !== v.number) return finish(fail(409, 'moved'))
       state = { repo: report.repo, issueNumber: report.issueNumber ?? null }
     } else {
-      state = await deps.github.loadIssueState(repo, v.number)
+      state = def.id === 'add-comment' && v.kind === 'pr' ? await deps.github.loadPrCommentState?.(repo, v.number) : await deps.github.loadIssueState(repo, v.number)
       if (!state) return finish(fail(404, 'issue_not_found'))
       if ((state.repo && state.repo.toLowerCase() !== repo.toLowerCase()) || (state.repoOwner && state.repoOwner.toLowerCase() !== 'otzaria') || state.number !== v.number) return finish(fail(409, 'moved'))
     }
+    if (state.archived) return finish(fail(403, 'github_permission', { message: 'מאגר בארכיון אינו ניתן לשינוי.' }))
+    if (def.id === 'add-comment' && state.locked) return finish(fail(403, 'github_permission', { message: 'הדיון נעול לתגובות.' }))
     if (def.id === 'link-reference') {
       // ההפניה כותבת שם מאגר אחר בתגובה: אסור לחשוף קיום מאגר שהמבצע עצמו לא רואה (לא נבדק קיום הפריט: loadIssueState לא מכסה PR)
       const refRepo = String(v.reference).split('#')[0]
@@ -251,7 +253,7 @@ export async function handleDevhubAction({ request, body }, deps) {
         const expectedOk = def.compareExpected ? def.compareExpected(v.expected, current) : def.same(v.expected ?? null, current)
         if (!expectedOk) return finish(fail(409, 'conflict', { current }))
         const desired = def.desired(v, state)
-        audit.desired = clip(desired)
+        audit.desired = def.id === 'add-comment' ? '[comment]' : clip(desired)
         if (def.same(current, desired)) {
           const res = { status: 200, body: { ok: true, result: 'noop', message: 'הערך כבר כזה — לא נשלח דבר.', current } }
           return finish(res)

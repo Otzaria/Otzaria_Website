@@ -5,15 +5,18 @@ import EmptyState from '@/components/ui/EmptyState'
 import Notice from '@/components/ui/Notice'
 import TriageQueue from '@/components/developers/TriageQueue'
 import { listDevhubTriageQueue } from '@/lib/devhub/triageQueue'
-import { devhubDeveloperUser, devhubSession } from '@/lib/devhub/serverContext'
+import { devhubDeveloperUser, devhubGithubContext } from '@/lib/devhub/serverContext'
+import { visibleOrgRepos } from '@/lib/devhub/visibility'
+import { GithubNotConfigured } from '@/components/developers/GithubStates'
 import { DEVELOPER_ONLY_TEXT } from '@/lib/devhub/sections'
 
 export default async function DevelopersTriagePage() {
-  const session = await devhubSession()
-  if (!(await devhubDeveloperUser(session))) return <NoAccess description={DEVELOPER_ONLY_TEXT} />
+  const ctx = await devhubGithubContext()
+  if (!(await devhubDeveloperUser(ctx.session))) return <NoAccess description={DEVELOPER_ONLY_TEXT} />
+  if (!ctx.configured) return <GithubNotConfigured section="דיווחים לטיפול" />
   let queue
   try {
-    queue = await listDevhubTriageQueue()
+    queue = await listDevhubTriageQueue({ allowedRepos: (await visibleOrgRepos({ github: ctx.github, access: ctx.access, org: ctx.config.org })).map((r) => ctx.config.org + '/' + r.name) })
   } catch (error) {
     console.error('Developer hub: triage queue failed:', error?.message)
     return <EmptyState icon="sync_problem" title="טעינת הדיווחים נכשלה" description="נסו שוב בעוד רגע." role="alert" />

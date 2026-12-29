@@ -8,7 +8,7 @@ import { createIdempotentRunner } from './idempotent.js'
 
 export async function processIncomingIssue({ item, repo, store, env, queues, loadState, authorizeRule, permission, runAction, logger }) {
   if (!isAutomationFeatureEnabled('RULES', env) || (await isKilled({ env, store })).killed) return { outcome: 'disabled' }
-  if (item.kind !== 'issue' || item.state !== 'open' || !repo || repo.archived || repo.fork ||
+  if (item.kind !== 'issue' || item.state !== 'open' || !repo || repo.archived ||
       !item.nodeId || !Number.isFinite(Date.parse(item.createdAt))) return { outcome: 'ignored' }
   const candidates = activeRules(await listRules(store)).filter((r) =>
     r.enabled && Number.isSafeInteger(r.authorizedGithubId) && r.authorizedGithubId > 0 &&

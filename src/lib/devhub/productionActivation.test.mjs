@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { isDevhubEnabled } from './flags.js'
+import { isDevhubEnabled, getDevhubGithubConfig } from './flags.js'
 import { devhubTabs } from './sections.js'
 import { AUTOMATION_FEATURES, isAutomationDryRun, isAutomationFeatureEnabled, isEnvKilled } from './automation/flags.js'
 import { isProductionWritesEnabled, isTransferDryRun, isTransferEnabled, isTransferFeatureEnabled, realWriteScope } from './transfer/flags.js'
@@ -14,6 +14,7 @@ const prod = { NODE_ENV: 'production' }
 const ready = { ...prod, GITHUB_DEVHUB_TOKEN: 'read-test', GITHUB_DEVHUB_ACTIONS_TOKEN: 'write-test' }
 test('a production build enables all implemented management features without individual flags', () => {
   assert.equal(isDevhubEnabled(prod), true)
+  assert.deepEqual(getDevhubGithubConfig(prod).reviewRepos, [])
   assert.equal(isDevhubEnabled({ ...prod, DEVELOPER_HUB_ENABLED: '' }), true)
   assert.equal(isActionsEnabled(prod), true)
   for (const id of ACTION_IDS) assert.equal(isActionEnabled(id, prod), true, id)

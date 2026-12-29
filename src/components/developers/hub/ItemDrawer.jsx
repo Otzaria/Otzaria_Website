@@ -1,5 +1,7 @@
 'use client'
 
+import { useId, useState } from 'react'
+import { FIELD_LABEL, fieldClasses } from '@/components/ui/fieldStyles'
 import Badge from '@/components/ui/Badge'
 import Button from '@/components/ui/Button'
 import Drawer from '@/components/ui/Drawer'
@@ -40,7 +42,89 @@ function PlainText({ text, truncated }) {
   )
 }
 
-function Body({ item, state, details, retry, manage }) {
+const newCommentKey = () => globalThis.crypto?.randomUUID?.() || `comment-${Date.now()}-${Math.random().toString(36).slice(2)}`
+
+function CommentForm({ item, onCommented }) {
+  const id = useId()
+  const [value, setValue] = useState('')
+  const [key, setKey] = useState(newCommentKey)
+  const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState('')
+  async function send(e) {
+    e.preventDefault()
+    if (busy || !value.trim() || !item.nodeId) return
+    setBusy(true); setResult('')
+    try {
+      const res = await fetch('/api/developers/actions', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action: 'add-comment', repo: item.repo, number: item.number, kind: item.kind, value, expected: item.nodeId, idempotencyKey: key }) })
+      const body = await res.json()
+      if (res.ok && body.ok && body.result === 'done') {
+        setResult('התגובה פורסמה.'); setKey(newCommentKey()); setValue(''); onCommented()
+      } else setResult(body.result === 'dry-run' ? 'מצב תוכנית בלבד: לא פורסמה תגובה.' : body.message || 'הפרסום לא הצליח; בדקו את המצב לפני ניסיון נוסף.')
+    } catch { setResult('לא ניתן לאמת את התוצאה. בדקו ב-GitHub לפני ניסיון נוסף.') }
+    finally { setBusy(false) }
+  }
+  return <form className="flex flex-col gap-2" onSubmit={send}>
+    <label htmlFor={id} className={FIELD_LABEL}>תגובה חדשה</label>
+    <textarea id={id} value={value} maxLength={5000} readOnly={busy} onChange={(e) => { setValue(e.target.value); setKey(newCommentKey()); setResult('') }} className={fieldClasses({ kind: 'textarea' })} />
+    <p className="text-label-sm text-on-surface-variant">התגובה תפורסם ב-GitHub בשם מרכז העבודה ובציון החשבון המקושר שלך.</p>
+    <div><Button type="submit" size="sm" variant="filled" disabled={busy || !value.trim() || !item.nodeId}>{busy ? 'מפרסם…' : 'פרסום תגובה'}</Button></div>
+    <p role="status" className="text-body-sm">{result}</p>
+  </form>
+}
+function ReporterContactForm({ item, nodeId, onSent }) {
+  const id = useId()
+  const [reports, setReports] = useState(null)
+  const [reportId, setReportId] = useState('')
+  const [subject, setSubject] = useState('')
+  const [message, setMessage] = useState('')
+  const [key, setKey] = useState(newCommentKey)
+  const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState('')
+  const target = { repo: item.repo, number: item.number, nodeId }
+  async function discover() {
+    setBusy(true); setResult('')
+    try {
+      const res = await fetch('/api/developers/hub/contact?' + new URLSearchParams(target), { credentials: 'same-origin', cache: 'no-store' })
+      const body = await res.json()
+      if (!res.ok || !body.ok) { setResult(body.message || 'לא ניתן לבדוק דיווחים.'); return }
+      setReports(body.reports); setReportId(body.reports[0]?.reportId || '')
+      if (!body.reports.length) setResult('אין דיווח מקושר שניתן לפנות למדווח שלו.')
+    } catch { setResult('לא ניתן לבדוק דיווחים.') }
+    finally { setBusy(false) }
+  }
+  const edit = (setter) => (e) => { setter(e.target.value); setKey(newCommentKey()); setResult('') }
+  async function send(e) {
+    e.preventDefault()
+    if (busy || !reportId || !subject.trim() || !message.trim()) return
+    setBusy(true); setResult('')
+    try {
+      const res = await fetch('/api/developers/hub/contact', { method: 'POST', credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...target, reportId, subject, message, idempotencyKey: key }) })
+      const body = await res.json()
+      if (res.ok && body.result === 'done') { setResult('המייל נשלח.'); setSubject(''); setMessage(''); setKey(newCommentKey()); onSent() }
+      else setResult(body.message || 'לא ניתן לאמת את השליחה; בדקו ביומן הדיווח.')
+    } catch { setResult('לא ניתן לאמת את השליחה; בדקו ביומן הדיווח.') }
+    finally { setBusy(false) }
+  }
+  return <form className="flex flex-col gap-2" onSubmit={send}>
+    {reports === null && <div><Button type="button" size="sm" variant="tonal" onClick={discover} disabled={busy || !nodeId}>בדיקת דיווח מקושר לשליחת מייל</Button></div>}
+    {reports?.length > 0 && <>
+      <label htmlFor={id + '-report'} className={FIELD_LABEL}>דיווח</label>
+      <select id={id + '-report'} value={reportId} disabled={busy} onChange={edit(setReportId)} className={fieldClasses({ kind: 'select' })}>
+        {reports.map((r) => <option key={r.reportId} value={r.reportId}>{r.reportId}</option>)}
+      </select>
+      <label htmlFor={id + '-subject'} className={FIELD_LABEL}>נושא המייל</label>
+      <input id={id + '-subject'} value={subject} maxLength={200} readOnly={busy} onChange={edit(setSubject)} className={fieldClasses({})} />
+      <label htmlFor={id + '-message'} className={FIELD_LABEL}>הודעה למדווח</label>
+      <textarea id={id + '-message'} value={message} maxLength={5000} readOnly={busy} onChange={edit(setMessage)} className={fieldClasses({ kind: 'textarea' })} />
+      <p className="text-label-sm text-on-surface-variant">השליחה מתועדת בדיווח ועשויה להופיע גם בתגובות ב-GitHub. אין לכלול פרטים אישיים.</p>
+      <div><Button type="submit" size="sm" variant="filled" disabled={busy || !subject.trim() || !message.trim()}>{busy ? 'שולח…' : 'שליחת מייל למדווח'}</Button></div>
+    </>}
+    <p role="status" className="text-body-sm">{result}</p>
+  </form>
+}
+function Body({ item, state, details, retry, manage, commentEnabled }) {
   const heLabel = useHebrewLabel()
   const activityText = (a) => describeActivity(a.detail?.label ? { ...a, detail: { ...a.detail, label: heLabel(a.detail.label) ?? a.detail.label } } : a)
   if (state === 'loading' || state === 'idle') return <div role="status" aria-label="טוען פרטים" className="flex flex-col gap-3"><Skeleton className="h-6 w-2/3" /><Skeleton className="h-24 w-full" /><Skeleton className="h-16 w-full" /></div>
@@ -88,6 +172,8 @@ function Body({ item, state, details, retry, manage }) {
             ))}
           </ul>
         ) : <p className="text-body-sm text-on-surface-variant">אין תגובות.</p>}
+        {commentEnabled && <CommentForm item={{ ...item, nodeId: details.nodeId || item.nodeId }} onCommented={retry} />}
+        {commentEnabled && !isPr && <ReporterContactForm item={item} nodeId={details.nodeId || item.nodeId} onSent={retry} />}
         {details.commentsTotal > details.comments.length && <p className="text-label-sm text-on-surface-variant">מוצגות {details.comments.length} התגובות הראשונות. את כולן אפשר לראות ב-GitHub.</p>}
       </Section>
       <Section title="היסטוריית פעילות">
@@ -108,7 +194,7 @@ function Body({ item, state, details, retry, manage }) {
  * ל-PR: קישורים ישירים ל-Diff ולבדיקות ב-GitHub (מיזוג וסקירה נשארים שם).
  * @param {{ item: object, onClose: () => void, returnFocus?: any, manage?: import('react').ReactNode, reloadToken?: number }} props
  */
-export default function ItemDrawer({ item, onClose, returnFocus, manage = null, reloadToken = 0 }) {
+export default function ItemDrawer({ item, onClose, returnFocus, manage = null, reloadToken = 0, commentEnabled = false }) {
   const { status, details, retry } = useItemDetails(item, reloadToken)
   return (
     <Drawer title={item.title} subtitle={<span>{item.repoHe} <Ltr>#{item.number}</Ltr></span>} onClose={onClose} returnFocus={returnFocus}
@@ -119,7 +205,7 @@ export default function ItemDrawer({ item, onClose, returnFocus, manage = null, 
           {item.kind === 'pr' && <ExternalLink href={`${item.url}/checks`}>צפייה בבדיקות</ExternalLink>}
         </span>
       )}>
-      <Body item={item} state={status} details={details} retry={retry} manage={manage} />
+      <Body item={item} state={status} details={details} retry={retry} manage={manage} commentEnabled={commentEnabled} />
     </Drawer>
   )
 }

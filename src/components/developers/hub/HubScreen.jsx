@@ -223,7 +223,7 @@ export default function HubScreen({ kind, descriptors, items: serverItems, parti
 
       </Panel>
 
-      {activeItem && <ItemDrawer item={activeItem} onClose={() => setOpen(null)} returnFocus={open?.trigger} reloadToken={reload} manage={manageOn ? panelFor(activeItem) : null} />}
+      {activeItem && <ItemDrawer item={activeItem} onClose={() => setOpen(null)} returnFocus={open?.trigger} reloadToken={reload} commentEnabled={Boolean(manage.commentEnabled && !activeItem.repoArchived)} manage={manageOn ? panelFor(activeItem) : null} />}
     </div>
   )
 }

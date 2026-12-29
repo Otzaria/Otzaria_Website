@@ -9,18 +9,21 @@ import { cx } from '@/components/ui/cx'
 import { FOCUS_RING } from '@/components/ui/focusRing'
 import LogReports from '@/components/developers/LogReports'
 import { APP_REPORTS_ADMIN, listDevhubLogReports } from '@/lib/devhub/logsQueue'
-import { devhubDeveloperUser, devhubSession } from '@/lib/devhub/serverContext'
+import { devhubDeveloperUser, devhubGithubContext } from '@/lib/devhub/serverContext'
+import { visibleOrgRepos } from '@/lib/devhub/visibility'
+import { GithubNotConfigured } from '@/components/developers/GithubStates'
 import { DEVELOPER_ONLY_TEXT } from '@/lib/devhub/sections'
 
 // קו תחתון קבוע: קישור בתוך פסקה חייב להיות מזוהה לא רק לפי הצבע (axe link-in-text-block)
 const linkClass = cx('inline-flex min-h-[24px] items-center rounded text-primary underline underline-offset-2', FOCUS_RING)
 
 export default async function DevelopersLogsPage() {
-  const session = await devhubSession()
-  if (!(await devhubDeveloperUser(session))) return <NoAccess description={DEVELOPER_ONLY_TEXT} />
+  const ctx = await devhubGithubContext()
+  if (!(await devhubDeveloperUser(ctx.session))) return <NoAccess description={DEVELOPER_ONLY_TEXT} />
+  if (!ctx.configured) return <GithubNotConfigured section="לוגים ואבחון" />
   let data = null
   try {
-    data = await listDevhubLogReports()
+    data = await listDevhubLogReports({ allowedRepos: (await visibleOrgRepos({ github: ctx.github, access: ctx.access, org: ctx.config.org })).map((r) => ctx.config.org + '/' + r.name) })
   } catch (error) {
     console.error('Developer hub: log reports failed:', error?.message)
   }

@@ -5,6 +5,8 @@
  * הסיווג מועבר מסקר הארגון (scripts/lib-evidence.mjs + 36-resolved-evidence.mjs), עם הבדיקות שלו.
  */
 import { visibleQueueReference } from './queueReferences.js'
+import { visibleOrgRepos } from './visibility.js'
+import { createLimiter } from './concurrency.js'
 
 const BOTS = /\[bot\]$|^(otzaria-bot|github-actions|renovate|OtzariaBot)$/i
 const MEMBER = new Set(['MEMBER', 'OWNER', 'COLLABORATOR'])
@@ -112,9 +114,9 @@ export async function evidenceRow(issue, { repo, inReleaseOf }) {
  * עד MAX_COMPARES השוואות לטעינה; מעבר לכך — "לא נבדק" (unknown), כדי לא להעמיס על מגבלת הקצב.
  * @param {{ github, org: string, repo: string, searchIssues: Function }} deps  searchIssues מ-githubQueries
  */
-export async function fetchResolvedQueue({ github, access, org, repo, searchIssues }) {
+export async function fetchResolvedQueue({ github, access, org, repo, searchIssues, selectedCandidates = null }) {
   const [{ rows: candidates, truncated }, release] = await Promise.all([
-    searchIssues(github, `repo:${org}/${repo} is:issue is:open linked:pr`, { maxPages: 2 }),
+    selectedCandidates ? Promise.resolve({ rows: selectedCandidates, truncated: false }) : searchIssues(github, `repo:${org}/${repo} is:issue is:open linked:pr`, { maxPages: 2 }),
     latestRelease(github, org, repo),
   ])
 
@@ -188,5 +190,31 @@ async function mapLimit(items, limit, fn) {
     }
   }
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
+  return out
+}
+
+/** Discover candidates across the organization once, then verify release evidence
+ * only in visible, non-archived repositories that actually have candidates. */
+export async function fetchOrganizationResolvedQueue({ github, access, org, searchIssues }) {
+  const visible = new Map((await visibleOrgRepos({ github, access, org })).map((r) => [r.name.toLowerCase(), r.name]))
+  const { rows, truncated } = await searchIssues(github, `org:${org} is:issue is:open archived:false linked:pr`, { maxPages: 10 })
+  const groups = new Map()
+  for (const row of rows) {
+    const repo = visible.get(String(row.repo).toLowerCase())
+    if (!repo) continue
+    if (!groups.has(repo)) groups.set(repo, [])
+    groups.get(repo).push(row)
+  }
+  const limit = createLimiter(3)
+  const repos = [...groups.keys()]
+  const results = await Promise.allSettled(repos.map((repo) => limit(() => fetchResolvedQueue({ github, access, org, repo, searchIssues, selectedCandidates: groups.get(repo) }))))
+  const out = { rows: [], releases: {}, truncated, comparesCapped: false, failedRepos: [] }
+  results.forEach((result, i) => {
+    const repo = repos[i]
+    if (result.status === 'rejected') { out.failedRepos.push(repo); return }
+    out.rows.push(...result.value.rows)
+    out.releases[repo] = result.value.release
+    out.comparesCapped ||= result.value.comparesCapped
+  })
   return out
 }

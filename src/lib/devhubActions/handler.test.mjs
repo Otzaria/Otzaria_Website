@@ -523,3 +523,27 @@ test('כשל בשמירת היומן לא משנה את תוצאת הפעולה'
   const res = await handleDevhubAction({ request: req(), body: AREA }, d)
   assert.equal(res.status, 200)
 })
+
+test('issue and PR comments require real repo permission, stable identity and an unlocked active item; retry writes once', async () => {
+  const body = { action: 'add-comment', repo: 'otzaria', number: 5, kind: 'issue', value: 'תודה על הדיווח', expected: 'I_1', idempotencyKey: 'comment-unique' }
+  for (const [github, expectedStatus] of [
+    [fakeGithub({ perms: { otzaria: 'read' } }), 403],
+    [fakeGithub({ state: { issueId: 'I_other' } }), 409],
+    [fakeGithub({ state: { archived: true } }), 403],
+    [fakeGithub({ state: { locked: true } }), 403],
+  ]) {
+    const d = deps({ env: WRITE_ENV, github })
+    assert.equal((await handleDevhubAction({ request: req(), body }, d)).status, expectedStatus)
+    assert.equal(github.calls.execute.length, 0)
+  }
+  const d = deps({ env: WRITE_ENV, idempotency: createIdempotencyStore() })
+  assert.equal((await handleDevhubAction({ request: req(), body }, d)).body.result, 'done')
+  assert.equal((await handleDevhubAction({ request: req(), body }, d)).body.replay, true)
+  assert.equal(d.github.calls.execute.length, 1)
+  assert.match(d.github.calls.execute[0][0].body.body, /dev-a/)
+  assert.match(d.github.calls.execute[0][0].path, /issues\/5\/comments$/)
+  assert.ok(!JSON.stringify(d.logs).includes(body.value))
+  d.github.loadPrCommentState = d.github.loadIssueState
+  assert.equal((await handleDevhubAction({ request: req(), body: { ...body, kind: 'pr', idempotencyKey: 'comment-pr-unique' } }, d)).body.result, 'done')
+  assert.equal(d.github.calls.execute.length, 2)
+})

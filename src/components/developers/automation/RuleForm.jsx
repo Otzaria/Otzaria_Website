@@ -40,6 +40,7 @@ function ActionEditor({ action, queues, onChange, onRemove, disabled, index }) {
           hint="מפתח מבצע (assignee). ההקצאה תידלג אם אין לו הרשאה במאגרי הכלל." />
       )}
       {action.type === 'addLabel' && <Text id={`${index}-label`} label="שם התווית" dir="ltr" value={action.label || ''} disabled={disabled} onChange={(label) => onChange({ ...action, label })} />}
+      {action.type === 'comment' && <div><label htmlFor={`comment-${index}`} className={FIELD_LABEL}>תוכן תגובה לאיסוי חדש</label><textarea id={`comment-${index}`} maxLength={2000} disabled={disabled} value={action.value || ''} onChange={(e) => onChange({ ...action, value: e.target.value })} className={fieldClasses({ kind: 'textarea' })} /><p className={FIELD_HINT}>תגובה פומבית בפריט, לא שליחה במייל ולא החלה על מלאי קיים.</p></div>}
       {action.type === 'setArea' && <SelectMenu label="תחום" options={opt(PROJECT_AREAS)} value={action.area || null} allLabel={null} placeholder="בחרו תחום" onChange={(area) => onChange({ ...action, area: area || '' })} disabled={disabled} labelSize="lg" />}
       {action.type === 'setPriority' && (
         <SelectMenu label="עדיפות" options={PRIORITIES.map((p) => ({ value: p.value, label: p.label }))} value={action.priority || null} allLabel={null} placeholder="בחרו עדיפות"

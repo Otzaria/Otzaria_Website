@@ -37,7 +37,7 @@ describe('מסננים בכתובת: קטלוג המאגרים', () => {
     at('/library/developers/repos')
     render(<RepoCatalog repos={REPOS} />)
     await user.click(screen.getByRole('button', { name: /הצג גם Fork/ }))
-    expect(params().get('forks')).toBe('1')
+    expect(params().get('forks')).toBe('0')
     await user.click(screen.getByRole('button', { name: 'מתאים למתחילים' }))
     expect(params().get('newcomer')).toBe('1')
     await user.click(screen.getByRole('button', { name: 'מתאים למתחילים' }))
@@ -48,7 +48,7 @@ describe('מסננים בכתובת: קטלוג המאגרים', () => {
   test('מיון לא תקין בכתובת — מתעלמים וחוזרים לברירת המחדל', () => {
     at('/library/developers/repos?sort=__proto__')
     render(<RepoCatalog repos={REPOS} />)
-    expect(screen.getByRole('status')).toHaveTextContent('2 מאגרים')
+    expect(screen.getByRole('status')).toHaveTextContent('3 מאגרים')
   })
 })
 

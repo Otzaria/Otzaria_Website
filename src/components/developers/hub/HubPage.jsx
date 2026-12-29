@@ -27,7 +27,7 @@ export default async function HubPage({ kind, searchParams, mineTab = null, deps
   const params = new URLSearchParams(searchParams)
   if (tab) params.set('state', tab.serverState)
   const ctx = await (deps.context ?? devhubGithubContext)()
-  const manage = deps.manage ?? { actionsEnabled: isActionsEnabled(), takeEnabled: isAutomationFeatureEnabled('TAKE'), bulkActions: kind === 'issues' && ctx.identity?.login && hasAppReportsAccess(ctx.session?.user) ? BULK_ACTION_IDS.filter((id) => isActionEnabled(id)) : [] }
+  const manage = deps.manage ?? { actionsEnabled: isActionsEnabled(), takeEnabled: isAutomationFeatureEnabled('TAKE'), commentEnabled: Boolean(ctx.identity?.login && hasAppReportsAccess(ctx.session?.user) && isActionEnabled('add-comment')), bulkActions: kind === 'issues' && ctx.identity?.login && hasAppReportsAccess(ctx.session?.user) ? BULK_ACTION_IDS.filter((id) => isActionEnabled(id)) : [] }
   if (!ctx.configured) return <GithubNotConfigured section={section} />
   let data
   try {

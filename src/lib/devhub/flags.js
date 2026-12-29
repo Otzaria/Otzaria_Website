@@ -33,8 +33,8 @@ export function isDevhubPath(path) {
 }
 
 export const DEVHUB_ORG = 'Otzaria'
-// המאגרים שבתור הסקירה כברירת מחדל (מאגרי הפיילוט של הסקר); DEVELOPER_HUB_REVIEW_REPOS מחליף
-export const DEFAULT_REVIEW_REPOS = Object.freeze(['otzaria', 'otzaria-library', 'Otzaria_Website', 'OtzariaLinker'])
+// Empty means every visible, non-archived organization repository. An explicit list is an operational override.
+export const DEFAULT_REVIEW_REPOS = Object.freeze([])
 const REPO_NAME_RE = /^[A-Za-z0-9._-]{1,100}$/
 
 /**

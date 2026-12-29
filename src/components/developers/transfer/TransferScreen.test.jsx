@@ -149,3 +149,32 @@ test('clone execution sends the same edits that produced the approved digest', a
   await user.click(await screen.findByRole('button', { name: 'שכפלו' }))
   expect(JSON.parse(fetchMock.mock.calls.at(-1)[1].body)).toMatchObject({ op: 'clone', digest: 'approved-digest', edits: { title: 'edited title' } })
 })
+
+test('split is connected to preview and execution, and partial retries preserve exact request identity', async () => {
+  const { buildSplitPlan } = await import('@/lib/devhub/transfer/split')
+  const user = userEvent.setup()
+  let writes = 0
+  const fetchMock = vi.fn(async (_url, init) => {
+    const b = JSON.parse(init.body)
+    if (b.op === 'split-preview') return reply({ ok: true, plan: buildSplitPlan({ parent: src, children: b.children, targets: { 'otzaria-library': tgt }, requestKey: b.requestKey }), digest: 'split-digest' })
+    writes += 1
+    return reply({ ok: true, result: writes === 1 ? 'partial' : 'done', children: [{ key: 'c1', status: 'attached', number: 101 }] }, writes === 1 ? 207 : 200)
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  render(<TransferScreen splitEnabled />)
+  await user.click(screen.getByRole('radio', { name: 'פיצול' }))
+  await user.type(screen.getByLabelText('מאגר המקור'), 'otzaria')
+  await user.type(screen.getByLabelText('מספר ה-issue'), '12')
+  for (const i of [1, 2]) {
+    await user.type(screen.getByLabelText(`מאגר למשימה ${i}`), 'otzaria-library')
+    await user.type(screen.getByLabelText(`כותרת למשימה ${i}`), `task ${i}`)
+    await user.type(screen.getByLabelText(`תכולה למשימה ${i}`), `scope ${i}`)
+  }
+  await user.click(screen.getByRole('button', { name: 'תצוגה מקדימה' }))
+  await user.click(await screen.findByRole('button', { name: 'בצעו פיצול' }))
+  await user.click(await screen.findByRole('button', { name: 'המשך פיצול' }))
+  expect(await screen.findByRole('button', { name: 'פיצול נוסף' })).toBeInTheDocument()
+  const [previewBody, first, second] = fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body))
+  expect(first).toEqual({ ...previewBody, op: 'split', digest: 'split-digest' })
+  expect(second).toEqual(first)
+})

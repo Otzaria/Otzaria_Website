@@ -20,7 +20,7 @@ import {
   buildReplyAddress, validateInboundPayload, isAutoReply, inboundMessageBody, buildInboundComment, buildOutboundComment,
 } from './inbound.js';
 import { PRODUCT_KEYS, getProduct, isProductKey, issueFilter, originProductFilter, productFilter, productOf } from './products.js';
-import { handleIssueFetchError, relocateIfMoved, repoOf } from './transfer.js';
+import { handleIssueFetchError, relocateIfMoved, repoOf, locationFilter } from './transfer.js';
 import { githubForRepo, locationOf, writeToIssue } from './issue-location.js';
 import { needsTriage, pendingTriage, dispatchTriage, heldRepliesAfterLastQuestion, requestRetriage, runTriageFollowUp, triageComment } from './triage.js';
 import { deliverTriageQuestions, ensureReplyToken } from './triage-questions.js';
@@ -702,13 +702,14 @@ export async function loadPublicImage(token, readFile) {
  * @param {{reportId:string, subject:unknown, message:unknown, user:{id:string, name:string}}} input
  * @param {{sendContactMail:Function, config:object}} deps
  */
-export async function contactReporter({ reportId, subject, message, user }, deps) {
+export async function contactReporter({ reportId, subject, message, user, expectedLocation = null }, deps) {
   const s = typeof subject === 'string' ? subject.trim() : '';
   const m = typeof message === 'string' ? message.trim() : '';
   if (!s || s.length > 200) return { status: 422, body: { error: 'subject: 1..200 chars', field: 'subject' } };
   if (!m || m.length > 5000) return { status: 422, body: { error: 'message: 1..5000 chars', field: 'message' } };
 
-  const doc = await AppReport.findOne({ reportId }).select('reportId product title description stepsToReproduce reporterEmail replyToken issueNumber issueUrl issueRepo').lean();
+  const filter = expectedLocation ? { ...locationFilter(expectedLocation.repo, expectedLocation.number), reportId, issueNodeId: expectedLocation.nodeId, unsubscribed: { $ne: true } } : { reportId, unsubscribed: { $ne: true } };
+  const doc = await AppReport.findOne(filter).select('reportId product title description stepsToReproduce reporterEmail replyToken issueNumber issueUrl issueRepo issueNodeId').lean();
   if (!doc) return { status: 404, body: { error: 'Report not found' } };
   if (!doc.reporterEmail) return { status: 422, body: { error: 'Reporter left no email', field: 'reporterEmail' } };
 

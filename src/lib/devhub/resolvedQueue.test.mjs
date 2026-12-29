@@ -163,3 +163,16 @@ test('fetchResolvedQueue: השוואות ו-batches של GraphQL רצים במק
   assert.equal(q.comparesCapped, true)
   assert.equal(q.rows[N - 1].prs[0].inLatestRelease, 'unknown')
 })
+
+test('organization resolved queue verifies non-pilot repos and never requests hidden or archived repo evidence', async () => {
+  const { fetchOrganizationResolvedQueue } = await import('./resolvedQueue.js')
+  const gh = createFakeGithub({
+    rest: { '/orgs/Otzaria/repos': [{ name: 'extra', private: false }, { name: 'secret', private: true }, { name: 'old', private: false, archived: true }], '/repos/Otzaria/extra/releases': [] },
+    graphql: () => ({ repository: { i9: { number: 9, title: 't', url: 'u', closedByPullRequestsReferences: { nodes: [] }, timelineItems: { nodes: [] }, comments: { nodes: [] } } } }),
+  })
+  const queue = await fetchOrganizationResolvedQueue({ github: gh, access: { canSee: async (r) => r !== 'secret' }, org: 'Otzaria',
+    searchIssues: async () => ({ rows: [{ repo: 'extra', number: 9 }, { repo: 'secret', number: 2 }, { repo: 'old', number: 3 }], truncated: false }) })
+  assert.deepEqual(queue.rows.map((r) => r.repo), ['extra'])
+  assert.deepEqual(Object.keys(queue.releases), ['extra'])
+  assert.equal(gh.calls.filter((c) => c.kind === 'graphql').length, 1)
+})
