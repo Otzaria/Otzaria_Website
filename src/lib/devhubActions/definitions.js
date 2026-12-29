@@ -184,9 +184,9 @@ export const ACTIONS = Object.freeze({
     current: (state) => state.effort ?? null,
     desired: (v) => v.value,
     same: (a, b) => a === b,
-    // מזהי האפשרויות של Effort טרם נקראו מה-API (רק מזהה השדה ידוע) — עד שיוזנו, התוכנית נכשלת סגור ולא מנחשת מזהה
-    plan(state, v) {
-      const optionId = EFFORT_OPTION_IDS[v.value]
+    // The option ID comes from fresh GitHub Issue Field metadata; absent metadata fails closed.
+    plan(state, v, ctx) {
+      const optionId = ctx?.effortOptions?.[v.value] || EFFORT_OPTION_IDS[v.value]
       if (!EFFORT_FIELD_ID || !optionId) throw Object.assign(new Error('effort option ids not configured'), { code: 'effort_meta' })
       return [{
         kind: 'graphql', description: `Effort ← ${v.value}`,

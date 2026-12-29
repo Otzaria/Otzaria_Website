@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { handleDevhubAction } from './handler.js'
 import { ACTION_IDS } from './definitions.js'
 import { actionFlagName } from './flags.js'
-import { issueStateFromNode } from './github.js'
+import { effortOptionsFromNode, issueStateFromNode } from './github.js'
 
 const ENV = { DEVELOPER_HUB_ENABLED: '1', DEVELOPER_HUB_ACTIONS_ENABLED: '1', NEXTAUTH_URL: 'https://otzaria.org', ...Object.fromEntries(ACTION_IDS.map((id) => [actionFlagName(id), '1'])) }
 const req = () => new Request('https://otzaria.org/api/developers/actions', { method: 'POST', headers: { origin: 'https://otzaria.org', 'sec-fetch-site': 'same-origin' } })
@@ -85,6 +85,27 @@ test('set-effort נכשל סגור: מזהי האפשרויות לא הוגדר�
   assert.match(r.body.message, /Effort/)
   assert.equal(d.calls.execute.length, 0)
   assert.equal((await run(deps(), { action: 'set-effort', value: 'HUGE', expected: null })).status, 400)
+})
+
+test('set-effort reads the exact option ID from GitHub and previews a valid write', async () => {
+  const d = deps({ effort: 'S' })
+  d.github.issueFieldOptions = async () => ({ S: 'IFSSO_testS', L: 'IFSSO_testL' })
+  const result = await run(d, { action: 'set-effort', value: 'L', expected: 'S' })
+  assert.equal(result.status, 200)
+  assert.equal(result.body.result, 'dry-run')
+  assert.deepEqual(result.body.plan[0].variables, {
+    issueId: 'I_1', fieldId: 'IFSS_kgDOAj0-KQ', optionId: 'IFSSO_testL',
+  })
+  assert.equal(d.calls.execute.length, 0)
+})
+
+test('Effort field options fail closed for wrong field, malformed IDs and duplicates', () => {
+  const valid = { id: 'IFSS_kgDOAj0-KQ', name: 'Effort', options: [{ name: 'S', id: 'IFSSO_testS' }, { name: 'M', id: 'IFSSO_testM' }] }
+  assert.deepEqual({ ...effortOptionsFromNode(valid) }, { S: 'IFSSO_testS', M: 'IFSSO_testM' })
+  assert.equal(effortOptionsFromNode({ ...valid, id: 'IFSS_other' }), null)
+  assert.equal(effortOptionsFromNode({ ...valid, name: 'Priority' }), null)
+  assert.equal(effortOptionsFromNode({ ...valid, options: [{ name: 'S', id: 'bad' }] }), null)
+  assert.equal(effortOptionsFromNode({ ...valid, options: [valid.options[0], valid.options[0]] }), null)
 })
 
 test('מצב ה-issue כולל Effort, סוג ו-Milestone מ-GitHub', () => {

@@ -19,7 +19,7 @@ import ItemCell, { ReadyBadge } from './ItemCells'
  *   renderPanel: (item: object) => import('react').ReactNode } }} props
  * rowActions — עמודת "ניהול" בסוף כל שורה: כפתור שפותח מתחת לשורה את לוח הניהול הישיר (בלי מסך נפרד), עם aria-expanded.
  */
-export default function ItemsTable({ kind, rows, columns, sort, onSort, density, onOpen, activeKey = null, rowActions = null }) {
+export default function ItemsTable({ kind, rows, columns, sort, onSort, density, onOpen, activeKey = null, rowActions = null, selection = null }) {
   const [expandedKey, setExpandedKey] = useState(null)
   const primary = sort[0]
   const dense = density === 'dense'
@@ -28,6 +28,7 @@ export default function ItemsTable({ kind, rows, columns, sort, onSort, density,
       <table className="w-full min-w-max border-collapse text-body-sm" aria-label={kind === 'issues' ? 'כל האיסויים' : 'כל ה-PR'}>
         <thead className="bg-surface-container text-label-md text-on-surface-variant">
           <tr>
+            {selection && <th scope="col" className="px-3 py-2 text-start">בחירה</th>}
             {columns.map((c) => {
               const active = c.sortKey && primary?.key === c.sortKey
               return (
@@ -51,6 +52,7 @@ export default function ItemsTable({ kind, rows, columns, sort, onSort, density,
             <Fragment key={item.key}>
             <tr aria-selected={activeKey === item.key || undefined}
               className={cx('border-t border-outline-variant align-top hover:bg-surface-selected', activeKey === item.key && 'bg-surface-selected', item.state === 'closed' && 'text-on-surface-variant')}>
+              {selection && <td className="px-3 py-2"><input type="checkbox" aria-label={`בחירה: ${item.title}`} checked={selection.keys.includes(item.key)} disabled={selection.busy || (!selection.keys.includes(item.key) && selection.keys.length >= selection.limit)} onChange={() => selection.toggle(item)} /></td>}
               {columns.map((c) => (
                 <td key={c.id} className={cx('px-3', dense ? 'py-1.5' : 'py-3', c.id === 'title' ? 'max-w-[34rem]' : 'whitespace-nowrap')}>
                   {c.id === 'title' ? <TitleCell item={item} dense={dense} onOpen={onOpen} /> : <ItemCell id={c.id} item={item} />}
@@ -64,7 +66,7 @@ export default function ItemsTable({ kind, rows, columns, sort, onSort, density,
             </tr>
             {rowActions && expandedKey === item.key && (
               <tr className="bg-surface-container-lowest">
-                <td colSpan={columns.length + 1} className="px-4 py-3" id={`manage-${item.key.replace(/[^A-Za-z0-9_-]/g, '_')}`}>
+                <td colSpan={columns.length + 1 + (selection ? 1 : 0)} className="px-4 py-3" id={`manage-${item.key.replace(/[^A-Za-z0-9_-]/g, '_')}`}>
                   {rowActions.renderPanel(item)}
                 </td>
               </tr>

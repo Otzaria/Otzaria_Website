@@ -5,6 +5,7 @@ import HubOverview from '@/components/developers/hub/HubOverview'
 import PreferredHome from '@/components/developers/hub/PreferredHome'
 import catalog from '@/data/developers/catalog.json'
 import routingQueues from '@/data/developers/routing-queues.json'
+import { isTransferEnabled } from '@/lib/devhub/transfer/flags'
 import { isAutomationFeatureEnabled } from '@/lib/devhub/automation/flags'
 import { normalizeQueues } from '@/lib/devhub/automation/freeTasksLoader'
 import { githubErrorInfo } from '@/lib/devhub/githubErrors'
@@ -35,7 +36,7 @@ export default async function DevelopersHubPage({ deps = {} } = {}) {
     ...loaded.flatMap((d) => d.reasons || []).filter((r) => r.affectsCompleteness !== false),
     ...missing.map((k) => ({ code: `missing-${k}`, he: k === 'issues' ? 'טעינת האיסויים נכשלה' : 'טעינת ה-PR נכשלה' })),
   ].filter((r, i, all) => all.findIndex((x) => x.code === r.code) === i)
-  const sections = devhubTabs(ctx.session?.user, { actionsEnabled: isActionsEnabled(), takeEnabled: isAutomationFeatureEnabled('TAKE'), rulesEnabled: isAutomationFeatureEnabled('RULES') })
+  const sections = devhubTabs(ctx.session?.user, { actionsEnabled: isActionsEnabled(), takeEnabled: isAutomationFeatureEnabled('TAKE'), rulesEnabled: isAutomationFeatureEnabled('RULES'), transferEnabled: isTransferEnabled() })
     .filter((s) => s.id !== 'hub')
   const fetchedAt = loaded.map((d) => d.fetchedAt).filter(Boolean).sort()[0]
   return (

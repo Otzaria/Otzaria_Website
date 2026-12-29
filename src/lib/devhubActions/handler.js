@@ -50,7 +50,7 @@ const MESSAGES = {
   report_not_pending: 'הדיווח כבר נפתח או קושר ל-issue, ולכן אי אפשר לקשר אותו מכאן.',
   repo_mismatch: 'אפשר לקשר את הדיווח רק ל-issue במאגר של המוצר שלו.',
   project_meta: 'לא נמצאו השדות של לוח העבודה ב-GitHub.',
-  effort_meta: 'שינוי Effort עדיין לא זמין: מזהי האפשרויות של השדה בארגון טרם הוגדרו באתר.',
+  effort_meta: 'לא נמצאה אפשרות תקינה לשדה Effort ב-GitHub. בדקו את הגדרות השדה ואת הרשאות הקריאה.',
 }
 /** Upstream error text goes to the server log and the audit collection: strip anything that looks like a GitHub credential. */
 const redactSecrets = (text) => String(text || '').replace(/(?:Bearer|token)\s+\S+|\b(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+/gi, '[redacted]')
@@ -266,8 +266,9 @@ export async function handleDevhubAction({ request, body }, deps) {
         }
 
         // ===== התוכנית =====
-        const ctx = { org: 'Otzaria', actorLogin: login, project: null }
+        const ctx = { org: 'Otzaria', actorLogin: login, project: null, effortOptions: null }
         if (PROJECT_ACTIONS.has(def.id) && !(def.id === 'triage-decision' && v.decision === 'reject')) ctx.project = await deps.github.projectMeta()
+        if (def.id === 'set-effort') ctx.effortOptions = await deps.github.issueFieldOptions?.() ?? null
         let steps
         try {
           steps = def.plan(state, v, ctx)

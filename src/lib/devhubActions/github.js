@@ -10,7 +10,7 @@ import { createDevhubGithub, createTtlCache, DevhubGithubError } from '../devhub
 import { GITHUB_LOGIN_RE } from '../devhub/visibility.js'
 import { issueMetaFromNode } from '../devhub/issueMeta.js'
 import { boardFor } from '../devhub/projectBoards.js'
-import { AREA_FIELD, STATUS_FIELD } from '../devhub/projectFields.js'
+import { AREA_FIELD, EFFORT_FIELD_ID, EFFORT_VALUES, STATUS_FIELD } from '../devhub/projectFields.js'
 
 const EFFORT_FIELD = 'Effort'
 
@@ -26,6 +26,8 @@ const ISSUE_STATE_QUERY = `query($owner:String!,$name:String!,$number:Int!){repo
  issueFieldValues(first:100){pageInfo{hasNextPage} nodes{... on IssueFieldSingleSelectValue{name optionId field{... on IssueFieldSingleSelect{id name}}}}}}}}`
 
 const REPO_ID_QUERY = 'query($owner:String!,$name:String!){repository(owner:$owner,name:$name){id}}'
+// Query the organization's live Issue Field options rather than relying on unverified IDs.
+const ISSUE_FIELD_OPTIONS_QUERY = 'query($id:ID!){node(id:$id){... on IssueFieldSingleSelect{id name options{id name}}}}'
 
 const PROJECT_META_QUERY = `query($org:String!,$number:Int!){organization(login:$org){projectV2(number:$number){id
  fields(first:50){nodes{... on ProjectV2SingleSelectField{id name options{id name}}}}}}}`
@@ -66,6 +68,19 @@ export function projectMetaFromNode(project) {
   return { projectId: project.id, fields }
 }
 
+/** Parse only the trusted, exact Effort field; unexpected or duplicate option IDs fail closed. */
+export function effortOptionsFromNode(field, expectedId = EFFORT_FIELD_ID) {
+  if (field?.id !== expectedId || field?.name !== EFFORT_FIELD || !Array.isArray(field.options)) return null
+  const options = Object.create(null)
+  for (const option of field.options) {
+    if (!EFFORT_VALUES.includes(option?.name)) continue
+    if (typeof option.id !== 'string' || !/^IFSSO_[A-Za-z0-9_-]+$/.test(option.id)) return null
+    if (Object.hasOwn(options, option.name)) return null
+    options[option.name] = option.id
+  }
+  return Object.keys(options).length ? options : null
+}
+
 /**
  * @param {{ readToken: string, writeToken?: string|null, fetchImpl?: typeof fetch, org?: string }} opts
  */
@@ -89,6 +104,12 @@ export function createActionsGithub({ readToken, writeToken = null, fetchImpl = 
     const data = await read.graphql(PROJECT_META_QUERY, { org, number: board.number })
     const meta = projectMetaFromNode(data?.organization?.projectV2)
     return meta && board.id && meta.projectId !== board.id ? null : meta
+  }
+
+  /** Live GitHub metadata for the organization's Effort Issue Field. Read-only; errors stop the action before any mutation. */
+  async function issueFieldOptions() {
+    const result = await read.graphql(ISSUE_FIELD_OPTIONS_QUERY, { id: EFFORT_FIELD_ID })
+    return effortOptionsFromNode(result?.node)
   }
 
   /** ההרשאה של login במאגר (role_name: read/triage/write/maintain/admin), או null כשאין */
@@ -165,5 +186,5 @@ export function createActionsGithub({ readToken, writeToken = null, fetchImpl = 
     return done
   }
 
-  return { loadIssueState, repositoryId, projectMeta, permission, loginForId, execute }
+  return { loadIssueState, repositoryId, projectMeta, issueFieldOptions, permission, loginForId, execute }
 }
