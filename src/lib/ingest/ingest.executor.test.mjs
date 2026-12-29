@@ -324,3 +324,23 @@ test('github writer: addItem reads the current values in the same mutation (no e
   assert.deepEqual(sent[0][1], { p: 'PVT_x1', c: 'I_abc', n0: 'Status', n1: 'תחום"){id}' })
   assert.ok(!sent[0][0].includes('תחום'))
 })
+
+test('issue progress: writes only the fresh matching intent and clears its pending marker', async () => {
+  const { registry, cfg: pcfg } = registryFor(); const cfg = liveCfg()
+  const store = createMemoryStore(), w = fakeWriter(), c = mkClock()
+  const r = repo('otzaria'), item = rn('issue', issue(r, 92))
+  await enqueueItems(store, cfg, pcfg, [item])
+  await run({ store, cfg, projectsCfg: pcfg, writer: w, getRegistry: async () => registry, ...c })
+  const rec = await store.getItem('issues', item.nodeId)
+  const progress = { onBoard: true, current: 'ממתין לסיווג', desired: 'בסקירה' }
+  const plan = planItem({ item, tracked: rec, repoRec: { name: 'otzaria', state: 'active', fork: false }, projectsCfg: pcfg, cfg, now: c.clock(), enrichment: { issueProgress: progress } })
+  await store.putItem(plan.record, { expectV: rec.v })
+  await createOpSink({ store, cfg, now: c.clock() }).push(plan.ops)
+  c.advance(60_000)
+  let checks = 0
+  const before = w.calls.length
+  await run({ store, cfg, projectsCfg: pcfg, writer: w, getRegistry: async () => registry, checkIssueProgress: async () => { checks++; return progress }, ...c })
+  assert.equal(checks, 1)
+  assert.equal(w.calls.length, before + 1)
+  assert.deepEqual((await store.getItem('issues', item.nodeId)).fields.status, { optionName: 'בסקירה' })
+})

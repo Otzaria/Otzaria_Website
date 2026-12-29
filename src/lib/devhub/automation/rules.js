@@ -91,7 +91,7 @@ export function validateRule(raw, ctx = {}) {
         else actions.push({ type: t, login: a.login })
       } else if (t === 'addLabel') {
         if (typeof a.label !== 'string' || !LABEL_RE.test(a.label)) errors.push('שם תווית לא תקין')
-        else if (PROTECTED_LABELS.includes(a.label) || a.label.toLowerCase().startsWith(ROUTE_LABEL_PREFIX)) errors.push(`אי אפשר להוסיף את התווית ${a.label} בכלל: אוטומציות אחרות נשענות עליה או שהיא שמורה לתורי ניתוב`)
+        else if (PROTECTED_LABELS.includes(a.label.toLowerCase()) || a.label.toLowerCase().startsWith(ROUTE_LABEL_PREFIX)) errors.push(`אי אפשר להוסיף את התווית ${a.label} בכלל: אוטומציות אחרות נשענות עליה או שהיא שמורה לתורי ניתוב`)
         else actions.push({ type: t, label: a.label })
       } else if (t === 'setArea') {
         if (!PROJECT_AREAS.includes(a.area)) errors.push(`תחום לא מוכר: ${a.area}`)
@@ -184,7 +184,12 @@ export function evaluateRules(rules, item, ctx = {}) {
     for (const action of rule.actions) {
       const field = EXCLUSIVE[action.type]
       let value
-      if (action.type === 'routingQueue') value = `${ROUTE_LABEL_PREFIX}${action.queue}`
+      if (action.type === 'routingQueue') {
+        if (ctx.queues && !Object.hasOwn(ctx.queues, action.queue)) {
+          skip(rule, action, 'missing-queue', 'התור אינו מוגדר'); continue
+        }
+        value = `${ROUTE_LABEL_PREFIX}${action.queue}`
+      }
       else if (action.type === 'assign') value = action.login
       else if (action.type === 'addLabel') value = action.label
       else if (action.type === 'setArea') value = action.area

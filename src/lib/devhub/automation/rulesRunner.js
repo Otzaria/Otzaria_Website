@@ -53,6 +53,9 @@ export async function saveRule(deps, { actor, rule, expectedVersion = null }) {
   const enabling = v.rule.enabled && !existing.value.enabled
   const value = {
     ...v.rule, createdBy: existing.value.createdBy, updatedBy: actor.login,
+    // Never accept this identity from the rule JSON. It is the verified GitHub
+    // account of the person who last approved this rule version.
+    authorizedGithubId: Number.isSafeInteger(actor.githubId) && actor.githubId > 0 ? actor.githubId : null,
     enabledAt: v.rule.enabled ? (enabling ? new Date(now).toISOString() : existing.value.enabledAt ?? new Date(now).toISOString()) : null,
   }
   const rep = await deps.store.replaceIfVersion('rules', v.rule.id, expectedVersion, value)
@@ -135,7 +138,7 @@ export async function applyRules(deps, { rules, items, ctx = {}, mode = 'incomin
         const field = op.action === 'set-labels' ? 'labels' : op.action
         await recordOwnWrite(deps.store, { nodeId: r.nodeId, field: `rule-${field}`, value: op.add ?? op.assignee ?? op.value, now: deps.now })
         const { ruleIds, simulated, ...body } = op
-        const response = await deps.runAction({ ...body, idempotencyKey: `rule_${digestOf([r.nodeId, body])}` })
+        const response = await deps.runAction({ ...body, idempotencyKey: `rule_${digestOf([r.nodeId, body])}` }, ruleIds)
         return { status: response.status, ok: response.status === 200 && response.body?.ok === true, error: response.body?.error, result: response.body?.result, uncertain: Boolean(response.body?.uncertain) }
       })
       results.push({ itemKey: r.itemKey, action: op.action, state: out.state, ok: out.result?.ok ?? false })

@@ -49,7 +49,7 @@ function resolveValue({ op, key, registry, projectsCfg }) {
  * @param {number} [d.maxOps]
  * @param {number} [d.deadlineAt] זמן clock() מוחלט; אחרי שחלף לא נתבעת פעולה חדשה (stoppedBy='deadline'), והשאר נשאר לטיק הבא
  */
-export async function drain({ store, cfg, projectsCfg, writer, getRegistry, clock = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), rand = Math.random, maxOps = Infinity, deadlineAt = Infinity }) {
+export async function drain({ store, cfg, projectsCfg, writer, getRegistry, clock = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), rand = Math.random, maxOps = Infinity, deadlineAt = Infinity, checkIssueProgress = null }) {
   const rep = { executedSteps: 0, opsDone: 0, skippedSteps: 0, deadLettered: 0, retried: 0, deferred: 0, stoppedBy: null, nextEligibleAt: null }
   if (!cfg.writesAllowed) return { ...rep, dryRun: true, stoppedBy: 'dry_run' }
   if (cfg.killAll || (await store.getState('kill'))?.on) return { ...rep, stoppedBy: 'kill_switch' }
@@ -63,14 +63,14 @@ export async function drain({ store, cfg, projectsCfg, writer, getRegistry, cloc
     if (br.open) { rep.stoppedBy = 'breaker_open'; rep.nextEligibleAt = br.openUntil; break }
     const op = await store.claimOp(clock(), cfg.queue.opLeaseMs)
     if (!op) break
-    const outcome = await runOp({ op, store, cfg, projectsCfg, writer, registry, clock, sleep, rand, rep })
+    const outcome = await runOp({ op, store, cfg, projectsCfg, writer, registry, clock, sleep, rand, rep, checkIssueProgress })
     if (outcome === 'stop') break
   }
   rep.deferred = await store.countOps('pending')
   return rep
 }
 
-async function runOp({ op, store, cfg, projectsCfg, writer, registry, clock, sleep, rand, rep }) {
+async function runOp({ op, store, cfg, projectsCfg, writer, registry, clock, sleep, rand, rep, checkIssueProgress }) {
   const done = new Set(op.stepsDone ?? [])
   const fail = async (e, step) => {
     const c = classifyError(e)
@@ -100,6 +100,34 @@ async function runOp({ op, store, cfg, projectsCfg, writer, registry, clock, sle
       await store.ackOp(op.opKey, clock())
       rep.opsDone += 1
       return 'continue'
+    }
+    if (step === 'field:status' && op.content.kind === 'issue' && current &&
+        (current.statusBy === 'human' || JSON.stringify(current.fields?.status) !== JSON.stringify(op.fields.status))) {
+      await store.markOpStep(op.opKey, step)
+      rep.skippedSteps += 1
+      continue
+    }
+    if (step === 'field:status' && Object.hasOwn(op.fields.status, 'progressExpected')) {
+      // Re-evaluate facts and the emergency switches immediately before an
+      // automated status write. Unavailable facts leave the operation queued.
+      let fresh
+      try { fresh = await checkIssueProgress?.(op) } catch (err) { return fail(err, step) }
+      if (!fresh) {
+        await store.releaseOp(op.opKey, { retryAt: clock() + 5 * 60_000 })
+        return 'continue'
+      }
+      const expected = op.fields.status.progressExpected
+      if (!fresh.onBoard || fresh.current !== expected || fresh.desired !== op.fields.status.optionName) {
+        await mutateItem(store, op.project, op.content.nodeId, (rec) => {
+          if (!rec || rec.statusBy === 'human' || JSON.stringify(rec.fields?.status) !== JSON.stringify(op.fields.status)) return rec
+          const fields = { ...rec.fields }
+          if (fresh.current) fields.status = { optionName: fresh.current }; else delete fields.status
+          return { ...rec, fields, statusBy: fresh.current !== expected && fresh.current !== op.fields.status.optionName ? 'human' : rec.statusBy }
+        })
+        await store.markOpStep(op.opKey, step)
+        rep.skippedSteps += 1
+        continue
+      }
     }
     const stop = async () => {
       await store.releaseOp(op.opKey, { retryAt: clock() })
@@ -147,6 +175,12 @@ async function runOp({ op, store, cfg, projectsCfg, writer, registry, clock, sle
           continue
         }
         await writer.setFieldValue({ projectId, itemId, ...resolved })
+        if (step === 'field:status' && Object.hasOwn(op.fields.status, 'progressExpected')) {
+          await mutateItem(store, op.project, op.content.nodeId, (rec) => {
+            if (!rec || rec.statusBy === 'human' || JSON.stringify(rec.fields?.status) !== JSON.stringify(op.fields.status)) return rec
+            return { ...rec, fields: { ...rec.fields, status: { optionName: op.fields.status.optionName } } }
+          })
+        }
       }
       await store.recordWrite({ at: clock(), projectKey: op.project, itemNodeId: op.content.nodeId })
       await store.markOpStep(op.opKey, step)

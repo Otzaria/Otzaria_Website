@@ -7,6 +7,7 @@
  * ה-reader אינו מכיר שום מתודה אחרת מ-GET. `assertReadOnlyTransport` עוטף כל transport ומסרב לכל דבר אחר.
  */
 import { execFileSync } from 'node:child_process'
+import { ISSUE_PROGRESS_QUERY, issueProgressFromNode } from './issueProgress.js'
 import { normalizeItem, normalizeRepo, isPullRequestIssue } from './items.js'
 import { PR_SIGNALS_ONE_QUERY, PR_SIGNALS_QUERY, assertQueryOnly, derivePrSignals } from './prSignals.js'
 
@@ -239,6 +240,13 @@ export function createGithubReader(transport, { quotaFraction = 0.2, gql = null,
       const data = await runQuery(PR_SIGNALS_ONE_QUERY, { owner, name, number: Number(number) })
       const n = data.repository?.pullRequest
       return n?.id ? { nodeId: n.id, signals: derivePrSignals(n, { org }) } : null
+    },
+
+    async getIssueProgress(repoRec, item, projectNumber) {
+      if (!gql || lowQuota()) return null
+      const [owner, name] = repoRec.fullName.split('/')
+      const data = await runQuery(ISSUE_PROGRESS_QUERY, { owner, name, number: item.number })
+      return issueProgressFromNode(data.repository?.issue, item, { org, number: projectNumber })
     },
 
     /** פריטי Project קיימים (REST, קריאה בלבד): מחזיר nodeIds של התוכן. */

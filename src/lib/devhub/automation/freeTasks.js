@@ -38,6 +38,12 @@ export function routingOwnerOf(item, queues = {}) {
     const q = queues[queue]
     return { queue, queueHe: q?.he || queue, owners: [...(q?.owners || [])], inferred: false, source: 'queue' }
   }
+  // A configured area is a presentation-only fallback; never fabricate a GitHub label.
+  const matches = item.area ? Object.entries(queues).filter(([, q]) => q.he === item.area) : []
+  if (matches.length === 1) {
+    const [queue, q] = matches[0]
+    return { queue, queueHe: q.he, owners: [...q.owners], inferred: false, source: 'area' }
+  }
   const inferred = (item.maintainers || []).map((m) => m.login).filter(Boolean)
   return inferred.length ? { queue: null, queueHe: null, owners: inferred, inferred: true, source: 'repo-maintainers' } : null
 }

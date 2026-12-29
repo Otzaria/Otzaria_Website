@@ -138,7 +138,7 @@ export async function handleDevhubAction({ request, body }, deps) {
   // יומן: ללא טוקנים/סודות; idempotencyKey הוא מזהה אקראי של הלקוח (לא סוד); ערכים — רק current/desired של השדה
   // שהפעולה משנה (תווית/תחום/סטטוס/עדיפות/שיוך) ומקוצצים.
   const audit = {
-    action: typeof body?.action === 'string' ? body.action.slice(0, 100) : null, actorUserId: String(session.user.id), actorKind: 'human-via-site', actorLogin: null,
+    action: typeof body?.action === 'string' ? body.action.slice(0, 100) : null, actorUserId: String(session.user.id), actorKind: deps.actorKind === 'automation' ? 'automation' : 'human-via-site', actorLogin: null,
     repo: typeof body?.repo === 'string' ? body.repo.slice(0, 100) : null, number: Number.isSafeInteger(body?.number) ? body.number : null,
     reportId: typeof body?.reportId === 'string' ? body.reportId.slice(0, 100) : null,
     idempotencyKey: typeof body?.idempotencyKey === 'string' ? body.idempotencyKey.slice(0, 100) : null,

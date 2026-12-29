@@ -19,7 +19,7 @@ const newRow = (name = '', he = '', owners = '') => ({ id: `r${++seq}`, name, he
 const splitOwners = (s) => String(s || '').split(/[\s,;]+/).filter(Boolean)
 
 function rowsOf(queues) {
-  return Object.entries(queues).map(([name, q]) => newRow(name, q.he === name ? '' : q.he, q.owners.join(', ')))
+  return Object.entries(queues).map(([name, q]) => newRow(name, q.he, q.owners.join(', ')))
 }
 
 /** שורות הטיוטה ← אובייקט גולמי לאימות. שם ריק וכפול נתפסים כאן (אובייקט לא יכול להחזיק שני מפתחות זהים). */
@@ -60,8 +60,8 @@ function QueueFields({ row, onChange, onRemove }) {
 }
 
 /**
- * מסך ניהול תורי האחריות (routing-queues.json). קריאה והכנה בלבד: האתר לא כותב לקובץ ולא ל-GitHub. המסך מציג מה נטען עכשיו,
- * מאפשר לערוך טיוטה עם אימות חי, ומפיק את הטקסט להעתקה ל-PR (הקובץ נשאר בריפו, עם סקירה).
+ * מסך ניהול תורי האחריות: מנהל כללי שומר תצורה מאומתת במסד הנתונים עם בקרת גרסאות.
+ * למפתחים נשאר ייצוא טיוטה מנורמלת ל-PR של ברירות המחדל; האתר אינו כותב לקובץ בריפו.
  * @param {{ current: Record<string,{he:string, owners:string[]}>, fileProblems: {queue:string|null, field:string, message:string}[],
  *   catalogLogins: string[], org?: string, repo?: string, branch?: string }} props
  */
@@ -159,10 +159,10 @@ export default function QueueConfigScreen({ current, fileProblems = [], catalogL
         </div>
         <label htmlFor="qc-text" className={FIELD_LABEL}>תוכן <Ltr className="font-mono">routing-queues.json</Ltr></label>
         <textarea id="qc-text" readOnly dir="ltr" rows={Math.min(18, text.split('\n').length + 1)} value={text} className={`${fieldClasses({ kind: 'textarea' })} font-mono`} />
-        <p className={FIELD_HINT}>לאחר ההעתקה: עורכים את הקובץ בריפו (קישור למטה), שומרים כ-PR, ומתחזק מאשר. השינוי נכנס לאתר רק עם הפריסה הבאה.</p>
+        <p className={FIELD_HINT}>לאחר ההעתקה אפשר לעדכן את ברירות המחדל ב-PR; תצורה שכבר נשמרה באתר גוברת עליהן גם לאחר פריסה.</p>
         <div className="flex flex-wrap gap-2">
           {canSave && <Button type="button" variant="filled" onClick={save} disabled={saving || !changed || problems.length > 0}>{saving ? 'שומר…' : 'שמירת תורים באתר'}</Button>}
-          <Button type="button" variant="filled" icon="content_copy" onClick={copy} disabled={!changed || problems.length > 0}>העתקה</Button>
+          <Button type="button" variant="filled" icon="content_copy" onClick={copy} disabled={!changed || problems.some((p) => p.field === 'root')}>העתקה</Button>
           <Button href={fileUrl} variant="outlined" iconEnd="open_in_new" external>עריכת הקובץ ב-GitHub</Button>
         </div>
         <p role="status" className="text-body-sm">{copied}</p>

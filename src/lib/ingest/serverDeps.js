@@ -5,7 +5,11 @@
  */
 import connectDB from '../db.js'
 import mongoose from 'mongoose'
-import { loadProjectsConfig } from '../projects/projectConfig.js'
+import { createMongoStore as createAutomationStore } from '../devhub/automation/store.js'
+import { isAutomationDryRun, isAutomationFeatureEnabled } from '../devhub/automation/flags.js'
+import { isKilled } from '../devhub/automation/loopGuard.js'
+import { isActionEnabled, isDryRunForced } from '../devhubActions/flags.js'
+import { loadProjectsConfig, projectForKind } from '../projects/projectConfig.js'
 import { loadAppCredentials, loadIngestConfig, loadWebhookSecrets } from './config.js'
 import { createInstallationAuth, createTokenGraphqlQuery, createTokenGraphqlWriter, createTokenTransport } from './appAuth.js'
 import { assertReadOnlyGraphql, assertReadOnlyTransport, createGithubReader } from './githubRead.js'
@@ -15,7 +19,7 @@ import { createIngestService } from './service.js'
 import { createMongoStore } from './store.mongo.js'
 
 /** בונה את השירות מסביבה ומסד נתונים נתונים. מופרד מהמטמון כדי שיהיה ניתן לבדיקה. */
-export function composeIngestService({ env = process.env, db, fetch: f = globalThis.fetch, clock = Date.now } = {}) {
+export function composeIngestService({ env = process.env, db, fetch: f = globalThis.fetch, clock = Date.now, incomingIssue = null, issueProgress = null } = {}) {
   const projectsCfg = loadProjectsConfig(env)
   const cfg = loadIngestConfig(env, { org: projectsCfg.org })
   const secrets = loadWebhookSecrets(env)
@@ -33,7 +37,15 @@ export function composeIngestService({ env = process.env, db, fetch: f = globalT
       writer = createGithubWriter({ graphql: createTokenGraphqlWriter({ getToken: auth.getToken, fetch: f }), cfg })
     }
   }
-  const service = createIngestService({ store, cfg, projectsCfg, secret: secrets, github, writer, getRegistry, clock })
+  if (!issueProgress && github && cfg.writesAllowed && isAutomationFeatureEnabled('STATUS', env) &&
+      !isAutomationDryRun(env) && isActionEnabled('set-status', env) && !isDryRunForced(env)) {
+    const automationStore = createAutomationStore({ getCollection: async () => db.collection('devhub_automation') })
+    issueProgress = async (repo, item) => {
+      if ((await isKilled({ env, store: automationStore })).killed) return null
+      return github.getIssueProgress(repo, item, projectForKind(projectsCfg, 'issue').number)
+    }
+  }
+  const service = createIngestService({ store, cfg, projectsCfg, secret: secrets, github, writer, getRegistry, clock, incomingIssue: cfg.writesAllowed && github ? incomingIssue : null, issueProgress })
   return { service, store, cfg, projectsCfg, hasGithub: Boolean(github), canWrite: Boolean(writer) }
 }
 
@@ -43,7 +55,14 @@ export function getIngestRuntime() {
   if (!cached) {
     cached = (async () => {
       await connectDB()
-      const runtime = composeIngestService({ db: mongoose.connection.db })
+      const db = mongoose.connection.db
+      const { isAutomationFeatureEnabled } = await import('../devhub/automation/flags.js')
+      let incomingIssue = null
+      if (isAutomationFeatureEnabled('RULES')) {
+        const { createIncomingIssueProcessor } = await import('../devhub/automation/incomingServer.js')
+        incomingIssue = createIncomingIssueProcessor({ db, env: process.env, fetch: globalThis.fetch })
+      }
+      const runtime = composeIngestService({ db, incomingIssue })
       await runtime.store.ensureIndexes()
       return runtime
     })().catch((e) => { cached = null; throw e })

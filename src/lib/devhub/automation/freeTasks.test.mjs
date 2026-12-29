@@ -83,3 +83,12 @@ test('פעולת הצופה: קח / ביטול בקשה / שחרר / אין; ח�
   assert.equal(viewerAction(row({ free: false, developers: ['x'] }), 'me').enabled, false)
   assert.equal(viewerAction(row(), null).enabled, false)
 })
+
+test('תור לפי תחום מדויק בלבד, תווית מפורשת גוברת, התאמה כפולה לא מנחשת', () => {
+  const queues = { search: { he: 'חיפוש', owners: ['maint'] }, core: { he: 'ליבה', owners: [] } }
+  const item = makeIssue({ area: 'חיפוש' })
+  assert.deepEqual(routingOwnerOf(item, queues), { queue: 'search', queueHe: 'חיפוש', owners: ['maint'], inferred: false, source: 'area' })
+  assert.equal(routingOwnerOf({ ...item, labels: ['route:core'] }, queues).queue, 'core')
+  assert.equal(routingOwnerOf(item, { ...queues, another: queues.search }), null)
+  assert.equal(classifyFreeTask(item, { queues }).free, true)
+})

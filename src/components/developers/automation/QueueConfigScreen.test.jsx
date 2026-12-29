@@ -85,3 +85,24 @@ describe('QueueConfigScreen', () => {
     expect(JSON.parse(writeText.mock.calls[0][0])).toEqual({ q1: { he: 'q1', owners: [] } })
   })
 })
+
+test('מנהל שומר תצורה תקינה עם גרסה; השמירה הבאה משתמשת בגרסה החדשה', async () => {
+  const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ ok: true, version: 8, queues: { search: { he: 'חיפוש', owners: ['maint'] } } }) })
+    .mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ ok: false }) })
+  try {
+    render(<QueueConfigScreen current={{ search: { he: 'חיפוש', owners: [] } }} canSave version={7} />)
+    const save = screen.getByRole('button', { name: 'שמירת תורים באתר' })
+    expect(save).toBeDisabled()
+    fireEvent.change(screen.getByLabelText(/בעלים/), { target: { value: 'maint' } })
+    fireEvent.click(save)
+    expect(await screen.findByText('התורים נשמרו וייכנסו לשימוש ללא פריסה.')).toBeInTheDocument()
+    expect(JSON.parse(fetchSpy.mock.calls[0][1].body)).toEqual({ op: 'save-queues', expectedVersion: 7, queues: { search: { he: 'חיפוש', owners: ['maint'] } } })
+    expect(save).toBeDisabled()
+    fireEvent.change(screen.getByLabelText(/בעלים/), { target: { value: 'other' } })
+    fireEvent.click(save)
+    expect(await screen.findByText('התורים השתנו במקביל. רעננו לפני שמירה נוספת.')).toBeInTheDocument()
+    expect(JSON.parse(fetchSpy.mock.calls[1][1].body).expectedVersion).toBe(8)
+    expect(save).toBeEnabled()
+  } finally { fetchSpy.mockRestore() }
+})

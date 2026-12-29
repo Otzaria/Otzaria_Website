@@ -134,18 +134,34 @@ export function planItem({ item, tracked, repoRec, projectsCfg, cfg, now, tombst
   const have = tracked.fields ?? {}
   const delta = {}
   // סטטוס שאדם קבע נשמר, חוץ מעובדה: PR שמוזג או נסגר מסומן כך (לסטטוס של PR אין משמעות אחרי סגירה).
-  const humanStatus = tracked.statusBy === 'human' && !(item.kind === 'pr' && item.state === 'closed' && stateChangedOf(tracked, item))
+  const progress = item.kind === 'issue' && tracked.phase === 'added' ? enrichment.issueProgress : null
+  // Pending progress is written to the tracked record before it reaches GitHub.
+  // A second event seeing the original value is not a human edit.
+  const pendingProgress = have.status && Object.hasOwn(have.status, 'progressExpected')
+  const knownStatus = progress && (progress.current === (have.status?.optionName ?? null) ||
+    (pendingProgress && progress.current === have.status.progressExpected))
+  const manualDrift = Boolean(progress && (!progress.onBoard || !knownStatus))
+  const humanStatus = manualDrift || (tracked.statusBy === 'human' && !(item.kind === 'pr' && item.state === 'closed' && stateChangedOf(tracked, item)))
   const reopened = tracked.state === 'closed' && item.state === 'open'
   const draftChanged = item.kind === 'pr' && tracked.draft !== item.draft
   const stateChanged = stateChangedOf(tracked, item)
-  if (want.status && !humanStatus && (reopened || draftChanged || stateChanged || !have.status) && !sameField(want.status, have.status)) delta.status = want.status
+  if (progress && !humanStatus && progress.onBoard && progress.desired !== progress.current) {
+    const next = { optionName: progress.desired, progressExpected: progress.current }
+    if (!sameField(next, have.status)) delta.status = next
+  } else if (!progress && want.status && !humanStatus && (reopened || draftChanged || stateChanged || !have.status) && !sameField(want.status, have.status)) delta.status = want.status
   if (want.source && !sameField(want.source, have.source)) delta.source = want.source
   for (const k of ['ci', 'review', 'conflicts', 'waiting', 'linkedIssues', 'author', 'area']) if (want[k] && !sameField(want[k], have[k]) && (k !== 'area' || !have.area)) delta[k] = want[k]
 
   if (delta.waiting) delta.waitingSince = { date: dateOf(now) }
+  const fields = { ...have, ...delta }
+  // The write already landed, became unnecessary, or a different human value
+  // appeared. Invalidate the obsolete intent without enqueueing another write.
+  if (progress?.onBoard && !delta.status && (manualDrift || (pendingProgress && progress.current === progress.desired))) {
+    if (progress.current) fields.status = { optionName: progress.current }; else delete fields.status
+  }
   const record = {
     ...tracked, ...signalsRecord(enrichment, now, tracked), hidden: item.source === 'automation' && automatedPolicyFor(cfg.repoPolicy, repoRec).hideInViews, state: item.state, merged: item.merged, draft: item.draft, source: item.source, lastEventAt: Math.max(tracked.lastEventAt ?? 0, ts),
-    key: item.key, statusBy: delta.status ? 'ingest' : tracked.statusBy, fields: { ...have, ...delta },
+    key: item.key, statusBy: manualDrift ? 'human' : delta.status ? 'ingest' : tracked.statusBy, fields,
   }
   if (!Object.keys(delta).length) return { action: 'noop', reason: 'unchanged', ops: [], record }
   const type = onBoard && tracked.phase === 'added' ? 'set_fields' : 'add_item'
