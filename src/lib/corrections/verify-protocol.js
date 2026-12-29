@@ -68,7 +68,7 @@ export function sentProposal(revision, source) {
 }
 
 /** בונה את גוף הבקשה מתוך הדיווח, ההצעה הנוכחית והמקור שאותר. */
-export function buildVerifyRequest({ report, revision, requestId, requestedScope, source, change = null }) {
+export function buildVerifyRequest({ report, revision, requestId, requestedScope, source, change = null, reporterTrusted = false }) {
   return {
     api_version: API_VERSION,
     request_id: requestId,
@@ -86,6 +86,8 @@ export function buildVerifyRequest({ report, revision, requestId, requestedScope
       library_build_id: report.location?.libraryBuildId ?? null,
       user_explanation: report.errorDetails || '',
       display_text: report.selectedText || '',
+      // רק כשהמדווח אמין (reporter-trust.js): דגל בלבד, בלי זהות
+      ...(reporterTrusted === true ? { reporter_trusted: true } : {}),
     },
     proposal: sentProposal(revision, source),
     source: source

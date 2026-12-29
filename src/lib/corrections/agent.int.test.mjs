@@ -1379,3 +1379,26 @@ test('מקור שמור שאינו שמיש (not_found) — התפיסה מאת�
   assert.equal(after.resolvedSource.status, 'exact');
   assert.equal(after.manual.status, 'none');
 });
+
+test('משיכה: מדווח שאנשים אישרו 30 דיווחים שלו — הבקשה נושאת דגל, בלי הכתובת; אחרי דחייה הדגל יורד', async (t) => {
+  if (db.skip) return t.skip(db.skip);
+  const c = pull();
+  const past = async (n, state, decision) => {
+    const seed = await ingest(`p-seed-${n}`, c, { sender_email: 'Known@example.org' });
+    await ErrorReport.updateOne({ _id: seed._id }, { $set: { state, decisions: [{ source: 'volunteer', decision }] } });
+  };
+  for (let i = 0; i < 30; i++) await past(i, 'closed_published', 'approved');
+  await CorrectionJob.deleteMany({});
+  const flagOf = async (id, sec, over) => {
+    const r = await ingest(id, c, over);
+    const got = await claim(c, at(sec));
+    assert.equal(got.job.request.report_id, String(r._id));
+    assert.equal(JSON.stringify(got.job.request).toLowerCase().includes('example.org'), false);
+    return got.job.request.report.reporter_trusted;
+  };
+  assert.equal(await flagOf('p-known', 1, { sender_email: 'known@example.org' }), true);
+  assert.equal(await flagOf('p-other', 2, { sender_email: 'other@example.org' }), undefined);
+  assert.equal(await flagOf('p-anon', 3), undefined);
+  await past(30, 'closed_rejected', 'rejected');
+  assert.equal(await flagOf('p-known-2', 4, { sender_email: 'known@example.org' }), undefined);
+});

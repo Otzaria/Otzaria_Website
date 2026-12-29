@@ -12,6 +12,7 @@ import { isExactlyApplied } from './already-applied.js';
 import { sendAlreadyFixedThanks } from './reporter-thanks.js';
 import { createRepoClient } from '../dicta/github-api.js';
 import { classifyVerifyFailure, computeRetry, FAILURE_CLASS } from './classify.js';
+import { isTrustedReporter } from './reporter-trust.js';
 import { buildVerifyRequest, validateVerifyResponse, routeVerifyDecision, keepsLibraryTags } from './verify-protocol.js';
 import { callVerifyService } from './verify-client.js';
 import { resolveSource, USABLE_STATUSES, matchLine } from './resolver.js';
@@ -540,8 +541,8 @@ async function sameBlobAtHead(source, git) {
   return Boolean(f) && !f.lossy && f.blobSha === source.blobSha;
 }
 
-const requestFor = ({ report, rev, source }, job, config) => buildVerifyRequest({
-  report, revision: rev, requestId: job.requestId, requestedScope: report.verification?.requestedScope || config.verify.requestedScope, source,
+const requestFor = ({ report, rev, source, reporterTrusted }, job, config) => buildVerifyRequest({
+  report, revision: rev, requestId: job.requestId, requestedScope: report.verification?.requestedScope || config.verify.requestedScope, source, reporterTrusted,
 });
 
 /**
@@ -658,7 +659,7 @@ export async function prepareVerify(job, { config, deps, now }) {
       return { ready: false, result: 'handoff' };
     }
   }
-  const ctx = { report, rev, source };
+  const ctx = { report, rev, source, reporterTrusted: await isTrustedReporter(report) };
   return { ready: true, ...ctx, request: requestFor(ctx, job, config) };
 }
 
