@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { splitSourceLines } from './source-text.js';
 import { extractLineContext, buildLineHunk, committedNewLine, clampContextLines, DEFAULT_DIFF_CONTEXT_LINES } from './unified-diff.js';
-import { buildUnifiedRows, lineDiffParts } from './diff-view.js';
+import { buildDiffView, buildUnifiedRows, diffGraphemes, lineDiffParts, revealInvisible, subtleChangeNote } from './diff-view.js';
 import { resolveSource } from './resolver.js';
 import { buildVerifyRequest } from './verify-protocol.js';
 import { computeChangeDigest } from './ocj1.js';
@@ -170,6 +170,75 @@ test('lineDiffParts: שורה ארוכה מאוד — רק המילים שהשת
   assert.ok(changed(p.removed).length < 30, changed(p.removed));
   assert.ok(changed(p.added).includes('הוא'));
   assert.ok(!changed(p.added).includes('מילה'));
+});
+
+const joinParts = (parts) => parts.map((x) => x.text).join('');
+const markedWords = (parts) => parts.filter((x) => x.level > 0).map((x) => x.text).join('');
+
+test('lineDiffParts: תיקונים מפוזרים לאורך שורה של כ-1,800 מילים — כל מילה מודגשת לבדה (דיווח 6b33a7d3)', () => {
+  // אותה צורה כמו בדיווח: 20 מילים שהוחלפו, המרחק בין הראשונה לאחרונה כ-950 מילים, ומילים נפוצות שחוזרות.
+  const words = Array.from({ length: 1795 }, (_, i) => (i % 3 ? `מילה${i}` : ['של', 'על', 'את', 'כי'][i % 4]));
+  const fixed = [...words];
+  const at = Array.from({ length: 20 }, (_, k) => 327 + k * 49);
+  for (const i of at) { words[i] = `היא${i}`; fixed[i] = `הוא${i}`; }
+  const before = words.join(' ');
+  const after = fixed.join(' ');
+  const p = lineDiffParts(before, after);
+  assert.equal(joinParts(p.removed), before);
+  assert.equal(joinParts(p.added), after);
+  assert.equal(markedWords(p.removed), at.map((i) => `היא${i}`).join(''));
+  assert.equal(markedWords(p.added), at.map((i) => `הוא${i}`).join(''));
+  assert.deepEqual(p.added.filter((x) => x.level === 2).map((x) => x.text), at.map(() => 'ו'));
+});
+
+test('buildDiffView: שורה ארוכה עם תוספות והשמטות — שחזור מדויק ורק השינוי מסומן', () => {
+  const words = Array.from({ length: 4000 }, (_, i) => `מילה${i % 3000}`);
+  const fixed = words.flatMap((w, i) => (i === 100 ? [w, 'נוסף'] : i === 2000 ? [] : i === 3900 ? ['אחר'] : [w]));
+  const v = buildDiffView(words.join(' '), fixed.join(' '));
+  const side = (keep) => v.map((s) => (s.type === 'change' ? s[keep] : s.type === 'equal' || s.type === (keep === 'before' ? 'del' : 'add') ? [s] : []).map((x) => x.text).join('')).join('');
+  assert.equal(side('before'), words.join(' '));
+  assert.equal(side('after'), fixed.join(' '));
+  assert.equal(v.filter((s) => s.type !== 'equal').length, 3);
+});
+
+test('buildDiffView: שורה ארוכה שכל מילותיה השתנו או חוזרות — עדיין לפי מילים, ומהר', () => {
+  const line = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join(' ');
+  const started = performance.now();
+  const all = buildDiffView(line(5000, (i) => `א${i}`), line(5000, (i) => `ב${i}`));
+  assert.equal(all.filter((s) => s.type === 'change').length, 5000);
+  const before = line(6000, (i) => 'אב'[i % 2]);
+  const after = `ג ${before} ד`;
+  const p = lineDiffParts(before, after);
+  assert.equal(joinParts(p.removed), before);
+  assert.equal(joinParts(p.added), after);
+  assert.ok(markedWords(p.added).length < 100, markedWords(p.added));
+  assert.ok(performance.now() - started < 5000);
+});
+
+test('diffGraphemes: רצף ארוך בלי רווחים — הקצוות המשותפים לא מסומנים', () => {
+  const pad = 'אבגדה'.repeat(200);
+  assert.deepEqual(diffGraphemes(`${pad}ו${pad}`, `${pad}ז${pad}`), [
+    { type: 'equal', text: pad }, { type: 'del', text: 'ו' }, { type: 'add', text: 'ז' }, { type: 'equal', text: pad },
+  ]);
+});
+
+test('subtleChangeNote: הבדל שלא רואים בעין מוסבר במפורש; הבדל גלוי או טקסט זהה — בלי הודעה', () => {
+  const only = (a, b) => /^ההבדל הוא (.*) בלבד/.exec(subtleChangeNote(a, b) ?? '')?.[1] ?? null;
+  assert.equal(only('שלום  עולם', 'שלום עולם'), 'ברווחים');
+  assert.equal(only('שלום עולם', 'שלוםעולם'), 'ברווחים');
+  assert.equal(only('בָּרָא', 'ברא'), 'בניקוד או בטעמים');
+  assert.equal(only('<b>שלום</b> עולם', 'שלום <span class="x y">עולם</span>'), 'בתגיות עיצוב (HTML)');
+  assert.equal(only('שלום\u200f', 'שלום'), 'בתווים בלתי נראים');
+  assert.equal(only('\ufb2aלום', 'ש\u05c1לום'), 'בקידוד התווים');
+  assert.equal(only('<b>בָּרָא</b>', 'ברא'), 'בתגיות עיצוב (HTML) ובניקוד או בטעמים');
+  assert.equal(only('היא', 'הוא'), null);
+  assert.equal(only('בית־דין', 'ביתדין'), null);
+  assert.equal(only('א < ב', 'א ב'), null);
+  assert.equal(only('זהה', 'זהה'), null);
+});
+
+test('revealInvisible: כל תו בקרה מקבל סימן גלוי, רווח רגיל נשאר', () => {
+  assert.equal(revealInvisible('א ב\u200dג\u202bד\u2009ה'), 'א ב‹ZWJ›ג‹U+202B›ד‹U+2009›ה');
 });
 
 // ---------------------------------------------------------------- resolver + חוזה B

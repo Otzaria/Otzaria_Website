@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo } from 'react'
-import { buildUnifiedRows, revealInvisible } from '@/lib/corrections/diff-view'
+import { buildUnifiedRows, revealInvisible, subtleChangeNote } from '@/lib/corrections/diff-view'
 
 const ROW = {
   context: { row: '', marker: 'text-on-surface/40', text: 'text-on-surface/80', label: 'הקשר' },
@@ -30,6 +30,7 @@ function Parts({ parts, kind }) {
  */
 export default function UnifiedDiff({ before, after, context = null, lineIndex = null, path = null, contextNote = null, onExpand = null, expanding = false }) {
   const model = useMemo(() => buildUnifiedRows({ context, lineIndex, originalLine: before ?? '', newLine: after ?? null }), [context, lineIndex, before, after])
+  const note = useMemo(() => (typeof after === 'string' ? subtleChangeNote(before, after) : null), [before, after])
 
   return (
     <figure className="m-0 rounded-lg border border-neutral-cool-200 bg-white overflow-hidden" dir="rtl">
@@ -43,6 +44,7 @@ export default function UnifiedDiff({ before, after, context = null, lineIndex =
           </button>
         )}
       </figcaption>
+      {note && <p role="note" className="m-0 px-3 py-1.5 border-b border-info-200 bg-info-50 text-sm text-info-800">{note}</p>}
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-lg leading-8" aria-label={model.noProposal ? 'השורה המדווחת (ללא הצעה)' : 'השינוי בקובץ המקור'}>
           <tbody>
