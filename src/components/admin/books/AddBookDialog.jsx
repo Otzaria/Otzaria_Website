@@ -11,9 +11,11 @@ import { cx } from '@/components/ui/cx'
 import { CHECKBOX, FIELD_ERROR, FIELD_HINT, FIELD_LABEL, fieldClasses } from '@/components/ui/fieldStyles'
 import { FOCUS_RING } from '@/components/ui/focusRing'
 import { DEFAULT_CATEGORY, MAX_PDF_BYTES, MAX_SOURCE_PDF_BYTES, fileSizeText, nameFromFile, newBookErrors, slicedSizeError, uploadRangeSummary } from '@/lib/adminBooks/bookTerms'
+import { formatHiddenRanges } from '@/lib/hiddenPages'
 import { parsePageRangeInput } from '@/lib/pageRange'
 import { uploadBook } from './booksApi'
 import { slicePdf } from './pdfSlice'
+import HiddenPagesField, { hiddenPagesFieldState } from './HiddenPagesField'
 import usePdfPages from './usePdfPages'
 
 const EMPTY_RANGE = { from: '', to: '' }
@@ -25,7 +27,7 @@ const nextPaint = () => new Promise((resolve) => {
 })
 
 /**
- * "הוספת ספר" — קובץ PDF, שם (מוצע משם הקובץ), קטגוריה, והאם להסתיר / לשלוח הודעה למנויים.
+ * "הוספת ספר" — קובץ PDF, שם (מוצע משם הקובץ), קטגוריה, והאם להסתיר (את כולו או חלק מהעמודים) / לשלוח הודעה למנויים.
  *
  * טווח עמודים: הקובץ לא נקרא בדפדפן ברירת מחדל (קובץ של מאות MB היה תוקע את הלשונית). רק כשהמשתמש
  * לוחץ "העלה רק חלק מהעמודים", או כשהקובץ מעל 50MB (ואז חובה טווח), הדפדפן סופר את העמודים בו
@@ -47,6 +49,8 @@ export default function AddBookDialog({ categoryOptions, onAdded, onClose }) {
   const [category, setCategory] = useState(() => (categoryOptions.some((o) => o.value === DEFAULT_CATEGORY) ? DEFAULT_CATEGORY : categoryOptions[0]?.value ?? DEFAULT_CATEGORY))
   const [hidden, setHidden] = useState(false)
   const [notify, setNotify] = useState(false)
+  const [partial, setPartial] = useState(false) // להסתיר רק חלק מהעמודים (ספר גלוי)
+  const [hiddenText, setHiddenText] = useState('')
   const [rangeInput, setRangeInput] = useState(EMPTY_RANGE)
   const [wantRange, setWantRange] = useState(false) // המשתמש ביקש לבחור טווח — רק אז הקובץ נקרא בדפדפן
   const [errors, setErrors] = useState({})
@@ -54,7 +58,7 @@ export default function AddBookDialog({ categoryOptions, onAdded, onClose }) {
   const [phase, setPhase] = useState(null) // null | 'slicing' | 'uploading'
   const [progress, setProgress] = useState(0) // 0..1, בשלב 'uploading'
   const inputRef = useRef(null)
-  const ids = { file: useId(), fileError: useId(), name: useId(), nameError: useId(), hidden: useId(), notify: useId(), notifyHint: useId(), server: useId() }
+  const ids = { file: useId(), fileError: useId(), name: useId(), nameError: useId(), hidden: useId(), notify: useId(), notifyHint: useId(), partial: useId(), hiddenPages: useId(), server: useId() }
 
   // לא טוענים לזיכרון קובץ שממילא גדול מדי (newBookErrors יגיד), או שאינו PDF
   const readable = file && file.size <= MAX_SOURCE_PDF_BYTES && !newBookErrors({ name: 'x', file, partial: true }).file
@@ -62,6 +66,10 @@ export default function AddBookDialog({ categoryOptions, onAdded, onClose }) {
   const pdf = usePdfPages(parse ? file : null)
   const canSlice = pdf.status === 'ready' && !pdf.encrypted
   const parsedRange = canSlice ? parsePageRangeInput(rangeInput, { total: pdf.pageCount }) : { ok: true, range: null }
+
+  // מספר העמודים בספר שייווצר, אם ידוע כאן (הקובץ נקרא בדפדפן). אחרת השרת בודק את הגבול.
+  const bookPages = canSlice && parsedRange.ok ? (parsedRange.range ? parsedRange.range.to - parsedRange.range.from + 1 : pdf.pageCount) : 0
+  const hiddenState = !hidden && partial ? hiddenPagesFieldState(hiddenText, bookPages) : { ok: true, ranges: [] }
 
   const busy = phase !== null
   const converting = phase === 'uploading' && progress >= 1
@@ -93,7 +101,7 @@ export default function AddBookDialog({ categoryOptions, onAdded, onClose }) {
     if (!parsedRange.ok) Object.assign(found, { range: parsedRange.error, rangeField: parsedRange.field })
     setErrors(found)
     setServerError('')
-    if (found.file || found.name || found.range) return
+    if (found.file || found.name || found.range || !hiddenState.ok) return
 
     let upload = file
     if (range) {
@@ -118,6 +126,7 @@ export default function AddBookDialog({ categoryOptions, onAdded, onClose }) {
     form.append('bookName', name.trim())
     form.append('category', category)
     form.append('isHidden', String(hidden))
+    if (hiddenState.ranges.length) form.append('hiddenPages', formatHiddenRanges(hiddenState.ranges))
     form.append('sendNotification', String(!hidden && notify))
     setProgress(0)
     setPhase('uploading')
@@ -242,6 +251,26 @@ export default function AddBookDialog({ categoryOptions, onAdded, onClose }) {
             <input id={ids.hidden} type="checkbox" className={CHECKBOX} checked={hidden} disabled={busy} onChange={(e) => setHidden(e.target.checked)} />
             <span>הסתר את הספר <span className="text-on-surface-variant">— רק מנהלים יראו אותו, עד שתציג אותו</span></span>
           </label>
+          {!hidden && (
+            <div className="flex flex-col gap-2">
+              <label htmlFor={ids.partial} className="flex cursor-pointer items-start gap-3 text-body-md text-on-surface">
+                <input id={ids.partial} type="checkbox" className={CHECKBOX} checked={partial} disabled={busy} onChange={(e) => setPartial(e.target.checked)} />
+                <span>הסתר רק חלק מהעמודים <span className="text-on-surface-variant">— שאר הספר גלוי לכולם</span></span>
+              </label>
+              {partial && (
+                <div className="ps-8">
+                  <HiddenPagesField
+                    id={ids.hiddenPages}
+                    value={hiddenText}
+                    onChange={setHiddenText}
+                    disabled={busy}
+                    error={hiddenState.ok ? undefined : hiddenState.error}
+                    hint="לפי מספרי העמודים בספר (העמוד הראשון שעולה הוא 1)."
+                  />
+                </div>
+              )}
+            </div>
+          )}
           <div>
             <label htmlFor={ids.notify} className={cx('flex items-start gap-3 text-body-md text-on-surface', hidden ? 'cursor-not-allowed opacity-(--button-disabled-opacity)' : 'cursor-pointer')}>
               <input

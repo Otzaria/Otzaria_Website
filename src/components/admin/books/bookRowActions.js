@@ -37,6 +37,8 @@ export function bookMenuItems({ book, actions, busy = false }) {
     ...(isPersonal(book) ? [] : [{ id: 'category', icon: 'category', label: 'שנה קטגוריה', onSelect: () => actions.changeCategory(book) }]),
     { id: 'instructions', icon: 'edit_note', label: 'הנחיות עריכה', onSelect: () => actions.openDrawer(book, 'instructions') },
     { ...visibility, onSelect: () => (visibility.id === 'hide' ? actions.hide(book) : actions.show(book)) },
+    // הסתרה חלקית — בספר אישי ממילא רק הבעלים ומנהלים רואים
+    ...(isPersonal(book) ? [] : [{ id: 'hidden-pages', icon: 'rule', label: 'הסתרת חלק מהעמודים', onSelect: () => actions.hidePages(book) }]),
     { id: 'ocr', icon: 'document_scanner', label: 'זיהוי טקסט אוטומטי', onSelect: () => actions.openDrawer(book, 'ocr') },
     { id: 'merge', icon: 'call_merge', label: 'מזג עם ספרים אחרים', onSelect: () => actions.merge([book]) },
     { separator: true, id: 'sep-download' },
