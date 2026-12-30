@@ -9,7 +9,7 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
-const respond = (data) => fetchMock.mockResolvedValue({ ok: true, json: async () => data })
+const respond = (data) => fetchMock.mockResolvedValue(Response.json(data))
 
 it('מחזיר את הגרסה והקבצים עם מטמון ציבורי', async () => {
   respond([
@@ -28,6 +28,18 @@ it('מחזיר את הגרסה והקבצים עם מטמון ציבורי', asy
     releaseUrl: 'https://github.com/release/desktop-v1.1.0',
     files: [{ platform: 'windows', usage: 'installed', arch: 'x64', format: 'exe', url: 'https://downloads.example/x64.exe', size: 7 }],
   })
+})
+
+it('מחפש גרסת עורך גם בעמוד הבא ועוצר כשמצא אותה', async () => {
+  fetchMock
+    .mockResolvedValueOnce(Response.json([{ tag_name: 'other-v2.0.0' }], {
+      headers: { Link: '<https://api.github.com/repos/Otzaria/Otzaria_Website/releases?per_page=20&page=2>; rel="next"' },
+    }))
+    .mockResolvedValueOnce(Response.json([{ tag_name: 'desktop-v1.1.0', assets: [] }]))
+  const response = await GET()
+  expect(response.status).toBe(200)
+  expect(await response.json()).toMatchObject({ version: '1.1.0' })
+  expect(fetchMock.mock.calls.map(([url]) => new URL(url).searchParams.get('page'))).toEqual(['1', '2'])
 })
 
 it('404 בלי מטמון כשאין גרסה של עורך הספרים', async () => {

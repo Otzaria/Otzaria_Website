@@ -12,8 +12,8 @@ const FILES = parseBookEditorAssets(NAMES.map((name) => ({
   name: `otzaria-book-editor-1.1.0-${name}`, browser_download_url: `https://downloads.example/${name}`, size: 1_300_000,
 })))
 
-function mockDevice(userAgent, platform, maxTouchPoints = 0) {
-  vi.stubGlobal('navigator', { userAgent, platform, maxTouchPoints })
+function mockDevice(userAgent, platform, maxTouchPoints = 0, userAgentData) {
+  vi.stubGlobal('navigator', { userAgent, platform, maxTouchPoints, userAgentData })
 }
 const WINDOWS = ['Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Win32']
 
@@ -41,6 +41,12 @@ describe('BookEditorDownloadDialog', () => {
     choose(/במחשב הזה/)
     expect((await screen.findAllByText('קובץ התקנה ל-Windows'))[0]).toBeInTheDocument()
     expect(screen.getByText('זיהינו שהמחשב הזה הוא Windows')).toBeInTheDocument()
+    expect(links()).toEqual(['https://downloads.example/win-x64.exe'])
+    const alternatives = screen.getByRole('button', { name: 'קבצים נוספים' })
+    alternatives.focus()
+    fireEvent.keyDown(alternatives, { key: 'Tab' })
+    expect(screen.getByRole('button', { name: 'סגירה' })).toHaveFocus()
+    fireEvent.click(alternatives)
     expect(links()).toEqual(['https://downloads.example/win-x64.exe', 'https://downloads.example/win-arm64.exe'])
 
     choose(/במחשב אחר, או בכמה מחשבים/)
@@ -52,7 +58,7 @@ describe('BookEditorDownloadDialog', () => {
     mockDevice(...WINDOWS)
     render(<BookEditorDownloadDialog onClose={() => {}} />)
     choose(/במחשב אחר, או בכמה מחשבים/)
-    await waitFor(() => expect(links()).toHaveLength(2))
+    await waitFor(() => expect(links()).toHaveLength(1))
     fireEvent.click(screen.getByRole('button', { name: /הורדה למערכת אחרת/ }))
     choose('Linux')
     expect(links()).toEqual(['https://downloads.example/linux-x64-portable.zip'])
@@ -61,13 +67,27 @@ describe('BookEditorDownloadDialog', () => {
     expect(screen.getByText('ל-Mac אין גרסה ניידת')).toBeInTheDocument()
   })
 
-  it('טלפון: הסבר שהתוכנה למחשב, ובחירת המערכת גלויה', () => {
+  it('Windows עם ARM מקבל את קובץ ARM כשהדפדפן מדווח על המעבד', async () => {
+    mockDevice(...WINDOWS, 0, { getHighEntropyValues: vi.fn().mockResolvedValue({ architecture: 'arm', bitness: '64' }) })
+    render(<BookEditorDownloadDialog onClose={() => {}} />)
+    choose(/במחשב הזה/)
+    await waitFor(() => expect(links()).toEqual(['https://downloads.example/win-arm64.exe']))
+    fireEvent.click(screen.getByRole('button', { name: 'קבצים נוספים' }))
+    expect(links()).toEqual(['https://downloads.example/win-arm64.exe', 'https://downloads.example/win-x64.exe'])
+    expect(screen.getByText(/WebView2 111/)).toBeInTheDocument()
+  })
+
+  it('טלפון: אין ברירת מחדל להורדה לפני בחירת מערכת', async () => {
     mockDevice('Mozilla/5.0 (Linux; Android 14) Mobile', 'Linux armv8l', 5)
     render(<BookEditorDownloadDialog onClose={() => {}} />)
     expect(screen.getByText(/התוכנה פועלת במחשב בלבד/)).toBeInTheDocument()
     choose(/במחשב אחד קבוע/)
     expect(screen.getByRole('radiogroup', { name: /איזו מערכת/ })).toBeInTheDocument()
     expect(screen.queryByText(/זיהינו/)).not.toBeInTheDocument()
+    expect(screen.getAllByRole('radio', { checked: true }).map((radio) => radio.value)).toEqual(['installed'])
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+    choose('Mac')
+    expect(await screen.findByRole('link', { name: /קובץ התקנה ל-Mac/ })).toHaveAttribute('href', 'https://downloads.example/mac-universal.dmg')
   })
 
   it('כשל בטעינה: קישור לדף ההורדות', async () => {

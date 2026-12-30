@@ -22,7 +22,9 @@ export default function PlatformChoice({ detected, value, onChange }) {
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <p className="flex items-center gap-2 text-body-md text-on-surface">
             <AppIcon name={PLATFORM_LABELS[detected].icon} className="text-icon-lg text-primary" />
-            זיהינו שהמחשב הזה הוא {PLATFORM_LABELS[detected].name}
+            {value === detected
+              ? `זיהינו שהמחשב הזה הוא ${PLATFORM_LABELS[detected].name}`
+              : `בחרתם ב-${PLATFORM_LABELS[value].name}`}
           </p>
           <Button variant="text" size="sm" iconEnd={open ? 'expand_less' : 'expand_more'} aria-expanded={open} onClick={() => setOpen(!open)}>
             הורדה למערכת אחרת
@@ -32,7 +34,7 @@ export default function PlatformChoice({ detected, value, onChange }) {
       {open && (
         <div>
           <p id="book-editor-platform" className="mb-2 text-label-lg text-on-surface">איזו מערכת יש במחשב שבו תשתמשו?</p>
-          <SegmentedControl options={OPTIONS} value={value} onChange={onChange} labelledBy="book-editor-platform" fullWidth />
+          <SegmentedControl options={OPTIONS} value={value} onChange={onChange} labelledBy="book-editor-platform" allowEmpty fullWidth />
         </div>
       )}
     </div>

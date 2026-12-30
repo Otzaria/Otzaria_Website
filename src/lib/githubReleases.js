@@ -16,7 +16,7 @@ export class ReleaseNotFoundError extends Error {
 
 // Shared by API routes and server components. Never fetch this application's
 // own HTTP API during prerender: the live server may be unavailable during deploy.
-async function fetchReleases(url) {
+async function fetchReleaseResponse(url) {
   const response = await fetch(url, {
     headers: { Accept: 'application/vnd.github.v3+json', 'User-Agent': 'Otzaria-Website' },
     next: { revalidate: 600 },
@@ -24,11 +24,12 @@ async function fetchReleases(url) {
   })
   if (response.status === 404) throw new ReleaseNotFoundError()
   if (!response.ok) throw new Error('Failed to fetch releases')
-  return response.json()
+  return response
 }
 
 async function fetchLatestRelease(url) {
-  const release = await fetchReleases(url)
+  const response = await fetchReleaseResponse(url)
+  const release = await response.json()
   if (!release || Array.isArray(release) || typeof release !== 'object' ||
       typeof release.tag_name !== 'string' || !Array.isArray(release.assets)) {
     throw new Error('Invalid response from GitHub')
@@ -71,13 +72,18 @@ export async function getOfflineUpdateRelease() {
 
 /** הגרסה העדכנית של עורך הספרים לשולחן העבודה והקבצים שלה (ראו bookEditorDownloads.js) */
 export async function getBookEditorRelease() {
-  const releases = await fetchReleases(BOOK_EDITOR_RELEASES_URL)
-  if (!Array.isArray(releases)) throw new Error('Invalid response from GitHub')
-  const release = pickBookEditorRelease(releases)
-  if (!release) throw new ReleaseNotFoundError()
-  return {
-    version: bookEditorVersion(release.tag_name),
-    releaseUrl: release.html_url,
-    files: parseBookEditorAssets(release.assets || []),
+  for (let page = 1; ; page += 1) {
+    const response = await fetchReleaseResponse(`${BOOK_EDITOR_RELEASES_URL}&page=${page}`)
+    const releases = await response.json()
+    if (!Array.isArray(releases)) throw new Error('Invalid response from GitHub')
+    const release = pickBookEditorRelease(releases)
+    if (release) {
+      return {
+        version: bookEditorVersion(release.tag_name),
+        releaseUrl: release.html_url,
+        files: parseBookEditorAssets(Array.isArray(release.assets) ? release.assets : []),
+      }
+    }
+    if (!response.headers.get('Link')?.includes('rel="next"')) throw new ReleaseNotFoundError()
   }
 }

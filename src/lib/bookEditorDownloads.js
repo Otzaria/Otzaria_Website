@@ -15,7 +15,7 @@ const PLATFORM_BY_KEY = { win: 'windows', mac: 'macos', linux: 'linux' }
 
 /** הגרסה הראשונה (החדשה ביותר) של התוכנה ברשימת ה-Releases, או null */
 export function pickBookEditorRelease(releases) {
-  return releases.find((release) => !release.draft && !release.prerelease && RELEASE_TAG.test(release.tag_name)) ?? null
+  return releases.find((release) => release && !release.draft && !release.prerelease && RELEASE_TAG.test(release.tag_name)) ?? null
 }
 
 /** desktop-v1.1.0 → 1.1.0 */
@@ -29,6 +29,8 @@ export function bookEditorVersion(tagName) {
  */
 export function parseBookEditorAssets(assets) {
   return assets.flatMap((asset) => {
+    if (typeof asset?.browser_download_url !== 'string' || !asset.browser_download_url.startsWith('https://')) return []
+    if (asset.state && asset.state !== 'uploaded') return []
     const match = ASSET_NAME.exec(asset.name)
     if (!match) return []
     const [, platform, arch, suffix] = match
@@ -44,14 +46,19 @@ export function parseBookEditorAssets(assets) {
   })
 }
 
-// הקובץ שמתאים לרוב המחשבים ראשון: x64 (או אוניברסלי) לפני ARM, וב-Linux — deb לפני AppImage
-const rank = (file) => (file.arch === 'arm64' ? 2 : 0) + (file.format === 'appimage' ? 1 : 0)
+// הארכיטקטורה המבוקשת (או קובץ אוניברסלי) קודמת לחלופות, ו-deb קודם ל-AppImage.
+const rank = (file, arch) => (file.arch === arch || file.arch === 'universal' ? 0 : 2) + (file.format === 'appimage' ? 1 : 0)
 
-/** הקבצים שמתאימים לבחירה; הראשון הוא ההורדה הראשית. ריק — אין קובץ כזה (גרסה ניידת ל-macOS) */
-export function selectBookEditorFiles(files, platform, usage) {
+/** הקבצים שמתאימים לבחירה; הראשון הוא ההורדה הראשית. */
+export function selectBookEditorFiles(files, platform, usage, arch = 'x64') {
   return files
     .filter((file) => file.platform === platform && file.usage === usage)
-    .sort((a, b) => rank(a) - rank(b))
+    .sort((a, b) => rank(a, arch) - rank(b, arch))
+}
+
+/** זיהוי רק כשהדפדפן מדווח במפורש על ARM של 64 סיביות. */
+export function isArm64EditorDevice({ userAgent = '', platform = '' } = {}) {
+  return /\b(?:arm64|aarch64)\b/i.test(platform) || /\b(?:arm64|aarch64)\b/i.test(userAgent)
 }
 
 /** המחשב של המבקר. platform הוא null כשהוא לא זוהה, או כשזה טלפון / טאבלט (גם iPad שמתחזה ל-Mac) */

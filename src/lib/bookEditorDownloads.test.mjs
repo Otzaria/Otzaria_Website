@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  bookEditorVersion, detectEditorDevice, parseBookEditorAssets, pickBookEditorRelease, selectBookEditorFiles,
+  bookEditorVersion, detectEditorDevice, isArm64EditorDevice, parseBookEditorAssets, pickBookEditorRelease, selectBookEditorFiles,
 } from './bookEditorDownloads.js'
 
 // שמות הקבצים כמו ב-desktop-v1.1.0
@@ -27,6 +27,23 @@ test('הקובץ הראשי לכל מערכת ושימוש, ואחריו החל�
 
 test('קבצים בשם לא מוכר מושמטים', () => {
   assert.deepEqual(parseBookEditorAssets(['latest.yml', 'otzaria-book-editor-1.0.1-win.exe', 'otzaria-windows.exe'].map(asset)), [])
+})
+
+test('קובץ ללא כתובת הורדה, או שהעלאתו לא הסתיימה, אינו מוצג', () => {
+  const win = 'otzaria-book-editor-1.1.0-win-x64.exe'
+  assert.deepEqual(parseBookEditorAssets([
+    null,
+    { name: win },
+    { ...asset(win), state: 'starter' },
+  ]), [])
+})
+
+test('ARM של 64 סיביות מזוהה לפי דיווח מפורש ומועדף כשיש קובץ מתאים', () => {
+  assert.equal(isArm64EditorDevice({ platform: 'Linux aarch64', userAgent: 'Mozilla/5.0 (X11; Linux x86_64)' }), true)
+  assert.equal(isArm64EditorDevice({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; ARM64)' }), true)
+  assert.equal(isArm64EditorDevice({ platform: 'Linux armv8l' }), false)
+  assert.equal(selectBookEditorFiles(files, 'linux', 'installed', 'arm64')[0].arch, 'arm64')
+  assert.equal(selectBookEditorFiles(files, 'macos', 'installed', 'arm64')[0].arch, 'universal')
 })
 
 test('הגרסה: רק תגית desktop-v, בלי טיוטות וגרסאות ניסיון', () => {

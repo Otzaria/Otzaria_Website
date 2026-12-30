@@ -43,6 +43,8 @@ type DialogProps = {
   dismissible?: boolean
   className?: string
   bodyClassName?: string
+  /** פס גלילה גלוי בגוף החלון כשהתוכן ארוך */
+  showScrollbar?: boolean
 }
 
 export default function Dialog(props: DialogProps) {
@@ -53,7 +55,7 @@ export default function Dialog(props: DialogProps) {
   return <DialogPanel {...props} container={container} />
 }
 
-function DialogPanel({ title, subtitle, onClose, children, footer, dismissible = true, className, bodyClassName, container }: {
+function DialogPanel({ title, subtitle, onClose, children, footer, dismissible = true, className, bodyClassName, showScrollbar = false, container }: {
   title: ReactNode
   subtitle?: ReactNode
   onClose: () => void
@@ -63,6 +65,7 @@ function DialogPanel({ title, subtitle, onClose, children, footer, dismissible =
   dismissible?: boolean
   className?: string
   bodyClassName?: string
+  showScrollbar?: boolean
   container: HTMLElement
 }) {
   const titleId = useId()
@@ -137,7 +140,14 @@ function DialogPanel({ title, subtitle, onClose, children, footer, dismissible =
       >
         <DialogHeader titleId={titleId} subtitleId={subtitleId} title={title} subtitle={subtitle} onClose={dismissible ? requestClose : undefined} />
 
-        <div className={cx('custom-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-6', bodyClassName)}>
+        <div
+          tabIndex={showScrollbar ? 0 : undefined}
+          className={cx(
+            'min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-6',
+            showScrollbar ? 'scrollbar-thin' : 'custom-scrollbar',
+            bodyClassName
+          )}
+        >
           {children}
         </div>
 

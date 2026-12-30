@@ -1,6 +1,8 @@
+import { useId, useState } from 'react'
 import DownloadOptionCard from '@/components/home/DownloadOptionCard'
 import { formatSize } from '@/components/offline/offlinePlatforms'
 import Button from '@/components/ui/Button'
+import ExpandToggle from '@/components/ui/ExpandToggle'
 import Ltr from '@/components/ui/Ltr'
 import Notice from '@/components/ui/Notice'
 import { BOOK_EDITOR_RELEASES_PAGE, selectBookEditorFiles } from '@/lib/bookEditorDownloads'
@@ -24,14 +26,16 @@ function FileCard({ file, primary = false }) {
  * התוצאה של שתי הבחירות (מערכת ושימוש): קובץ אחד ראשי, חלופות מקופלות, ומה עושים אחרי ההורדה.
  * ל-Mac אין גרסה ניידת, ולכן מוצגת שם ההתקנה עם הסבר.
  */
-export default function EditorDownloads({ files, platform, usage }) {
+export default function EditorDownloads({ files, releaseUrl = BOOK_EDITOR_RELEASES_PAGE, platform, usage, arch }) {
+  const [showAlternatives, setShowAlternatives] = useState(false)
+  const alternativesId = useId()
   const noPortable = usage === 'portable' && platform === 'macos'
   const shownUsage = noPortable ? 'installed' : usage
-  const [main, ...others] = selectBookEditorFiles(files, platform, shownUsage)
+  const [main, ...others] = selectBookEditorFiles(files, platform, shownUsage, arch)
 
   if (!main) {
     return (
-      <Notice tone="warning" action={<Button href={BOOK_EDITOR_RELEASES_PAGE} external size="sm" variant="outlined" iconEnd="open_in_new">לדף ההורדות</Button>}>
+      <Notice tone="warning" action={<Button href={releaseUrl} external size="sm" variant="outlined" iconEnd="open_in_new">לדף ההורדות</Button>}>
         הקובץ המתאים לא נמצא כאן. אפשר לחפש אותו בדף ההורדות.
       </Notice>
     )
@@ -46,12 +50,21 @@ export default function EditorDownloads({ files, platform, usage }) {
       )}
       <FileCard file={main} primary />
       {others.length > 0 && (
-        <details>
-          <summary className="min-h-(--touch-target) cursor-pointer content-center text-label-lg text-primary">קבצים למחשבים אחרים</summary>
-          <div className="mt-2 grid gap-3">
-            {others.map((file) => <FileCard key={file.url} file={file} />)}
+        <div>
+          <ExpandToggle
+            label="קבצים נוספים"
+            expanded={showAlternatives}
+            controls={alternativesId}
+            onToggle={() => setShowAlternatives((visible) => !visible)}
+          />
+          <div id={alternativesId} hidden={!showAlternatives}>
+            {showAlternatives && (
+              <div className="mt-2 grid gap-3">
+                {others.map((file) => <FileCard key={file.url} file={file} />)}
+              </div>
+            )}
           </div>
-        </details>
+        </div>
       )}
       <section aria-labelledby="book-editor-steps">
         <h3 id="book-editor-steps" className="mb-2 text-title-md text-on-surface">מה עושים אחרי ההורדה?</h3>

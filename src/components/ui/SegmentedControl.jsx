@@ -9,16 +9,18 @@ import { FOCUS_RING } from './focusRing'
  * Tab נכנס לאפשרות הנבחרת בלבד, וחצים (ימין/שמאל, לפי RTL; גם למעלה/למטה) עוברים
  * ובוחרים מיד — כמו כפתורי רדיו. המצב הנבחר: רקע טונלי + מסגרת primary (לא צבע בלבד).
  *
- * @param {{ options: { value: string, label: import('react').ReactNode }[], value: string,
- *   onChange: (value: string) => void, label?: string, labelledBy?: string, fullWidth?: boolean, className?: string }} props
+ * @param {{ options: { value: string, label: import('react').ReactNode }[], value: string | null,
+ *   onChange: (value: string) => void, label?: string, labelledBy?: string, fullWidth?: boolean, allowEmpty?: boolean, className?: string }} props
+ * allowEmpty — שומר על מצב ללא בחירה כשהערך אינו ברשימה.
  * fullWidth — ברוחב המכל, האפשרויות ברוחב שווה (למשל כרטיסי ערכה עם דוגמת צבע).
  */
-export default function SegmentedControl({ options, value, onChange, label, labelledBy, fullWidth = false, className }) {
+export default function SegmentedControl({ options, value, onChange, label, labelledBy, fullWidth = false, allowEmpty = false, className }) {
   const refs = useRef([])
-  const current = Math.max(0, options.findIndex((o) => o.value === value))
+  const match = options.findIndex((o) => o.value === value)
+  const current = allowEmpty ? match : Math.max(0, match)
 
   const move = (delta) => {
-    const next = (current + delta + options.length) % options.length
+    const next = (Math.max(0, current) + delta + options.length) % options.length
     onChange(options[next].value)
     refs.current[next]?.focus()
   }
@@ -49,7 +51,7 @@ export default function SegmentedControl({ options, value, onChange, label, labe
             type="button"
             role="radio"
             aria-checked={selected}
-            tabIndex={selected ? 0 : -1}
+            tabIndex={index === Math.max(0, current) ? 0 : -1}
             onClick={() => onChange(option.value)}
             className={cx(
               'min-h-(--touch-target) px-4 text-label-md transition-colors motion-reduce:transition-none',
