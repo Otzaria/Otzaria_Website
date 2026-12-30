@@ -292,12 +292,13 @@ service_capacity         unsupported_capability   manual_required
 לספריא כנמען ראשי, עם עותק קבוע לאוצריא, במייל קריא לספריא (מראי מקום ספריא, קישורים
 ל־sefaria.org, סוג הבעיה, היעד המוצע והסבר המדווח; בלי מזהים פנימיים, מספרי שורות ו־JSON).
 קישור של ספריא = סוג הבעיה אינו `missing_link`, שני הספרים ב־namespace `o`, `source_folder`
-ו־`targetBook.sourceFolder` מכילים `sefaria`, ו־`connectionType` הוא אחד מהסוגים שרק הייצוא של
-ספריא כותב: `EIN_MISHPAT`, `MESORAT_HASHAS`, `QUOTATION`, `MISHNAH_IN_TALMUD`, `SUPER_COMMENTARY`,
-`SIFREI_MITZVOT`, `ESSAY`, `ALLUSION`, `LITURGY`, `ELUCIDATION`, `EXPLICATION`, `LAW`, `SUMMARY`.
-כל השאר נשאר אצל אוצריא בלבד, כי גם המחולל של SeforimLibrary כותב אותם בין ספרי ספריא:
-`LINKER`, `COMMENTARY` (קישורי פירוש נגזרים, תיקונים מאושרים), `REFERENCE`, `RELATED`, `OTHER`,
-`TARGUM`, `MIDRASH`, `FOOTNOTES`, וכן `SOURCE` (מראה של קישור הפוך שסוגו האמיתי אינו ידוע).
+ו־`targetBook.sourceFolder` מכילים `sefaria`, ו־`connectionType` הוא אחד מהסוגים שהייצוא של ספריא כותב בין ספרי ספריא: `COMMENTARY`,
+`SUPER_COMMENTARY`, `TARGUM`, `REFERENCE`, `MIDRASH`, `OTHER`, `QUOTATION`, `MESORAT_HASHAS`,
+`EIN_MISHPAT`, `MISHNAH_IN_TALMUD`, `SIFREI_MITZVOT`, `ESSAY`, `ALLUSION`, `LITURGY`, `ELUCIDATION`,
+`EXPLICATION`, `LAW`, `SUMMARY`. נשארים אצל אוצריא בלבד: `LINKER` (המקשר שלנו), `RELATED` (רובו טור/שולחן
+ערוך וסעיפים מקבילים שלנו), `FOOTNOTES` (ההערות שלנו), `SOURCE` (מראה של קישור הפוך שסוגו האמיתי אינו
+ידוע) וכל סוג לא מוכר. בספרייה v44, מול ייצוא ספריא שממנו נבנתה, לכל היותר 2.7% מהקישורים מהסוגים
+הנשלחים בין שני ספרי ספריא הם שלנו; אוצריא מקבלת עותק גם מהם.
 דיווח בלי `targetBook.sourceFolder` (לקוח ישן) נשאר אצל אוצריא בלבד. מפתח מניעת כפילות המייל נגזר מ־`content_digest` שחישב השרת לפני קיצור שדות התצוגה.
 אותו קישור שדווח שוב בגרסת ספרייה אחרת נשלח לבדיקה מול ה־artifact של אותה גרסה.
 הדיווח נמצא ב־`email_only`, והאירוע `report_received`

@@ -457,9 +457,9 @@ function sefariaSourceLine(payload) {
   return !title || ref.startsWith(title) ? ref : `${title}, ${ref}`;
 }
 
-// ספריא מעתיקים מהמייל לחיפוש ולמערכת שלהם: טקסט רציף בלי מסגרות.
 const toCcList = (ccRecipients) => (Array.isArray(ccRecipients) ? ccRecipients : [ccRecipients]).filter(Boolean);
 
+// ספריא מעתיקים מהמייל לחיפוש ולמערכת שלהם: טקסט רציף בלי מסגרות.
 function sefariaSections(payload, ccRecipients, { sefariaLink, snippets, currentText }) {
   const sections = [{ label: 'מקור', value: sefariaSourceLine(payload), inline: true }];
   if (sefariaLink) sections.push({ label: 'קישור', value: sefariaLink, inline: true, link: true });

@@ -39,14 +39,10 @@ test('link route: the shared Sefaria case validates and goes to Sefaria with a c
 // type x provider of both books x namespaces x problem kind x old client
 const OTZARIA_CASES = [
   ['LINKER (our linker)', (p, c) => { c.connectionType = 'LINKER'; }],
-  ['COMMENTARY (derived links and reviewed corrections are ours too)', (p, c) => { c.connectionType = 'COMMENTARY'; }],
-  ['REFERENCE (in-text refs resolved by us, retyped rows)', (p, c) => { c.connectionType = 'REFERENCE'; }],
   ['RELATED (Tur and Shulchan Arukh, parallel sections)', (p, c) => { c.connectionType = 'RELATED'; }],
-  ['OTHER (rows downgraded by us)', (p, c) => { c.connectionType = 'OTHER'; }],
-  ['TARGUM (schema inference)', (p, c) => { c.connectionType = 'TARGUM'; }],
-  ['MIDRASH (reclassified provenance rows)', (p, c) => { c.connectionType = 'MIDRASH'; }],
   ['FOOTNOTES (our companion notes)', (p, c) => { c.connectionType = 'FOOTNOTES'; }],
   ['SOURCE (mirror: real type unknown)', (p, c) => { c.connectionType = 'SOURCE'; }],
+  ['unknown type', (p, c) => { c.connectionType = 'DIBUR_HAMATCHIL'; }],
   ['lower case type', (p, c) => { c.connectionType = 'mesorat_hashas'; }],
   ['target book not from Sefaria', (p, c) => { c.targetBook.sourceFolder = 'Tashma'; }],
   ['source book not from Sefaria', (p) => { p.source_folder = 'Dicta'; }],

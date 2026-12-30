@@ -30,20 +30,22 @@ const optionalId = (value) => value == null || Number.isSafeInteger(value);
 const SEFARIA_FOLDER_RE = /sefaria/i;
 
 /**
- * Stored link types that only Sefaria's export writes (SeforimLibrary, generator/sefariasqlite).
- * Every other type can also be written or retyped by Otzaria and is not listed:
- * LINKER (our linker); COMMENTARY, REFERENCE, RELATED, OTHER, TARGUM, MIDRASH (derived links,
- * reviewed corrections, Tur/Shulchan Arukh, in-text refs, downgraded rows, schema inference);
- * FOOTNOTES (our companion notes); SOURCE (a mirror whose real type is unknown).
+ * Stored link types that Sefaria's export writes between two Sefaria books (SeforimLibrary,
+ * generator/sefariasqlite). Not listed, so they stay with Otzaria: LINKER (our linker), RELATED
+ * (mostly Tur/Shulchan Arukh and parallel sections built by us), FOOTNOTES (our companion notes),
+ * SOURCE (a mirror whose real type is unknown), and every unknown type. Measured in library v44
+ * against the Sefaria export it was built from: at most 2.7% of the listed links between two
+ * Sefaria books are ours (Otzaria always gets a copy of these).
  */
 export const SEFARIA_LINK_TYPES = new Set([
-  'EIN_MISHPAT', 'MESORAT_HASHAS', 'QUOTATION', 'MISHNAH_IN_TALMUD', 'SUPER_COMMENTARY',
-  'SIFREI_MITZVOT', 'ESSAY', 'ALLUSION', 'LITURGY', 'ELUCIDATION', 'EXPLICATION', 'LAW', 'SUMMARY',
+  'COMMENTARY', 'SUPER_COMMENTARY', 'TARGUM', 'REFERENCE', 'MIDRASH', 'OTHER', 'QUOTATION',
+  'MESORAT_HASHAS', 'EIN_MISHPAT', 'MISHNAH_IN_TALMUD', 'SIFREI_MITZVOT', 'ESSAY', 'ALLUSION',
+  'LITURGY', 'ELUCIDATION', 'EXPLICATION', 'LAW', 'SUMMARY',
 ]);
 
 /**
- * True only when the reported link is Sefaria's own: both books are official library books whose
- * text comes from Sefaria, and the type is one that Otzaria never writes. A missing link, a book of
+ * True only when the reported link is Sefaria's: both books are official library books whose
+ * text comes from Sefaria, and the type is one of [SEFARIA_LINK_TYPES]. A missing link, a book of
  * the user or of an attached library, or a report of a client without `targetBook.sourceFolder`
  * stays with Otzaria. When in doubt: Otzaria.
  */
