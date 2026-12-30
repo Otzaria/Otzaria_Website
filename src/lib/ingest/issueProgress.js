@@ -12,8 +12,8 @@ export const ISSUE_PROGRESS_QUERY = `query($owner:String!,$name:String!,$number:
  subIssues(first:30){pageInfo{hasNextPage} totalCount nodes{state}}
  blockedBy(first:30){pageInfo{hasNextPage} nodes{state number repository{nameWithOwner}}}
  timelineItems(last:1,itemTypes:[REOPENED_EVENT]){nodes{... on ReopenedEvent{createdAt}}}
- projectItems(first:100){pageInfo{hasNextPage} nodes{project{number owner{... on Organization{login}}} status:fieldValueByName(name:"Status"){... on ProjectV2ItemFieldSingleSelectValue{name}}}}
- }} rateLimit{remaining}}`
+ projectItems(first:100){pageInfo{hasNextPage} nodes{id project{number owner{... on Organization{login}}} status:fieldValueByName(name:"Status"){... on ProjectV2ItemFieldSingleSelectValue{name}}}}
+ }} rateLimit{remaining resetAt}}`
 
 export function issueProgressFromNode(node, item, { org, number }) {
   if (node?.id !== item.nodeId || node?.state !== 'OPEN' || !node.timelineItems || !Array.isArray(node.timelineItems.nodes)) return null
@@ -38,5 +38,5 @@ export function issueProgressFromNode(node, item, { org, number }) {
     blockedBy: node.blockedBy.nodes.map((b) => ({ key: b.repository?.nameWithOwner + '#' + b.number, state: b.state === 'OPEN' ? 'open' : 'closed' })),
   })
   if (!result.project || result.project === 'הושלם') return null
-  return { desired: result.project, current, onBoard: board.length === 1 }
+  return { desired: result.project, current, onBoard: board.length === 1, itemId: board[0]?.id ?? null }
 }

@@ -47,10 +47,10 @@ export function createRepoAccess({ github, org, login = null }) {
   const decisions = new Map()
   // בדיקות ההרשאה למאגרים פרטיים מוגבלות במקביליות (הן יוצאות כולן יחד כשנבדקים כל המאגרים של הארגון)
   const limit = createLimiter(PERMISSION_CONCURRENCY)
+  const repoIndex = () => indexPromise ??= orgRepoIndex(github, org)
 
   async function decide(repo) {
-    indexPromise ??= orgRepoIndex(github, org)
-    const info = (await indexPromise).get(String(repo || '').toLowerCase())
+    const info = (await repoIndex()).get(String(repo || '').toLowerCase())
     if (info && !info.private) return true
     if (!viewer) return false
     const r = await limit(() => github.restStatus(`/repos/${encodeURIComponent(org)}/${encodeURIComponent(info?.name ?? String(repo || ''))}/collaborators/${encodeURIComponent(viewer)}/permission`, { ttlMs: PERMISSION_TTL_MS }))
@@ -70,14 +70,15 @@ export function createRepoAccess({ github, org, login = null }) {
     return items.filter((_, i) => flags[i])
   }
 
-  return { canSee, filter, viewer }
+  return { canSee, filter, viewer, repoIndex }
 }
 
 /** Live, viewer-scoped organization inventory. Unknown, archived and inaccessible
  * repositories never enter default management views or their metadata. */
-export async function visibleOrgRepos({ github, access, org, includeArchived = false }) {
-  const index = await orgRepoIndex(github, org)
-  const candidates = [...index.values()].filter((r) => includeArchived || !r.archived)
+export async function visibleOrgRepos({ github, access, org, includeArchived = false, repoNames = null }) {
+  const index = await (access.repoIndex?.() ?? orgRepoIndex(github, org))
+  const candidates = [...index.values()].filter((r) =>
+    (includeArchived || !r.archived) && (!repoNames || repoNames.has(r.name.toLowerCase())))
   const allowed = await Promise.all(candidates.map((r) => access.canSee(r.name)))
   return candidates.filter((_, i) => allowed[i])
 }

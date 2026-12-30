@@ -176,3 +176,32 @@ test('organization resolved queue verifies non-pilot repos and never requests hi
   assert.deepEqual(Object.keys(queue.releases), ['extra'])
   assert.equal(gh.calls.filter((c) => c.kind === 'graphql').length, 1)
 })
+
+test('organization resolved queue shares one comparison budget across all repositories', async () => {
+  const { fetchOrganizationResolvedQueue } = await import('./resolvedQueue.js')
+  const repos = ['alpha', 'beta', 'gamma']
+  let compares = 0
+  const github = {
+    async rest(path) {
+      if (path.startsWith('/orgs/')) return repos.map((name) => ({ name, private: false }))
+      if (path.includes('/releases')) return [{ tag_name: 'v1' }]
+      compares += 1
+      return { status: 'behind' }
+    },
+    async graphql(query, { name }) {
+      const repository = {}
+      for (const [, number] of query.matchAll(/i(\d+):issue/g)) {
+        const pr = gqlPr({ number: Number(number), repository: { name, owner: { login: 'Otzaria' } }, mergeCommit: { oid: `c${number}` } })
+        repository[`i${number}`] = { number: Number(number), closedByPullRequestsReferences: { nodes: [pr] } }
+      }
+      return { repository }
+    },
+  }
+  const rows = repos.flatMap((repo) => Array.from({ length: 25 }, (_, i) => ({ repo, number: i + 1 })))
+  const queue = await fetchOrganizationResolvedQueue({ github, access: { canSee: async () => true }, org: 'Otzaria',
+    searchIssues: async () => ({ rows, truncated: false }) })
+  assert.equal(compares, 40)
+  assert.equal(queue.rows.length, rows.length)
+  assert.equal(queue.rows.filter((row) => row.status === 'released').length, 40)
+  assert.equal(queue.comparesCapped, true)
+})

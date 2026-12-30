@@ -114,7 +114,10 @@ export async function evidenceRow(issue, { repo, inReleaseOf }) {
  * עד MAX_COMPARES השוואות לטעינה; מעבר לכך — "לא נבדק" (unknown), כדי לא להעמיס על מגבלת הקצב.
  * @param {{ github, org: string, repo: string, searchIssues: Function }} deps  searchIssues מ-githubQueries
  */
-export async function fetchResolvedQueue({ github, access, org, repo, searchIssues, selectedCandidates = null }) {
+export async function fetchResolvedQueue({
+  github, access, org, repo, searchIssues, selectedCandidates = null,
+  compareBudget = { remaining: MAX_COMPARES, limit: createLimiter(COMPARE_CONCURRENCY) },
+}) {
   const [{ rows: candidates, truncated }, release] = await Promise.all([
     selectedCandidates ? Promise.resolve({ rows: selectedCandidates, truncated: false }) : searchIssues(github, `repo:${org}/${repo} is:issue is:open linked:pr`, { maxPages: 2 }),
     latestRelease(github, org, repo),
@@ -156,14 +159,15 @@ export async function fetchResolvedQueue({ github, access, org, repo, searchIssu
       }
     }
   }
-  const checked = oids.slice(0, MAX_COMPARES)
-  const results = await mapLimit(checked, COMPARE_CONCURRENCY, (oid) => inRelease(github, org, repo, release.tag, oid))
+  const checked = oids.slice(0, compareBudget.remaining)
+  compareBudget.remaining -= checked.length
+  const results = await Promise.all(checked.map((oid) => compareBudget.limit(() => inRelease(github, org, repo, release.tag, oid))))
   const inReleaseByOid = new Map(checked.map((oid, i) => [oid, results[i]]))
   const inReleaseOf = async (oid) => (!release || !oid ? null : inReleaseByOid.get(oid) ?? 'unknown')
 
   const rows = []
   for (const issue of issues) rows.push(await evidenceRow(issue, { repo, inReleaseOf }))
-  return { rows, release, truncated, comparesCapped: oids.length >= MAX_COMPARES }
+  return { rows, release, truncated, comparesCapped: checked.length < oids.length }
 }
 
 /** ה-PR הממוזגים של issue, בסדר שבו evidenceRow עובר עליהם (סוגרים ואחריהם אזכורים, בלי כפילות) */
@@ -206,8 +210,11 @@ export async function fetchOrganizationResolvedQueue({ github, access, org, sear
     groups.get(repo).push(row)
   }
   const limit = createLimiter(3)
+  const compareBudget = { remaining: MAX_COMPARES, limit: createLimiter(COMPARE_CONCURRENCY) }
   const repos = [...groups.keys()]
-  const results = await Promise.allSettled(repos.map((repo) => limit(() => fetchResolvedQueue({ github, access, org, repo, searchIssues, selectedCandidates: groups.get(repo) }))))
+  const results = await Promise.allSettled(repos.map((repo) => limit(() => fetchResolvedQueue({
+    github, access, org, repo, searchIssues, selectedCandidates: groups.get(repo), compareBudget,
+  }))))
   const out = { rows: [], releases: {}, truncated, comparesCapped: false, failedRepos: [] }
   results.forEach((result, i) => {
     const repo = repos[i]

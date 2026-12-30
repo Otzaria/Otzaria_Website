@@ -117,7 +117,7 @@ export async function fetchRepoPrs(github, org, name, { now = Date.now(), access
  */
 export async function fetchReviewQueue({ github, access, org, repos = [], now = Date.now() }) {
   const configured = new Set(repos.map((r) => r.toLowerCase()))
-  const visible = (await visibleOrgRepos({ github, access, org })).filter((r) => !configured.size || configured.has(r.name.toLowerCase())).map((r) => r.name)
+  const visible = (await visibleOrgRepos({ github, access, org, repoNames: configured.size ? configured : null })).map((r) => r.name)
   const limit = createLimiter(6)
   const results = await Promise.allSettled(visible.map((r) => limit(() => fetchRepoPrs(github, org, r, { now, access }))))
   const rows = []

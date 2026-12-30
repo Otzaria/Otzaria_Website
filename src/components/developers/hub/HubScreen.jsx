@@ -167,9 +167,17 @@ export default function HubScreen({ kind, descriptors, items: serverItems, parti
     renderPanel: (item) => <div className="sticky start-0 w-[min(36rem,calc(100vw-4rem))]">{panelFor(item)}</div>,
   } : null
   const shown = model.rows.slice(0, limit)
-  const liveByKey = new Map(liveItems.map((item) => [item.key, item]))
-  const selectedItems = selected.map((key) => liveByKey.get(key)).filter(Boolean)
   const bulkOn = kind === 'issues' && Boolean(manage.bulkActions?.length)
+  const selectedItems = useMemo(() => {
+    if (!bulkOn || !selected.length) return []
+    const keys = new Set(selected)
+    const matches = new Map()
+    for (const item of liveItems) {
+      if (keys.has(item.key)) matches.set(item.key, item)
+      if (matches.size === keys.size) break
+    }
+    return selected.map((key) => matches.get(key)).filter(Boolean)
+  }, [bulkOn, liveItems, selected])
   const toggleSelected = (item) => setSelected((prev) => prev.includes(item.key) ? prev.filter((key) => key !== item.key) : prev.length < BULK_LIMIT ? [...prev, item.key] : prev)
   const unscanned = useMemo(() => (staleServer ? [] : unscannedRepos(model.scopeRepos, descriptors, repos)), [staleServer, model.scopeRepos, descriptors, repos])
   const noneScanned = unscanned.length > 0 && unscanned.length === model.scopeRepos.length

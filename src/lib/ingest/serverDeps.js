@@ -31,7 +31,7 @@ export function composeIngestService({ env = process.env, db, fetch: f = globalT
   if (env.OTZ_INGEST_APP_ID || env.OTZ_INGEST_INSTALLATION_ID || env.OTZ_INGEST_APP_PRIVATE_KEY) {
     const auth = createInstallationAuth({ ...loadAppCredentials(env), fetch: f, clock })
     const gql = assertReadOnlyGraphql(createTokenGraphqlQuery({ getToken: auth.getToken, fetch: f }))
-    github = createGithubReader(assertReadOnlyTransport(createTokenTransport({ getToken: auth.getToken, fetch: f })), { gql, org: cfg.org })
+    github = createGithubReader(assertReadOnlyTransport(createTokenTransport({ getToken: auth.getToken, fetch: f })), { gql, org: cfg.org, clock })
     getRegistry = createRegistryProvider({ gql, projectsCfg, clock })
     if (cfg.writesAllowed) {
       writer = createGithubWriter({ graphql: createTokenGraphqlWriter({ getToken: auth.getToken, fetch: f }), cfg })
@@ -41,7 +41,7 @@ export function composeIngestService({ env = process.env, db, fetch: f = globalT
       !isAutomationDryRun(env) && isActionEnabled('set-status', env) && !isDryRunForced(env)) {
     const automationStore = createAutomationStore({ getCollection: async () => db.collection('devhub_automation') })
     issueProgress = async (repo, item) => {
-      if ((await isKilled({ env, store: automationStore })).killed) return null
+      if ((await isKilled({ env, store: automationStore })).killed) return undefined
       return github.getIssueProgress(repo, item, projectForKind(projectsCfg, 'issue').number)
     }
   }
@@ -56,7 +56,6 @@ export function getIngestRuntime() {
     cached = (async () => {
       await connectDB()
       const db = mongoose.connection.db
-      const { isAutomationFeatureEnabled } = await import('../devhub/automation/flags.js')
       let incomingIssue = null
       if (isAutomationFeatureEnabled('RULES')) {
         const { createIncomingIssueProcessor } = await import('../devhub/automation/incomingServer.js')

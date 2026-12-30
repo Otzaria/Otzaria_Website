@@ -132,7 +132,15 @@ export default function TransferScreen({ cloneEnabled = false, splitEnabled = fa
     // Retain the exact preview, request key and digest for partial/uncertain retries.
     setSplitStarted(true)
     const res = await post(TRANSFER_ENDPOINT, { op: 'split', ...split.input, digest })
-    if (!res.body.ok) return fail(res)
+    if (!res.body.ok) {
+      // A rejected first submission can be corrected and previewed again.
+      // A lost response or an already-started run keeps its original key.
+      if (!splitStarted && res.status >= 400 && res.status < 500 && res.body.error !== 'action_in_progress') {
+        setSplitStarted(false)
+        resetSplit()
+      }
+      return fail(res)
+    }
     setSplitExecution(res.body)
     setMessage({ tone: res.body.result === 'partial' ? 'warning' : 'info', text: res.body.message || 'בוצע.' })
     if (res.body.result === 'dry-run') setSplitStarted(false)

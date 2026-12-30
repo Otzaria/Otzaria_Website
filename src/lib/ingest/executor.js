@@ -101,33 +101,12 @@ async function runOp({ op, store, cfg, projectsCfg, writer, registry, clock, sle
       rep.opsDone += 1
       return 'continue'
     }
-    if (step === 'field:status' && op.content.kind === 'issue' && current &&
-        (current.statusBy === 'human' || JSON.stringify(current.fields?.status) !== JSON.stringify(op.fields.status))) {
+    const isIssueStatus = step === 'field:status' && op.content.kind === 'issue'
+    const isProgress = isIssueStatus && Object.hasOwn(op.fields.status, 'progressExpected')
+    if (isIssueStatus && current?.statusBy === 'human') {
       await store.markOpStep(op.opKey, step)
       rep.skippedSteps += 1
       continue
-    }
-    if (step === 'field:status' && Object.hasOwn(op.fields.status, 'progressExpected')) {
-      // Re-evaluate facts and the emergency switches immediately before an
-      // automated status write. Unavailable facts leave the operation queued.
-      let fresh
-      try { fresh = await checkIssueProgress?.(op) } catch (err) { return fail(err, step) }
-      if (!fresh) {
-        await store.releaseOp(op.opKey, { retryAt: clock() + 5 * 60_000 })
-        return 'continue'
-      }
-      const expected = op.fields.status.progressExpected
-      if (!fresh.onBoard || fresh.current !== expected || fresh.desired !== op.fields.status.optionName) {
-        await mutateItem(store, op.project, op.content.nodeId, (rec) => {
-          if (!rec || rec.statusBy === 'human' || JSON.stringify(rec.fields?.status) !== JSON.stringify(op.fields.status)) return rec
-          const fields = { ...rec.fields }
-          if (fresh.current) fields.status = { optionName: fresh.current }; else delete fields.status
-          return { ...rec, fields, statusBy: fresh.current !== expected && fresh.current !== op.fields.status.optionName ? 'human' : rec.statusBy }
-        })
-        await store.markOpStep(op.opKey, step)
-        rep.skippedSteps += 1
-        continue
-      }
     }
     const stop = async () => {
       await store.releaseOp(op.opKey, { retryAt: clock() })
@@ -149,6 +128,32 @@ async function runOp({ op, store, cfg, projectsCfg, writer, registry, clock, sle
     if ((await store.getState('kill'))?.on) return stop()
     try {
       const projectId = registry.assertOwnedBy(op.project, 'project', registry.projectId(op.project))
+      if (isProgress) {
+        // Read the board after any budget wait. A temporary pause keeps the
+        // intent queued; absent or changed evidence cancels it.
+        const fresh = checkIssueProgress ? await checkIssueProgress(op) : null
+        if (fresh === undefined) {
+          await store.releaseOp(op.opKey, { retryAt: clock() + 5 * 60_000 })
+          return 'continue'
+        }
+        if ((await store.getState('kill'))?.on) return stop()
+        const latest = await store.getItem(op.project, op.content.nodeId)
+        const superseded = Object.hasOwn(latest?.fields?.status ?? {}, 'progressExpected') &&
+          !sameProgress(latest.fields.status, op.fields.status)
+        const protectedItem = !latest || latest.statusBy === 'human' || latest.phase !== 'added' || latest.transferredTo
+        const { progressExpected: expected, optionName: desired } = op.fields.status
+        if (protectedItem || superseded || !fresh?.onBoard || !fresh.itemId || fresh.current !== expected || fresh.desired !== desired) {
+          if (!protectedItem && !superseded) {
+            const actual = fresh?.onBoard ? fresh.current : expected
+            const manuallyChanged = Boolean(fresh && (!fresh.onBoard || (actual !== expected && actual !== desired)))
+            await settleProgress(store, op, actual, manuallyChanged)
+          }
+          await store.markOpStep(op.opKey, step)
+          rep.skippedSteps += 1
+          continue
+        }
+        itemId = assertIdKind('item', fresh.itemId, 'itemId')
+      }
       if (step === 'add') {
         const fields = projectByKey(projectsCfg, op.project).fields
         const keep = KEEP_EXISTING[op.content.kind]
@@ -175,12 +180,7 @@ async function runOp({ op, store, cfg, projectsCfg, writer, registry, clock, sle
           continue
         }
         await writer.setFieldValue({ projectId, itemId, ...resolved })
-        if (step === 'field:status' && Object.hasOwn(op.fields.status, 'progressExpected')) {
-          await mutateItem(store, op.project, op.content.nodeId, (rec) => {
-            if (!rec || rec.statusBy === 'human' || JSON.stringify(rec.fields?.status) !== JSON.stringify(op.fields.status)) return rec
-            return { ...rec, fields: { ...rec.fields, status: { optionName: op.fields.status.optionName } } }
-          })
-        }
+        if (isProgress) await settleProgress(store, op, op.fields.status.optionName)
       }
       await store.recordWrite({ at: clock(), projectKey: op.project, itemNodeId: op.content.nodeId })
       await store.markOpStep(op.opKey, step)
@@ -195,6 +195,19 @@ async function runOp({ op, store, cfg, projectsCfg, writer, registry, clock, sle
   await mutateItem(store, op.project, op.content.nodeId, (rec) => (rec && rec.phase !== 'removed_by_human' && rec.phase !== 'deleted' ? { ...rec, phase: 'added', projectItemId: itemId ?? rec.projectItemId } : null))
   rep.opsDone += 1
   return 'continue'
+}
+
+const sameProgress = (status, expected) => status?.optionName === expected.optionName &&
+  status?.progressExpected === expected.progressExpected
+
+function settleProgress(store, op, status, manuallyChanged = false) {
+  return mutateItem(store, op.project, op.content.nodeId, (rec) => {
+    if (!rec || rec.statusBy === 'human' || !sameProgress(rec.fields?.status, op.fields.status)) return rec
+    const fields = { ...rec.fields }
+    if (status) fields.status = { optionName: status }
+    else delete fields.status
+    return { ...rec, fields, statusBy: manuallyChanged ? 'human' : rec.statusBy }
+  })
 }
 
 async function persistItemId(store, op, itemId, existing = {}) {

@@ -35,7 +35,7 @@ export function parseServerParams(kind, searchParams) {
 
 /** מה הצופה רשאי לראות (מתארים) ואילו מאגרים נטענים (נראים ולא ארכיוניים אלא אם includeArchived) — ההרשאה לפני הכול */
 async function resolveVisibility({ github, access, org, catalogRepos, includeArchived }) {
-  const orgIndex = await orgRepoIndex(github, org)
+  const orgIndex = await (access.repoIndex?.() ?? orgRepoIndex(github, org))
   const entries = [...orgIndex.values()]
   const allowed = await Promise.all(entries.map((e) => access.canSee(e.name)))
   const visible = new Set(entries.filter((_, i) => allowed[i]).map((e) => e.name.toLowerCase()))

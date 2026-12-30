@@ -24,8 +24,7 @@ import { mutateItem } from './itemState.js'
 import { normalizeItem, normalizeRepo } from './items.js'
 import { installationPermissionProblems } from './permissions.js'
 import { makeOp, planItem } from './planner.js'
-import { repoDecision } from './repos.js'
-import { applyRepositoryEvent } from './repos.js'
+import { applyRepositoryEvent, repoDecision } from './repos.js'
 
 export const SUPPORTED_EVENTS = Object.freeze({
   issues: ['opened', 'reopened', 'transferred', 'closed', 'deleted', 'edited', 'labeled', 'unlabeled', 'assigned', 'unassigned'],
@@ -132,21 +131,25 @@ export async function ingestItem(item, ctx, { repoRec = null, copyFields = null,
   const projectKey = projectForKind(projectsCfg, item.kind).key
   const repo = repoRec ?? (await store.getRepo(item.repoNodeId))
   const tombstone = await store.getTombstone(projectKey, item.nodeId, now)
-  // Read once per item and do not derive progress from incomplete webhook
-  // data; the existing planner remains usable if an upstream query fails.
-  if (item.kind === 'issue' && item.state === 'open' && repo && repoDecision(repo, cfg).include && ctx.issueProgress && !tombstone) {
-    try {
-      const progress = await ctx.issueProgress(repo, item)
-      if (progress) enrichment = { ...enrichment, issueProgress: progress }
-    } catch (err) {
-      if (err.code === 'RATE_LIMITED') throw err
-      await audit(store, now, { event: 'item', decision: 'progress_read_failed', nodeId: item.nodeId })
-    }
-  }
+  const canCheckProgress = item.kind === 'issue' && item.state === 'open' && ctx.issueProgress &&
+    !tombstone && repoDecision(repo, cfg).include
+  let progressRead = false
   let plan
   for (let i = 0; i < 5; i++) {
     const tracked = await store.getItem(projectKey, item.nodeId)
     if (tracked?.transferredTo) { plan = { action: 'noop', reason: 'superseded_by_transfer', ops: [], record: null }; break }
+    // The planner only uses progress on tracked board items whose status it owns.
+    if (canCheckProgress && !progressRead && tracked?.phase === 'added' && tracked.statusBy !== 'human' &&
+        (Date.parse(item.updatedAt) || now) >= (tracked.lastEventAt ?? 0)) {
+      progressRead = true
+      try {
+        const progress = await ctx.issueProgress(repo, item)
+        if (progress) enrichment = { ...enrichment, issueProgress: progress }
+      } catch (err) {
+        if (err.code === 'RATE_LIMITED') throw err
+        await audit(store, now, { event: 'item', decision: 'progress_read_failed', nodeId: item.nodeId })
+      }
+    }
     plan = planItem({ item, tracked, repoRec: repo, projectsCfg, cfg, now, tombstone, enrichment, copyFields })
     if (tracked && copyFields && plan.action !== 'add' && !tracked.transferredFrom) plan = copyIntoTracked({ plan, tracked, item, copyFields, projectsCfg })
     if (!plan.record) break

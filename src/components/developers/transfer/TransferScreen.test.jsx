@@ -178,3 +178,33 @@ test('split is connected to preview and execution, and partial retries preserve 
   expect(first).toEqual({ ...previewBody, op: 'split', digest: 'split-digest' })
   expect(second).toEqual(first)
 })
+
+test('a rejected split confirmation releases the form for a new preview', async () => {
+  const { buildSplitPlan } = await import('@/lib/devhub/transfer/split')
+  const user = userEvent.setup()
+  const fetchMock = vi.fn(async (_url, init) => {
+    const body = JSON.parse(init.body)
+    if (body.op === 'split') return reply({ ok: false, error: 'conflict', message: 'התצוגה המקדימה השתנתה' }, 409)
+    return reply({ ok: true, plan: buildSplitPlan({ parent: src, children: body.children,
+      targets: { 'otzaria-library': tgt }, requestKey: body.requestKey }), digest: 'split-digest' })
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  render(<TransferScreen splitEnabled />)
+  await user.click(screen.getByRole('radio', { name: 'פיצול' }))
+  await user.type(screen.getByLabelText('מאגר המקור'), 'otzaria')
+  await user.type(screen.getByLabelText('מספר ה-issue'), '12')
+  for (const i of [1, 2]) {
+    await user.type(screen.getByLabelText(`מאגר למשימה ${i}`), 'otzaria-library')
+    await user.type(screen.getByLabelText(`כותרת למשימה ${i}`), `task ${i}`)
+    await user.type(screen.getByLabelText(`תכולה למשימה ${i}`), `scope ${i}`)
+  }
+  const previewButton = screen.getByRole('button', { name: 'תצוגה מקדימה' })
+  await user.click(previewButton)
+  await user.click(await screen.findByRole('button', { name: 'בצעו פיצול' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('התצוגה המקדימה השתנתה')
+  expect(screen.getByLabelText('מאגר המקור')).toBeEnabled()
+  await user.click(previewButton)
+  expect(await screen.findByRole('button', { name: 'בצעו פיצול' })).toBeEnabled()
+  const requests = fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body))
+  expect(requests[2].requestKey).not.toBe(requests[0].requestKey)
+})
