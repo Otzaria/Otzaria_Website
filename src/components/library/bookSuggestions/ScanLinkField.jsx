@@ -59,11 +59,11 @@ export default function ScanLinkField({ id, value, onChange, error, disabled = f
         <>
           אפשר להביא מכל מקור שאין עליו זכויות יוצרים, לדוגמה:{' '}
           {SOURCES.map((source, index) => (
-            <span key={source.href}>
+            <bdi key={source.href} dir="rtl">
               {index > 0 && (index === SOURCES.length - 1 ? ' או ' : ', ')}
-              <a href={source.href} target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-2">{source.name}</a>
+              <a href={source.href} target="_blank" rel="noopener noreferrer" className="whitespace-nowrap text-primary underline underline-offset-2"><bdi>{source.name}</bdi></a>
               {source.note && ` ${source.note}`}
-            </span>
+            </bdi>
           ))}
           . אפשר להביא קישור גם ממקורות נוספים.
         </>
