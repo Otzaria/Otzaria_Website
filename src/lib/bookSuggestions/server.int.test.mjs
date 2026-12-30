@@ -70,7 +70,8 @@ test('אותו קישור פעמיים בהמתנה — נדחה; משתמש א�
 test('תשובת מנהל: המציע רואה אותה בלי שם המנהל, כ"חדשה" עד שנראתה', async (t) => {
   if (db.skip) return t.skip(db.skip)
   const { suggestion } = await send(writer)
-  const decided = await decideSuggestion(admin, suggestion._id, { action: 'approve', reply: 'תודה רבה' })
+  const sameTime = new Date()
+  const decided = await decideSuggestion(admin, suggestion._id, { action: 'approve', reply: 'תודה רבה' }, { now: sameTime })
   assert.deepEqual([decided.suggestion.status, decided.suggestion.decidedByName, decided.suggestion.replies[0].byName], ['approved', 'מנהל', 'מנהל'])
 
   const mine = await listMySuggestions(writer)
@@ -80,7 +81,9 @@ test('תשובת מנהל: המציע רואה אותה בלי שם המנהל, 
 
   // סימון גרסה קודמת או סימון מחשבון אחר אינו מסתיר את התשובה החדשה.
   const old = mine.suggestions.map(({ _id, revision }) => ({ _id, revision }))
-  await decideSuggestion(admin, suggestion._id, { action: 'reply', reply: 'נעדכן בהמשך' })
+  await markSuggestionsSeen(writer, old)
+  assert.equal(await countUnseenSuggestions(writer), 0)
+  await decideSuggestion(admin, suggestion._id, { action: 'reply', reply: 'נעדכן בהמשך' }, { now: sameTime })
   await markSuggestionsSeen(writer, old)
   assert.equal(await countUnseenSuggestions(writer), 1)
   const current = (await listMySuggestions(writer)).suggestions.map(({ _id, revision }) => ({ _id, revision }))

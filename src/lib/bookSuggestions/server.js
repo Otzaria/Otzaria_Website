@@ -95,7 +95,7 @@ export async function createSuggestion(user, raw, { now = new Date(), check = ch
   // ידחה את אותו מספר ונבדוק שוב את המכסה. את בדיקת הרשת מבצעים לכל היותר פעם אחת.
   for (let attempt = 0; attempt <= SUGGESTIONS_PER_DAY; attempt += 1) {
     const last = await BookSuggestion.findOne({ user: userId, submissionNumber: { $type: 'number' } })
-      .sort({ submissionNumber: -1 }).select('submissionNumber').lean()
+      .sort({ submissionNumber: -1 }).select('submissionNumber -_id').lean()
     const recent = await BookSuggestion.countDocuments(recentFilter, { limit: SUGGESTIONS_PER_DAY })
     if (recent >= SUGGESTIONS_PER_DAY) return fail(429, RATE_LIMIT_MESSAGE)
     if (await BookSuggestion.exists(duplicateFilter)) return fail(409, DUPLICATE_MESSAGE, 'link')
@@ -204,7 +204,8 @@ export async function decideSuggestion(admin, id, raw, { now = new Date() } = {}
   const conflict = decisionConflict(action, current.status)
   if (conflict) return fail(409, conflict)
 
-  const set = { status: statusAfter(action, current.status), adminUpdatedAt: now }
+  // תשובה חדשה אינה קרואה גם אם שני עדכונים קיבלו אותו תאריך.
+  const set = { status: statusAfter(action, current.status), adminUpdatedAt: now, userSeenAt: null }
   if (action === 'approve' || action === 'reject') Object.assign(set, { decidedByName: admin?.name || '', decidedAt: now })
   if (action === 'reopen') Object.assign(set, { decidedByName: '', decidedAt: null })
   const update = { $set: set, $inc: { __v: 1 } }
