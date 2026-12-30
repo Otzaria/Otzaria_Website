@@ -8,6 +8,7 @@ import Header from '@/components/layout/Header'
 import WeeklyProgressChart from '@/components/data-display/WeeklyProgressChart'
 import { statusConfig } from '@/lib/library-data'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
+import SuggestBookBox from '@/components/library/bookSuggestions/SuggestBookBox'
 
 // מספר הכרטיסים שנוספים בכל פעם. הקטלוג צייר בעבר את כל הספרים בבת אחת, מה
 // שיצר DOM עצום ומאות בקשות תמונה בו-זמנית.
@@ -203,6 +204,8 @@ export default function LibraryBooksPage() {
                     <WeeklyProgressChart />
                 </div>
             </div>
+
+            <SuggestBookBox />
 
             {loading ? (
                 <LoadingSpinner message="טוען את הספרייה..." />

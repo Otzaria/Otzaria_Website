@@ -33,6 +33,8 @@ const PREVIOUS_TABS = {
   pages: ['/library/admin/pages-management', ['admin', 'admin_books']],
   // פריט חדש (לא היה בשורת הלשוניות): דיווחים מעורך העמוד — אותן הרשאות כמו "עמודים"
   'page-reports': ['/library/admin/page-reports', ['admin', 'admin_books']],
+  // פריט חדש: הצעות לספרים חדשים מדף הספרים
+  'book-suggestions': ['/library/admin/book-suggestions', ['admin', 'admin_books']],
   'ocr-training': ['/library/admin/ocr-training', ['admin', 'admin_ocr', 'model_trainer']],
   'ocr-lines': ['/library/admin/ocr-lines', ['admin', 'admin_ocr', 'model_trainer']],
   'ocr-layout': ['/library/admin/ocr-layout', ['admin', 'admin_ocr', 'model_trainer']],
@@ -60,6 +62,7 @@ const NAME_DICTIONARY = {
   uploads: ['ספרים', 'העלאות', 'העלאות'],
   pages: ['ספרים', 'עמודים', 'עמודים'],
   'page-reports': ['ספרים', 'דיווחים על עמודים', 'דיווחים על עמודים'],
+  'book-suggestions': ['ספרים', 'הצעות ספרים', 'הצעות ספרים'],
   'tzurat-hadaf': ['ספרים', 'צורת הדף', 'צורת הדף'],
   'book-info': ['ספרים', 'מידע על ספרים', 'פרטי ספרים'],
   dictionary: ['ספרים', 'מילון', 'הצעות למילון'],
@@ -143,7 +146,7 @@ test('מנהל כללי: הסדר והקבוצות', () => {
     ['people', 'אנשים'],
     ['system', 'מערכת'],
   ])
-  assert.deepEqual(groups[1].items.map((i) => i.label), ['ספרים', 'העלאות', 'עמודים', 'דיווחים על עמודים', 'צורת הדף', 'פרטי ספרים', 'הצעות למילון', 'דיווחי טעויות', 'הצעות עריכה', 'התנגשויות בסנכרון'])
+  assert.deepEqual(groups[1].items.map((i) => i.label), ['ספרים', 'העלאות', 'הצעות ספרים', 'עמודים', 'דיווחים על עמודים', 'צורת הדף', 'פרטי ספרים', 'הצעות למילון', 'דיווחי טעויות', 'הצעות עריכה', 'התנגשויות בסנכרון'])
   assert.deepEqual(groups[2].items.map((i) => i.label), ['עמודים לאימון', 'תמלול שורות', 'תיוג מבנה', 'הגהה', 'משוב חיפוש'])
   assert.deepEqual(groups[3].items.map((i) => i.label), ['לאישור', 'בחנות', 'סידור החנות', 'תוספי שירות'])
   assert.deepEqual(groups[4].items.map((i) => i.label), ['משתמשים', 'הודעות', 'תזכורות'])
@@ -251,6 +254,8 @@ test('טקסט נגיש למונה, ביחיד וברבים', () => {
   assert.equal(countAccessibleLabel('pendingPlugins', 1), 'תוסף אחד לאישור')
   assert.equal(countAccessibleLabel('pendingPageReports', 4), '4 דיווחים על עמודים שממתינים')
   assert.equal(countAccessibleLabel('pendingPageReports', 1), 'דיווח אחד על עמוד שממתין')
+  assert.equal(countAccessibleLabel('pendingBookSuggestions', 4), '4 הצעות לספרים חדשים')
+  assert.equal(countAccessibleLabel('pendingBookSuggestions', 1), 'הצעה אחת לספר חדש')
 })
 
 test('"ממתין לטיפולך": רק מונים גדולים מ-0, הודעות ראשונות', () => {
@@ -280,6 +285,12 @@ test('"ממתין לטיפולך": דיווחים על עמודים — אחרו
   assert.deepEqual(buildAttentionItems('admin_plugins', counts).map((i) => i.id), ['messages'])
   assert.deepEqual(buildAttentionItems('admin_books_only', counts), [])
   assert.equal(navItemCount(ADMIN_NAV_ITEMS['page-reports'], counts), 5)
+})
+
+test('"ממתין לטיפולך": הצעות ספרים — רק למנהל כללי ולמנהל ספרים', () => {
+  const counts = { pendingBookSuggestions: 2 }
+  assert.deepEqual(buildAttentionItems('admin_books', counts).map((i) => [i.id, i.count, i.href]), [['book-suggestions', 2, '/library/admin/book-suggestions']])
+  assert.deepEqual(buildAttentionItems('admin_plugins', counts), [])
 })
 
 test('"ממתין לטיפולך" ריק כשאין כלום — הקבוצה נעלמת', () => {

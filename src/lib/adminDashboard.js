@@ -134,6 +134,11 @@ export const DASHBOARD_QUEUES = [
       : null),
   },
   {
+    id: 'book-suggestions', tier: 'decision', navItem: 'book-suggestions', href: '/library/admin/book-suggestions',
+    label: { one: 'הצעה לספר חדש ממתינה', many: 'הצעות לספרים חדשים ממתינות' },
+    clear: 'אין הצעות ספרים שממתינות', oldestGender: 'f',
+  },
+  {
     id: 'corrections', tier: 'decision', navItem: 'corrections', href: '/library/corrections',
     label: { one: 'דיווח טעות מחכה לבדיקה', many: 'דיווחי טעות מחכים לבדיקה' },
     clear: 'אין דיווחי טעות שמחכים לבדיקה', oldestGender: 'm',

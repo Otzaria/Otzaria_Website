@@ -4,7 +4,8 @@ import Message from '@/models/Message'
 import Upload from '@/models/Upload'
 import Plugin from '@/models/Plugin'
 import PageReport from '@/models/PageReport'
-import { adminBadgeScope, EMPTY_ADMIN_BADGE_COUNTS } from '@/lib/adminBadgeScope'
+import BookSuggestion from '@/models/BookSuggestion'
+import { adminBadgeScope, hasAnyAdminBadge, EMPTY_ADMIN_BADGE_COUNTS } from '@/lib/adminBadgeScope'
 import { getRoles } from '@/lib/roles'
 import { QUEUE_STATUS } from '@/lib/adminUploads/uploadTerms'
 
@@ -38,6 +39,7 @@ export const ADMIN_BADGE_FILTERS = Object.freeze({
     $or: [{ isApproved: false }, { pendingUpdate: { $ne: null } }],
   },
   pendingPageReports: { kind: { $in: ['book_error', 'message'] }, status: 'pending' },
+  pendingBookSuggestions: { status: 'pending' },
 })
 
 // תקרת זמן בצד השרת: ספירה איטית נעצרת ב-Mongo ולא ממשיכה להחזיק חיבור מה-pool.
@@ -47,11 +49,11 @@ const QUERY_MAX_TIME_MS = 7000
 // משתמשים; הספירות עצמן זולות.
 export async function getAdminBadgeCounts(role) {
   const scope = adminBadgeScope(role)
-  if (!scope.messages && !scope.uploads && !scope.plugins && !scope.pageReports) return { ...EMPTY_ADMIN_BADGE_COUNTS }
+  if (!hasAnyAdminBadge(role)) return { ...EMPTY_ADMIN_BADGE_COUNTS }
 
   await connectDB()
 
-  const [unreadMessages, pendingUploads, pendingPlugins, pendingPageReports] = await Promise.all([
+  const [unreadMessages, pendingUploads, pendingPlugins, pendingPageReports, pendingBookSuggestions] = await Promise.all([
     scope.messages
       ? Message.countDocuments(ADMIN_BADGE_FILTERS.unreadMessages, { maxTimeMS: QUERY_MAX_TIME_MS })
       : 0,
@@ -64,9 +66,12 @@ export async function getAdminBadgeCounts(role) {
     scope.pageReports
       ? PageReport.countDocuments(ADMIN_BADGE_FILTERS.pendingPageReports, { maxTimeMS: QUERY_MAX_TIME_MS })
       : 0,
+    scope.bookSuggestions
+      ? BookSuggestion.countDocuments(ADMIN_BADGE_FILTERS.pendingBookSuggestions, { maxTimeMS: QUERY_MAX_TIME_MS })
+      : 0,
   ])
 
-  return { unreadMessages, pendingUploads, pendingPlugins, pendingPageReports }
+  return { unreadMessages, pendingUploads, pendingPlugins, pendingPageReports, pendingBookSuggestions }
 }
 
 /**

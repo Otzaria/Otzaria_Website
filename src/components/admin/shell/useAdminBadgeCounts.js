@@ -38,6 +38,7 @@ export function useAdminBadgeCounts(role, initialCounts) {
           pendingUploads: data.pendingUploads || 0,
           pendingPlugins: data.pendingPlugins || 0,
           pendingPageReports: data.pendingPageReports || 0,
+          pendingBookSuggestions: data.pendingBookSuggestions || 0,
         })
       } catch (e) {
         console.error('Error loading admin counts', e)

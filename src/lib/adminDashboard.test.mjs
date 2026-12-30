@@ -81,6 +81,7 @@ test('תפקידי התורים תואמים לבדיקות ההרשאה של ה
     messages: (r) => ['admin', 'admin_plugins', 'admin_books'].includes(r),
     uploads: hasBooksAccess,
     'page-reports': hasBooksAccess,
+    'book-suggestions': hasBooksAccess,
     'tzurat-submissions': hasTzuratAdminAccess,
     'tzurat-disputes': hasTzuratAdminAccess,
     'tzurat-reports': hasTzuratAdminAccess,

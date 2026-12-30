@@ -41,6 +41,7 @@ vi.mock('@/models/Book', () => m.make('Book'))
 vi.mock('@/models/AppReport', () => m.make('AppReport'))
 vi.mock('@/models/SpellWordSkip', () => m.make('SpellWordSkip'))
 vi.mock('@/models/PageReport', () => m.make('PageReport'))
+vi.mock('@/models/BookSuggestion', () => m.make('BookSuggestion'))
 vi.mock('@/lib/adminBadgeCounts', async (importOriginal) => ({ ...(await importOriginal()), getRequestAdminBadgeCounts: m.badge }))
 
 import { ADMIN_BADGE_FILTERS } from '@/lib/adminBadgeCounts'
@@ -130,6 +131,13 @@ describe('התנאים — מהמקור של המסך', () => {
     const { 'page-reports': reports } = await loadDashboardQueues('admin_books', { now: NOW })
     expect(firstMatch(m.models.PageReport)).toEqual(ADMIN_BADGE_FILTERS.pendingPageReports)
     expect(reports).toEqual({ status: 'ok', count: 5, oldest: new Date('2026-10-20'), parts: { book_error: 4, message: 1 } })
+  })
+
+  test('הצעות ספרים: תנאי מונה הסרגל', async () => {
+    m.models.BookSuggestion.aggregate.mockResolvedValue([{ _id: null, count: 3, oldest: new Date('2026-10-20') }])
+    const { 'book-suggestions': suggestions } = await loadDashboardQueues('admin_books', { now: NOW })
+    expect(firstMatch(m.models.BookSuggestion)).toEqual(ADMIN_BADGE_FILTERS.pendingBookSuggestions)
+    expect(suggestions).toEqual({ status: 'ok', count: 3, oldest: new Date('2026-10-20') })
   })
 
   test('הוותק: $min (מדלג על מסמך בלי תאריך), לא מיון שבו null יוצא ראשון', async () => {
