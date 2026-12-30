@@ -8,8 +8,8 @@ import User from '../../models/User.js'
 import BookSuggestion from '../../models/BookSuggestion.js'
 import { startMongo } from '../corrections/testing/mongo.js'
 import {
-  ADMIN_PAGE_SIZE, DUPLICATE_MESSAGE, MISSING_LINK_MESSAGE, RATE_LIMIT_MESSAGE, SUGGESTIONS_PER_DAY,
-  createSuggestion, decideSuggestion, listAdminSuggestions, listMySuggestions, markSuggestionsSeen,
+  ADMIN_PAGE_SIZE, DUPLICATE_MESSAGE, MISSING_LINK_MESSAGE, MY_SUGGESTIONS_PAGE_SIZE, RATE_LIMIT_MESSAGE, SUGGESTIONS_PER_DAY,
+  countUnseenSuggestions, createSuggestion, decideSuggestion, listAdminSuggestions, listMySuggestions, markSuggestionsSeen, prepareReplyMail,
 } from './server.js'
 
 let db
@@ -78,13 +78,16 @@ test('תשובת מנהל: המציע רואה אותה בלי שם המנהל, 
   assert.equal(mine.suggestions[0].replies[0].text, 'תודה רבה')
   assert.ok(!JSON.stringify(mine).includes('byName') && !JSON.stringify(mine).includes('decidedBy'))
 
-  // תשובה שהגיעה אחרי הטעינה (asOf) נשארת חדשה
-  const early = new Date(Date.now() - 60_000).toISOString()
-  await markSuggestionsSeen(writer, early)
-  assert.equal((await listMySuggestions(writer)).suggestions[0].unseen, true)
-  await markSuggestionsSeen(other, mine.asOf)
-  assert.equal((await listMySuggestions(writer)).suggestions[0].unseen, true)
-  await markSuggestionsSeen(writer, mine.asOf)
+  // סימון גרסה קודמת או סימון מחשבון אחר אינו מסתיר את התשובה החדשה.
+  const old = mine.suggestions.map(({ _id, revision }) => ({ _id, revision }))
+  await decideSuggestion(admin, suggestion._id, { action: 'reply', reply: 'נעדכן בהמשך' })
+  await markSuggestionsSeen(writer, old)
+  assert.equal(await countUnseenSuggestions(writer), 1)
+  const current = (await listMySuggestions(writer)).suggestions.map(({ _id, revision }) => ({ _id, revision }))
+  await markSuggestionsSeen(other, current)
+  assert.equal(await countUnseenSuggestions(writer), 1)
+  await markSuggestionsSeen(writer, current)
+  assert.equal(await countUnseenSuggestions(writer), 0)
   assert.equal((await listMySuggestions(writer)).suggestions[0].unseen, false)
   assert.equal((await markSuggestionsSeen(writer, 'x')).status, 400)
 })
@@ -107,18 +110,21 @@ test('מייל למציע: רק מי שביקש ורק לכתובת מאומתת
   assert.equal((await decideSuggestion(admin, quiet, { action: 'approve', reply: 'כן' })).mail, null)
 
   const { suggestion: { _id: id } } = await send(writer, { notifyByEmail: true, link: 'https://hebrewbooks.org/15' })
-  assert.deepEqual((await decideSuggestion(admin, id, { action: 'reply', reply: 'איזו מהדורה?' })).mail, { to: 'a@x.test', bookName: 'אחי וראש', action: 'reply', reply: 'איזו מהדורה?' })
-  assert.deepEqual((await decideSuggestion(admin, id, { action: 'reject' })).mail, { to: 'a@x.test', bookName: 'אחי וראש', action: 'reject', reply: '' })
+  const replied = await decideSuggestion(admin, id, { action: 'reply', reply: 'איזו מהדורה?' })
+  assert.deepEqual(await prepareReplyMail(replied.mail), { to: 'a@x.test', bookName: 'אחי וראש', action: 'reply', reply: 'איזו מהדורה?' })
+  const rejected = await decideSuggestion(admin, id, { action: 'reject' })
+  assert.deepEqual(await prepareReplyMail(rejected.mail), { to: 'a@x.test', bookName: 'אחי וראש', action: 'reject', reply: '' })
   assert.equal((await decideSuggestion(admin, id, { action: 'reopen' })).mail, null)
   await User.updateOne({ _id: writer._id }, { isVerified: false })
   const unverified = await decideSuggestion(admin, id, { action: 'approve' })
-  assert.deepEqual([unverified.ok, unverified.mail], [true, null])
+  assert.equal(unverified.ok, true)
+  assert.equal(await prepareReplyMail(unverified.mail), null)
 })
 
 test('רשימת הניהול: ברירת המחדל ממתינות, מונים, עימוד וקלט לא תקין', async (t) => {
   if (db.skip) return t.skip(db.skip)
   const base = { ...body(), user: writer._id, linkStatus: 'ok' }
-  await BookSuggestion.create(Array.from({ length: ADMIN_PAGE_SIZE + 1 }, (_, i) => ({ ...base, bookName: `ספר ${i}` })))
+  await BookSuggestion.create(Array.from({ length: ADMIN_PAGE_SIZE + 1 }, (_, i) => ({ ...base, bookName: `ספר ${i}`, link: `https://hebrewbooks.org/${i + 1}` })))
   await BookSuggestion.create({ ...base, status: 'rejected' })
   const first = await adminList()
   assert.deepEqual([first.suggestions.length, first.total], [ADMIN_PAGE_SIZE, ADMIN_PAGE_SIZE + 1])
@@ -126,4 +132,57 @@ test('רשימת הניהול: ברירת המחדל ממתינות, מונים,
   assert.equal((await adminList('page=2')).suggestions.length, 1)
   assert.equal((await adminList('status=rejected')).total, 1)
   for (const bad of ['status=x', 'page=0', 'page=a']) assert.equal((await adminList(bad)).status, 400, bad)
+})
+
+test('שליחות מקבילות: הצעה כפולה ומקום עשירי נשמרים פעם אחת בלבד', async (t) => {
+  if (db.skip) return t.skip(db.skip)
+  const race = async (first, second) => {
+    const gate = Promise.withResolvers()
+    let arrived = 0
+    const check = () => {
+      if (++arrived === 2) gate.resolve({ status: 'ok' })
+      return gate.promise
+    }
+    return Promise.all([first, second].map((fields) => createSuggestion(writer, body(fields), { check })))
+  }
+  const duplicate = await race({}, {})
+  assert.deepEqual(duplicate.map((result) => result.ok ? 201 : result.status).sort(), [201, 409])
+  for (let i = 1; i < SUGGESTIONS_PER_DAY - 1; i += 1) await send(writer, { link: `https://hebrewbooks.org/${100 + i}` })
+  const last = await race({ link: 'https://hebrewbooks.org/991' }, { link: 'https://hebrewbooks.org/992' })
+  assert.deepEqual(last.map((result) => result.ok ? 201 : result.status).sort(), [201, 429])
+  assert.equal(await BookSuggestion.countDocuments(), SUGGESTIONS_PER_DAY)
+})
+
+test('רשימה אישית מדופדפת מציגה כל הצעה פעם אחת, כולל הצעות באותה אלפית שנייה', async (t) => {
+  if (db.skip) return t.skip(db.skip)
+  const createdAt = new Date('2026-01-01T00:00:00Z')
+  const base = { ...body(), user: writer._id, linkStatus: 'ok', createdAt, adminUpdatedAt: createdAt }
+  await BookSuggestion.create(Array.from({ length: MY_SUGGESTIONS_PAGE_SIZE + 1 }, (_, i) => ({
+    ...base, link: `https://hebrewbooks.org/${i + 1}`,
+  })))
+
+  const first = await listMySuggestions(writer)
+  assert.equal(first.suggestions.length, MY_SUGGESTIONS_PAGE_SIZE)
+  assert.equal(await countUnseenSuggestions(writer), MY_SUGGESTIONS_PAGE_SIZE + 1)
+  await markSuggestionsSeen(writer, first.suggestions)
+  assert.equal(await countUnseenSuggestions(writer), 1)
+
+  const second = await listMySuggestions(writer, first.next)
+  assert.equal(second.next, null)
+  assert.equal(second.suggestions.length, 1)
+  assert.equal(second.suggestions[0].unseen, true)
+  assert.equal(new Set([...first.suggestions, ...second.suggestions].map((item) => item._id)).size, MY_SUGGESTIONS_PAGE_SIZE + 1)
+  assert.equal((await listMySuggestions(writer, 'invalid')).status, 400)
+})
+
+test('מסך ניהול ישן וחזרה שיוצרת הצעה ממתינה כפולה מקבלים 409', async (t) => {
+  if (db.skip) return t.skip(db.skip)
+  const { suggestion } = await send(writer)
+  const { _id, revision } = suggestion
+  await decideSuggestion(admin, _id, { action: 'reply', reply: 'איזו מהדורה?', revision })
+  assert.equal((await decideSuggestion(admin, _id, { action: 'approve', revision })).status, 409)
+  assert.equal((await decideSuggestion(admin, _id, { action: 'approve', revision: revision + 1 })).ok, true)
+  assert.equal((await send(writer)).ok, true)
+  assert.equal((await decideSuggestion(admin, _id, { action: 'reopen' })).status, 409)
+  assert.equal((await BookSuggestion.findById(_id)).status, 'approved')
 })

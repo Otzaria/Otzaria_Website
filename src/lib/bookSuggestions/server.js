@@ -2,12 +2,12 @@
 import mongoose from 'mongoose'
 import BookSuggestion from '../../models/BookSuggestion.js'
 import User from '../../models/User.js'
-import { STATUSES, decisionConflict, firstErrorField, normalizeDecision, statusAfter, validateSuggestion } from './rules.js'
+import { MAX_ADMIN_PAGE, STATUSES, decisionConflict, firstErrorField, normalizeDecision, statusAfter, validateSuggestion } from './rules.js'
 import { checkLink } from './linkCheck.js'
 
 const DAY = 24 * 60 * 60 * 1000
 export const SUGGESTIONS_PER_DAY = 10
-export const MY_SUGGESTIONS_LIMIT = 100
+export const MY_SUGGESTIONS_PAGE_SIZE = 20
 export const ADMIN_PAGE_SIZE = 20
 
 export const MISSING_LINK_MESSAGE = 'הקישור לא נמצא באתר. יש לבדוק שהעתקת אותו במלואו'
@@ -17,7 +17,29 @@ export const CHANGED_MESSAGE = 'ההצעה עודכנה בינתיים בידי 
 
 const fail = (status, error, field) => ({ ok: false, status, error, ...(field ? { field } : null) })
 const userIdOf = (user) => user?._id || user?.id || null
-const isObjectId = (v) => typeof v === 'string' && /^[a-f0-9]{24}$/i.test(v) && mongoose.isValidObjectId(v)
+const isObjectId = (value) => typeof value === 'string' && mongoose.isObjectIdOrHexString(value)
+const revisionOf = (doc) => doc.__v ?? 0
+const revisionFilter = (revision) => revision === 0 ? { $in: [0, null] } : revision
+const isDuplicate = (error, field) => error?.code === 11000 && Boolean(error.keyPattern?.[field])
+
+let indexedDatabase
+let indexes
+function ensureIndexes() {
+  const db = BookSuggestion.db.db
+  if (indexedDatabase !== db || !indexes) {
+    indexedDatabase = db
+    indexes = BookSuggestion.createIndexes().catch((error) => {
+      indexes = null
+      throw error
+    })
+  }
+  return indexes
+}
+
+const unseenFilter = {
+  adminUpdatedAt: { $type: 'date' },
+  $expr: { $gt: ['$adminUpdatedAt', '$userSeenAt'] },
+}
 
 const baseShape = (doc) => ({
   _id: String(doc._id),
@@ -29,6 +51,7 @@ const baseShape = (doc) => ({
   scriptType: doc.scriptType,
   textStreams: doc.textStreams,
   status: doc.status,
+  revision: revisionOf(doc),
   createdAt: doc.createdAt,
 })
 
@@ -64,34 +87,74 @@ export async function createSuggestion(user, raw, { now = new Date(), check = ch
   }
   const { value } = input
 
-  const recent = await BookSuggestion.countDocuments({ user: userId, createdAt: { $gte: new Date(now.getTime() - DAY) } })
-  if (recent >= SUGGESTIONS_PER_DAY) return fail(429, RATE_LIMIT_MESSAGE)
-  if (await BookSuggestion.exists({ user: userId, link: value.link, status: 'pending' })) return fail(409, DUPLICATE_MESSAGE, 'link')
+  await ensureIndexes()
+  const recentFilter = { user: userId, createdAt: { $gte: new Date(now.getTime() - DAY) } }
+  const duplicateFilter = { user: userId, link: value.link, status: 'pending' }
+  let link
+  // קוראים את המספר האחרון לפני הספירה. אם בקשה אחרת הוסיפה הצעה מאז, האינדקס הייחודי
+  // ידחה את אותו מספר ונבדוק שוב את המכסה. את בדיקת הרשת מבצעים לכל היותר פעם אחת.
+  for (let attempt = 0; attempt <= SUGGESTIONS_PER_DAY; attempt += 1) {
+    const last = await BookSuggestion.findOne({ user: userId, submissionNumber: { $type: 'number' } })
+      .sort({ submissionNumber: -1 }).select('submissionNumber').lean()
+    const recent = await BookSuggestion.countDocuments(recentFilter, { limit: SUGGESTIONS_PER_DAY })
+    if (recent >= SUGGESTIONS_PER_DAY) return fail(429, RATE_LIMIT_MESSAGE)
+    if (await BookSuggestion.exists(duplicateFilter)) return fail(409, DUPLICATE_MESSAGE, 'link')
 
-  const link = await check(value.link)
-  if (link.status === 'invalid') return fail(400, link.error, 'link')
-  if (link.status === 'missing') return fail(400, MISSING_LINK_MESSAGE, 'link')
+    link ??= await check(value.link)
+    if (link.status === 'invalid') return fail(400, link.error, 'link')
+    if (link.status === 'missing') return fail(400, MISSING_LINK_MESSAGE, 'link')
 
-  const doc = await BookSuggestion.create({ ...value, linkStatus: link.status, user: userId, userName: user?.name || '' })
-  return { ok: true, suggestion: mySuggestionShape(doc) }
+    try {
+      const doc = await BookSuggestion.create({
+        ...value,
+        linkStatus: link.status,
+        user: userId,
+        userName: user?.name || '',
+        submissionNumber: (last?.submissionNumber ?? 0) + 1,
+      })
+      return { ok: true, suggestion: mySuggestionShape(doc) }
+    } catch (error) {
+      if (isDuplicate(error, 'link')) return fail(409, DUPLICATE_MESSAGE, 'link')
+      if (!isDuplicate(error, 'submissionNumber')) throw error
+    }
+  }
+  return fail(429, RATE_LIMIT_MESSAGE)
 }
 
-/** ההצעות של המשתמש עצמו (חדש → ישן). asOf — לסימון "נראה" (markSuggestionsSeen) בלי לפספס תשובה שהגיעה אחרי הטעינה */
-export async function listMySuggestions(user, { now = new Date() } = {}) {
-  const rows = await BookSuggestion.find({ user: userIdOf(user) }).sort({ createdAt: -1, _id: -1 }).limit(MY_SUGGESTIONS_LIMIT).lean()
-  return { ok: true, suggestions: rows.map(mySuggestionShape), asOf: now.toISOString() }
+export function countUnseenSuggestions(user) {
+  return BookSuggestion.countDocuments({ user: userIdOf(user), ...unseenFilter })
 }
 
-/** המשתמש ראה את התשובות שהיו עד asOf */
-export async function markSuggestionsSeen(user, asOf, { now = new Date() } = {}) {
-  const at = new Date(typeof asOf === 'string' ? asOf : NaN)
-  if (Number.isNaN(at.getTime())) return fail(400, 'בקשה לא תקינה')
-  const seenAt = at > now ? now : at
+/** ההצעות של המשתמש, מהחדשה לישנה, עם סמן לעמוד הבא */
+export async function listMySuggestions(user, before = null) {
+  const filter = { user: userIdOf(user) }
+  if (before !== null) {
+    const [time, id, extra] = before.split('_')
+    const createdAt = new Date(time)
+    if (extra !== undefined || !isObjectId(id) || Number.isNaN(createdAt.getTime())) return fail(400, 'העמוד אינו תקין')
+    filter.$or = [{ createdAt: { $lt: createdAt } }, { createdAt, _id: { $lt: id } }]
+  }
+  const rows = await BookSuggestion.find(filter).sort({ createdAt: -1, _id: -1 }).limit(MY_SUGGESTIONS_PAGE_SIZE + 1).lean()
+  const page = rows.slice(0, MY_SUGGESTIONS_PAGE_SIZE)
+  const last = page.at(-1)
+  const next = rows.length > page.length ? `${last.createdAt.toISOString()}_${last._id}` : null
+  return { ok: true, suggestions: page.map(mySuggestionShape), next }
+}
+
+/** מסמנים רק את הגרסה שהוצגה, כך שתשובה חדשה שהגיעה בינתיים תישאר לא קרואה. */
+export async function markSuggestionsSeen(user, suggestions) {
+  if (!Array.isArray(suggestions) || suggestions.length < 1 || suggestions.length > MY_SUGGESTIONS_PAGE_SIZE ||
+      !suggestions.every((item) => isObjectId(item?._id) && Number.isSafeInteger(item.revision) && item.revision >= 0)) {
+    return fail(400, 'בקשה לא תקינה')
+  }
   await BookSuggestion.updateMany(
-    { user: userIdOf(user), adminUpdatedAt: { $ne: null, $lte: seenAt } },
-    { $max: { userSeenAt: seenAt } },
-    // updatedAt שומר על הכרעות מקבילות של מנהלים — צפייה של המציע לא משנה אותו
-    { timestamps: false }
+    {
+      user: userIdOf(user),
+      ...unseenFilter,
+      $or: suggestions.map(({ _id, revision }) => ({ _id, __v: revisionFilter(revision) })),
+    },
+    [{ $set: { userSeenAt: '$adminUpdatedAt' } }],
+    { timestamps: false, updatePipeline: true }
   )
   return { ok: true }
 }
@@ -104,24 +167,23 @@ export async function listAdminSuggestions(params) {
   const status = params.get('status') || 'pending'
   if (status !== 'all' && !STATUSES.includes(status)) return fail(400, 'המצב אינו תקין')
   const page = Number(params.get('page') || 1)
-  if (!Number.isSafeInteger(page) || page < 1 || page > 100000) return fail(400, 'מספר העמוד אינו תקין')
+  if (!Number.isSafeInteger(page) || page < 1 || page > MAX_ADMIN_PAGE) return fail(400, 'מספר העמוד אינו תקין')
 
   const filter = status === 'all' ? {} : { status }
   const [rows, countRows] = await Promise.all([
-    BookSuggestion.find(filter).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * ADMIN_PAGE_SIZE).limit(ADMIN_PAGE_SIZE).lean(),
-    BookSuggestion.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+    BookSuggestion.find(filter).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * ADMIN_PAGE_SIZE).limit(ADMIN_PAGE_SIZE).maxTimeMS(7000).lean(),
+    Promise.all(STATUSES.map((state) => BookSuggestion.countDocuments({ status: state }, { maxTimeMS: 7000 }))),
   ])
-  const counts = Object.fromEntries(STATUSES.map((s) => [s, countRows.find((r) => r._id === s)?.count ?? 0]))
+  const counts = Object.fromEntries(STATUSES.map((state, index) => [state, countRows[index]]))
   counts.all = STATUSES.reduce((sum, s) => sum + counts[s], 0)
   return { ok: true, suggestions: rows.map(adminSuggestionShape), counts, total: counts[status], pageSize: ADMIN_PAGE_SIZE }
 }
 
-/** המייל למציע על תשובת המנהלים — או null: לא ביקש, ההצעה רק הוחזרה לממתינות, או שאין לו כתובת מאומתת */
-async function replyMail(doc, action, reply) {
-  if (!doc.notifyByEmail || action === 'reopen') return null
-  const user = await User.findById(doc.user).select('email isVerified').lean()
+/** בודקים את כתובת המציע בזמן המשלוח, אחרי שההכרעה כבר נשמרה. */
+export async function prepareReplyMail({ userId, ...mail }) {
+  const user = await User.findById(userId).select('email isVerified').lean()
   if (!user?.email || !user.isVerified) return null
-  return { to: user.email, bookName: doc.bookName, action, reply }
+  return { to: user.email, ...mail }
 }
 
 /**
@@ -133,28 +195,36 @@ export async function decideSuggestion(admin, id, raw, { now = new Date() } = {}
   const decision = normalizeDecision(raw)
   if (!decision.ok) return fail(400, decision.error)
   const { action, reply } = decision.value
-  const current = await BookSuggestion.findById(id).select('status updatedAt').lean()
+  const revision = raw.revision
+  if (revision !== undefined && (!Number.isSafeInteger(revision) || revision < 0)) return fail(400, 'גרסת ההצעה אינה תקינה')
+  await ensureIndexes()
+  const current = await BookSuggestion.findById(id).select('status __v').lean()
   if (!current) return fail(404, 'ההצעה לא נמצאה')
+  if (revision !== undefined && revision !== revisionOf(current)) return fail(409, CHANGED_MESSAGE)
   const conflict = decisionConflict(action, current.status)
   if (conflict) return fail(409, conflict)
 
   const set = { status: statusAfter(action, current.status), adminUpdatedAt: now }
   if (action === 'approve' || action === 'reject') Object.assign(set, { decidedByName: admin?.name || '', decidedAt: now })
   if (action === 'reopen') Object.assign(set, { decidedByName: '', decidedAt: null })
-  const update = { $set: set }
+  const update = { $set: set, $inc: { __v: 1 } }
   if (reply) update.$push = { replies: { text: reply, by: userIdOf(admin), byName: admin?.name || '', at: now } }
 
   // עדכון מותנה: שני מנהלים במקביל — השני מקבל 409 ולא דורס
-  const saved = await BookSuggestion.findOneAndUpdate(
-    { _id: current._id, status: current.status, updatedAt: current.updatedAt },
-    update,
-    { returnDocument: 'after' }
-  ).lean()
+  let saved
+  try {
+    saved = await BookSuggestion.findOneAndUpdate(
+      { _id: current._id, __v: revisionFilter(revisionOf(current)) },
+      update,
+      { returnDocument: 'after' }
+    ).lean()
+  } catch (error) {
+    if (isDuplicate(error, 'link')) return fail(409, 'כבר ממתינה הצעה של המשתמש לאותו קישור')
+    throw error
+  }
   if (!saved) return fail(409, CHANGED_MESSAGE)
-  // ההכרעה כבר נשמרה — תקלה בהכנת המייל לא מכשילה אותה
-  const mail = await replyMail(saved, action, reply).catch((error) => {
-    console.error('book-suggestions reply mail failed:', error?.message)
-    return null
-  })
+  const mail = saved.notifyByEmail && action !== 'reopen'
+    ? { userId: saved.user, bookName: saved.bookName, action, reply }
+    : null
   return { ok: true, suggestion: adminSuggestionShape(saved), mail }
 }

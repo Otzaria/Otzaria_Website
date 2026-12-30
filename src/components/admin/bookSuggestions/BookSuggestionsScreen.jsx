@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import EmptyState from '@/components/ui/EmptyState'
 import TabLinks from '@/components/ui/TabLinks'
@@ -39,6 +39,8 @@ export default function BookSuggestionsScreen() {
   const { listRef, beforeRemove } = useFocusAfterRemove({ rowAttr: 'data-suggestion', fallbackId: LIST_ID })
   const { busy, track } = useBusyIds()
   const [errors, setErrors] = useState({})
+  const currentView = useRef({ query, refresh })
+  useLayoutEffect(() => { currentView.current = { query, refresh } }, [query, refresh])
 
   const { suggestions, counts, total, pageSize } = data
   const ready = status === 'ready'
@@ -56,19 +58,22 @@ export default function BookSuggestionsScreen() {
     let updated
     try {
       ({ suggestion: updated } = await track([id], () => requestJson(`${LIST_URL}/${id}`, {
-        method: 'PATCH', body: { action, reply }, fallback: 'הפעולה לא הצליחה. נסה שוב.',
+        method: 'PATCH', body: { action, reply, revision: suggestion.revision }, fallback: 'הפעולה לא הצליחה. נסה שוב.',
       })))
     } catch (e) {
       setErrors((all) => ({ ...all, [id]: { text: e.message, sessionExpired: Boolean(e.sessionExpired) } }))
-      if (e.status === 409) refresh()
+      if (e.status === 409) currentView.current.refresh()
       return false
     }
-    const stays = query.status === 'all' || updated.status === query.status
-    if (!stays) beforeRemove([id])
-    setData((d) => ({ ...d, suggestions: d.suggestions.flatMap((s) => (s._id === id ? (stays ? [updated] : []) : [s])) }))
+    const view = currentView.current
+    if (view.query.page === query.page && view.query.status === query.status) {
+      const stays = query.status === 'all' || updated.status === query.status
+      if (!stays) beforeRemove([id])
+      setData((d) => ({ ...d, suggestions: d.suggestions.flatMap((s) => (s._id === id ? (stays ? [updated] : []) : [s])) }))
+    }
     toast.show({ message: `${DONE_TEXT[action]} — ${updated.bookName}` })
     refreshAdminBadgeCounts()
-    refresh()
+    view.refresh()
     return true
   }
 

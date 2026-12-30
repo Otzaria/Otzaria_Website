@@ -1,24 +1,25 @@
 import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/app/api/auth/[...nextauth]/route'
-import { checkRateLimit } from '@/lib/rate-limit'
+import { allowLinkCheck, LINK_RATE_LIMIT_MESSAGE } from '@/lib/bookSuggestions/linkRateLimit'
 import { checkLink } from '@/lib/bookSuggestions/linkCheck'
+import { readJsonBody } from '@/lib/tzuratHadaf/requestBody'
 
 // POST /api/book-suggestions/check-link { link } — האם הקישור קיים, בזמן מילוי הטופס (השליחה עצמה בודקת שוב).
 // השרת פונה לכתובת שהמשתמש כתב: רק למחוברים, במגבלת קצב, רק לכתובות ציבוריות, ורק התוצאה מוחזרת (linkCheck.js).
 export const dynamic = 'force-dynamic'
 
 const NO_STORE = { 'Cache-Control': 'private, no-store' }
-const CHECKS_PER_MINUTE = 10
 const fail = (status, error) => NextResponse.json({ success: false, error }, { status, headers: NO_STORE })
 
 export async function POST(request) {
   try {
     const session = await getServerSession(authOptions)
-    if (!session?.user) return fail(401, 'יש להתחבר')
-    const userId = String(session.user._id || session.user.id)
-    if (!checkRateLimit(userId, 'book-suggestion-link', CHECKS_PER_MINUTE, 'minute')) return fail(429, 'יותר מדי בדיקות ברצף. נסה שוב בעוד דקה.')
-    const body = await request.json().catch(() => null)
+    const userId = session?.user?._id || session?.user?.id
+    if (!userId) return fail(401, 'יש להתחבר')
+    if (!allowLinkCheck(userId)) return fail(429, LINK_RATE_LIMIT_MESSAGE)
+    const { body, tooBig } = await readJsonBody(request, 24 * 1024)
+    if (tooBig) return fail(413, 'הבקשה גדולה מדי')
     const result = await checkLink(body?.link)
     return NextResponse.json({ success: true, status: result.status, message: result.error }, { headers: NO_STORE })
   } catch (error) {

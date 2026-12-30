@@ -3,8 +3,9 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/app/api/auth/[...nextauth]/route'
 import connectDB from '@/lib/db'
 import { markSuggestionsSeen } from '@/lib/bookSuggestions/server'
+import { readJsonBody } from '@/lib/tzuratHadaf/requestBody'
 
-// POST /api/book-suggestions/seen { asOf } — המשתמש ראה את תשובות המנהלים שהיו עד asOf (הערך מ-GET של הרשימה).
+// POST /api/book-suggestions/seen { suggestions } — סימון הגרסאות המסוימות שהוצגו למציע.
 export const dynamic = 'force-dynamic'
 
 const NO_STORE = { 'Cache-Control': 'private, no-store' }
@@ -13,10 +14,11 @@ const fail = (status, error) => NextResponse.json({ success: false, error }, { s
 export async function POST(request) {
   try {
     const session = await getServerSession(authOptions)
-    if (!session?.user) return fail(401, 'יש להתחבר')
-    const body = await request.json().catch(() => null)
+    if (!(session?.user?._id || session?.user?.id)) return fail(401, 'יש להתחבר')
+    const { body, tooBig } = await readJsonBody(request, 24 * 1024)
+    if (tooBig) return fail(413, 'הבקשה גדולה מדי')
     await connectDB()
-    const result = await markSuggestionsSeen(session.user, body?.asOf)
+    const result = await markSuggestionsSeen(session.user, body?.suggestions)
     if (!result.ok) return fail(result.status, result.error)
     return NextResponse.json({ success: true }, { headers: NO_STORE })
   } catch (error) {

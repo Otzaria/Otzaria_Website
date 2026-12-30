@@ -159,7 +159,13 @@ const QUEUE_LOADERS = {
   },
 
   // הצעות לספרים חדשים — אותו תנאי כמו מונה הסרגל
-  'book-suggestions': (ctx) => countAndOldest(BookSuggestion, ADMIN_BADGE_FILTERS.pendingBookSuggestions, 'createdAt', ctx),
+  'book-suggestions': async (ctx) => {
+    const [counts, oldest] = await Promise.all([
+      ctx.badgeCounts(),
+      oldestDate(BookSuggestion, ADMIN_BADGE_FILTERS.pendingBookSuggestions, 'createdAt', ctx),
+    ])
+    return { count: counts.pendingBookSuggestions, oldest }
+  },
 
   // תיקוני טקסט — הלשונית "פנויים ובטיפולי" (ברירת המחדל), בלי מה שכבר בידיים של מישהו
   corrections: (ctx) => countAndOldest(ErrorReport, queuedFilter(ctx.now), 'createdAt', ctx),

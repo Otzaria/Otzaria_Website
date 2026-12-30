@@ -16,15 +16,17 @@ import BookSuggestionsScreen from './BookSuggestionsScreen'
 
 const item = (over) => ({
   _id: 's1', bookName: 'אחי וראש', authorEra: 'אחרונים', link: 'https://www.nli.org.il/he/books/1', linkStatus: 'unverified', pagesCommitment: 20,
-  clarity: 'clear', scriptType: 'rashi', textStreams: 2, status: 'pending', userName: 'מציע', createdAt: '2026-12-01T10:00:00Z', replies: [], decidedAt: null, ...over,
+  clarity: 'clear', scriptType: 'rashi', textStreams: 2, status: 'pending', revision: 0, userName: 'מציע', createdAt: '2026-12-01T10:00:00Z', replies: [], decidedAt: null, ...over,
 })
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 let rows
 let patches
+let lists
 let onPatch
 beforeEach(() => {
   rows = [item({ notifyByEmail: true }), item({ _id: 's2', bookName: 'ספר שני', linkStatus: 'ok' })]
   patches = []
+  lists = []
   onPatch = (id, body) => {
     const updated = item({ _id: id, status: { approve: 'approved', reject: 'rejected' }[body.action] || 'pending', replies: body.reply ? [{ text: body.reply, byName: 'מנהל', at: '2026-12-02T10:00:00Z' }] : [] })
     rows = updated.status === 'pending' ? rows.map((r) => (r._id === id ? updated : r)) : rows.filter((r) => r._id !== id)
@@ -37,6 +39,7 @@ beforeEach(() => {
       patches.push({ url, body })
       return onPatch(url.split('/').pop(), body)
     }
+    lists.push(url)
     return json({ success: true, suggestions: rows, counts: { pending: rows.length, approved: 0, rejected: 0, all: rows.length }, total: rows.length, pageSize: 20 })
   }))
 })
@@ -60,7 +63,7 @@ describe('מסך הצעות הספרים', () => {
     await user.type(first.getByLabelText(/תגובה למציע/), 'תודה')
     await user.click(first.getByRole('button', { name: /^אשר/ }))
     await waitFor(() => expect(screen.queryByRole('heading', { name: /אחי וראש/ })).toBeNull())
-    expect(patches).toEqual([{ url: '/api/admin/book-suggestions/s1', body: { action: 'approve', reply: 'תודה' } }])
+    expect(patches).toEqual([{ url: '/api/admin/book-suggestions/s1', body: { action: 'approve', reply: 'תודה', revision: 0 } }])
     expect(await card('ספר שני')).toBeInTheDocument()
   })
 
@@ -74,6 +77,22 @@ describe('מסך הצעות הספרים', () => {
     await user.click(first.getByRole('button', { name: /שלח תגובה בלבד/ }))
     await waitFor(() => expect(first.getByLabelText(/תגובה למציע/)).toHaveValue(''))
     expect(first.getByText('איזו מהדורה?')).toBeInTheDocument()
+  })
+
+  test('הכרעה שהסתיימה אחרי מעבר לשונית מרעננת את הלשונית הנוכחית', async () => {
+    const pending = Promise.withResolvers()
+    onPatch = () => pending.promise
+    const user = userEvent.setup()
+    const view = show()
+    const first = within(await card('אחי וראש'))
+    await user.click(first.getByRole('button', { name: /^אשר/ }))
+    window.history.replaceState(null, '', '/library/admin/book-suggestions?status=approved')
+    view.rerender(<ToastProvider><BookSuggestionsScreen /></ToastProvider>)
+    await waitFor(() => expect(lists.at(-1)).toContain('status=approved'))
+    const previousLoads = lists.length
+    pending.resolve(json({ success: true, suggestion: item({ status: 'approved' }) }))
+    await waitFor(() => expect(lists.length).toBeGreaterThan(previousLoads))
+    expect(lists.at(-1)).toContain('status=approved')
   })
 
   test('שגיאת שרת: ההודעה בכרטיס, והתגובה שנכתבה נשארת', async () => {

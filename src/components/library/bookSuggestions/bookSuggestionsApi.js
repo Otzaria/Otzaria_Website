@@ -9,7 +9,11 @@ export const sendSuggestion = (form) => requestJson(URL_BASE, { method: 'POST', 
 /** @returns {Promise<{ status: 'ok' | 'missing' | 'unverified' | 'invalid', message?: string }>} */
 export const checkSuggestionLink = (link) => requestJson(`${URL_BASE}/check-link`, { method: 'POST', body: { link }, fallback: 'לא הצלחנו לבדוק את הקישור.' })
 
-/** @returns {Promise<{ suggestions: any[], asOf: string }>} */
-export const loadMySuggestions = () => requestJson(URL_BASE, { fallback: 'לא הצלחנו לטעון את ההצעות.', cache: 'no-store' })
+const listOptions = { fallback: 'לא הצלחנו לטעון את ההצעות.', cache: 'no-store' }
 
-export const markSeen = (asOf) => requestJson(`${URL_BASE}/seen`, { method: 'POST', body: { asOf }, fallback: 'הסימון לא נשמר.' })
+export const loadUnseenCount = () => requestJson(`${URL_BASE}?summary=1`, listOptions)
+
+/** @returns {Promise<{ suggestions: any[], next: string | null }>} */
+export const loadMySuggestions = (before) => requestJson(before ? `${URL_BASE}?${new URLSearchParams({ before })}` : URL_BASE, listOptions)
+
+export const markSeen = (suggestions) => requestJson(`${URL_BASE}/seen`, { method: 'POST', body: { suggestions }, fallback: 'הסימון לא נשמר.' })

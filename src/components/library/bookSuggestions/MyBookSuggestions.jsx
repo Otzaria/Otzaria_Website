@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Badge from '@/components/ui/Badge'
 import Button from '@/components/ui/Button'
 import Card from '@/components/ui/Card'
@@ -9,9 +9,10 @@ import EmptyState from '@/components/ui/EmptyState'
 import Loader from '@/components/ui/Loader'
 import RelativeTime from '@/components/ui/RelativeTime'
 import ActionError from '@/components/admin/list/ActionError'
+import { useLoadedData } from '@/components/admin/list/useListData'
 import { STATUS_LABELS, STATUS_TONES } from '@/lib/bookSuggestions/rules'
 import SuggestionDetails from './SuggestionDetails'
-import { loadMySuggestions, markSeen } from './bookSuggestionsApi'
+import { loadMySuggestions, loadUnseenCount, markSeen } from './bookSuggestionsApi'
 
 function MySuggestionCard({ suggestion }) {
   return (
@@ -35,45 +36,72 @@ function MySuggestionCard({ suggestion }) {
   )
 }
 
-/**
- * "הצעות הספרים שלי" באזור האישי: אריח ב"פעולות מהירות" עם מספר התשובות החדשות, וחלון עם כל ההצעות ותגובות
- * המנהלים. פתיחת החלון מסמנת את מה שמוצג בו כ"נראה"; התג "חדש" נשאר עד שהחלון נסגר.
- */
-export default function MyBookSuggestions() {
-  const [data, setData] = useState(null) // { suggestions, asOf }
-  const [error, setError] = useState(null)
-  const [open, setOpen] = useState(false)
-  const [seen, setSeen] = useState(false)
+function MySuggestionsDialog({ onClose, onSeen }) {
+  const [cursors, setCursors] = useState([null])
+  const before = cursors.at(-1)
+  const loader = useCallback(() => loadMySuggestions(before), [before])
+  const { status, data, error, retry } = useLoadedData(loader, { initial: null })
+  const ready = status === 'ready'
+  const suggestions = ready ? data.suggestions : []
+  const hasPages = cursors.length > 1 || Boolean(data?.next)
 
-  const load = useCallback(async () => {
-    try {
-      const loaded = await loadMySuggestions()
-      setData({ suggestions: loaded.suggestions, asOf: loaded.asOf })
-      setSeen(false)
-      setError(null)
-    } catch (e) {
-      setError({ text: e.message, sessionExpired: Boolean(e.sessionExpired) })
-    }
-  }, [])
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- טעינה מהשרת בעליה; ה-setState אחרי await
-  useEffect(() => { load() }, [load])
-
-  const suggestions = data?.suggestions ?? []
-  const unseenCount = seen ? 0 : suggestions.filter((s) => s.unseen).length
-
-  // הסימון — גם כשהחלון נפתח לפני שהרשימה הגיעה
-  const asOf = data?.asOf
   useEffect(() => {
-    if (!open || !asOf || unseenCount === 0) return
-    markSeen(asOf).then(() => setSeen(true), () => { /* יישאר חדש, ויסומן בפעם הבאה */ })
-  }, [open, asOf, unseenCount])
+    if (!ready) return
+    const shown = data.suggestions.filter((item) => item.unseen).map(({ _id, revision }) => ({ _id, revision }))
+    if (shown.length) markSeen(shown).then(onSeen, () => { /* יישאר חדש עד הפעם הבאה */ })
+  }, [ready, data, onSeen])
+
+  return (
+    <Dialog
+      title="הצעות הספרים שלי"
+      onClose={onClose}
+      footer={hasPages ? (
+        <>
+          <Button variant="text" disabled={cursors.length < 2 || status === 'loading'} onClick={() => setCursors(cursors.slice(0, -1))}>לעמוד הקודם</Button>
+          <Button variant="text" disabled={!ready || !data.next} onClick={() => setCursors([...cursors, data.next])}>לעמוד הבא</Button>
+        </>
+      ) : undefined}
+    >
+      {status === 'error' && (
+        <div className="flex flex-wrap items-center gap-3 pb-3">
+          <ActionError error={{ text: error.message, sessionExpired: Boolean(error.sessionExpired) }} />
+          <Button variant="tonal" size="sm" icon="refresh" onClick={retry}>נסה שוב</Button>
+        </div>
+      )}
+      {status === 'loading' && <div className="flex justify-center py-8"><Loader /></div>}
+      {ready && suggestions.length === 0 && (
+        <EmptyState
+          icon="lightbulb"
+          title="עוד לא הצעת ספרים"
+          description="אפשר להציע ספר חדש מדף הספרייה."
+          actions={<Button variant="tonal" size="sm" href="/library/books">לדף הספרייה</Button>}
+        />
+      )}
+      {suggestions.length > 0 && (
+        <ul className="flex flex-col gap-3 pt-1">
+          {suggestions.map((suggestion) => <MySuggestionCard key={suggestion._id} suggestion={suggestion} />)}
+        </ul>
+      )}
+    </Dialog>
+  )
+}
+
+/** אריח באזור האישי. העמודים נטענים בפתיחת החלון, והמונה נטען בנפרד. */
+export default function MyBookSuggestions() {
+  const [unseenCount, setUnseenCount] = useState(0)
+  const [open, setOpen] = useState(false)
+  const requestId = useRef(0)
+  const refreshCount = useCallback(async () => {
+    const id = ++requestId.current
+    try {
+      const { unseenCount: count } = await loadUnseenCount()
+      if (id === requestId.current) setUnseenCount(count)
+    } catch { /* שגיאת טעינת ההצעות מוצגת בחלון עצמו */ }
+  }, [])
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- עדכון המונה מתבצע אחרי בקשת הרשת
+  useEffect(() => { refreshCount() }, [refreshCount])
 
   const news = unseenCount === 1 ? 'עדכון חדש אחד' : `${unseenCount} עדכונים חדשים`
-
-  const close = () => {
-    setOpen(false)
-    load()
-  }
 
   return (
     <>
@@ -87,36 +115,13 @@ export default function MyBookSuggestions() {
         <span aria-hidden="true" className="material-symbols-outlined text-4xl text-primary">lightbulb</span>
         <span className="font-medium text-on-surface">הצעות הספרים שלי</span>
         {unseenCount > 0 && (
-          <span className="absolute left-2 top-2 flex size-6 items-center justify-center rounded-full bg-danger-600 text-xs font-bold text-white">
+          <span aria-hidden="true" className="absolute left-2 top-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-danger-600 px-1 text-xs font-bold text-white">
             {unseenCount}
           </span>
         )}
       </button>
 
-      {open && (
-        <Dialog title="הצעות הספרים שלי" onClose={close}>
-          {error && (
-            <div className="flex flex-wrap items-center gap-3 pb-3">
-              <ActionError error={error} />
-              <Button variant="tonal" size="sm" icon="refresh" onClick={load}>נסה שוב</Button>
-            </div>
-          )}
-          {!data && !error && <div className="flex justify-center py-8"><Loader /></div>}
-          {data && suggestions.length === 0 && (
-            <EmptyState
-              icon="lightbulb"
-              title="עוד לא הצעת ספרים"
-              description="אפשר להציע ספר חדש מדף הספרייה."
-              actions={<Button variant="tonal" size="sm" href="/library/books">לדף הספרייה</Button>}
-            />
-          )}
-          {suggestions.length > 0 && (
-            <ul className="flex flex-col gap-3 pt-1">
-              {suggestions.map((suggestion) => <MySuggestionCard key={suggestion._id} suggestion={suggestion} />)}
-            </ul>
-          )}
-        </Dialog>
-      )}
+      {open && <MySuggestionsDialog onClose={() => setOpen(false)} onSeen={refreshCount} />}
     </>
   )
 }

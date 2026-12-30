@@ -5,7 +5,7 @@ import Upload from '@/models/Upload'
 import Plugin from '@/models/Plugin'
 import PageReport from '@/models/PageReport'
 import BookSuggestion from '@/models/BookSuggestion'
-import { adminBadgeScope, hasAnyAdminBadge, EMPTY_ADMIN_BADGE_COUNTS } from '@/lib/adminBadgeScope'
+import { adminBadgeScope, EMPTY_ADMIN_BADGE_COUNTS } from '@/lib/adminBadgeScope'
 import { getRoles } from '@/lib/roles'
 import { QUEUE_STATUS } from '@/lib/adminUploads/uploadTerms'
 
@@ -49,7 +49,7 @@ const QUERY_MAX_TIME_MS = 7000
 // משתמשים; הספירות עצמן זולות.
 export async function getAdminBadgeCounts(role) {
   const scope = adminBadgeScope(role)
-  if (!hasAnyAdminBadge(role)) return { ...EMPTY_ADMIN_BADGE_COUNTS }
+  if (!Object.values(scope).some(Boolean)) return { ...EMPTY_ADMIN_BADGE_COUNTS }
 
   await connectDB()
 

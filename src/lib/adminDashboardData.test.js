@@ -14,7 +14,7 @@ const m = vi.hoisted(() => {
     }
     return { default: models[name] }
   }
-  return { models, make, connect: vi.fn(async () => undefined), badge: vi.fn(async () => ({ unreadMessages: 7, pendingUploads: 9, pendingPlugins: 0 })) }
+  return { models, make, connect: vi.fn(async () => undefined), badge: vi.fn(async () => ({ unreadMessages: 7, pendingUploads: 9, pendingPlugins: 0, pendingBookSuggestions: 3 })) }
 })
 
 vi.mock('@/lib/db', () => ({ default: m.connect }))
@@ -134,9 +134,9 @@ describe('התנאים — מהמקור של המסך', () => {
   })
 
   test('הצעות ספרים: תנאי מונה הסרגל', async () => {
-    m.models.BookSuggestion.aggregate.mockResolvedValue([{ _id: null, count: 3, oldest: new Date('2026-10-20') }])
+    m.models.BookSuggestion.aggregate.mockResolvedValue([{ at: new Date('2026-10-20') }])
     const { 'book-suggestions': suggestions } = await loadDashboardQueues('admin_books', { now: NOW })
-    expect(firstMatch(m.models.BookSuggestion)).toEqual(ADMIN_BADGE_FILTERS.pendingBookSuggestions)
+    expect(firstMatch(m.models.BookSuggestion)).toEqual({ ...ADMIN_BADGE_FILTERS.pendingBookSuggestions, createdAt: { $type: 'date' } })
     expect(suggestions).toEqual({ status: 'ok', count: 3, oldest: new Date('2026-10-20') })
   })
 

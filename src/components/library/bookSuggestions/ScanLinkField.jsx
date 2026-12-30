@@ -17,6 +17,7 @@ const SOURCES = [
 
 const RESULTS = {
   ok: { icon: 'check_circle', tone: 'text-success', text: 'הקישור נבדק ונפתח.' },
+  invalid: { icon: 'link_off', tone: 'text-error', text: 'אי אפשר להשתמש בקישור הזה. יש להביא קישור לאתר ציבורי.' },
   missing: { icon: 'link_off', tone: 'text-error', text: 'הקישור לא נמצא באתר. כדאי לפתוח אותו בדפדפן ולהעתיק שוב.' },
   unverified: { icon: 'info', tone: 'text-on-surface-variant', text: 'האתר לא מאפשר לנו לבדוק את הקישור אוטומטית. אם הוא נפתח אצלך, אפשר לשלוח.' },
 }
@@ -28,21 +29,23 @@ const RESULTS = {
  */
 export default function ScanLinkField({ id, value, onChange, error, disabled = false }) {
   const [check, setCheck] = useState(null) // { link, status }
-  const checkedRef = useRef('')
+  const checkedRef = useRef(null)
 
   const runCheck = async () => {
     const link = normalizeLink(value)
-    if (!link.ok || checkedRef.current === link.value) return
-    checkedRef.current = link.value
-    setCheck({ link: link.value, status: 'checking' })
+    if (!link.ok || checkedRef.current?.link === link.value) return
+    const pending = { link: link.value, status: 'checking' }
+    checkedRef.current = pending
+    setCheck(pending)
     let status = null
     try {
       status = (await checkSuggestionLink(link.value)).status
     } catch { /* בלי תוצאה — השליחה תבדוק */ }
     // קישור אחר נבדק בינתיים — התשובה הזו כבר לא רלוונטית
-    if (checkedRef.current !== link.value) return
-    if (!RESULTS[status]) checkedRef.current = ''
-    setCheck(RESULTS[status] ? { link: link.value, status } : null)
+    if (checkedRef.current !== pending) return
+    const recognized = Object.hasOwn(RESULTS, status)
+    if (!recognized) checkedRef.current = null
+    setCheck(recognized ? { link: link.value, status } : null)
   }
 
   const current = normalizeLink(value)

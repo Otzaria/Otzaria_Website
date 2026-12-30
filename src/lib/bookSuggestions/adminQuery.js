@@ -1,5 +1,5 @@
 // מסך הניהול "הצעות ספרים" — מצב המסך בכתובת, הבקשות והניסוחים. טהור (נבדק ב-adminQuery.test.mjs).
-import { STATUSES } from './rules.js'
+import { MAX_ADMIN_PAGE, STATUSES } from './rules.js'
 import { adminScreenTitle } from '../adminNav.js'
 import { formatNumber } from '../adminTerms.js'
 
@@ -17,7 +17,7 @@ const DEFAULT_STATUS = 'pending'
 export function parseSuggestionsQuery(params) {
   const status = params?.get?.('status')
   const page = Number(params?.get?.('page'))
-  return { status: STATUS_TABS.includes(status) ? status : DEFAULT_STATUS, page: Number.isSafeInteger(page) && page > 1 ? page : 1 }
+  return { status: STATUS_TABS.includes(status) ? status : DEFAULT_STATUS, page: Number.isSafeInteger(page) && page > 1 && page <= MAX_ADMIN_PAGE ? page : 1 }
 }
 
 export function serializeSuggestionsQuery({ status, page }) {

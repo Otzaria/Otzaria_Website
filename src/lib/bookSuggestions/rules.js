@@ -33,6 +33,7 @@ export const FIELD_ORDER = Object.freeze([
   'bookName', 'authorEra', 'link', 'confirmedNew', 'pagesCommitment', 'clarity', 'scriptType', 'textStreams',
 ])
 
+export const MAX_ADMIN_PAGE = 100_000
 export const STATUSES = Object.freeze(['pending', 'approved', 'rejected'])
 export const STATUS_LABELS = Object.freeze({ pending: 'ממתינה לתשובה', approved: 'אושרה', rejected: 'לא אושרה' })
 export const STATUS_TONES = Object.freeze({ pending: 'warning', approved: 'success', rejected: 'error' })

@@ -108,7 +108,7 @@ export async function checkLink(link, { request = requestOnce, timeoutMs = TIMEO
       if (res.status >= 300 && res.status < 400 && res.location) {
         const next = new URL(res.location, url)
         if (next.protocol !== 'https:' && next.protocol !== 'http:') return { status: 'unverified' }
-        if (next.port) return { status: 'unverified' }
+        if (next.port || next.username || next.password) return { status: 'unverified' }
         url = next
         continue
       }

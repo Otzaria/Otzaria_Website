@@ -13,14 +13,18 @@ let calls
 let reply
 beforeEach(() => {
   calls = []
-  reply = { check: () => json({ success: true, status: 'ok' }), send: () => json({ success: true, suggestion: {} }, 201), mine: () => json({ success: true, suggestions: [], asOf: 'T' }) }
+  reply = { check: () => json({ success: true, status: 'ok' }), send: () => json({ success: true, suggestion: {} }, 201), mine: () => json({ success: true, suggestions: [], next: null }), count: 0 }
   window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} })
   vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
     const method = init.method || 'GET'
     calls.push({ method, url, body: init.body ? JSON.parse(init.body) : undefined })
     if (url.endsWith('/check-link')) return reply.check()
-    if (url.endsWith('/seen')) return json({ success: true })
-    return method === 'POST' ? reply.send() : reply.mine()
+    if (url.endsWith('/seen')) {
+      reply.count -= JSON.parse(init.body).suggestions.length
+      return json({ success: true })
+    }
+    if (url.endsWith('?summary=1')) return json({ success: true, unseenCount: reply.count })
+    return method === 'POST' ? reply.send() : reply.mine(url)
   }))
 })
 const sent = () => calls.filter((c) => c.url === '/api/book-suggestions' && c.method === 'POST')
@@ -115,6 +119,20 @@ describe('הטופס', () => {
     await waitFor(() => expect(sent()[0]?.body.notifyByEmail).toBe(true))
   })
 
+  test('הטופס נשאר פתוח בזמן שליחה ומונע שינוי בטיוטה שבדרך', async () => {
+    const result = Promise.withResolvers()
+    reply.send = () => result.promise
+    const user = await openForm()
+    fill()
+    await submit(user)
+    expect(screen.getByRole('button', { name: 'ביטול' })).toBeDisabled()
+    expect(screen.getByLabelText(/שם הספר/)).toBeDisabled()
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    result.resolve(json({ success: true, suggestion: {} }, 201))
+    expect(await screen.findByText('ההצעה נשלחה, תודה!')).toBeInTheDocument()
+  })
+
   test('סגירה באמצע לא מוחקת את מה שמולא', async () => {
     const user = await openForm()
     await user.type(screen.getByLabelText(/שם הספר/), 'טיוטה')
@@ -127,21 +145,27 @@ describe('הטופס', () => {
 describe('הצעות הספרים שלי', () => {
   const suggestion = {
     _id: 's1', bookName: 'אחי וראש', authorEra: 'אחרונים', link: 'https://hebrewbooks.org/14', pagesCommitment: 20, clarity: 'clear',
-    scriptType: 'rashi', textStreams: 2, status: 'approved', createdAt: '2026-12-01T10:00:00Z', unseen: true,
+    scriptType: 'rashi', textStreams: 2, status: 'approved', createdAt: '2026-12-01T10:00:00Z', unseen: true, revision: 2,
     replies: [{ text: 'מצוין, נתחיל בקרוב', at: '2026-12-02T10:00:00Z' }],
   }
 
   test('תשובה חדשה: מונה על האריח, התגובה בחלון, וסימון שנראתה', async () => {
     const user = userEvent.setup()
-    reply.mine = () => json({ success: true, suggestions: [suggestion], asOf: '2026-12-03T00:00:00Z' })
+    reply.count = 2
+    reply.mine = (url) => url.includes('before')
+      ? json({ success: true, suggestions: [{ ...suggestion, _id: 's2', bookName: 'ספר ישן' }], next: null })
+      : json({ success: true, suggestions: [suggestion], next: 'next-cursor' })
     render(<MyBookSuggestions />)
-    const tile = await screen.findByRole('button', { name: 'הצעות הספרים שלי, עדכון חדש אחד' })
-    expect(calls.some((c) => c.url.endsWith('/seen'))).toBe(false)
+    const tile = await screen.findByRole('button', { name: 'הצעות הספרים שלי, 2 עדכונים חדשים' })
+    expect(calls.map((c) => c.url)).toEqual(['/api/book-suggestions?summary=1'])
     await user.click(tile)
     const dialog = within(screen.getByRole('dialog'))
-    expect(dialog.getByText('מצוין, נתחיל בקרוב')).toBeInTheDocument()
+    expect(await dialog.findByText('מצוין, נתחיל בקרוב')).toBeInTheDocument()
     expect(dialog.getByText('אושרה')).toBeInTheDocument()
-    await waitFor(() => expect(calls.filter((c) => c.url.endsWith('/seen')).map((c) => c.body)).toEqual([{ asOf: '2026-12-03T00:00:00Z' }]))
+    await waitFor(() => expect(calls.filter((c) => c.url.endsWith('/seen')).map((c) => c.body)).toEqual([{ suggestions: [{ _id: 's1', revision: 2 }] }]))
+    await user.click(dialog.getByRole('button', { name: 'לעמוד הבא' }))
+    expect(await dialog.findByText('ספר ישן')).toBeInTheDocument()
+    await waitFor(() => expect(calls.filter((c) => c.url.endsWith('/seen')).at(-1).body).toEqual({ suggestions: [{ _id: 's2', revision: 2 }] }))
   })
 
   test('אין הצעות / כשל בטעינה', async () => {
@@ -150,7 +174,7 @@ describe('הצעות הספרים שלי', () => {
     render(<MyBookSuggestions />)
     await user.click(screen.getByRole('button', { name: 'הצעות הספרים שלי' }))
     expect(await screen.findByText('לא הצלחנו לטעון את ההצעות.')).toBeInTheDocument()
-    reply.mine = () => json({ success: true, suggestions: [], asOf: 'T' })
+    reply.mine = () => json({ success: true, suggestions: [], next: null })
     await user.click(screen.getByRole('button', { name: 'נסה שוב' }))
     expect(await screen.findByText('עוד לא הצעת ספרים')).toBeInTheDocument()
   })

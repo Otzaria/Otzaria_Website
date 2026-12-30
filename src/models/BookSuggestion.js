@@ -17,6 +17,7 @@ const BookSuggestionSchema = new mongoose.Schema(
   {
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     userName: { type: String, default: '' },
+    submissionNumber: { type: Number },
 
     bookName: { type: String, required: true },
     authorEra: { type: String, required: true },
@@ -42,9 +43,18 @@ const BookSuggestionSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// רשימת הניהול ומונה הסרגל
+// רשימות ומונים בסדר קבוע גם כשכמה הצעות נוצרו באותה אלפית שנייה
 BookSuggestionSchema.index({ status: 1, createdAt: -1, _id: -1 });
-// "ההצעות שלי", מגבלת הקצב ואיתור הצעה כפולה
-BookSuggestionSchema.index({ user: 1, createdAt: -1 });
+BookSuggestionSchema.index({ createdAt: -1, _id: -1 });
+BookSuggestionSchema.index({ user: 1, createdAt: -1, _id: -1 });
+// מספור לפי משתמש מגן על הבדיקה וההוספה מחפיפה, גם בין תהליכים.
+BookSuggestionSchema.index(
+  { user: 1, submissionNumber: -1 },
+  { unique: true, partialFilterExpression: { submissionNumber: { $type: 'number' } } }
+);
+BookSuggestionSchema.index(
+  { user: 1, link: 1 },
+  { unique: true, partialFilterExpression: { status: 'pending' } }
+);
 
 export default mongoose.models.BookSuggestion || mongoose.model('BookSuggestion', BookSuggestionSchema);
