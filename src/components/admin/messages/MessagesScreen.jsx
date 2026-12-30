@@ -8,6 +8,8 @@ import { useConfirm } from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/Toast'
 import AdminScreenHeader from '@/components/admin/list/AdminScreenHeader'
 import LoadError from '@/components/admin/list/LoadError'
+import { useDocumentTitle } from '@/hooks/useDocumentTitle'
+import { adminMessagesTitle } from '@/lib/adminPageTitles'
 import { prefersReducedMotion } from '@/lib/reducedMotion'
 import { groupMatchesSearch, groupSent, matchesSearch, splitBoxes, unreadCount, withLocalRead } from '@/lib/adminMessagesScreen/conversations'
 import { MESSAGES_TITLE, messagesDescription, newCountLabel } from '@/lib/adminMessagesScreen/messageTerms'
@@ -55,6 +57,8 @@ export default function MessagesScreen({ initialMessages, initialError = false, 
   const data = useMessagesData({ initialMessages, initialError, onRefreshError: refreshFailed })
   const ready = data.status === 'ready'
   const view = query.view
+  // מעבר בין הלשוניות אינו ניווט, ולכן ה-metadata של העמוד לא מתעדכן בו
+  useDocumentTitle(adminMessagesTitle(view))
   const onQuery = useCallback((patch) => setQuery(updateMessagesQuery(query, patch)), [query, setQuery])
   const onPage = useCallback((n) => {
     setQuery(updateMessagesQuery(query, { page: n }), { push: true })

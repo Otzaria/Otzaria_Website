@@ -9,7 +9,9 @@ import LoadError from '@/components/admin/list/LoadError'
 import ServicePluginsAdmin from '@/components/admin/servicePlugins/ServicePluginsAdmin'
 import { useServiceAdminData } from '@/components/admin/servicePlugins/useServiceAdminData'
 import { serviceAttentionCount } from '@/components/admin/servicePlugins/servicePluginsAdminLogic'
+import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { unsavedConfirm, useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard'
+import { adminPluginsTitle } from '@/lib/adminPageTitles'
 import { useBulkLeaveGuard } from '@/components/admin/list/useBulkLeaveGuard'
 import PluginNotificationSettings from '@/components/notifications/PluginNotificationSettings'
 import PluginApproveModal from '@/components/plugins/PluginApproveModal'
@@ -47,6 +49,8 @@ export default function PluginsScreen() {
   const categoryIds = data.categories ? data.categories.map((c) => c.id) : null
   const query = sanitizePluginsQuery(rawQuery, { categoryIds })
   const view = query.view
+  // מעבר בין התצוגות אינו ניווט, ולכן ה-metadata של העמוד לא מתעדכן בו
+  useDocumentTitle(adminPluginsTitle(view))
   const list = view === 'pending' || view === 'store'
 
   // כתובת ישנה (?tab=…) או ערך שנזרק — הכתובת מתוקנת למה שמוצג באמת

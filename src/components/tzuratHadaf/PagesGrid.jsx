@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import Badge from '@/components/ui/Badge'
 import { useDialog } from '@/components/providers/DialogContext'
+import { useDocumentTitle } from '@/hooks/useDocumentTitle'
+import { libraryTitle } from '@/lib/pageTitle'
 import PageCard from './PageCard'
 import { AccessNotice } from './TzuratShell'
 import { api } from './api'
@@ -84,6 +86,7 @@ export default function PagesGrid({ slug: wanted }) {
   }
 
   const book = data?.book
+  useDocumentTitle(book?.masechet && libraryTitle(book.masechet, 'בחירת עמוד לבדיקה', 'צורת הדף'))
 
   return (
     <div className="flex flex-col gap-4">

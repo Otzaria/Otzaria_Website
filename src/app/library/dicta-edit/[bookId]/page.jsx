@@ -11,6 +11,8 @@ import DictaEditorCore from '@/components/editor/DictaEditorCore'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import { applyHunks } from '@/lib/dicta/text-diff'
 import { EDIT_TYPES } from '@/lib/dicta/edit-constants'
+import { useDocumentTitle } from '@/hooks/useDocumentTitle'
+import { libraryTitle } from '@/lib/pageTitle'
 
 function LibraryEditorContent() {
   const params = useParams()
@@ -24,6 +26,7 @@ function LibraryEditorContent() {
   const initialFind = searchParams.get('find') || ''
 
   const [book, setBook] = useState(null)
+  useDocumentTitle(book?.title && libraryTitle(book.title, 'תיקון ספר'))
   const [seedContent, setSeedContent] = useState('')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)

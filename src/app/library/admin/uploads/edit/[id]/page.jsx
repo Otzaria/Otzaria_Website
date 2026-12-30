@@ -18,6 +18,8 @@ import { cx } from '@/components/ui/cx'
 import { FOCUS_RING } from '@/components/ui/focusRing'
 import { hasBooksAccess } from '@/lib/roles'
 import { useRequireAuth } from '@/hooks/useRequireAuth'
+import { useDocumentTitle } from '@/hooks/useDocumentTitle'
+import { libraryTitle } from '@/lib/pageTitle'
 import { send, AdminApiError } from '@/components/admin/list/adminRequest'
 import { buildDownloadFilename } from './downloadFilename'
 
@@ -39,6 +41,7 @@ export default function EditCopyEditorPage() {
   const editCopyId = params?.id
 
   const [book, setBook] = useState(null)
+  useDocumentTitle(book?.title && libraryTitle(book.title, 'עותק עריכה'))
   // loading / ready / not-found (404 — נמחק או כתובת שגויה) / error (השרת לא ענה כמו שצריך)
   const [loadState, setLoadState] = useState('loading')
   const [attempt, setAttempt] = useState(0)

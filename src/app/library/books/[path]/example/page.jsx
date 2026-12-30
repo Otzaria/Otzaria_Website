@@ -16,6 +16,8 @@ import { clampZoom, editorFontFamily, editorStyleVars, fitZoomPercent, IMAGE_ZOO
 import { useEditorPrefs } from '@/hooks/useEditorPrefs'
 import { DEFAULT_EDITOR_PREFS } from '@/hooks/editorPrefs'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
+import { useDocumentTitle } from '@/hooks/useDocumentTitle'
+import { libraryTitle } from '@/lib/pageTitle'
 import { computeImagePanelWidth } from '../[pageNumber]/panelResizeGeometry'
 import '@/app/styles/editor-themes.css'
 
@@ -33,6 +35,7 @@ export default function ExamplePageViewer() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [data, setData] = useState(null)
+  useDocumentTitle(data?.bookName && libraryTitle('עמוד לדוגמה', data.bookName))
 
   const { prefs, setPrefs } = useEditorPrefs()
   const isMobile = useMediaQuery('(max-width: 767px)')

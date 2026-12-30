@@ -7,6 +7,8 @@ import { useDialog } from '@/components/providers/DialogContext'
 import { hasBookLibraryAccess } from '@/lib/roles'
 import { rotatedSize, remapPointBetweenRotations } from '@/lib/ocr/geometry'
 import { useRequireAuth } from '@/hooks/useRequireAuth'
+import { useDocumentTitle } from '@/hooks/useDocumentTitle'
+import { libraryTitle } from '@/lib/pageTitle'
 
 const MIN_BOX = 6 // גודל מינימלי בפיקסלים מוצגים כדי להיחשב סימון
 
@@ -18,6 +20,7 @@ export default function OcrTrainingEditor() {
   const { showAlert, showConfirm } = useDialog()
 
   const [page, setPage] = useState(null)
+  useDocumentTitle(page?.bookName && libraryTitle(`עמוד ${page.pageNumber}`, page.bookName, 'סימון שורות'))
   const [lines, setLines] = useState([])
   const [rotation, setRotation] = useState(0)
   const [loading, setLoading] = useState(true)
