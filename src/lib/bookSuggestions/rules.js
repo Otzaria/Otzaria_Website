@@ -11,6 +11,10 @@ export const LIMITS = Object.freeze({
   textStreams: 20,
 })
 
+/** המציע לוקח על עצמו לפחות כמה עמודים — פחות מזה אי אפשר לשלוח */
+export const MIN_PAGES = 5
+const MIN_PAGES_TEXT = `כדי להציע ספר יש לקחת על עצמך לפחות ${MIN_PAGES} עמודים`
+
 export const CLARITY_OPTIONS = Object.freeze([
   { value: 'clear', label: 'כן, הכתב ברור' },
   { value: 'partial', label: 'ברור ברובו, יש מקומות קשים לקריאה' },
@@ -85,9 +89,10 @@ export function validateSuggestion(raw) {
     else if (value.length > LIMITS[field]) errors[field] = `אפשר לכתוב עד ${LIMITS[field]} תווים`
     return value
   }
-  const number = (field, min, missing) => {
+  const number = (field, min, missing, tooLow) => {
     const value = wholeNumber(raw?.[field])
     if (Number.isNaN(value)) errors[field] = missing
+    else if (value < min && tooLow) errors[field] = tooLow
     else if (value < min || value > LIMITS[field]) errors[field] = `יש לכתוב מספר בין ${min} ל-${LIMITS[field]}`
     return value
   }
@@ -102,13 +107,16 @@ export function validateSuggestion(raw) {
   const link = normalizeLink(raw?.link)
   if (!link.ok) errors.link = link.error
   if (raw?.confirmedNew !== true) errors.confirmedNew = 'יש לבדוק שהספר אינו קיים בתוכנה, ולסמן שבדקת'
-  const pagesCommitment = number('pagesCommitment', 0, 'יש לכתוב מספר עמודים (אפשר גם 0)')
+  const pagesCommitment = number('pagesCommitment', MIN_PAGES, `יש לכתוב מספר עמודים (לפחות ${MIN_PAGES})`, MIN_PAGES_TEXT)
   const clarity = choice('clarity', CLARITY_OPTIONS, 'יש לבחור אם הכתב ברור')
   const scriptType = choice('scriptType', SCRIPT_OPTIONS, 'יש לבחור את סוג הכתב')
   const textStreams = number('textStreams', 1, 'יש לכתוב כמה זרמי טקסט יש בדף')
 
   if (Object.keys(errors).length > 0) return { ok: false, errors }
-  return { ok: true, value: { bookName, authorEra, link: link.value, confirmedNew: true, pagesCommitment, clarity, scriptType, textStreams } }
+  return {
+    ok: true,
+    value: { bookName, authorEra, link: link.value, confirmedNew: true, pagesCommitment, clarity, scriptType, textStreams },
+  }
 }
 
 /** השדה השגוי הראשון לפי סדר הטופס, או null */

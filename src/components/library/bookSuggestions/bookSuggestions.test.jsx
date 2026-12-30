@@ -41,7 +41,7 @@ function fill() {
   write(/דור המחבר/, 'אחרונים')
   write(/קישור לסריקת/, 'hebrewbooks.org/14')
   fireEvent.blur(screen.getByLabelText(/קישור לסריקת/))
-  fireEvent.click(screen.getByRole('checkbox'))
+  fireEvent.click(screen.getByRole('checkbox', { name: /בדקתי/ }))
   write(/כמה עמודים/, '20 עמודים')
   fireEvent.click(screen.getByLabelText('כן, הכתב ברור'))
   fireEvent.click(screen.getByLabelText('כתב רש"י'))
@@ -94,6 +94,16 @@ describe('הטופס', () => {
     await waitFor(() => expect(link).toHaveFocus())
     expect(link).toHaveAttribute('aria-invalid', 'true')
     expect(screen.getByLabelText(/שם הספר/)).toHaveValue('אחי וראש')
+  })
+
+  test('פחות מ-5 עמודים: ההודעה בשדה, ושום דבר לא נשלח', async () => {
+    const user = await openForm()
+    fill()
+    write(/כמה עמודים/, '4')
+    await submit(user)
+    expect(screen.getByText('כדי להציע ספר יש לקחת על עצמך לפחות 5 עמודים')).toBeInTheDocument()
+    expect(screen.getByLabelText(/כמה עמודים/)).toHaveFocus()
+    expect(sent()).toHaveLength(0)
   })
 
   test('סגירה באמצע לא מוחקת את מה שמולא', async () => {

@@ -8,7 +8,7 @@ import Notice from '@/components/ui/Notice'
 import { fieldA11yProps, fieldClasses, fieldErrorId, fieldHintId } from '@/components/ui/fieldStyles'
 import FormField, { FieldError, RequiredMark } from '@/components/plugins/form/FormField'
 import ActionError from '@/components/admin/list/ActionError'
-import { CLARITY_OPTIONS, LIMITS, SCRIPT_OPTIONS, firstErrorField, validateSuggestion } from '@/lib/bookSuggestions/rules'
+import { CLARITY_OPTIONS, LIMITS, MIN_PAGES, SCRIPT_OPTIONS, firstErrorField, validateSuggestion } from '@/lib/bookSuggestions/rules'
 import RadioField from './RadioField'
 import ScanLinkField from './ScanLinkField'
 import { sendSuggestion } from './bookSuggestionsApi'
@@ -121,7 +121,7 @@ export default function SuggestBookDialog({ form, onFormChange, onSent, onClose 
           {errors.confirmedNew && <FieldError id={ids.confirmedNew}>{errors.confirmedNew}</FieldError>}
         </div>
 
-        <FormField id={ids.pagesCommitment} label="אם הספר יאושר, כמה עמודים תהיה מוכן לקחת על עצמך?" required hint="מספר העמודים שתערוך בעצמך." error={errors.pagesCommitment}>
+        <FormField id={ids.pagesCommitment} label="אם הספר יאושר, כמה עמודים תהיה מוכן לקחת על עצמך?" required hint={`מספר העמודים שתערוך בעצמך. כדי להציע ספר יש לקחת לפחות ${MIN_PAGES} עמודים.`} error={errors.pagesCommitment}>
           {numberInput('pagesCommitment', 5)}
         </FormField>
 

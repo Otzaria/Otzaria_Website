@@ -41,7 +41,11 @@ test('ערכים שאינם תקינים: רווחים בלבד, ארוך מדי
   for (const [field, values] of Object.entries(bad)) {
     for (const value of values) assert.ok(validateSuggestion({ ...FULL, [field]: value }).errors?.[field], `${field}: ${value}`)
   }
-  assert.equal(validateSuggestion({ ...FULL, pagesCommitment: '0' }).ok, true)
+})
+
+test('פחות מ-5 עמודים — אי אפשר לשלוח', () => {
+  for (const pages of ['0', '4', 4]) assert.match(validateSuggestion({ ...FULL, pagesCommitment: pages }).errors.pagesCommitment, /לפחות 5 עמודים/)
+  assert.equal(validateSuggestion({ ...FULL, pagesCommitment: '5' }).ok, true)
 })
 
 test('קישור: השלמת https, ודחיית מה שאינו כתובת של ספר', () => {
