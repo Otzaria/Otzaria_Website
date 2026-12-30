@@ -28,6 +28,8 @@ const BookSuggestionSchema = new mongoose.Schema(
     clarity: { type: String, enum: CLARITY_OPTIONS.map((o) => o.value), required: true },
     scriptType: { type: String, enum: SCRIPT_OPTIONS.map((o) => o.value), required: true },
     textStreams: { type: Number, required: true },
+    // המציע ביקש לקבל את תשובת המנהלים גם במייל
+    notifyByEmail: { type: Boolean, default: false },
 
     status: { type: String, enum: STATUSES, default: 'pending' },
     decidedByName: { type: String, default: '' },

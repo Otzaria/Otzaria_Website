@@ -57,6 +57,7 @@ export default function SuggestionCard({ suggestion, busy, error, onDecide }) {
       <div className="flex flex-col gap-3 border-t border-outline-variant pt-3">
         <div>
           <label htmlFor={replyId} className={FIELD_LABEL_COMPACT}>תגובה למציע<span className="sr-only">{` — ${suggestion.bookName}`}</span></label>
+          {suggestion.notifyByEmail && <p className="mb-2 text-body-sm text-on-surface-variant">המציע ביקש לקבל את התשובה גם במייל.</p>}
           <textarea id={replyId} rows={2} value={reply} maxLength={LIMITS.reply} disabled={busy} onChange={(e) => setReply(e.target.value)}
             className={fieldClasses({ className: 'py-3' })} />
         </div>

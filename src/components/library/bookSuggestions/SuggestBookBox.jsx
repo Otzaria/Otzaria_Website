@@ -44,7 +44,7 @@ export default function SuggestBookBox() {
           )}
         >
           <p className="text-center text-body-lg text-on-surface">
-            המנהלים יבדקו את ההצעה. את התשובה תוכל לראות באזור האישי, תחת &quot;הצעות הספרים שלי&quot;.
+            המנהלים יבדקו את ההצעה. את ההצעה ואת התשובה תוכל לראות בכל עת באזור האישי, תחת &quot;הצעות הספרים שלי&quot;.
           </p>
         </Dialog>
       )}

@@ -75,7 +75,7 @@ describe('הטופס', () => {
     expect(await screen.findByText('ההצעה נשלחה, תודה!')).toBeInTheDocument()
     expect(sent()[0].body).toEqual({
       bookName: 'אחי וראש', authorEra: 'אחרונים', link: 'https://hebrewbooks.org/14', confirmedNew: true,
-      pagesCommitment: 20, clarity: 'clear', scriptType: 'rashi', textStreams: 2,
+      pagesCommitment: 20, clarity: 'clear', scriptType: 'rashi', textStreams: 2, notifyByEmail: false,
     })
     await user.click(screen.getByRole('button', { name: 'סגור' }))
     await user.click(screen.getByRole('button', { name: /לחץ כאן/ }))
@@ -104,6 +104,15 @@ describe('הטופס', () => {
     expect(screen.getByText('כדי להציע ספר יש לקחת על עצמך לפחות 5 עמודים')).toBeInTheDocument()
     expect(screen.getByLabelText(/כמה עמודים/)).toHaveFocus()
     expect(sent()).toHaveLength(0)
+  })
+
+  test('בקשת מייל נשלחת כשסומנה, והאזור האישי מודגש בטופס', async () => {
+    const user = await openForm()
+    expect(screen.getByText('את ההצעה ואת התשובה אפשר לראות בכל עת באזור האישי')).toBeInTheDocument()
+    fill()
+    fireEvent.click(screen.getByRole('checkbox', { name: /שלחו לי גם מייל/ }))
+    await submit(user)
+    await waitFor(() => expect(sent()[0]?.body.notifyByEmail).toBe(true))
   })
 
   test('סגירה באמצע לא מוחקת את מה שמולא', async () => {

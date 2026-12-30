@@ -3,8 +3,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const m = vi.hoisted(() => ({
-  session: vi.fn(), create: vi.fn(), mine: vi.fn(), seen: vi.fn(), adminList: vi.fn(), decide: vi.fn(), check: vi.fn(),
+  session: vi.fn(), create: vi.fn(), mine: vi.fn(), seen: vi.fn(), adminList: vi.fn(), decide: vi.fn(), check: vi.fn(), mail: vi.fn(),
 }))
+vi.mock('next/server', async (original) => ({ ...(await original()), after: (work) => work() }))
+vi.mock('@/lib/emailService', () => ({ sendBookSuggestionReply: m.mail }))
 vi.mock('@/lib/db', () => ({ default: vi.fn().mockResolvedValue(undefined) }))
 vi.mock('next-auth', () => ({ getServerSession: m.session }))
 vi.mock('@/app/api/auth/[...nextauth]/route', () => ({ authOptions: {} }))
@@ -52,6 +54,21 @@ describe('הרשאות', () => {
     expect(res.headers.get('cache-control')).toBe('private, no-store')
     expect((await patch({ action: 'approve' })).status).toBe(200)
     expect(m.decide).toHaveBeenCalledWith(expect.objectContaining({ role }), 's1', { action: 'approve' })
+  })
+})
+
+describe('מייל למציע אחרי תשובת מנהל', () => {
+  it('נשלח כשיש למי, ולא נחשף בתשובה למנהל', async () => {
+    as('admin')
+    const mail = { to: 'u@example.com', bookName: 'ספר', action: 'approve', reply: '' }
+    m.decide.mockResolvedValueOnce({ ok: true, suggestion: { _id: 's1' }, mail })
+    expect(await (await patch({ action: 'approve' })).json()).toEqual({ success: true, suggestion: { _id: 's1' } })
+    expect(m.mail).toHaveBeenCalledExactlyOnceWith(mail)
+    m.decide.mockResolvedValueOnce({ ok: true, suggestion: {}, mail: null })
+    await patch({ action: 'approve' })
+    m.decide.mockResolvedValueOnce({ ok: false, status: 409, error: 'x' })
+    await patch({ action: 'approve' })
+    expect(m.mail).toHaveBeenCalledTimes(1)
   })
 })
 

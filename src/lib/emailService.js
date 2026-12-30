@@ -748,3 +748,42 @@ export async function sendCorrectionApprovedThanks({ to, kind = 'approved', book
         return { sent: false, error: error.message };
     }
 }
+
+const BOOK_SUGGESTION_TEXT = {
+    approve: { heading: 'הצעת הספר שלך אושרה', intro: 'המנהלים אישרו את ההצעה שלך להוסיף את הספר' },
+    reject: { heading: 'התקבלה תשובה על הצעת הספר שלך', intro: 'המנהלים בדקו את ההצעה שלך, והחליטו שלא לאשר את הספר' },
+    reply: { heading: 'תגובה חדשה על הצעת הספר שלך', intro: 'המנהלים הגיבו על ההצעה שלך להוסיף את הספר' },
+};
+
+// תשובת המנהלים למי שהציע ספר חדש וביקש לקבל אותה במייל (src/lib/bookSuggestions/server.js)
+export async function sendBookSuggestionReply({ to, bookName, action, reply }) {
+    try {
+        if (!to) return { sent: false, reason: 'missing_recipient_email' };
+        const text = BOOK_SUGGESTION_TEXT[action] || BOOK_SUGGESTION_TEXT.reply;
+        const html = buildAppReportMailHtml({
+            heading: text.heading,
+            bodyHtml: `
+                <p style="font-size: 16px; line-height: 1.8;">שלום,</p>
+                <p style="font-size: 16px; line-height: 1.8;">${text.intro}: <strong>${escapeHtml(bookName)}</strong>.</p>${reply ? `
+                <div style="border-right: 4px solid #d4a373; background-color: #fbf6f0; padding: 12px 16px; border-radius: 8px; margin: 20px 0;">
+                    <p style="margin: 0 0 8px 0; font-weight: bold;">תגובת המנהלים:</p>
+                    <p style="margin: 0; font-size: 15px; line-height: 1.7; white-space: pre-wrap;">${escapeHtml(reply)}</p>
+                </div>` : ''}
+                <p style="font-size: 16px; line-height: 1.8;">בכל עת אפשר לראות את כל ההצעות והתשובות באזור האישי, תחת "הצעות הספרים שלי".</p>
+                <p style="color: #666; font-size: 14px;">קיבלת את המייל הזה כי ביקשת, כשהצעת את הספר, לקבל את התשובה גם במייל.</p>`,
+            ctaUrl: `${process.env.NEXTAUTH_URL}/library/dashboard`,
+            ctaLabel: 'לאזור האישי',
+        });
+        await createTransporter().sendMail({
+            from: { name: 'אוצריא', address: process.env.SMTP_FROM },
+            to,
+            replyTo: getDefaultReplyTo(),
+            subject: `${text.heading}: ${bookName}`,
+            html,
+        });
+        return { sent: true };
+    } catch (error) {
+        console.error('Book Suggestion Reply Error:', error);
+        return { sent: false, error: error.message };
+    }
+}

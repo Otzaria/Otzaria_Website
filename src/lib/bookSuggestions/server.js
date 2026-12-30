@@ -1,6 +1,7 @@
 // הצעות ספרים חדשים — הלוגיקה מול ה-DB (הראוטים רק עוטפים). imports יחסיים — נבדק ב-node:test (server.int.test.mjs).
 import mongoose from 'mongoose'
 import BookSuggestion from '../../models/BookSuggestion.js'
+import User from '../../models/User.js'
 import { STATUSES, decisionConflict, firstErrorField, normalizeDecision, statusAfter, validateSuggestion } from './rules.js'
 import { checkLink } from './linkCheck.js'
 
@@ -43,6 +44,7 @@ export const mySuggestionShape = (doc) => ({
 export const adminSuggestionShape = (doc) => ({
   ...baseShape(doc),
   linkStatus: doc.linkStatus,
+  notifyByEmail: doc.notifyByEmail === true,
   userName: doc.userName || '',
   decidedByName: doc.decidedByName || '',
   decidedAt: doc.decidedAt || null,
@@ -114,8 +116,17 @@ export async function listAdminSuggestions(params) {
   return { ok: true, suggestions: rows.map(adminSuggestionShape), counts, total: counts[status], pageSize: ADMIN_PAGE_SIZE }
 }
 
+/** המייל למציע על תשובת המנהלים — או null: לא ביקש, ההצעה רק הוחזרה לממתינות, או שאין לו כתובת מאומתת */
+async function replyMail(doc, action, reply) {
+  if (!doc.notifyByEmail || action === 'reopen') return null
+  const user = await User.findById(doc.user).select('email isVerified').lean()
+  if (!user?.email || !user.isVerified) return null
+  return { to: user.email, bookName: doc.bookName, action, reply }
+}
+
 /**
  * פעולת מנהל: approve / reject (עם תגובה או בלי), reply (תגובה בלבד), reopen. ההרשאה נבדקת בראוט.
+ * mail בתוצאה — המייל למציע (null — אין); הראוט שולח אותו אחרי התשובה למנהל.
  */
 export async function decideSuggestion(admin, id, raw, { now = new Date() } = {}) {
   if (!isObjectId(id)) return fail(404, 'ההצעה לא נמצאה')
@@ -140,5 +151,10 @@ export async function decideSuggestion(admin, id, raw, { now = new Date() } = {}
     { returnDocument: 'after' }
   ).lean()
   if (!saved) return fail(409, CHANGED_MESSAGE)
-  return { ok: true, suggestion: adminSuggestionShape(saved) }
+  // ההכרעה כבר נשמרה — תקלה בהכנת המייל לא מכשילה אותה
+  const mail = await replyMail(saved, action, reply).catch((error) => {
+    console.error('book-suggestions reply mail failed:', error?.message)
+    return null
+  })
+  return { ok: true, suggestion: adminSuggestionShape(saved), mail }
 }

@@ -14,7 +14,7 @@ import ScanLinkField from './ScanLinkField'
 import { sendSuggestion } from './bookSuggestionsApi'
 
 export const EMPTY_FORM = Object.freeze({
-  bookName: '', authorEra: '', link: '', confirmedNew: false, pagesCommitment: '', clarity: '', scriptType: '', textStreams: '',
+  bookName: '', authorEra: '', link: '', confirmedNew: false, pagesCommitment: '', clarity: '', scriptType: '', textStreams: '', notifyByEmail: false,
 })
 
 const digits = (value) => value.replace(/\D/g, '')
@@ -81,7 +81,7 @@ export default function SuggestBookDialog({ form, onFormChange, onSent, onClose 
   return (
     <Dialog
       title="הצעת ספר חדש"
-      subtitle="יש למלא את כל השדות. את התשובה שלנו תוכל לראות באזור האישי."
+      subtitle="יש למלא את כל השדות המסומנים בכוכבית."
       onClose={onClose}
       footer={(
         <>
@@ -140,6 +140,14 @@ export default function SuggestBookDialog({ form, onFormChange, onSent, onClose 
           </div>
           {numberInput('textStreams', 2)}
         </FormField>
+
+        <Notice tone="info" role={null} title="את ההצעה ואת התשובה אפשר לראות בכל עת באזור האישי">
+          <p>הכול נמצא שם, תחת &quot;הצעות הספרים שלי&quot;.</p>
+          <CheckRow checked={form.notifyByEmail} onChange={change('notifyByEmail')} aria-describedby={`${base}-mail-hint`} className="mt-1">
+            שלחו לי גם מייל כשהמנהלים יענו
+          </CheckRow>
+          <p id={`${base}-mail-hint`}>לא חובה. המייל יישלח לכתובת שבחשבון שלך, אם היא מאומתת.</p>
+        </Notice>
 
         <ActionError error={failure} />
       </form>

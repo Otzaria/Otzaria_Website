@@ -101,6 +101,20 @@ test('הכרעות: תגובה בלבד לא משנה מצב; הכרעה שני�
   assert.equal((await decideSuggestion(admin, 'a'.repeat(24), { action: 'approve' })).status, 404)
 })
 
+test('מייל למציע: רק מי שביקש ורק לכתובת מאומתת, על הכרעה או תגובה ולא על החזרה לממתינות', async (t) => {
+  if (db.skip) return t.skip(db.skip)
+  const { suggestion: { _id: quiet } } = await send(writer)
+  assert.equal((await decideSuggestion(admin, quiet, { action: 'approve', reply: 'כן' })).mail, null)
+
+  const { suggestion: { _id: id } } = await send(writer, { notifyByEmail: true, link: 'https://hebrewbooks.org/15' })
+  assert.deepEqual((await decideSuggestion(admin, id, { action: 'reply', reply: 'איזו מהדורה?' })).mail, { to: 'a@x.test', bookName: 'אחי וראש', action: 'reply', reply: 'איזו מהדורה?' })
+  assert.deepEqual((await decideSuggestion(admin, id, { action: 'reject' })).mail, { to: 'a@x.test', bookName: 'אחי וראש', action: 'reject', reply: '' })
+  assert.equal((await decideSuggestion(admin, id, { action: 'reopen' })).mail, null)
+  await User.updateOne({ _id: writer._id }, { isVerified: false })
+  const unverified = await decideSuggestion(admin, id, { action: 'approve' })
+  assert.deepEqual([unverified.ok, unverified.mail], [true, null])
+})
+
 test('רשימת הניהול: ברירת המחדל ממתינות, מונים, עימוד וקלט לא תקין', async (t) => {
   if (db.skip) return t.skip(db.skip)
   const base = { ...body(), user: writer._id, linkStatus: 'ok' }

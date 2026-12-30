@@ -76,10 +76,10 @@ export function normalizeLink(raw) {
 }
 
 /**
- * בדיקת הטופס — כל השדות חובה.
+ * בדיקת הטופס — כל השדות חובה, חוץ מ-notifyByEmail (בקשה לקבל את התשובה גם במייל; ברירת המחדל — לא).
  * @param {Record<string, unknown>} raw
  * @returns {{ ok: true, value: { bookName: string, authorEra: string, link: string, confirmedNew: true, pagesCommitment: number,
- *   clarity: string, scriptType: string, textStreams: number } } | { ok: false, errors: Record<string, string> }}
+ *   clarity: string, scriptType: string, textStreams: number, notifyByEmail: boolean } } | { ok: false, errors: Record<string, string> }}
  */
 export function validateSuggestion(raw) {
   const errors = {}
@@ -115,7 +115,7 @@ export function validateSuggestion(raw) {
   if (Object.keys(errors).length > 0) return { ok: false, errors }
   return {
     ok: true,
-    value: { bookName, authorEra, link: link.value, confirmedNew: true, pagesCommitment, clarity, scriptType, textStreams },
+    value: { bookName, authorEra, link: link.value, confirmedNew: true, pagesCommitment, clarity, scriptType, textStreams, notifyByEmail: raw.notifyByEmail === true },
   }
 }
 

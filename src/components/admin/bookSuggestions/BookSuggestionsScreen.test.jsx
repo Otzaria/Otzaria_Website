@@ -23,7 +23,7 @@ let rows
 let patches
 let onPatch
 beforeEach(() => {
-  rows = [item(), item({ _id: 's2', bookName: 'ספר שני', linkStatus: 'ok' })]
+  rows = [item({ notifyByEmail: true }), item({ _id: 's2', bookName: 'ספר שני', linkStatus: 'ok' })]
   patches = []
   onPatch = (id, body) => {
     const updated = item({ _id: id, status: { approve: 'approved', reject: 'rejected' }[body.action] || 'pending', replies: body.reply ? [{ text: body.reply, byName: 'מנהל', at: '2026-12-02T10:00:00Z' }] : [] })
@@ -49,7 +49,8 @@ describe('מסך הצעות הספרים', () => {
     const first = within(await card('אחי וראש'))
     expect(first.getByText('כתב רש"י')).toBeInTheDocument()
     expect(first.getByText(/לא נבדק אוטומטית/)).toBeInTheDocument()
-    expect(within(await card('ספר שני')).queryByText(/לא נבדק אוטומטית/)).toBeNull()
+    expect(first.getByText('המציע ביקש לקבל את התשובה גם במייל.')).toBeInTheDocument()
+    expect(within(await card('ספר שני')).queryByText(/לא נבדק אוטומטית|גם במייל/)).toBeNull()
   })
 
   test('אישור עם תגובה: נשלח, והכרטיס יוצא מהממתינות', async () => {

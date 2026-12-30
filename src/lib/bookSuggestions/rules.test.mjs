@@ -14,7 +14,7 @@ test('טופס מלא — תקין, מנורמל ועם מספרים', () => {
     ok: true,
     value: {
       bookName: 'אחי וראש', authorEra: 'אחרונים', link: 'https://hebrewbooks.org/14', confirmedNew: true,
-      pagesCommitment: 20, clarity: 'clear', scriptType: 'rashi', textStreams: 2,
+      pagesCommitment: 20, clarity: 'clear', scriptType: 'rashi', textStreams: 2, notifyByEmail: false,
     },
   })
 })
@@ -46,6 +46,11 @@ test('ערכים שאינם תקינים: רווחים בלבד, ארוך מדי
 test('פחות מ-5 עמודים — אי אפשר לשלוח', () => {
   for (const pages of ['0', '4', 4]) assert.match(validateSuggestion({ ...FULL, pagesCommitment: pages }).errors.pagesCommitment, /לפחות 5 עמודים/)
   assert.equal(validateSuggestion({ ...FULL, pagesCommitment: '5' }).ok, true)
+})
+
+test('מייל על התשובה — לא חובה, ורק true ממש מפעיל', () => {
+  assert.equal(validateSuggestion({ ...FULL, notifyByEmail: true }).value.notifyByEmail, true)
+  assert.equal(validateSuggestion({ ...FULL, notifyByEmail: 'yes' }).value.notifyByEmail, false)
 })
 
 test('קישור: השלמת https, ודחיית מה שאינו כתובת של ספר', () => {
