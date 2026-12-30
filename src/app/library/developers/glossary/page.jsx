@@ -2,6 +2,9 @@
 import Notice from '@/components/ui/Notice'
 import Glossary from '@/components/developers/Glossary'
 import glossary from '@/data/developers/glossary.json'
+import { devhubPageTitle } from '@/lib/devhub/sections'
+
+export const metadata = { title: devhubPageTitle('glossary') }
 
 export default async function DevelopersGlossaryPage({ searchParams }) {
   const sp = await searchParams

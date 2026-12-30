@@ -12,6 +12,9 @@ import { hasBooksAccess } from '@/lib/roles'
 import NoAccess from '@/components/admin/list/NoAccess'
 import DictionaryScreen from '@/components/admin/dictionary/DictionaryScreen'
 import { DictionaryScreenSkeleton } from '@/components/admin/dictionary/DictionarySkeleton'
+import { adminPageTitle } from '@/lib/adminPageTitles'
+
+export const metadata = { title: adminPageTitle('dictionary') }
 
 export default async function AdminDictionaryPage() {
   const session = await getServerSession(authOptions)

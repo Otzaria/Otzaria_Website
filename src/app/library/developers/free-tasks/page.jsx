@@ -12,6 +12,9 @@ import { loadQueueConfig } from '@/lib/devhub/automation/queueStore'
 import { getAutomationStore } from '@/lib/devhub/automation/serverStore'
 import { githubErrorInfo } from '@/lib/devhub/githubErrors'
 import { devhubGithubContext } from '@/lib/devhub/serverContext'
+import { devhubPageTitle } from '@/lib/devhub/sections'
+
+export const metadata = { title: devhubPageTitle('free-tasks') }
 
 const SECTION = 'משימות פנויות'
 

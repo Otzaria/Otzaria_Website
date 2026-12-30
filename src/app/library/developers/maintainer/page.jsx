@@ -15,6 +15,9 @@ import { githubErrorInfo } from '@/lib/devhub/githubErrors'
 import { NEW_REPORT_DAYS, dependenciesFor, fetchMaintainerView, maintainerDirectory, maintainerRepos } from '@/lib/devhub/maintainerView'
 import { devhubGithubContext } from '@/lib/devhub/serverContext'
 import { visibleOrgRepos } from '@/lib/devhub/visibility'
+import { devhubPageTitle } from '@/lib/devhub/sections'
+
+export const metadata = { title: devhubPageTitle('maintainer') }
 
 const SECTION = 'תצוגת מתחזק'
 

@@ -15,6 +15,9 @@ import AdminScreenHeader from '@/components/admin/list/AdminScreenHeader'
 import CorrectionsTabs from '@/components/corrections/CorrectionsTabs'
 import { correctionsTabs } from '@/lib/corrections/tabs'
 import { adminScreenTitle } from '@/lib/adminNav'
+import { libraryTitle } from '@/lib/pageTitle'
+
+export const metadata = { title: libraryTitle('דיווחי טעויות') }
 
 export default async function CorrectionsLayout({ children }) {
   const session = await getServerSession(authOptions)

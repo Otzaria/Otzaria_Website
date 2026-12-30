@@ -8,6 +8,9 @@ import { maintainersByRepo, repoAreas, repoHebrewNames } from '@/lib/devhub/cata
 import { fetchReviewQueue } from '@/lib/devhub/githubQueries'
 import { githubErrorInfo } from '@/lib/devhub/githubErrors'
 import { devhubGithubContext } from '@/lib/devhub/serverContext'
+import { devhubPageTitle } from '@/lib/devhub/sections'
+
+export const metadata = { title: devhubPageTitle('reviews') }
 
 const SECTION = 'תור הסקירה'
 const AREAS = repoAreas(catalog.repos)

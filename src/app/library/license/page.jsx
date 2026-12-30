@@ -1,5 +1,8 @@
 import Header from '@/components/layout/Header'
 import Link from 'next/link'
+import { libraryTitle } from '@/lib/pageTitle'
+
+export const metadata = { title: libraryTitle('רישיון שימוש') }
 
 export default function LicensePage() {
   return (

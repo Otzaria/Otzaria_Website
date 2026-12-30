@@ -22,6 +22,9 @@ import { CACHE_TAGS, REVALIDATE_SECONDS } from '@/lib/cacheTags'
 import UsersScreen from '@/components/admin/users/UsersScreen'
 import { UsersScreenSkeleton } from '@/components/admin/users/UsersSkeleton'
 import { isAdmin } from '@/lib/roles'
+import { adminPageTitle } from '@/lib/adminPageTitles'
+
+export const metadata = { title: adminPageTitle('users') }
 
 // ליטרל מספרי בכוונה (לא REVALIDATE_SECONDS.USERS_ADMIN_LIST) — ה-segment
 // config של Next נחלץ ע"י ניתוח AST סטטי שלא תומך ב-property access על אובייקט

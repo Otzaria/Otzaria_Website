@@ -14,6 +14,9 @@ import OcrLinesScreen from '@/components/admin/training/OcrLinesScreen'
 import { TrainingScreenSkeleton } from '@/components/admin/training/TrainingSkeleton'
 import { SCREEN_TEXT, STATUS_LABELS } from '@/lib/adminTrainingScreen/trainingTerms'
 import { LINE_TABS } from '@/lib/adminTrainingScreen/ocrLinesQuery'
+import { adminPageTitle } from '@/lib/adminPageTitles'
+
+export const metadata = { title: adminPageTitle('ocr-lines') }
 
 export default async function AdminOcrLinesPage() {
   const session = await getServerSession(authOptions)

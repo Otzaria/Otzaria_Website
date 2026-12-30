@@ -13,6 +13,9 @@ import { parseBookInfoQuery } from '@/lib/adminBookInfoScreen/bookInfoQuery'
 import NoAccess from '@/components/admin/list/NoAccess'
 import BookInfoScreen from '@/components/admin/bookInfo/BookInfoScreen'
 import { BookInfoScreenSkeleton } from '@/components/admin/bookInfo/BookInfoSkeleton'
+import { adminPageTitle } from '@/lib/adminPageTitles'
+
+export const metadata = { title: adminPageTitle('book-info') }
 
 export default async function AdminBookInfoPage({ searchParams }) {
   const session = await getServerSession(authOptions)

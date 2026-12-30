@@ -9,6 +9,9 @@ import { authOptions } from '@/app/api/auth/[...nextauth]/route'
 import UploadsScreen from '@/components/admin/uploads/UploadsScreen'
 import { loadBookStatuses, loadUploadsCounts } from '../uploads/uploadsPageData'
 import { getRoles } from '@/lib/roles'
+import { libraryTitle } from '@/lib/pageTitle'
+
+export const metadata = { title: libraryTitle('אשפה', 'העלאות', 'ניהול') }
 
 export default async function AdminTrashPage() {
   const session = await getServerSession(authOptions)

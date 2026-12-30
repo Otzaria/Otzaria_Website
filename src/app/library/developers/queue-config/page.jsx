@@ -10,8 +10,10 @@ import catalog from '@/data/developers/catalog.json'
 import routingQueues from '@/data/developers/routing-queues.json'
 import { isAutomationFeatureEnabled } from '@/lib/devhub/automation/flags'
 import { catalogLoginSet, validateQueuesDraft } from '@/lib/devhub/automation/queueConfig'
-import { DEVELOPER_ONLY_TEXT } from '@/lib/devhub/sections'
+import { DEVELOPER_ONLY_TEXT, devhubPageTitle } from '@/lib/devhub/sections'
 import { devhubDeveloperUser, devhubSession } from '@/lib/devhub/serverContext'
+
+export const metadata = { title: devhubPageTitle('queue-config') }
 
 export default async function DevelopersQueueConfigPage() {
   if (!isAutomationFeatureEnabled('RULES')) notFound()

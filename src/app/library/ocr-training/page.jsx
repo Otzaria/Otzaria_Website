@@ -30,6 +30,9 @@ import connectDB from '@/lib/db'
 import OcrTrainingPage from '@/models/OcrTrainingPage'
 import { CACHE_TAGS, REVALIDATE_SECONDS } from '@/lib/cacheTags'
 import OcrTrainingListClient from './OcrTrainingListClient'
+import { libraryTitle } from '@/lib/pageTitle'
+
+export const metadata = { title: libraryTitle('סימון שורות לאימון OCR') }
 
 // זהה ללוגיקה ב-GET /api/ocr-training: עמודים זמינים + עמודים שתפסתי.
 async function loadInitialPagesUncached(userId) {

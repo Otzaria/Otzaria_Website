@@ -8,7 +8,9 @@ import { listDevhubTriageQueue } from '@/lib/devhub/triageQueue'
 import { devhubDeveloperUser, devhubGithubContext } from '@/lib/devhub/serverContext'
 import { visibleOrgRepos } from '@/lib/devhub/visibility'
 import { GithubNotConfigured } from '@/components/developers/GithubStates'
-import { DEVELOPER_ONLY_TEXT } from '@/lib/devhub/sections'
+import { DEVELOPER_ONLY_TEXT, devhubPageTitle } from '@/lib/devhub/sections'
+
+export const metadata = { title: devhubPageTitle('triage') }
 
 export default async function DevelopersTriagePage() {
   const ctx = await devhubGithubContext()

@@ -12,7 +12,9 @@ import { APP_REPORTS_ADMIN, listDevhubLogReports } from '@/lib/devhub/logsQueue'
 import { devhubDeveloperUser, devhubGithubContext } from '@/lib/devhub/serverContext'
 import { visibleOrgRepos } from '@/lib/devhub/visibility'
 import { GithubNotConfigured } from '@/components/developers/GithubStates'
-import { DEVELOPER_ONLY_TEXT } from '@/lib/devhub/sections'
+import { DEVELOPER_ONLY_TEXT, devhubPageTitle } from '@/lib/devhub/sections'
+
+export const metadata = { title: devhubPageTitle('logs') }
 
 // קו תחתון קבוע: קישור בתוך פסקה חייב להיות מזוהה לא רק לפי הצבע (axe link-in-text-block)
 const linkClass = cx('inline-flex min-h-[24px] items-center rounded text-primary underline underline-offset-2', FOCUS_RING)

@@ -44,6 +44,11 @@ import { CACHE_TAGS, REVALIDATE_SECONDS } from '@/lib/cacheTags'
 import { viewFromParams } from '@/lib/adminMessagesScreen/messagesQuery'
 import MessagesScreen from '@/components/admin/messages/MessagesScreen'
 import { MessagesScreenSkeleton } from '@/components/admin/messages/MessagesSkeleton'
+import { adminMessagesTitle } from '@/lib/adminPageTitles'
+
+export async function generateMetadata({ searchParams }) {
+  return { title: adminMessagesTitle(viewFromParams(await searchParams)) }
+}
 
 // ליטרל מספרי בכוונה (לא REVALIDATE_SECONDS.MESSAGES_ADMIN_LIST) — ה-segment
 // config של Next נחלץ ע"י ניתוח AST סטטי שלא תומך ב-property access על אובייקט

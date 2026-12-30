@@ -21,6 +21,9 @@ import { CACHE_TAGS, REVALIDATE_SECONDS } from '@/lib/cacheTags'
 import UploadsScreen from '@/components/admin/uploads/UploadsScreen'
 import { loadBookStatuses, loadUploadsCounts } from './uploadsPageData'
 import { getRoles } from '@/lib/roles'
+import { adminPageTitle } from '@/lib/adminPageTitles'
+
+export const metadata = { title: adminPageTitle('uploads') }
 
 // ליטרל מספרי בכוונה (לא REVALIDATE_SECONDS.UPLOADS_ADMIN_LIST) — ה-segment
 // config של Next נחלץ ע"י ניתוח AST סטטי שלא תומך ב-property access על אובייקט

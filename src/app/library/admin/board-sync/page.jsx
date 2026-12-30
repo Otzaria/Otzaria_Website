@@ -3,6 +3,9 @@
 import { notFound } from 'next/navigation'
 import BoardSyncScreen from '@/components/admin/boardSync/BoardSyncScreen'
 import { isIngestRouteEnabled } from '@/lib/ingest/flags'
+import { adminPageTitle } from '@/lib/adminPageTitles'
+
+export const metadata = { title: adminPageTitle('board-sync') }
 
 export const dynamic = 'force-dynamic'
 

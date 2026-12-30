@@ -7,6 +7,9 @@ import { GITHUB_IDENTITY_AVAILABLE, getViewerGithubId } from '@/lib/devhub/ident
 import { toSearchParams } from '@/lib/devhub/hub/loader'
 import { normalizeMineTab } from '@/lib/devhub/hub/mineTabs'
 import { devhubGithubContext } from '@/lib/devhub/serverContext'
+import { devhubPageTitle } from '@/lib/devhub/sections'
+
+export const metadata = { title: devhubPageTitle('mine-prs') }
 
 export default async function DevelopersMinePrsPage({ searchParams } = {}) {
   const params = toSearchParams(await searchParams)

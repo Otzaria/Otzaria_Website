@@ -6,11 +6,13 @@ import NoAccess from '@/components/admin/list/NoAccess'
 import Ltr from '@/components/ui/Ltr'
 import Notice from '@/components/ui/Notice'
 import ActionConsole from '@/components/developers/ActionConsole'
-import { DEVELOPER_ONLY_TEXT } from '@/lib/devhub/sections'
+import { DEVELOPER_ONLY_TEXT, devhubPageTitle } from '@/lib/devhub/sections'
 import { devhubDeveloperUser, devhubSession } from '@/lib/devhub/serverContext'
 import { ACTION_IDS } from '@/lib/devhubActions/definitions'
 import { actionFlagName, actionsWriteToken, isActionEnabled, isActionsEnabled, isDryRunForced } from '@/lib/devhubActions/flags'
 import { ACTION_FORMS } from '@/lib/devhubActions/form'
+
+export const metadata = { title: devhubPageTitle('actions') }
 
 export default async function DevelopersActionsPage() {
   if (!isActionsEnabled()) notFound()
