@@ -136,6 +136,7 @@ export default function LibraryBooksPage() {
                       {/* תיבות קטנות זו לצד זו; כשאין להן מקום ליד הכותרת, הן יורדות יחד לשורה שמתחתיה */}
                       <div className="flex flex-wrap items-center gap-3">
                         <BookEditorDownloadBanner />
+                        <SuggestBookBox />
                       </div>
                     </div>
                     
@@ -204,8 +205,6 @@ export default function LibraryBooksPage() {
                     <WeeklyProgressChart />
                 </div>
             </div>
-
-            <SuggestBookBox />
 
             {loading ? (
                 <LoadingSpinner message="טוען את הספרייה..." />
