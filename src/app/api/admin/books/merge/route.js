@@ -107,7 +107,7 @@ export async function POST(request) {
             thumbnail: newThumbnailPath,
             totalPages: 0,
             completedPages: 0,
-            isHidden: isHidden || false
+            isHidden: true
         });
 
         console.log(`New book created: ${newBook.name} (${newBook._id})`);
@@ -180,6 +180,8 @@ export async function POST(request) {
         newBook.totalPages = globalPageCount;
         newBook.completedPages = totalCompleted;
         if (hiddenNumbers.length) newBook.hiddenPageRanges = rangesFromPageNumbers(hiddenNumbers);
+        // החשיפה לציבור מתרחשת רק אחרי שהעמודים והטווחים הממופים נשמרים.
+        newBook.isHidden = isHidden || false;
         await newBook.save();
 
 

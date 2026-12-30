@@ -24,7 +24,7 @@ function mergeRanges(ranges) {
 
 /** כמה עמודים מוסתרים (מתוך total, כשהוא ידוע) */
 export function hiddenPagesCount(ranges, total) {
-  const max = Number.isSafeInteger(total) && total > 0 ? total : Infinity
+  const max = Number.isSafeInteger(total) && total >= 0 ? total : Infinity
   return (ranges || []).reduce((sum, { from, to }) => sum + Math.max(0, Math.min(to, max) - from + 1), 0)
 }
 
@@ -42,7 +42,7 @@ export function normalizeHiddenRanges(value, { total } = {}) {
     }
   }
   const ranges = mergeRanges(value.map(({ from, to }) => ({ from, to })))
-  if (total > 0 && ranges.length) {
+  if (Number.isSafeInteger(total) && total >= 0 && ranges.length) {
     if (ranges[ranges.length - 1].to > total) return { ok: false, error: `יש בספר רק ${total} עמודים.` }
     if (hiddenPagesCount(ranges, total) >= total) return { ok: false, error: HIDE_ALL_ERROR }
   }
@@ -66,6 +66,7 @@ export function parseHiddenPagesInput(input, { total } = {}) {
     if (!validPage(from) || !validPage(to)) return { ok: false, error: `"${part}" אינו מספר עמוד.` }
     if (from > to) return { ok: false, error: `בטווח "${part}" עמוד הסוף לפני עמוד ההתחלה.` }
     ranges.push({ from, to })
+    if (ranges.length > MAX_HIDDEN_RANGES) return { ok: false, error: 'רשימת העמודים להסתרה לא תקינה.' }
   }
   return normalizeHiddenRanges(ranges, { total })
 }
@@ -81,7 +82,8 @@ export function isPageHidden(ranges, pageNumber) {
 
 /** מי רואה עמודים מוסתרים: מנהלי הספרייה ובעל הספר */
 export function canSeeHiddenPages(book, { isAdmin = false, userId } = {}) {
-  return isAdmin || Boolean(userId && book?.ownerId && String(book.ownerId) === String(userId))
+  const ownerId = book?.ownerId?._id ?? book?.ownerId
+  return isAdmin || Boolean(userId && ownerId && String(ownerId) === String(userId))
 }
 
 /** האם העמוד הזה חסום בפני הצופה */

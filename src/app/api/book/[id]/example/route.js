@@ -24,24 +24,17 @@ export async function GET(request, { params }) {
     }
 
     const restricted = Boolean(book.isHidden || book.isPrivate || book.ownerId);
-    if (restricted) {
-      const session = await getServerSession(authOptions);
-      const user = session?.user;
-      const userId = user?._id || user?.id;
-      const ownsBook = userId && book.ownerId && String(book.ownerId) === String(userId);
-      if (!ownsBook && !hasBookLibraryAccess(user)) return notFound('הספר לא נמצא');
+    const hiddenExample = isPageHidden(book.hiddenPageRanges, book.examplePage);
+    if (restricted || hiddenExample) {
+      const user = (await getServerSession(authOptions))?.user;
+      const viewer = { isAdmin: hasBookLibraryAccess(user), userId: user?._id || user?.id };
+      if (!canSeeHiddenPages(book, viewer)) {
+        return notFound(restricted ? 'הספר לא נמצא' : 'לא הוגדר עמוד דוגמא לספר זה');
+      }
     }
 
     if (!book.examplePage) {
-        return notFound('לא הוגדר עמוד דוגמא לספר זה');
-    }
-
-    // עמוד דוגמה שהוסתר: לציבור אין דוגמה; התשובה למי שרואה אותו לא נשמרת במטמון משותף
-    const hiddenExample = isPageHidden(book.hiddenPageRanges, book.examplePage);
-    if (hiddenExample) {
-      const user = (await getServerSession(authOptions))?.user;
-      const viewer = { isAdmin: hasBookLibraryAccess(user), userId: user?._id || user?.id };
-      if (!canSeeHiddenPages(book, viewer)) return notFound('לא הוגדר עמוד דוגמא לספר זה');
+      return notFound('לא הוגדר עמוד דוגמא לספר זה');
     }
 
     const page = await Page.findOne({
@@ -68,7 +61,7 @@ export async function GET(request, { params }) {
       pageNumber: book.examplePage,
       image: page.imagePath || page.thumbnail, 
       text: contentData
-    }, restricted || hiddenExample ? { headers: { 'Cache-Control': 'private, no-store' } } : undefined);
+    }, { headers: { 'Cache-Control': 'private, no-store' } });
 
   } catch (error) {
     console.error('Error fetching example page:', error);

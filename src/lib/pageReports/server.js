@@ -101,6 +101,8 @@ export async function listMyPageReports(user, bookPath, pageNumberRaw) {
   if (!bookPath || !Number.isSafeInteger(pageNumber) || pageNumber < 1) return fail(400, 'חסר ספר או מספר עמוד')
   const book = await findBook(String(bookPath))
   if (!book) return fail(404, 'הספר לא נמצא')
+  if (!canSeeBook(book, user)) return fail(403, 'אין הרשאות לצפייה בספר זה')
+  if (isPageHiddenFrom(book, pageNumber, { isAdmin: hasBookLibraryAccess(user), userId })) return fail(403, HIDDEN_PAGE_FORBIDDEN)
   const page = await Page.findOne({ book: book._id, pageNumber }).select('_id').lean()
   if (!page) return fail(404, 'העמוד לא נמצא')
   const rows = await PageReport.find({ user: userId, page: page._id }).sort({ createdAt: -1 }).limit(MY_REPORTS_LIMIT).lean()
@@ -118,6 +120,11 @@ export async function getPageReportForEditor(user, id) {
   if (!isObjectId(id)) return fail(404, 'הדיווח לא נמצא')
   const report = await PageReport.findById(id).lean()
   if (!report || report.kind !== 'book_error') return fail(404, 'הדיווח לא נמצא')
+  if (!hasBookLibraryAccess(user)) {
+    const book = await Book.findById(report.book).select('ownerId isHidden isPrivate hiddenPageRanges').lean()
+    if (book && !canSeeBook(book, user)) return fail(403, 'אין הרשאות לצפייה בספר זה')
+    if (isPageHiddenFrom(book, report.pageNumber, { userId })) return fail(403, HIDDEN_PAGE_FORBIDDEN)
+  }
   if (!hasBooksAccess(user) && String(report.user) !== String(userId)) {
     const page = await Page.findById(report.page).select('claimedBy').lean()
     if (!page?.claimedBy || String(page.claimedBy) !== String(userId)) return fail(403, 'אין הרשאה לצפות בדיווח הזה')

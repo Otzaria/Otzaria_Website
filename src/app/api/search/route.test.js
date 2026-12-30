@@ -22,7 +22,7 @@ beforeEach(() => {
     populate: vi.fn(async () => pages),
   }
   pageFind.mockReset().mockReturnValue(pageQuery)
-  bookFind.mockReset().mockReturnValue({ lean: vi.fn(async () => [{ _id: 'hidden' }, { _id: 'owned' }]) })
+  bookFind.mockReset().mockReturnValue({ lean: vi.fn(async () => [{ _id: 'hidden', isHidden: true }, { _id: 'owned', ownerId: 'u1' }, { _id: 'partly-hidden', hiddenPageRanges: [{ from: 3, to: 8 }] }]) })
 })
 
 test('עמודי ספרים מוגבלים מוצאים מהחיפוש לפני ההגבלה, וההגבלה נשארת 50', async () => {
@@ -35,12 +35,14 @@ test('עמודי ספרים מוגבלים מוצאים מהחיפוש לפני 
 
   const [filter] = bookFind.mock.calls[0]
   expect(filter.$or).toEqual(expect.arrayContaining([
-    { isHidden: true }, { isPrivate: true }, { ownerId: { $exists: true, $ne: null } },
+    { isHidden: true }, { isPrivate: true }, { ownerId: { $ne: null } }, { 'hiddenPageRanges.0': { $exists: true } },
   ]))
   expect(pageFind.mock.calls[0][0]).toEqual({
     $text: { $search: 'שלום' },
     book: { $nin: ['hidden', 'owned'] },
+    $nor: [{ book: 'partly-hidden', pageNumber: { $gte: 3, $lte: 8 } }],
   })
+  expect(bookFind).toHaveBeenCalledTimes(1)
   expect(pageQuery.limit).toHaveBeenCalledWith(50)
 })
 

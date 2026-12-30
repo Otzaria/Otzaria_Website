@@ -25,22 +25,20 @@ export async function GET(request) {
 
         await connectDB();
 
-        // ספרים מוסתרים/פרטיים/אישיים הם קבוצה קטנה: שולפים את מזהיהם ומוציאים אותם
-        // כבר בחיפוש הטקסט עצמו, כך שה-limit חל רק על עמודים פומביים (תמיד עד 50
-        // תוצאות) ובלי $lookup על כל העמודים שמתאימים למילה נפוצה.
-        const restrictedBooks = await Book.find(
-            { $or: [{ isHidden: true }, { isPrivate: true }, { ownerId: { $exists: true, $ne: null } }] },
-            { _id: 1 }
+        // מסננים עוד בשאילתת הטקסט כדי שה-limit יחול רק על עמודים פומביים.
+        const booksWithRestrictions = await Book.find(
+            { $or: [{ isHidden: true }, { isPrivate: true }, { ownerId: { $ne: null } }, { 'hiddenPageRanges.0': { $exists: true } }] },
+            '_id isHidden isPrivate ownerId hiddenPageRanges'
         ).lean();
-        const restrictedIds = restrictedBooks.map(book => book._id);
-
-        // ספרים גלויים שחלק מהעמודים בהם מוסתר — רק העמודים האלה יוצאים מהחיפוש
-        const partlyHidden = await Book.find(
-            { _id: { $nin: restrictedIds }, 'hiddenPageRanges.0': { $exists: true } },
-            { hiddenPageRanges: 1 }
-        ).lean();
-        const hiddenPages = partlyHidden.flatMap(book =>
-            hiddenPageConditions(book.hiddenPageRanges).map(range => ({ book: book._id, ...range })));
+        const restrictedIds = [];
+        const hiddenPages = [];
+        for (const book of booksWithRestrictions) {
+            if (book.isHidden || book.isPrivate || book.ownerId) {
+                restrictedIds.push(book._id);
+                continue;
+            }
+            for (const range of hiddenPageConditions(book.hiddenPageRanges)) hiddenPages.push({ book: book._id, ...range });
+        }
 
         // חיפוש טקסט מלא במונגו (דורש אינדקס טקסט ב-Schema)
         const pages = await Page.find(

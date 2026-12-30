@@ -227,7 +227,7 @@ export default function BookPage() {
                 if (result.success) {
                     setPages(prevPages => 
                         prevPages.map(page => 
-                            page.number === pageNumber ? result.page : page
+                            page.number === pageNumber ? { ...page, ...result.page } : page
                         )
                     );
                     setMyActivePages(n => n + 1);
@@ -362,7 +362,7 @@ export default function BookPage() {
       if (result.success) {
         setPages(prevPages => 
           prevPages.map(page => 
-            page.number === pageNumber ? result.page : page
+            page.number === pageNumber ? { ...page, ...result.page } : page
           )
         )
         setMyActivePages(n => n - 1)
@@ -627,7 +627,7 @@ export default function BookPage() {
             </div>
           </div>
           
-          {bookData.hasHiddenPages && !pages.some(page => page.isHidden) && !bookData.isOwner && !hasBookLibraryAccess(session?.user) && (
+          {bookData.hasHiddenPages && !bookData.isOwner && !hasBookLibraryAccess(session?.user) && (
             <p className="mb-5 text-sm text-on-surface/60">חלק מהעמודים בספר הזה אינם מוצגים כרגע.</p>
           )}
 
