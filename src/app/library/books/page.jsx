@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
+import BookEditorDownloadBanner from '@/components/bookEditorDownload/BookEditorDownloadBanner'
 import Header from '@/components/layout/Header'
 import WeeklyProgressChart from '@/components/data-display/WeeklyProgressChart'
 import { statusConfig } from '@/lib/library-data'
@@ -131,6 +132,8 @@ export default function LibraryBooksPage() {
                       </p>
                     </div>
                     
+                    <BookEditorDownloadBanner />
+
                     {/* Search & Filter Controls */}
                     <div className="flex flex-col sm:flex-row gap-4">
                         <div className="relative flex-1">
