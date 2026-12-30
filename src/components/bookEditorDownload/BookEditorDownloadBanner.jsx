@@ -27,7 +27,7 @@ export default function BookEditorDownloadBanner() {
           <IconTile icon="wifi_off" />
           <div className="min-w-0">
             <h2 id="book-editor-banner" className="text-title-md text-on-surface">אפשר לערוך ספרים גם בלי אינטרנט</h2>
-            <p className="text-body-sm text-on-surface-variant">תוכנה חינמית למחשב, עם אותו עורך שבאתר.</p>
+            <p className="text-body-sm text-on-surface-variant">תוכנה למחשב אופליין, עם אותו עורך שבאתר.</p>
           </div>
         </div>
         <Button icon="download" onClick={() => setOpen(true)} aria-haspopup="dialog" className="shrink-0">
