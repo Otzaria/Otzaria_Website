@@ -272,7 +272,7 @@ service_capacity         unsupported_capability   manual_required
 | `line_index_base: 1` | `sourceLines.first/last` ו־`targetLines.first/last` הם מספרי שורה החל מ־1, כולל הקצוות. `location.line_index` נשאר 0-based וחייב להתאים לתחילת המקור. |
 | `sourceBook` | `id`, `title`, `source`, `categoryId`, `versionTitle`, `fileType`, `filePath`, `externalLibraryId`. `source` הוא namespace הספר באפליקציה (`o`, `u`, `d:...`), ולא תיקיית מקור הטקסט. |
 | `sourceReference`, `sourceText`, `readerReference`, `linkedText` | מראה מקום, טקסט המקור הגולמי כפי שנשמר, הקשר קורא וקישור מוצג. נתונים שאינם זמינים עשויים להיות `null`; כותרת קישור מוצגת אינה בהכרח ציטוט מילולי. |
-| `targetBook`, `targetLines` | זהות ונתיב ספר היעד, מספרי שורות ומראי מקום `heRef`/`heRefEnd`, כפי שהיו בספרייה שדווחה. `targetBook.path` הוא locator לא ריק של האפליקציה ועשוי להיות שם ספר בלבד; הוא אינו בהכרח נתיב קובץ. |
+| `targetBook`, `targetLines` | זהות ונתיב ספר היעד, מספרי שורות ומראי מקום `heRef`/`heRefEnd`, כפי שהיו בספרייה שדווחה. `targetBook.path` הוא locator לא ריק של האפליקציה ועשוי להיות שם ספר בלבד; הוא אינו בהכרח נתיב קובץ. `targetBook.sourceFolder` (רשות, עד 200, הרחבה 2026-12-30) הוא תיקיית מקור הטקסט של ספר היעד, באותה משמעות של `source_folder` של המקור; לקוח ישן אינו שולח אותו. |
 | `connectionType` | סוג הקישור בפועל. מנגנון התיקונים ב־SeforimLibrary מטפל ב־`LINKER`; סוגים אחרים דורשים טיפול אצל יוצר הקישורים המתאים. |
 | `anchor` | `start`, `end`, `label`, `offsetsAreRaw`, וכל `spans` הידועים. `unit` תמיד `utf16_code_units`; `coordinate_space` הוא `raw_text` או `visible_text_with_notes`, בהתאם ל־`offsetsAreRaw`. |
 | `targetAnchor`, `legacySpan` | הראשון במרחב `visible_text_with_notes` של היעד, והשני במרחב `raw_text`; היחידות מפורשות גם כשאין offset. |
@@ -287,8 +287,18 @@ service_capacity         unsupported_capability   manual_required
 עשויות להיות מוצגות בלי להיכלל בשדה הגולמי הזה.
 
 השרת שומר את הנתונים כ־`ErrorReport.linkContext` ו־`proposedTarget`, ואת המקור האמיתי
-ב־`sourceFolder`. הוא שולח לאוצריא בלבד את ההצעה ואת מלוא ההקשר המובנה, עם escaping
-ב־HTML. מפתח מניעת כפילות המייל נגזר מ־`content_digest` שחישב השרת לפני קיצור שדות התצוגה.
+ב־`sourceFolder`. הוא שולח לאוצריא את ההצעה ואת מלוא ההקשר המובנה, עם escaping
+ב־HTML. **קישור של ספריא** (`linkBelongsToSefaria` ב־`src/lib/corrections/link-target.js`) נשלח
+לספריא כנמען ראשי, עם עותק קבוע לאוצריא, במייל קריא לספריא (מראי מקום ספריא, קישורים
+ל־sefaria.org, סוג הבעיה, היעד המוצע והסבר המדווח; בלי מזהים פנימיים, מספרי שורות ו־JSON).
+קישור של ספריא = סוג הבעיה אינו `missing_link`, שני הספרים ב־namespace `o`, `source_folder`
+ו־`targetBook.sourceFolder` מכילים `sefaria`, ו־`connectionType` הוא אחד מהסוגים שרק הייצוא של
+ספריא כותב: `EIN_MISHPAT`, `MESORAT_HASHAS`, `QUOTATION`, `MISHNAH_IN_TALMUD`, `SUPER_COMMENTARY`,
+`SIFREI_MITZVOT`, `ESSAY`, `ALLUSION`, `LITURGY`, `ELUCIDATION`, `EXPLICATION`, `LAW`, `SUMMARY`.
+כל השאר נשאר אצל אוצריא בלבד, כי גם המחולל של SeforimLibrary כותב אותם בין ספרי ספריא:
+`LINKER`, `COMMENTARY` (קישורי פירוש נגזרים, תיקונים מאושרים), `REFERENCE`, `RELATED`, `OTHER`,
+`TARGUM`, `MIDRASH`, `FOOTNOTES`, וכן `SOURCE` (מראה של קישור הפוך שסוגו האמיתי אינו ידוע).
+דיווח בלי `targetBook.sourceFolder` (לקוח ישן) נשאר אצל אוצריא בלבד. מפתח מניעת כפילות המייל נגזר מ־`content_digest` שחישב השרת לפני קיצור שדות התצוגה.
 אותו קישור שדווח שוב בגרסת ספרייה אחרת נשלח לבדיקה מול ה־artifact של אותה גרסה.
 הדיווח נמצא ב־`email_only`, והאירוע `report_received`
 מציין `link_target_review`. הוא אינו נכנס לרשימת תיקוני הטקסט, לשירות הבדיקה או

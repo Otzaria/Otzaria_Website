@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import { normalizeEmailInput, validateEmail } from './validation-utils.js';
 import { computeNewLine } from './corrections/payload.js';
 import { computeContentDigest, ocj1Digest } from './corrections/ocj1.js';
-import { LINK_PROBLEM_LABELS, linkProblemOf } from './corrections/link-target.js';
+import { LINK_PROBLEM_LABELS, linkBelongsToSefaria, linkProblemOf } from './corrections/link-target.js';
 
 // לוגיקה טהורה עבור src/app/api/reportingerrors/route.js — ולידציה, נירמול,
 // חישוב טביעת אצבע/נמענים ובניית תוכן המייל. לא תלוי ב-request/response של
@@ -210,8 +210,20 @@ export function getDedupCutoff(referenceDate = new Date()) {
   return cutoff;
 }
 
-export function getEmailRecipients(sourceFolder, reportKind) {
-  // The generated link belongs to Otzaria even when the underlying text has another source.
+/**
+ * [payload] is needed only for link_target: the decision comes from linkBelongsToSefaria alone.
+ * A link of Sefaria goes to Sefaria, and Otzaria always gets a copy (it keeps the link corrections).
+ */
+export function getEmailRecipients(sourceFolder, reportKind, payload = null) {
+  if (reportKind === 'link_target' && linkBelongsToSefaria(payload)) {
+    return {
+      primary: SEFARIA_ERRORS_RECIPIENT,
+      cc: REPORTING_ERRORS_RECIPIENT,
+      isSefariaOnly: false,
+      isSefariaLink: true
+    };
+  }
+  // Every other link belongs to Otzaria even when the underlying text has another source.
   if (reportKind === 'link_target' || !sourceFolder) {
     return {
       primary: REPORTING_ERRORS_RECIPIENT,
@@ -421,7 +433,9 @@ function correctionContextLabel(context) {
 }
 
 function emailView(payload) {
-  if (payload.report_kind === 'link_target') return { linkTarget: linkTargetView(payload) };
+  if (payload.report_kind === 'link_target') {
+    return linkBelongsToSefaria(payload) ? { sefariaLinkReport: sefariaLinkView(payload) } : { linkTarget: linkTargetView(payload) };
+  }
   const isSefariaSource = getEmailRecipients(payload.source_folder, payload.report_kind).isSefariaOnly;
   // הצעת תיקון נשלחת במייל רק למקור החיצוני (לאוצריא היא נכנסת למערכת התיקונים),
   // וכל מקור צריך לאתר את המקום בחיפוש בטקסט שלו.
@@ -444,8 +458,9 @@ function sefariaSourceLine(payload) {
 }
 
 // ספריא מעתיקים מהמייל לחיפוש ולמערכת שלהם: טקסט רציף בלי מסגרות.
+const toCcList = (ccRecipients) => (Array.isArray(ccRecipients) ? ccRecipients : [ccRecipients]).filter(Boolean);
+
 function sefariaSections(payload, ccRecipients, { sefariaLink, snippets, currentText }) {
-  const ccList = (Array.isArray(ccRecipients) ? ccRecipients : [ccRecipients]).filter(Boolean);
   const sections = [{ label: 'מקור', value: sefariaSourceLine(payload), inline: true }];
   if (sefariaLink) sections.push({ label: 'קישור', value: sefariaLink, inline: true, link: true });
   if (snippets) {
@@ -469,6 +484,10 @@ function sefariaSections(payload, ccRecipients, { sefariaLink, snippets, current
       { label: 'פירוט הטעות', value: payload.error_details },
     );
   }
+  return { sections, footer: sefariaFooter(payload, toCcList(ccRecipients)) };
+}
+
+function sefariaFooter(payload, ccList) {
   const footer = [
     'דווח דרך אוצריא',
     `שולח: ${payload.sender_email}`,
@@ -476,11 +495,42 @@ function sefariaSections(payload, ccRecipients, { sefariaLink, snippets, current
     `מזהה דיווח: ${payload.report_id}`,
   ];
   if (ccList.length > 0) footer.push(`עותק נשלח גם ל: ${ccList.join(', ')}`);
-  return { sections, footer };
+  return footer;
+}
+
+/**
+ * A link of Sefaria, for Sefaria: Sefaria's own refs and links to sefaria.org, the problem and the
+ * reporter's words. No internal ids, line numbers or offsets; the full evidence stays in the report.
+ */
+function sefariaLinkView(payload) {
+  const c = payload.link_context;
+  const problem = linkProblemOf(payload);
+  const oneLine = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();
+  const sourceRef = oneLine(c.sourceReference || payload.current_ref);
+  const sourceTitle = oneLine(c.sourceBook.title);
+  const targetRef = oneLine(c.targetLines.heRef) || oneLine(c.targetBook.title);
+  const targetEnd = oneLine(c.targetLines.heRefEnd);
+  const sections = [
+    { label: 'סוג הבעיה', value: LINK_PROBLEM_LABELS[problem], inline: true },
+    { label: 'מקור הקישור', value: !sourceRef || sourceRef.startsWith(sourceTitle) ? sourceRef || sourceTitle : `${sourceTitle}, ${sourceRef}`, inline: true },
+  ];
+  const sourceLink = buildSefariaLink(c.sourceBook.title, sourceRef, null);
+  if (sourceLink) sections.push({ label: 'קישור למקור', value: sourceLink, inline: true, link: true });
+  sections.push({ label: 'יעד הקישור', value: targetEnd ? `${targetRef} — ${targetEnd}` : targetRef, inline: true });
+  const targetLink = buildSefariaLink(c.targetBook.title, '', c.targetLines.heRef);
+  if (targetLink) sections.push({ label: 'קישור ליעד', value: targetLink, inline: true, link: true });
+  sections.push({ label: 'סוג הקישור', value: String(c.connectionType).toLowerCase().replace(/_/g, ' '), inline: true });
+  if (payload.proposed_target?.trim()) sections.push({ label: 'היעד המוצע', value: payload.proposed_target });
+  if (String(payload.error_details ?? '').trim()) sections.push({ label: 'הסבר המדווח', value: payload.error_details });
+  return { sections };
 }
 
 function renderSefariaText(payload, ccRecipients, view) {
   const { sections, footer } = sefariaSections(payload, ccRecipients, view);
+  return renderSefariaBlocksText(sections, footer);
+}
+
+function renderSefariaBlocksText(sections, footer) {
   const blocks = sections.map(({ label, value, inline }) =>
     !label ? value : inline ? `${label}: ${value}` : `${label}:\n${value}`);
   return [...blocks, ['--', ...footer].join('\n')].join('\n\n');
@@ -488,6 +538,10 @@ function renderSefariaText(payload, ccRecipients, view) {
 
 function renderSefariaHtml(payload, ccRecipients, view) {
   const { sections, footer } = sefariaSections(payload, ccRecipients, view);
+  return renderSefariaBlocksHtml(sections, footer);
+}
+
+function renderSefariaBlocksHtml(sections, footer) {
   const paragraph = ({ label, value, inline, link }) => {
     const escapedValue = escapeHtml(value);
     const shown = link
@@ -518,6 +572,7 @@ export function buildHtml(payload, ccRecipients = []) {
 
 function renderHtml(payload, ccRecipients, view) {
   if (view.linkTarget) return renderLinkTargetHtml(view.linkTarget);
+  if (view.sefariaLinkReport) return renderSefariaBlocksHtml(view.sefariaLinkReport.sections, sefariaFooter(payload, toCcList(ccRecipients)));
   if (view.isSefariaSource) return renderSefariaHtml(payload, ccRecipients, view);
   const { snippets } = view;
   const escaped = Object.fromEntries(
@@ -570,6 +625,7 @@ export function buildText(payload, ccRecipients = []) {
 
 function renderText(payload, ccRecipients, view) {
   if (view.linkTarget) return renderLinkTargetText(view.linkTarget);
+  if (view.sefariaLinkReport) return renderSefariaBlocksText(view.sefariaLinkReport.sections, sefariaFooter(payload, toCcList(ccRecipients)));
   if (view.isSefariaSource) return renderSefariaText(payload, ccRecipients, view);
   const { snippets } = view;
   const lines = [
