@@ -29,4 +29,20 @@ describe('useDocumentTitle', () => {
     unmount()
     expect(document.title).toBe('העמוד הבא')
   })
+
+  test('ביציאה — משחזרת את הכותרת גם אם הדפדפן צמצם רווחים', () => {
+    const { unmount } = render('שולחן  ערוך\nחלק א')
+    expect(document.title).toBe('שולחן ערוך חלק א')
+    unmount()
+    expect(document.title).toBe('מהשרת')
+  })
+
+  test('ביציאה — משאירה תגית כותרת חדשה גם אם הטקסט שלה זהה', () => {
+    const { unmount } = render('ברכות')
+    const nextTitle = document.createElement('title')
+    nextTitle.textContent = 'ברכות'
+    document.head.querySelector('title').replaceWith(nextTitle)
+    unmount()
+    expect(document.title).toBe('ברכות')
+  })
 })

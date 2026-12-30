@@ -16,9 +16,15 @@ export function useDocumentTitle(title) {
   useEffect(() => {
     if (!title) return undefined
     const previous = document.title
+    if (previous === title) return undefined
+
     document.title = title
+    const applied = document.title
+    const textNode = document.head.querySelector('title')?.firstChild
     return () => {
-      if (document.title === title) document.title = previous
+      if (document.title === applied && document.head.querySelector('title')?.firstChild === textNode) {
+        document.title = previous
+      }
     }
   }, [title])
 }
