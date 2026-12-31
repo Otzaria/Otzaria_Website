@@ -5,20 +5,20 @@ import { notFound } from 'next/navigation'
 import NoAccess from '@/components/admin/list/NoAccess'
 import TransferScreen from '@/components/developers/transfer/TransferScreen'
 import { isTransferDryRun, isTransferEnabled, isTransferFeatureEnabled } from '@/lib/devhub/transfer/flags'
-import { DEVELOPER_ONLY_TEXT, devhubPageTitle } from '@/lib/devhub/sections'
+import { DEVELOPER_ONLY_TEXT } from '@/lib/devhub/sections'
 import { devhubDeveloperUser, devhubSession } from '@/lib/devhub/serverContext'
-import { isActionEnabled, isActionsEnabled } from '@/lib/devhubActions/flags'
-
-export const metadata = { title: devhubPageTitle('transfer-tools') }
+import { resolveDevhubActionEnv } from '@/lib/devhub/actionCredentials'
+import { actionsWriteToken, isActionEnabled, isActionsEnabled } from '@/lib/devhubActions/flags'
 
 export default async function DevelopersTransferPage() {
   if (!isTransferEnabled()) notFound()
   const session = await devhubSession()
   if (!(await devhubDeveloperUser(session))) return <NoAccess description={DEVELOPER_ONLY_TEXT} />
+  const env = await resolveDevhubActionEnv()
   return (
     <section aria-labelledby="transfer-tools-title" className="flex flex-col gap-4">
       <h2 id="transfer-tools-title" className="text-headline-sm text-on-surface">העברה, שכפול ואימות</h2>
-      <TransferScreen cloneEnabled={isTransferFeatureEnabled('CLONE')} splitEnabled={isTransferFeatureEnabled('SPLIT')} dryRun={isTransferDryRun()} actionsEnabled={isActionsEnabled() && isActionEnabled('approve-transfer')} />
+      <TransferScreen cloneEnabled={isTransferFeatureEnabled('CLONE')} splitEnabled={isTransferFeatureEnabled('SPLIT')} dryRun={isTransferDryRun(env) || !actionsWriteToken(env)} actionsEnabled={isActionsEnabled() && isActionEnabled('approve-transfer')} />
     </section>
   )
 }

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { resolveDevhubActionEnv } from './actionCredentials.js'
+import { hasLiveStatusCredentials, resolveDevhubActionEnv } from './actionCredentials.js'
 import { defaultDryRun } from './flags.js'
 const prod = { NODE_ENV: 'production' }
 const getRead = (env) => ({ org: 'Otzaria', token: env.GITHUB_DEVHUB_TOKEN || (async () => 'reader') })
@@ -21,4 +21,19 @@ test('dedicated credentials win; equal, missing and failed scopes cannot enable 
   const env = await resolveDevhubActionEnv(prod, { getRead, getWriter: () => async () => { throw new Error('permission denied') } })
   assert.equal(defaultDryRun(null, env), true)
   assert.equal(await resolveDevhubActionEnv(prod, { allowBot: false, ...deps }), prod)
+})
+
+test('status processing honors both dry-run switches and refreshes scoped credentials for each event', async () => {
+  let current = 'writer'
+  const deps = { getRead, getWriter: () => async () => current }
+  assert.equal(await hasLiveStatusCredentials(prod, deps), true)
+  for (const key of ['DEVELOPER_HUB_AUTOMATION_DRY_RUN', 'DEVELOPER_HUB_ACTIONS_DRY_RUN']) {
+    assert.equal(await hasLiveStatusCredentials({ ...prod, [key]: '1' }, deps), false)
+  }
+  current = 'reader'
+  assert.equal(await hasLiveStatusCredentials(prod, deps), false)
+  current = null
+  assert.equal(await hasLiveStatusCredentials(prod, deps), false)
+  current = 'new-writer'
+  assert.equal(await hasLiveStatusCredentials(prod, deps), true)
 })

@@ -6,9 +6,11 @@
 import connectDB from '../db.js'
 import mongoose from 'mongoose'
 import { createMongoStore as createAutomationStore } from '../devhub/automation/store.js'
-import { isAutomationDryRun, isAutomationFeatureEnabled } from '../devhub/automation/flags.js'
+import { isAutomationFeatureEnabled } from '../devhub/automation/flags.js'
+import { botWriteConfigured, hasLiveStatusCredentials } from '../devhub/actionCredentials.js'
+import { getDevhubReadConfig } from '../devhub/readConfig.js'
 import { isKilled } from '../devhub/automation/loopGuard.js'
-import { isActionEnabled, isDryRunForced } from '../devhubActions/flags.js'
+import { actionsWriteToken, isActionEnabled } from '../devhubActions/flags.js'
 import { loadProjectsConfig, projectForKind } from '../projects/projectConfig.js'
 import { loadAppCredentials, loadIngestConfig, loadWebhookSecrets } from './config.js'
 import { createInstallationAuth, createTokenGraphqlQuery, createTokenGraphqlWriter, createTokenTransport } from './appAuth.js'
@@ -31,17 +33,19 @@ export function composeIngestService({ env = process.env, db, fetch: f = globalT
   if (env.OTZ_INGEST_APP_ID || env.OTZ_INGEST_INSTALLATION_ID || env.OTZ_INGEST_APP_PRIVATE_KEY) {
     const auth = createInstallationAuth({ ...loadAppCredentials(env), fetch: f, clock })
     const gql = assertReadOnlyGraphql(createTokenGraphqlQuery({ getToken: auth.getToken, fetch: f }))
-    github = createGithubReader(assertReadOnlyTransport(createTokenTransport({ getToken: auth.getToken, fetch: f })), { gql, org: cfg.org, clock })
+    github = createGithubReader(assertReadOnlyTransport(createTokenTransport({ getToken: auth.getToken, fetch: f })), { gql, org: cfg.org })
     getRegistry = createRegistryProvider({ gql, projectsCfg, clock })
     if (cfg.writesAllowed) {
       writer = createGithubWriter({ graphql: createTokenGraphqlWriter({ getToken: auth.getToken, fetch: f }), cfg })
     }
   }
   if (!issueProgress && github && cfg.writesAllowed && isAutomationFeatureEnabled('STATUS', env) &&
-      !isAutomationDryRun(env) && isActionEnabled('set-status', env) && !isDryRunForced(env)) {
+      isActionEnabled('set-status', env) && getDevhubReadConfig(env).token &&
+      (actionsWriteToken(env) || botWriteConfigured(env))) {
     const automationStore = createAutomationStore({ getCollection: async () => db.collection('devhub_automation') })
     issueProgress = async (repo, item) => {
-      if ((await isKilled({ env, store: automationStore })).killed) return undefined
+      if ((await isKilled({ env, store: automationStore })).killed) return null
+      if (!(await hasLiveStatusCredentials(env))) return null
       return github.getIssueProgress(repo, item, projectForKind(projectsCfg, 'issue').number)
     }
   }
@@ -56,6 +60,7 @@ export function getIngestRuntime() {
     cached = (async () => {
       await connectDB()
       const db = mongoose.connection.db
+      const { isAutomationFeatureEnabled } = await import('../devhub/automation/flags.js')
       let incomingIssue = null
       if (isAutomationFeatureEnabled('RULES')) {
         const { createIncomingIssueProcessor } = await import('../devhub/automation/incomingServer.js')

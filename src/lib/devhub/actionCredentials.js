@@ -2,6 +2,8 @@
 import { getBotDevhubWriteToken } from '../github/botToken.js'
 import { getDevhubReadConfig } from './readConfig.js'
 import { productionDefault } from './flags.js'
+import { isAutomationDryRun } from './automation/flags.js'
+import { actionsWriteToken, isDryRunForced } from '../devhubActions/flags.js'
 
 export function botWriteConfigured(env = process.env) {
   return productionDefault(env.GITHUB_DEVHUB_USE_BOT_WRITE, env) && Boolean(getBotDevhubWriteToken(env))
@@ -28,4 +30,11 @@ export async function resolveDevhubActionEnv(env = process.env, {
   }
   if (!read || read === write) write = null
   return { ...env, GITHUB_DEVHUB_TOKEN: read || '', GITHUB_DEVHUB_ACTIONS_TOKEN: write || '' }
+}
+
+/** Resolve for each event, not at cached ingest-service startup: App tokens expire. */
+export async function hasLiveStatusCredentials(env = process.env, deps) {
+  const effective = await resolveDevhubActionEnv(env, deps)
+  return Boolean(effective.GITHUB_DEVHUB_TOKEN && actionsWriteToken(effective) &&
+    !isAutomationDryRun(effective) && !isDryRunForced(effective))
 }
