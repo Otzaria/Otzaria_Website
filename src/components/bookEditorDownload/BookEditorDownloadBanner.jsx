@@ -14,10 +14,7 @@ const subscribe = () => () => {}
 const isDesktopApp = () => Boolean(window.otzariaDesktop)
 const isDesktopAppOnServer = () => false
 
-/**
- * תיבה קטנה בשורת הכותרת של דף הספרים, שמזמינה להוריד את התוכנה לעריכה בלי אינטרנט, והחלון שנפתח ממנה.
- * basis-80 עם max-w-fit: התיבה מתכווצת לפני שהיא יורדת שורה, כדי שתישאר ליד תיבות נוספות באותה שורה.
- */
+/** תיבה קטנה בשורת הכותרת של דף הספרים, שמזמינה להוריד את התוכנה לעריכה בלי אינטרנט, והחלון שנפתח ממנה */
 export default function BookEditorDownloadBanner() {
   const [open, setOpen] = useState(false)
   const desktopApp = useSyncExternalStore(subscribe, isDesktopApp, isDesktopAppOnServer)
@@ -25,9 +22,9 @@ export default function BookEditorDownloadBanner() {
 
   return (
     <>
-      <Card as="aside" tone="raised" aria-label="תוכנה לעריכה בלי אינטרנט" className="ms-auto flex max-w-fit flex-1 basis-80 items-center gap-3 py-2 pe-2 ps-3">
+      <Card as="aside" tone="raised" aria-label="תוכנה לעריכה בלי אינטרנט" className="flex max-w-full items-center gap-3 py-2 pe-2 ps-3">
         <AppIcon name="wifi_off" className="shrink-0 text-icon-lg text-primary" />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0">
           <p className="text-title-sm text-on-surface">אפשר לערוך ספרים גם בלי אינטרנט</p>
           <p className="text-xs text-on-surface-variant">תוכנה למחשב אופליין, עם אותו עורך שבאתר.</p>
         </div>

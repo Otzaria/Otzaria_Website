@@ -132,7 +132,10 @@ export default function LibraryBooksPage() {
                           {flatBooks.length} ספרים זמינים
                         </p>
                       </div>
-                      <BookEditorDownloadBanner />
+                      {/* תיבות קטנות זו לצד זו; כשאין להן מקום ליד הכותרת, הן יורדות יחד לשורה שמתחתיה */}
+                      <div className="flex flex-wrap items-center gap-3">
+                        <BookEditorDownloadBanner />
+                      </div>
                     </div>
                     
                     {/* Search & Filter Controls */}
