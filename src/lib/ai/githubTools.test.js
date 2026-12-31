@@ -865,7 +865,6 @@ describe('prepareWriteAction: github_commit_changes', () => {
         newBranch: true,
         baseBranch: 'main',
         headSha: mainHead,
-        isDefaultBranch: false,
         message: 'Fix the readme',
         files: [{ path: 'README.md', action: 'update', added: 1, removed: 1, diff: ' line1\n-line2\n+LINE-2\n line3', truncated: false }],
       },
@@ -881,7 +880,7 @@ describe('prepareWriteAction: github_commit_changes', () => {
   it('ענף חדש מ-base_branch', async () => {
     const r = await tools.prepareWriteAction('github_commit_changes', commitInput({ base_branch: 'feature', changes: [{ path: 'README.md', action: 'update', edits: [{ old_text: 'feature', new_text: 'F' }] }] }), SETTINGS)
     expect(r.ok).toBe(true)
-    expect(r.preview).toMatchObject({ newBranch: true, baseBranch: 'feature', headSha: featureHead, isDefaultBranch: false })
+    expect(r.preview).toMatchObject({ newBranch: true, baseBranch: 'feature', headSha: featureHead })
     expect(fake.calls.find((c) => c.segs.includes('contents')).query).toEqual({ ref: featureHead })
   })
 
@@ -891,13 +890,27 @@ describe('prepareWriteAction: github_commit_changes', () => {
 
   it('ענף קיים: newBranch=false, הבסיס הוא הענף עצמו (base_branch לא משפיע)', async () => {
     const r = await tools.prepareWriteAction('github_commit_changes', commitInput({ branch: 'feature', base_branch: 'main', changes: [{ path: 'README.md', action: 'update', edits: [{ old_text: 'feature', new_text: 'F' }] }] }), SETTINGS)
-    expect(r.preview).toMatchObject({ branch: 'feature', newBranch: false, baseBranch: 'feature', headSha: featureHead, isDefaultBranch: false })
+    expect(r.preview).toMatchObject({ branch: 'feature', newBranch: false, baseBranch: 'feature', headSha: featureHead })
     expect(fake.calls.find((c) => c.segs.includes('contents')).query).toEqual({ ref: featureHead })
   })
 
-  it('ענף ברירת המחדל: isDefaultBranch=true', async () => {
-    const r = await tools.prepareWriteAction('github_commit_changes', commitInput({ branch: 'main' }), SETTINGS)
-    expect(r.preview).toMatchObject({ branch: 'main', newBranch: false, baseBranch: 'main', isDefaultBranch: true })
+  it('ענף ברירת המחדל: קומיט ישיר נדחה (הכנה וביצוע), בלי שום כתיבה — גם באותיות שונות / refs/heads / רווחים', async () => {
+    for (const branch of ['main', 'MAIN', 'Main', 'refs/heads/main', 'refs/heads/MAIN', 'refs/heads/feature']) {
+      for (const fn of ['prepareWriteAction', 'executeWriteAction']) {
+        const r = await tools[fn]('github_commit_changes', commitInput({ branch }), SETTINGS)
+        expect(r.ok, `${fn} ${branch}`).toBe(false)
+        expect(r.error, `${fn} ${branch}`).toMatch(/not allowed/)
+      }
+    }
+    expect(fake.writes()).toEqual([])
+    // ראש הענף הראשי לא זז
+    expect(fake.head('pub', 'main')).toBe(mainHead)
+  })
+
+  it('ענף עבודה חדש מענף ברירת המחדל עדיין מותר; base_branch = ברירת המחדל מותר', async () => {
+    const r = await tools.executeWriteAction('github_commit_changes', commitInput({ branch: 'ai/work', base_branch: 'main' }), SETTINGS)
+    expect(r.ok).toBe(true)
+    expect(fake.head('pub', 'main')).toBe(mainHead)
   })
 
   it('create / update בתוכן מלא / delete (גם של קובץ בינארי) — diff ומונים', async () => {
@@ -1124,12 +1137,13 @@ describe('executeWriteAction: github_commit_changes', () => {
   })
 
   it('מחושב מחדש בביצוע: הענף התקדם והעריכה כבר לא חלה → נכשל בלי שום כתיבה', async () => {
-    expect((await tools.prepareWriteAction('github_commit_changes', commitInput({ branch: 'main' }), SETTINGS)).ok).toBe(true)
-    const pushed = fake.push('pub', 'main', { 'README.md': 'line1\nchanged by someone\nline3\n' })
-    const r = await tools.executeWriteAction('github_commit_changes', commitInput({ branch: 'main' }), SETTINGS)
+    fake.seed('pub', PUB_FILES, { branch: 'work', parent: mainHead })
+    expect((await tools.prepareWriteAction('github_commit_changes', commitInput({ branch: 'work' }), SETTINGS)).ok).toBe(true)
+    const pushed = fake.push('pub', 'work', { 'README.md': 'line1\nchanged by someone\nline3\n' })
+    const r = await tools.executeWriteAction('github_commit_changes', commitInput({ branch: 'work' }), SETTINGS)
     expect(r).toEqual({ ok: false, error: 'README.md: edit 1: old_text not found in the file (read the file again and copy the exact text)' })
     expect(fake.writes()).toEqual([])
-    expect(fake.head('pub', 'main')).toBe(pushed)
+    expect(fake.head('pub', 'work')).toBe(pushed)
   })
 
   it('לפי התצוגה שאושרה: אותו מצב → מבוצע; כולל headSha של התצוגה', async () => {

@@ -7,7 +7,7 @@
  */
 import { z } from 'zod'
 import { gh, GithubError, listOrgRepos, accessibleRepos, resolveRepo, repoPath, encodePath } from './githubApi.js'
-import { validateChanges, applyEdits, unifiedDiff, isSafeBranchName, isSafeRepoPath, AI_TRAILER, GITHUB_ORG } from './githubEdits.js'
+import { validateChanges, applyEdits, unifiedDiff, isSafeBranchName, isDefaultBranchRef, isExplicitRef, isSafeRepoPath, AI_TRAILER, GITHUB_ORG } from './githubEdits.js'
 
 const MAX_FILE_CHARS = 200_000
 const MAX_TREE_ENTRIES = 600
@@ -47,7 +47,7 @@ const SCHEMAS = {
   github_list_commits: z.object({ repo, ref, path: z.string().optional() }),
   github_commit_changes: z.object({
     repo,
-    branch: z.string().describe('Branch to commit to. If it does not exist it is created from base_branch.'),
+    branch: z.string().describe('Work branch to commit to (e.g. "ai/short-description"); created from base_branch if it does not exist. Committing directly to the repository default branch is NOT allowed — it is rejected; open a pull request instead.'),
     base_branch: z.string().optional().describe('Base for a new branch (default: the repository default branch)'),
     message: z.string().min(1).describe('Commit message'),
     changes: z
@@ -84,7 +84,7 @@ const DESCRIPTIONS = {
   github_list_branches: 'List branches of a repository.',
   github_list_commits: 'Recent commits of a branch, optionally for one path.',
   github_commit_changes:
-    'Create one commit with file changes on a branch (creating the branch if needed). A person must approve it in the chat before it runs; the result says whether it was approved.',
+    'Create one commit with file changes on a work branch (creating the branch if needed). Never the default branch — direct commits to it are rejected; open a pull request from the work branch instead. A person must approve it in the chat before it runs; the result says whether it was approved.',
   github_create_pull_request: 'Open a pull request. A person must approve it in the chat before it runs; the result says whether it was approved.',
 }
 
@@ -378,6 +378,10 @@ async function planCommit(data, settings, expected) {
   const r = await resolveRepo(data.repo, settings, { forWrite: true })
   if (!isSafeBranchName(data.branch)) throw new GithubError(`Invalid branch name "${data.branch}"`, 400)
   if (data.base_branch && !isSafeBranchName(data.base_branch)) throw new GithubError(`Invalid branch name "${data.base_branch}"`, 400)
+  // אכיפה בצד שרת (גם בתצוגה וגם בביצוע): אין קומיט ישיר לענף ברירת המחדל — רק ענף עבודה + PR
+  if (isExplicitRef(data.branch) || isDefaultBranchRef(data.branch, r.defaultBranch)) {
+    throw new GithubError(`Direct commits to the default branch ("${r.defaultBranch}") are not allowed. Commit to a new work branch (e.g. "ai/<short-description>", created from the default branch) and then open a pull request with github_create_pull_request.`, 403)
+  }
   const err = validateChanges(data.changes)
   if (err) throw new GithubError(err, 400)
   let head = await branchHead(r.name, data.branch)
@@ -471,7 +475,6 @@ export async function prepareWriteAction(name, input, settings) {
           newBranch: plan.newBranch,
           baseBranch: plan.baseBranch,
           headSha: plan.head,
-          isDefaultBranch: data.branch === plan.repo.defaultBranch,
           message: data.message,
           files: plan.files.map(({ after, mode, ...f }) => f),
         },

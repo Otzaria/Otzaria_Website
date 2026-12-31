@@ -26,9 +26,11 @@ userName, status, model, error, stopReason, createdAt, updatedAt, copiedFrom }`.
   כדי לסמן ליד הכלי המתאים (לפי `toolUseId`) אם הצליח, ולהציג את הקטע בפירוט מתקפל.
 
 `preview` של פעולה (`actions[].preview`), לפי `name`:
-- `github_commit_changes`: `{ repo, repoPrivate, branch, newBranch, baseBranch, headSha, isDefaultBranch, message,
+- `github_commit_changes`: `{ repo, repoPrivate, branch, newBranch, baseBranch, headSha, message,
   files: [{ path, action: 'create'|'update'|'delete', added, removed, diff, truncated }] }` — `diff` הוא unified diff;
   `headSha` — הקומיט שעליו חושבה התצוגה (ראש `branch`, או ראש `baseBranch` כש-`newBranch`).
+  קומיט ישיר לענף ברירת המחדל נדחה בשרת (403, גם בתצוגה וגם בביצוע; בלי תלות באותיות / `refs/heads/`) — לכן אין כרטיס כזה.
+  כל שינוי עובר דרך ענף עבודה + `github_create_pull_request`.
 - `github_create_pull_request`: `{ repo, repoPrivate, head, base, headSha, baseSha, title, body, draft, ahead, files: [{ path, status, added, removed }] }`
 
 הביצוע אחרי אישור (`executeWriteAction(name, input, settings, { expected: preview })`) מחשב שוב מול המצב הנוכחי

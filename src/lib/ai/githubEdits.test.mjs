@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { normalizeRepoName, isRepoAllowed, isSafeRepoPath, isProtectedWritePath, isSafeBranchName, validateChanges, applyEdits, unifiedDiff } from './githubEdits.js'
+import { normalizeRepoName, isRepoAllowed, isSafeRepoPath, isProtectedWritePath, isDefaultBranchRef, isExplicitRef, isSafeBranchName, validateChanges, applyEdits, unifiedDiff } from './githubEdits.js'
 
 test('normalizeRepoName: שם, org/שם, כתובת; ארגון אחר או תווים לא חוקיים → null', () => {
   assert.equal(normalizeRepoName('otzaria'), 'otzaria')
@@ -92,4 +92,15 @@ test('isProtectedWritePath + validateChanges: חסימת .github ו-CODEOWNERS (
   assert.equal(validateChanges([{ path: 'src/a.js', action: 'create', content: 'x' }]), null)
   // קריאה לא נחסמת
   assert.equal(isSafeRepoPath('.github/workflows/ci.yml'), true)
+})
+
+test('isDefaultBranchRef / isExplicitRef: ענף ברירת המחדל בלי תלות באותיות וב-refs/heads', () => {
+  for (const b of ['main', 'MAIN', 'Main', ' main ', 'refs/heads/main', 'REFS/HEADS/Main', 'ｍａｉｎ']) assert.equal(isDefaultBranchRef(b, 'main'), true, b)
+  for (const b of ['ai/main', 'main2', 'mainline', 'feature', '', null, undefined]) assert.equal(isDefaultBranchRef(b, 'main'), false, String(b))
+  assert.equal(isDefaultBranchRef('main', ''), false)
+  assert.equal(isDefaultBranchRef('master', 'master'), true)
+  assert.equal(isExplicitRef('refs/heads/x'), true)
+  assert.equal(isExplicitRef('REFS/tags/x'), true)
+  assert.equal(isExplicitRef('ai/refs/x'), false)
+  assert.equal(isExplicitRef('ai/x'), false)
 })

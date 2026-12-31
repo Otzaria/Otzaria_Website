@@ -8,7 +8,6 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import ExpandToggle from '@/components/ui/ExpandToggle'
 import Ltr from '@/components/ui/Ltr'
 import NewWindowHint from '@/components/ui/NewWindowHint'
-import Notice from '@/components/ui/Notice'
 import RelativeTime from '@/components/ui/RelativeTime'
 import { cx } from '@/components/ui/cx'
 import { ageText, calendarDay } from '@/lib/adminTerms'
@@ -44,11 +43,10 @@ export function decidedTimeText(date, now = Date.now()) {
   return calendarDay(now) - calendarDay(ms) <= 1 ? `${text}, ${TIME_FORMAT.format(ms)}` : text
 }
 
-/** האם האישור דורש שלב אישור נוסף: קומיט ישיר לענף הראשי, או מאגר פרטי */
+/** האם האישור דורש שלב אישור נוסף: מאגר פרטי (קומיט ישיר לענף הראשי נחסם בשרת ולא מגיע לכרטיס) */
 export function approvalRisk(action) {
   const p = action?.preview || {}
   return {
-    defaultBranch: action?.name === COMMIT && Boolean(p.isDefaultBranch),
     privateRepo: Boolean(p.repoPrivate),
   }
 }
@@ -56,7 +54,7 @@ export function approvalRisk(action) {
 /**
  * כרטיס אישור לפעולת כתיבה בגיטהאב שה-AI ביקש (actions[] בהודעת assistant — docs/ai-chat/API.md).
  * pending — כרטיס בולט עם התצוגה המקדימה (מאגר, ענף, הודעה / כותרת, קבצים ו-diff) וכפתורי "אישור וביצוע" /
- * "דחייה"; קומיט לענף הראשי או מאגר פרטי — אישור נוסף בחלון (ConfirmDialog) לפני onDecide('approve').
+ * "דחייה"; מאגר פרטי — אישור נוסף בחלון (ConfirmDialog) לפני onDecide('approve').
  * הוכרעה — שורה מקוצרת: מצב, מי ומתי, קישור לתוצאה, שגיאה, ו"פרטי הפעולה" מתקפל.
  * busy — ההכרעה נשלחת (שני הכפתורים מושבתים בלי לאבד פוקוס); disabled + disabledReason — אי אפשר להכריע.
  * לחיצה כפולה נבלעת גם לפני שההורה מעדכן busy (כל עוד ההבטחה ש-onDecide החזיר לא הסתיימה).
@@ -111,7 +109,7 @@ function PendingCard({ action, onDecide, busy, disabled, disabledReason, classNa
 
   const onApprove = () => {
     if (pendingRef.current || busy || disabled) return
-    if (risk.defaultBranch || risk.privateRepo) setConfirming(true)
+    if (risk.privateRepo) setConfirming(true)
     else decide('approve')
   }
 
@@ -166,10 +164,10 @@ function PendingCard({ action, onDecide, busy, disabled, disabledReason, classNa
 
       {confirming && (
         <ConfirmDialog
-          title={risk.defaultBranch ? 'לבצע קומיט ישיר לענף הראשי?' : 'לבצע את הפעולה במאגר פרטי?'}
+          title="לבצע את הפעולה במאגר פרטי?"
           body={<ConfirmBody risk={risk} preview={p} />}
           confirmLabel="אישור וביצוע"
-          tone={risk.defaultBranch ? 'danger' : 'default'}
+          tone="default"
           onCancel={() => setConfirming(false)}
           onConfirm={() => {
             setConfirming(false)
@@ -184,12 +182,6 @@ function PendingCard({ action, onDecide, busy, disabled, disabledReason, classNa
 function ConfirmBody({ risk, preview }) {
   return (
     <div className="flex flex-col gap-2">
-      {risk.defaultBranch && (
-        <p>
-          השינויים ייכנסו מיד לענף <Ltr className="font-code">{preview.branch}</Ltr> במאגר{' '}
-          <Ltr className="font-code">{preview.repo}</Ltr>, בלי ענף נפרד ובלי Pull Request לבדיקה.
-        </p>
-      )}
       {risk.privateRepo && (
         <p>
           <Ltr className="font-code">{preview.repo}</Ltr> הוא מאגר פרטי. כדאי לוודא שהשינוי מתאים לו ושאין בו מידע שאסור
@@ -304,11 +296,6 @@ function CommitPreview({ p }) {
         <Field label="מאגר"><RepoValue repo={p.repo} isPrivate={p.repoPrivate} /></Field>
         <Field label="ענף"><Ltr className="font-code">{p.branch}</Ltr></Field>
       </dl>
-      {p.isDefaultBranch && (
-        <Notice tone="warning" role={null} title={<>קומיט ישיר לענף הראשי (<Ltr className="font-code">{p.branch}</Ltr>)</>}>
-          השינויים ייכנסו ישירות לענף הראשי של המאגר — בלי ענף נפרד ובלי Pull Request שאפשר לבדוק לפני המיזוג.
-        </Notice>
-      )}
       {p.newBranch && (
         <p className="flex items-center gap-1.5 text-body-sm text-on-surface-variant">
           <AppIcon name="fork_right" className="shrink-0 text-icon-sm" />

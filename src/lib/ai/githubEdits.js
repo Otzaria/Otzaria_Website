@@ -62,6 +62,25 @@ export function isSafeBranchName(b) {
 }
 
 /**
+ * האם `branch` הוא ענף ברירת המחדל של המאגר — בלי תלות באותיות, וגם בצורת ref מלאה ("refs/heads/main").
+ * מקור אחד לאכיפת "ה-AI לא עושה קומיט ישיר לענף הראשי" (planCommit בצד שרת; גם בתצוגה וגם בביצוע).
+ * שם שמתחיל ב-"refs/" נחשב ל-ref מפורש ולכן נדחה בנפרד (isSafeWorkBranchName).
+ * @param {string} branch
+ * @param {string} defaultBranch
+ * @returns {boolean}
+ */
+export function isDefaultBranchRef(branch, defaultBranch) {
+  const norm = (b) => String(b || '').normalize('NFKC').trim().replace(/^refs\/heads\//i, '').toLowerCase()
+  const d = norm(defaultBranch)
+  return d !== '' && norm(branch) === d
+}
+
+/** שם ref מפורש ("refs/…") אינו שם ענף עבודה תקין — הכלי מקבל שם ענף בלבד */
+export function isExplicitRef(branch) {
+  return /^refs\//i.test(String(branch || '').normalize('NFKC').trim())
+}
+
+/**
  * בדיקת רשימת השינויים שהמודל הציע (לפני שמביאים את הקבצים מגיטהאב).
  * @param {any} changes
  * @returns {string | null} הודעת שגיאה, או null כשתקין

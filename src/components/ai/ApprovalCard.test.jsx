@@ -13,7 +13,6 @@ const commitAction = (preview = {}, over = {}) => ({
     branch: 'ai/fix-typo',
     newBranch: true,
     baseBranch: 'main',
-    isDefaultBranch: false,
     message: 'תיקון שגיאת כתיב\n\nפירוט נוסף',
     files: [{ path: 'books/a.txt', action: 'update', added: 1, removed: 1, diff: ' a\n-b\n+c', truncated: false }],
     ...preview,
@@ -75,24 +74,14 @@ describe('ApprovalCard — ממתין לאישור', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  test('ענף ראשי: אזהרה בולטת, ואישור פותח חלון — onDecide רק אחרי אישור בחלון', async () => {
+  test('קומיט בענף עבודה: אין אזהרת "ענף ראשי" ואין חלון אישור נוסף', async () => {
     const user = userEvent.setup()
     const onDecide = vi.fn()
-    render(<ApprovalCard action={commitAction({ branch: 'main', newBranch: false, isDefaultBranch: true })} onDecide={onDecide} />)
-    expect(screen.getByText(/קומיט ישיר לענף הראשי/)).toHaveTextContent('קומיט ישיר לענף הראשי (main)')
+    render(<ApprovalCard action={commitAction({ branch: 'ai/fix', newBranch: true, baseBranch: 'main' })} onDecide={onDecide} />)
+    expect(screen.queryByText(/ענף הראשי/)).not.toBeInTheDocument()
     await user.click(approveButton())
-    expect(onDecide).not.toHaveBeenCalled()
-    const dialog = screen.getByRole('dialog')
-    expect(within(dialog).getByText('לבצע קומיט ישיר לענף הראשי?')).toBeInTheDocument()
-    // ביטול — לא קורה כלום
-    await user.click(within(dialog).getByRole('button', { name: 'ביטול' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(onDecide).not.toHaveBeenCalled()
-    // אישור בחלון — רק אז
-    await user.click(approveButton())
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'אישור וביצוע' }))
     expect(onDecide).toHaveBeenCalledExactlyOnceWith('approve')
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   test('מאגר פרטי: שבב "מאגר פרטי" ואישור דרך חלון', async () => {
@@ -107,10 +96,10 @@ describe('ApprovalCard — ממתין לאישור', () => {
     expect(onDecide).toHaveBeenCalledExactlyOnceWith('approve')
   })
 
-  test('דחייה — onDecide("reject") בלי חלון, גם בענף הראשי', async () => {
+  test('דחייה — onDecide("reject") בלי חלון', async () => {
     const user = userEvent.setup()
     const onDecide = vi.fn()
-    render(<ApprovalCard action={commitAction({ isDefaultBranch: true })} onDecide={onDecide} />)
+    render(<ApprovalCard action={commitAction()} onDecide={onDecide} />)
     await user.click(rejectButton())
     expect(onDecide).toHaveBeenCalledExactlyOnceWith('reject')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -245,10 +234,8 @@ describe('ApprovalCard — אחרי הכרעה', () => {
 
 describe('עזרים', () => {
   test('approvalRisk', () => {
-    expect(approvalRisk(commitAction())).toEqual({ defaultBranch: false, privateRepo: false })
-    expect(approvalRisk(commitAction({ isDefaultBranch: true, repoPrivate: true }))).toEqual({ defaultBranch: true, privateRepo: true })
-    // isDefaultBranch רלוונטי רק לקומיט
-    expect(approvalRisk(prAction({ isDefaultBranch: true }))).toEqual({ defaultBranch: false, privateRepo: false })
+    expect(approvalRisk(commitAction())).toEqual({ privateRepo: false })
+    expect(approvalRisk(commitAction({ repoPrivate: true }))).toEqual({ privateRepo: true })
   })
 
   test('decidedTimeText — היום עם שעה, ותאריך לא תקין ריק', () => {
