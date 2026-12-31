@@ -64,6 +64,21 @@ describe("GET /api/book/[id]", () => {
     expect(body.book).toMatchObject({ id: "b1", slug: "sefer", path: "sefer", totalPages: 3 });
   });
 
+  it("hidden pages are withheld from the public and marked for library admins", async () => {
+    bookFindOneMock.mockReturnValue({ lean: async () => ({ ...book, examplePage: 1, hiddenPageRanges: [{ from: 1, to: 1 }] }) });
+    pageFindMock.mockReturnValueOnce(chain([rawPages[1]])).mockReturnValueOnce(chain(rawPages));
+
+    const publicBody = await (await call("http://x/api/book/sefer")).json();
+    expect(publicBody.pages.map((p: { number: number }) => p.number)).toEqual([2]);
+    expect(publicBody.book).toMatchObject({ hasHiddenPages: true, examplePage: null });
+    expect(pageFindMock).toHaveBeenCalledWith({ book: 'b1', $nor: [{ pageNumber: { $gte: 1, $lte: 1 } }] });
+
+    sessionMock.mockResolvedValue({ user: { id: "a1", role: "admin" } });
+    const adminBody = await (await call("http://x/api/book/sefer")).json();
+    expect(adminBody.pages.map((p: { isHidden?: boolean }) => Boolean(p.isHidden))).toEqual([true, false]);
+    expect(adminBody.book.examplePage).toBe(1);
+  });
+
   it("?page=N queries only that page and keeps the same response shape", async () => {
     pageFindMock.mockReturnValue(chain([rawPages[1]]));
     const res = await call("http://x/api/book/sefer?page=2");

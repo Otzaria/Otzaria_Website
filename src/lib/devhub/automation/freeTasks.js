@@ -38,6 +38,12 @@ export function routingOwnerOf(item, queues = {}) {
     const q = queues[queue]
     return { queue, queueHe: q?.he || queue, owners: [...(q?.owners || [])], inferred: false, source: 'queue' }
   }
+  // A configured area is a presentation-only fallback; never fabricate a GitHub label.
+  const matches = item.area ? Object.entries(queues).filter(([, q]) => q.he === item.area) : []
+  if (matches.length === 1) {
+    const [queue, q] = matches[0]
+    return { queue, queueHe: q.he, owners: [...q.owners], inferred: false, source: 'area' }
+  }
   const inferred = (item.maintainers || []).map((m) => m.login).filter(Boolean)
   return inferred.length ? { queue: null, queueHe: null, owners: inferred, inferred: true, source: 'repo-maintainers' } : null
 }
@@ -56,7 +62,7 @@ export function developersOf(item, routingOnly = new Set()) {
 export function classifyFreeTask(item, ctx = {}) {
   if (item.kind !== 'issue') return { free: false, reason: 'not-issue', bucket: null, reasons: [] }
   if (item.state !== 'open') return { free: false, reason: 'closed', bucket: null, reasons: [] }
-  if (item.repoArchived || item.repoFork || item.repoActive === false) return { free: false, reason: 'repo-not-active', bucket: null, reasons: [] }
+  if (item.repoArchived) return { free: false, reason: 'repo-not-active', bucket: null, reasons: [] }
   if (developersOf(item, new Set(ctx.routingOnlyAssignees || [])).length) return { free: false, reason: 'assigned', bucket: null, reasons: [] }
   if ((item.linkedPrs || []).some((p) => p.state === 'open' && !p.merged)) return { free: false, reason: 'has-open-pr', bucket: null, reasons: [] }
   if (item.claim && item.claim.source === 'assignee') return { free: false, reason: 'assigned', bucket: null, reasons: [] }

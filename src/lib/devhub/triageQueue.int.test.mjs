@@ -118,3 +118,13 @@ test('קישור ישן אחרי העברה בלי ריפו אינו מנחש א
     triage: { state: 'pending', linkedIssue: 8 } }))
   assert.deepEqual([row.linkedIssue, row.linkedIssueRepo, row.linkedIssueUrl], [8, null, null])
 })
+
+test('viewer repository scope filters private current and historical links before computing count', async (t) => {
+  if (db.skip) return t.skip(db.skip)
+  await AppReport.create([report({ reportId: 'visible', issuePending: true }),
+    heldLinked({ reportId: 'moved-private', issueRepo: 'Otzaria/private-repo' }),
+    report({ reportId: 'linked-private', issuePending: true, triage: { state: 'pending', linkedIssue: 8, linkedIssueRepo: 'Otzaria/private-repo' } })])
+  const result = await listDevhubTriageQueue({ allowedRepos: ['Otzaria/otzaria'] })
+  assert.equal(result.total, 1)
+  assert.deepEqual(result.rows.map((r) => r.reportId), ['visible'])
+})

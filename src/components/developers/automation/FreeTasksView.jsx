@@ -15,7 +15,7 @@ function Owner({ owner }) {
   if (!owner) return null
   return (
     <p className="text-label-sm text-on-surface-variant">
-      אחראי ניתוב{owner.queueHe ? ` (${owner.queueHe}` : ''}{owner.queue ? <>, <Ltr>route:{owner.queue}</Ltr></> : ''}{owner.queueHe ? ')' : ''}: {owner.owners.length ? <Ltr>{owner.owners.join(', ')}</Ltr> : 'טרם הוגדרו בעלים לתור'}{owner.inferred ? ' — לפי פעילות, לא רשמי' : ''}
+      אחראי ניתוב{owner.queueHe ? ` (${owner.queueHe}` : ''}{owner.source === 'queue' && owner.queue ? <>, <Ltr>route:{owner.queue}</Ltr></> : ''}{owner.queueHe ? ')' : ''}: {owner.owners.length ? <Ltr>{owner.owners.join(', ')}</Ltr> : 'טרם הוגדרו בעלים לתור'}{owner.inferred ? ' — לפי פעילות, לא רשמי' : owner.source === 'area' ? ' — לפי תחום' : ''}
     </p>
   )
 }

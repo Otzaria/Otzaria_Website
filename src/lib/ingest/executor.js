@@ -49,7 +49,7 @@ function resolveValue({ op, key, registry, projectsCfg }) {
  * @param {number} [d.maxOps]
  * @param {number} [d.deadlineAt] זמן clock() מוחלט; אחרי שחלף לא נתבעת פעולה חדשה (stoppedBy='deadline'), והשאר נשאר לטיק הבא
  */
-export async function drain({ store, cfg, projectsCfg, writer, getRegistry, clock = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), rand = Math.random, maxOps = Infinity, deadlineAt = Infinity }) {
+export async function drain({ store, cfg, projectsCfg, writer, getRegistry, clock = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), rand = Math.random, maxOps = Infinity, deadlineAt = Infinity, checkIssueProgress = null }) {
   const rep = { executedSteps: 0, opsDone: 0, skippedSteps: 0, deadLettered: 0, retried: 0, deferred: 0, stoppedBy: null, nextEligibleAt: null }
   if (!cfg.writesAllowed) return { ...rep, dryRun: true, stoppedBy: 'dry_run' }
   if (cfg.killAll || (await store.getState('kill'))?.on) return { ...rep, stoppedBy: 'kill_switch' }
@@ -63,14 +63,14 @@ export async function drain({ store, cfg, projectsCfg, writer, getRegistry, cloc
     if (br.open) { rep.stoppedBy = 'breaker_open'; rep.nextEligibleAt = br.openUntil; break }
     const op = await store.claimOp(clock(), cfg.queue.opLeaseMs)
     if (!op) break
-    const outcome = await runOp({ op, store, cfg, projectsCfg, writer, registry, clock, sleep, rand, rep })
+    const outcome = await runOp({ op, store, cfg, projectsCfg, writer, registry, clock, sleep, rand, rep, checkIssueProgress })
     if (outcome === 'stop') break
   }
   rep.deferred = await store.countOps('pending')
   return rep
 }
 
-async function runOp({ op, store, cfg, projectsCfg, writer, registry, clock, sleep, rand, rep }) {
+async function runOp({ op, store, cfg, projectsCfg, writer, registry, clock, sleep, rand, rep, checkIssueProgress }) {
   const done = new Set(op.stepsDone ?? [])
   const fail = async (e, step) => {
     const c = classifyError(e)
@@ -101,6 +101,13 @@ async function runOp({ op, store, cfg, projectsCfg, writer, registry, clock, sle
       rep.opsDone += 1
       return 'continue'
     }
+    const isIssueStatus = step === 'field:status' && op.content.kind === 'issue'
+    const isProgress = isIssueStatus && Object.hasOwn(op.fields.status, 'progressExpected')
+    if (isIssueStatus && current?.statusBy === 'human') {
+      await store.markOpStep(op.opKey, step)
+      rep.skippedSteps += 1
+      continue
+    }
     const stop = async () => {
       await store.releaseOp(op.opKey, { retryAt: clock() })
       rep.stoppedBy = 'kill_switch'
@@ -121,6 +128,32 @@ async function runOp({ op, store, cfg, projectsCfg, writer, registry, clock, sle
     if ((await store.getState('kill'))?.on) return stop()
     try {
       const projectId = registry.assertOwnedBy(op.project, 'project', registry.projectId(op.project))
+      if (isProgress) {
+        // Read the board after any budget wait. A temporary pause keeps the
+        // intent queued; absent or changed evidence cancels it.
+        const fresh = checkIssueProgress ? await checkIssueProgress(op) : null
+        if (fresh === undefined) {
+          await store.releaseOp(op.opKey, { retryAt: clock() + 5 * 60_000 })
+          return 'continue'
+        }
+        if ((await store.getState('kill'))?.on) return stop()
+        const latest = await store.getItem(op.project, op.content.nodeId)
+        const superseded = Object.hasOwn(latest?.fields?.status ?? {}, 'progressExpected') &&
+          !sameProgress(latest.fields.status, op.fields.status)
+        const protectedItem = !latest || latest.statusBy === 'human' || latest.phase !== 'added' || latest.transferredTo
+        const { progressExpected: expected, optionName: desired } = op.fields.status
+        if (protectedItem || superseded || !fresh?.onBoard || !fresh.itemId || fresh.current !== expected || fresh.desired !== desired) {
+          if (!protectedItem && !superseded) {
+            const actual = fresh?.onBoard ? fresh.current : expected
+            const manuallyChanged = Boolean(fresh && (!fresh.onBoard || (actual !== expected && actual !== desired)))
+            await settleProgress(store, op, actual, manuallyChanged)
+          }
+          await store.markOpStep(op.opKey, step)
+          rep.skippedSteps += 1
+          continue
+        }
+        itemId = assertIdKind('item', fresh.itemId, 'itemId')
+      }
       if (step === 'add') {
         const fields = projectByKey(projectsCfg, op.project).fields
         const keep = KEEP_EXISTING[op.content.kind]
@@ -147,6 +180,7 @@ async function runOp({ op, store, cfg, projectsCfg, writer, registry, clock, sle
           continue
         }
         await writer.setFieldValue({ projectId, itemId, ...resolved })
+        if (isProgress) await settleProgress(store, op, op.fields.status.optionName)
       }
       await store.recordWrite({ at: clock(), projectKey: op.project, itemNodeId: op.content.nodeId })
       await store.markOpStep(op.opKey, step)
@@ -161,6 +195,19 @@ async function runOp({ op, store, cfg, projectsCfg, writer, registry, clock, sle
   await mutateItem(store, op.project, op.content.nodeId, (rec) => (rec && rec.phase !== 'removed_by_human' && rec.phase !== 'deleted' ? { ...rec, phase: 'added', projectItemId: itemId ?? rec.projectItemId } : null))
   rep.opsDone += 1
   return 'continue'
+}
+
+const sameProgress = (status, expected) => status?.optionName === expected.optionName &&
+  status?.progressExpected === expected.progressExpected
+
+function settleProgress(store, op, status, manuallyChanged = false) {
+  return mutateItem(store, op.project, op.content.nodeId, (rec) => {
+    if (!rec || rec.statusBy === 'human' || !sameProgress(rec.fields?.status, op.fields.status)) return rec
+    const fields = { ...rec.fields }
+    if (status) fields.status = { optionName: status }
+    else delete fields.status
+    return { ...rec, fields, statusBy: manuallyChanged ? 'human' : rec.statusBy }
+  })
 }
 
 async function persistItemId(store, op, itemId, existing = {}) {

@@ -11,6 +11,7 @@ import { ACTION_FORMS, buildActionBody, expectedFromCurrent, resultSummary } fro
 
 const opts = (values) => values.map((v) => (typeof v === 'string' ? { value: v, label: v } : v))
 const SELECTS = {
+  kind: { label: 'סוג הפריט', options: [{ value: 'issue', label: 'איסוי' }, { value: 'pr', label: 'PR' }] },
   area: { label: 'תחום חדש', options: opts(PROJECT_AREAS) },
   recommendedArea: { label: 'התחום המומלץ', options: opts(PROJECT_AREAS) },
   status: { label: 'Status חדש', options: opts(PROJECT_STATUSES) },
@@ -20,6 +21,7 @@ const SELECTS = {
   decision: { label: 'החלטה', options: [{ value: 'accept', label: 'אישור ההמלצה' }, { value: 'reject', label: 'דחיית ההמלצה' }] },
 }
 const TEXTS = {
+  value: { label: 'תוכן התגובה' },
   repo: { label: 'מאגר', placeholder: 'otzaria', ltr: true },
   number: { label: 'מספר issue', placeholder: '1234', ltr: true, inputMode: 'numeric' },
   add: { label: 'תוויות להוספה (מופרדות בפסיק)', ltr: true },

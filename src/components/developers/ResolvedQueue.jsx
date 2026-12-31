@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import Badge from '@/components/ui/Badge'
 import Card from '@/components/ui/Card'
 import Chip from '@/components/ui/Chip'
@@ -21,19 +21,21 @@ const REL = { yes: 'בגרסה', no: 'לא בגרסה', unknown: 'לא ידוע'
  * קריאה בלבד: הסגירה / בקשת האימות נעשות ב-GitHub.
  * @param {{ rows: object[], release: {tag:string, url:string}|null }} props
  */
-export default function ResolvedQueue({ rows, release }) {
+export default function ResolvedQueue({ rows, release = null, releases = null }) {
   const [q, setQ] = useUrlState('q', '')
   const [status, setStatus] = useUrlState('status', null)
+  const [repo, setRepo] = useState(null)
+  const repoOptions = useMemo(() => [...new Set(rows.map((r) => r.repo).filter(Boolean))].sort().map((r) => ({ value: r, label: r })), [rows])
   const [sort, setSort] = useUrlState('sort', 'updated', { allowed: SORTS.map((o) => o.value) })
   const counts = useMemo(() => rows.reduce((a, r) => ({ ...a, [r.status]: (a[r.status] || 0) + 1 }), {}), [rows])
-  const shown = useMemo(() => sortItems(rows.filter((r) => (!status || r.status === status) && matchesItem(r, q)), sort), [rows, status, q, sort])
+  const shown = useMemo(() => sortItems(rows.filter((r) => (!status || r.status === status) && (!repo || r.repo === repo) && matchesItem(r, q)), sort), [rows, status, repo, q, sort])
 
   return (
     <section className="flex flex-col gap-4" aria-label="אימות פתרונות">
       <h2 className="sr-only">issues עם PR מקושר</h2>
-      <p className="text-body-sm text-on-surface-variant">
+      {releases ? <SelectMenu label="מאגר" options={repoOptions} value={repo} onChange={(v) => setRepo(v || null)} allLabel="כל המאגרים" /> : <p className="text-body-sm text-on-surface-variant">
         הגרסה האחרונה שפורסמה: {release ? <ExternalLink href={release.url}><Ltr>{release.tag}</Ltr></ExternalLink> : 'לא נמצאה'}
-      </p>
+      </p>}
       <SearchField label="חיפוש issue" value={q} onSearch={setQ} placeholder="כותרת או מספר" />
       <div className="flex flex-wrap items-center gap-x-2 gap-y-2.5" role="group" aria-label="מצב הראיות">
         {Object.entries(EVIDENCE_STATUS).map(([key, s]) => (
@@ -45,12 +47,13 @@ export default function ResolvedQueue({ rows, release }) {
       {shown.length ? (
         <ul className="flex flex-col gap-3">
           {shown.map((r) => (
-            <Card as="li" key={r.number} tone="raised" padding="sm" className="flex flex-col gap-2">
+            <Card as="li" key={r.repo + '#' + r.number} tone="raised" padding="sm" className="flex flex-col gap-2">
               <div className="flex flex-wrap items-start justify-between gap-2">
-                <h3 className="min-w-0 text-title-sm text-on-surface"><ExternalLink href={r.url}>{r.title}</ExternalLink> <Ltr>#{r.number}</Ltr></h3>
+                <h3 className="min-w-0 text-title-sm text-on-surface"><ExternalLink href={r.url}>{r.title}</ExternalLink> <Ltr>{r.repo}#{r.number}</Ltr></h3>
                 <Badge tone={EVIDENCE_STATUS[r.status]?.tone}>{EVIDENCE_STATUS[r.status]?.label}</Badge>
               </div>
               <p className="text-body-md text-on-surface">{r.suggestion}</p>
+              {releases && <p className="text-body-sm text-on-surface-variant">גרסה אחרונה במאגר: {releases[r.repo] ? <ExternalLink href={releases[r.repo].url}><Ltr>{releases[r.repo].tag}</Ltr></ExternalLink> : 'לא נמצאה'}</p>}
               <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm text-on-surface-variant">
                 <span>{BASIS_LABELS[r.basis]}</span>
                 {r.outsiderCommentsAfterMerge > 0 && <span>{r.outsiderCommentsAfterMerge} תגובות מחוץ לארגון אחרי המיזוג</span>}

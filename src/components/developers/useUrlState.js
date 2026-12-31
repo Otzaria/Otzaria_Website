@@ -28,7 +28,7 @@ export function useUrlState(key, initial, { allowed } = {}) {
   const [value, setValue] = useState(() => {
     const raw = currentParams(fromNext).get(key)
     if (raw == null) return initial
-    if (isBool) return raw === '1' ? true : initial
+    if (isBool) return raw === '1' ? true : raw === '0' ? false : initial
     if (raw.length > MAX_LENGTH || (allowed && !allowed.includes(raw))) return initial
     return raw
   })
@@ -42,9 +42,9 @@ export function useUrlState(key, initial, { allowed } = {}) {
     setValue(resolved)
     if (typeof window === 'undefined') return
     const url = new URL(window.location.href)
-    const isDefault = resolved === initial || resolved === '' || resolved == null || resolved === false
+    const isDefault = resolved === initial || resolved === '' || resolved == null
     if (isDefault) url.searchParams.delete(key)
-    else url.searchParams.set(key, isBool ? '1' : String(resolved))
+    else url.searchParams.set(key, isBool ? (resolved ? '1' : '0') : String(resolved))
     const href = `${url.pathname}${url.search}${url.hash}`
     if (href !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, '', href)
   }, [key, initial, isBool])

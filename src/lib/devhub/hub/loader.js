@@ -33,14 +33,14 @@ export function parseServerParams(kind, searchParams) {
   return { state, includeArchived: decoded.scope.includeArchived, initialState: { ...decoded, filters: { ...decoded.filters, state } } }
 }
 
-/** מה הצופה רשאי לראות (מתארים) ואילו מאגרים נטענים (נראים, לא fork, ולא ארכיוניים אלא אם includeArchived) — ההרשאה לפני הכול */
+/** מה הצופה רשאי לראות (מתארים) ואילו מאגרים נטענים (נראים ולא ארכיוניים אלא אם includeArchived) — ההרשאה לפני הכול */
 async function resolveVisibility({ github, access, org, catalogRepos, includeArchived }) {
-  const orgIndex = await orgRepoIndex(github, org)
+  const orgIndex = await (access.repoIndex?.() ?? orgRepoIndex(github, org))
   const entries = [...orgIndex.values()]
   const allowed = await Promise.all(entries.map((e) => access.canSee(e.name)))
   const visible = new Set(entries.filter((_, i) => allowed[i]).map((e) => e.name.toLowerCase()))
   const descriptors = buildRepoDescriptors({ orgIndex, canSee: (name) => visible.has(String(name).toLowerCase()), catalogRepos })
-  const toLoad = descriptors.filter((d) => !d.fork && (includeArchived || !d.archived)).map((d) => d.repo)
+  const toLoad = descriptors.filter((d) => includeArchived || !d.archived).map((d) => d.repo)
   return { descriptors, toLoad }
 }
 
@@ -83,7 +83,7 @@ export function sanitizeCiRepos(raw) {
 
 /**
  * שלב ההמשך של הטעינה המדורגת. ההרשאה נבדקת מחדש בכל בקשה (לא סומכים על מה שהלקוח מבקש): מאגר שאינו ברשימת הנטענים
- * של הצופה (לא קיים, פרטי בלי הרשאה, fork, ארכיוני) לא נקרא, ומוחזר כ-ok:false — באותה תוצאה בדיוק כמו מאגר שלא קיים.
+ * של הצופה (לא קיים, פרטי בלי הרשאה, ארכיוני) לא נקרא, ומוחזר כ-ok:false — באותה תוצאה בדיוק כמו מאגר שלא קיים.
  * ciRepos — מאגרים שמצב ה-CI של ה-PR שלהם מבוקש (נטען במקביל להמשך); מאגר שאינו נטען לצופה מדולג בשקט.
  * @param {{ github: object, access: object, org: string, catalogRepos: object[], kind: 'issues'|'prs', searchParams: string|URLSearchParams,
  *   continuation?: {repo:string, cursor:string, pages:number}[], ciRepos?: string[], loaded?: number, now?: number }} opts

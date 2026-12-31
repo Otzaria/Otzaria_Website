@@ -184,9 +184,9 @@ export const ACTIONS = Object.freeze({
     current: (state) => state.effort ?? null,
     desired: (v) => v.value,
     same: (a, b) => a === b,
-    // מזהי האפשרויות של Effort טרם נקראו מה-API (רק מזהה השדה ידוע) — עד שיוזנו, התוכנית נכשלת סגור ולא מנחשת מזהה
-    plan(state, v) {
-      const optionId = EFFORT_OPTION_IDS[v.value]
+    // The option ID comes from fresh GitHub Issue Field metadata; absent metadata fails closed.
+    plan(state, v, ctx) {
+      const optionId = ctx?.effortOptions?.[v.value] || EFFORT_OPTION_IDS[v.value]
       if (!EFFORT_FIELD_ID || !optionId) throw Object.assign(new Error('effort option ids not configured'), { code: 'effort_meta' })
       return [{
         kind: 'graphql', description: `Effort ← ${v.value}`,
@@ -252,8 +252,28 @@ export const ACTIONS = Object.freeze({
     },
   },
 
-  // הפניה ל-PR או ל-issue אחר: תגובה ב-issue (GitHub יוצר קישור הדדי בציר הזמן). אין "מצב נוכחי" להשוואה — expected חייב להיות null,
-  // והגנה מכפילות היא מפתח ה-idempotency בלבד.
+  // תגובה לפריט קיים, מזהה יציב מונע כתיבה למשימה אחרת אחרי העברה.
+  'add-comment': {
+    id: 'add-comment', label: 'פרסום תגובה', permission: 'triage', target: 'issue',
+    validate(input) {
+      const b = baseInput(input)
+      if (b.error) return b
+      const kind = input.kind
+      const value = typeof input.value === 'string' ? input.value.trim() : ''
+      if (!['issue', 'pr'].includes(kind) || !value || value.length > 5000 ||
+          typeof b.expected !== 'string' || !/^[A-Za-z0-9_+/=:-]{1,200}$/.test(b.expected)) return { error: 'נדרשים סוג הפריט, מזהה הפריט ותוכן תגובה עד 5,000 תווים' }
+      return { ...b, kind, value }
+    },
+    current: (state) => state.issueId,
+    desired: (v) => v.value,
+    compareExpected: (expected, current) => expected === current,
+    same: () => false, // additive; the request key, not text equality, prevents duplicate comments
+    plan: (_state, v, ctx) => [{
+      kind: 'rest', method: 'POST', path: `${issuePath(ctx.org, v.repo, v.number)}/comments`,
+      description: 'פרסום תגובה', body: { body: `תגובה באמצעות מרכז העבודה (\`${ctx.actorLogin}\`):\n\n${v.value}` },
+    }],
+  },
+
   'link-reference': {
     id: 'link-reference', label: 'קישור ל-PR או ל-issue אחר', permission: 'triage', target: 'issue',
     validate(input) {

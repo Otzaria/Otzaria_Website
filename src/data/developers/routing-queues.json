@@ -1,1 +1,50 @@
-{}
+{
+  "core": {
+    "he": "ליבת התוכנה",
+    "owners": []
+  },
+  "design-icons": {
+    "he": "עיצוב ואייקונים",
+    "owners": []
+  },
+  "docs": {
+    "he": "תיעוד",
+    "owners": []
+  },
+  "infra-ci": {
+    "he": "תשתית ו-CI",
+    "owners": []
+  },
+  "library-data": {
+    "he": "ספרייה ונתונים",
+    "owners": []
+  },
+  "links": {
+    "he": "קישורים",
+    "owners": []
+  },
+  "ocr": {
+    "he": "OCR",
+    "owners": []
+  },
+  "pdf": {
+    "he": "PDF",
+    "owners": []
+  },
+  "plugins": {
+    "he": "תוספים",
+    "owners": []
+  },
+  "release": {
+    "he": "עדכון ופריסה",
+    "owners": []
+  },
+  "search": {
+    "he": "חיפוש",
+    "owners": []
+  },
+  "website": {
+    "he": "אתר",
+    "owners": []
+  }
+}

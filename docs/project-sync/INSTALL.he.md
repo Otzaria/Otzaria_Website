@@ -1,6 +1,6 @@
 # חבילת התקנה: GitHub App "Otzaria Project Sync"
 
-מסמך לבעלים (owner) של הארגון. **שום דבר כאן לא בוצע:** לא נוצרה אפליקציה, לא הותקנה, וה-routes באתר (נכתבו) כבויים כברירת מחדל. הקוד נמצא ב-`src/lib/ingest` (ראו README שם). כל כתיבה כבויה כברירת מחדל (dry-run).
+מסמך לבעלים (owner) של הארגון. **המיזוג של #393 הוסיף את הקוד בלבד; יצירת ה-GitHub App, התקנתה והגדרת הסודות הן פעולות חיצוניות שיש לבצע רק אם טרם בוצעו.** לאחר #434 נתיבי הקליטה והניטור פעילים בייצור באופן אוטומטי *רק כאשר כל אישורי האפליקציה והסודות הנדרשים כבר מוגדרים* (ובכלל זה `CRON_SECRET`), או אם הופעל המתג במפורש. ללא ההגדרות הנתיבים נשארים כבויים. **כתיבה ללוחות נשארת כבויה (dry-run)** עד להפעלה מפורשת של `OTZ_INGEST_ENABLED=true` ו-`OTZ_INGEST_DRY_RUN=false`. הקוד נמצא ב-`src/lib/ingest`.
 
 ## מה האפליקציה עושה ומה לא
 
@@ -66,7 +66,7 @@ PRs שממתינים לסקירה וכדומה), ולהשאיר בלי הפיל�
 4. **התקנה על המאגרים המורשים:**
    - פיילוט: **Only select repositories**: `otzaria`, `otzaria-library`, `Otzaria_Website`, `OtzariaLinker`.
    - אחרי שבוע dry-run נקי: **All repositories**, כדי שמאגר חדש יתגלה (`repository.created` / `installation_repositories`). ההכללה בפועל נקבעת בנפרד במדיניות המאגרים (`OTZ_INGEST_REPO_POLICY`, `OTZ_INGEST_REPOS_ALLOW/DENY`), ולכן "All" אינו אומר "הכל נקלט".
-5. **חיבור באתר:** הקוד כבר ב-PR #393 וכבוי עד `OTZ_INGEST_ROUTE_ENABLED=true`: `POST /api/ingest/webhook` (כתובת ה-webhook של ה-App), ו-`/api/cron/ingest-sync?task=tick|incremental|hourly|nightly` לקרון חיצוני עם `CRON_SECRET` (שורות הקרון המדויקות: "תזמון" למטה; בלעדיהן שום דבר לא רץ). בקרה: `/api/ingest/control` (מנהל). פירוט: README של `src/lib/ingest`.
+5. **חיבור באתר:** הקוד של #393 כבר מוזג. אחרי #434, בסביבת ייצור עם כל הסודות ואישורי ה-App ועם `CRON_SECRET`, נתיבי `POST /api/ingest/webhook`, ‏`/api/cron/ingest-sync?task=tick|incremental|hourly|nightly` ו-`/api/ingest/control` (מנהל) נפתחים בלי להגדיר `OTZ_INGEST_ROUTE_ENABLED=true` ידנית. מתג `OTZ_INGEST_ROUTE_ENABLED=0` משבית אותם במפורש. **פתיחת הנתיבים אינה מפעילה כתיבה ללוחות ואינה יוצרת תזמון**; שורות הקרון המדויקות נמצאות ב"תזמון" למטה, ובלעדיהן הסנכרון התקופתי לא ירוץ. פירוט: README של `src/lib/ingest`.
 6. **שבוע dry-run:** `OTZ_INGEST_ENABLED` לא מוגדר או `OTZ_INGEST_DRY_RUN` אינו `false`. ביומן ה-audit מופיע `would_write`. לבדוק יומית: `service.health()` (התראות, תור, כשלי סריקה) ו-`service.coverage()` (פער 0 בכל מאגר שנסרק).
 7. **הפעלה מדורגת:** להעלות את Projects ל-write (Settings ← Permissions: האפליקציה מבקשת אישור מחדש), להפעיל את ה-webhook (Active), ולהגדיר `OTZ_INGEST_ENABLED=true` וגם `OTZ_INGEST_DRY_RUN=false`, קודם עם `OTZ_INGEST_REPOS_ALLOW` של 6 מאגרים, אחר כך 14, אחר כך כולם. לפני כן: גיבוי חי של הלוחות וה-M-steps של 50 §11.
 

@@ -6,6 +6,8 @@ import { makeIssue, makePr } from '@/lib/devhub/hub/testing/fixtures'
 vi.mock('next/navigation', () => ({ usePathname: () => '/library/developers/hub', useRouter: () => ({ replace: vi.fn() }) }))
 vi.mock('@/lib/devhub/serverContext', () => ({ devhubGithubContext: vi.fn() }))
 
+vi.mock('@/lib/devhub/automation/serverStore', () => ({ getAutomationStore: () => ({ get: async () => null }) }))
+
 import DevelopersHubPage from './page'
 
 const ctx = { configured: true, github: {}, access: {}, config: { org: 'Otzaria' }, identity: { login: 'dev-a' }, session: { user: { id: 'u1', role: 'developer' } } }

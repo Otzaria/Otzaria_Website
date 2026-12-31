@@ -40,6 +40,7 @@ export function normalizeBook(raw) {
     category: String(raw?.category || DEFAULT_CATEGORY),
     lastUpdated: raw?.lastUpdated ? String(raw.lastUpdated) : null,
     isHidden: raw?.isHidden === true,
+    ...(Array.isArray(raw?.hiddenPageRanges) && raw.hiddenPageRanges.length ? { hiddenPageRanges: raw.hiddenPageRanges } : {}),
     isPrivate: raw?.isPrivate === true,
     ownerId: idOf(raw?.ownerId),
     ownerName: raw?.ownerName || (typeof raw?.ownerId === 'object' ? raw?.ownerId?.name : null) || null,

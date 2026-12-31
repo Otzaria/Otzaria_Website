@@ -17,6 +17,7 @@ import { removeBookSourcePdf } from '@/lib/bookSourcePdf';
 import { keepBookSourcePdf } from '@/lib/bookSourcePdfStore';
 import { CACHE_TAGS, revalidateNow } from '@/lib/cacheTags';
 import { badRequest, requireAccess, serverError } from '@/lib/apiResponse';
+import { normalizeHiddenRanges, parseHiddenPagesInput } from '@/lib/hiddenPages';
 
 // סכמת אימות להעלאת ספרים
 const uploadBookSchema = z.object({
@@ -54,6 +55,9 @@ export async function POST(request) {
     const category = normalizeOptionalText(formData.get('category')) || 'כללי';
     const isHidden = formData.get('isHidden') === 'true';
     const sendNotification = formData.get('sendNotification') === 'true';
+    // עמודים להסתרה ("1-5, 8") — הספר גלוי, והעמודים האלה רק למנהלים. נבדק שוב מול מספר העמודים אחרי ההמרה
+    const hiddenPagesInput = parseHiddenPagesInput(formData.get('hiddenPages'));
+    if (!hiddenPagesInput.ok) return badRequest(hiddenPagesInput.error);
 
     // 4. אימות קלט עם Zod
     const validationResult = uploadBookSchema.safeParse({
@@ -88,20 +92,25 @@ export async function POST(request) {
     });
     baseSlug = baseSlug.replace(/^-+|-+$/g, '') || 'book';
 
-    let slug = baseSlug;
-    let counter = 1;
+    const booksFolder = path.join(/*turbopackIgnore: true*/ UPLOAD_ROOT, 'books');
+    await fs.ensureDir(booksFolder);
 
-    while (true) {
-        const existingBook = await Book.findOne({ slug: slug });
-        const folderExists = await fs.pathExists(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ UPLOAD_ROOT, 'books', slug));
-        if (!existingBook && !folderExists && !isReservedBookSlug(slug)) break;
-        slug = `${baseSlug}-${counter}`;
-        counter++;
+    let slug = baseSlug;
+    for (let counter = 1; ; counter++) {
+      if (!isReservedBookSlug(slug) && !(await Book.exists({ slug }))) {
+        const candidate = path.join(/*turbopackIgnore: true*/ booksFolder, slug);
+        try {
+          // רק הבקשה שיצרה את התיקייה רשאית לנקות אותה במקרה של כשל.
+          await fs.mkdir(/*turbopackIgnore: true*/ candidate);
+          createdFolderPath = candidate;
+          break;
+        } catch (error) {
+          if (error.code !== 'EEXIST') throw error;
+        }
+      }
+      slug = `${baseSlug}-${counter}`;
     }
-    
-    const bookFolder = path.join(/*turbopackIgnore: true*/ UPLOAD_ROOT, 'books', slug);
-    createdFolderPath = bookFolder;
-    await fs.ensureDir(bookFolder);
+    const bookFolder = createdFolderPath;
 
     const arrayBuffer = await file.arrayBuffer();
     const pdfBuffer = Buffer.from(arrayBuffer);
@@ -111,6 +120,12 @@ export async function POST(request) {
       throw new Error('Conversion failed');
     }
 
+    const hiddenPages = normalizeHiddenRanges(hiddenPagesInput.ranges, { total: result.length });
+    if (!hiddenPages.ok) {
+      await fs.remove(bookFolder);
+      return badRequest(hiddenPages.error);
+    }
+
     const newBook = await Book.create({
       name: bookName,
       slug: slug,
@@ -118,7 +133,8 @@ export async function POST(request) {
       folderPath: `/uploads/books/${slug}`,
       totalPages: result.length,
       completedPages: 0,
-      isHidden: isHidden
+      isHidden: isHidden,
+      ...(hiddenPages.ranges.length ? { hiddenPageRanges: hiddenPages.ranges } : {})
     });
     
     createdBookId = newBook._id;

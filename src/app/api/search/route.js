@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import Page from '@/models/Page';
 import Book from '@/models/Book';
+import { hiddenPageConditions } from '@/lib/hiddenPages';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { getClientIp } from '@/lib/client-ip';
 import { apiError, serverError } from '@/lib/apiResponse';
@@ -24,18 +25,24 @@ export async function GET(request) {
 
         await connectDB();
 
-        // ספרים מוסתרים/פרטיים/אישיים הם קבוצה קטנה: שולפים את מזהיהם ומוציאים אותם
-        // כבר בחיפוש הטקסט עצמו, כך שה-limit חל רק על עמודים פומביים (תמיד עד 50
-        // תוצאות) ובלי $lookup על כל העמודים שמתאימים למילה נפוצה.
-        const restrictedBooks = await Book.find(
-            { $or: [{ isHidden: true }, { isPrivate: true }, { ownerId: { $exists: true, $ne: null } }] },
-            { _id: 1 }
+        // מסננים עוד בשאילתת הטקסט כדי שה-limit יחול רק על עמודים פומביים.
+        const booksWithRestrictions = await Book.find(
+            { $or: [{ isHidden: true }, { isPrivate: true }, { ownerId: { $ne: null } }, { 'hiddenPageRanges.0': { $exists: true } }] },
+            '_id isHidden isPrivate ownerId hiddenPageRanges'
         ).lean();
-        const restrictedIds = restrictedBooks.map(book => book._id);
+        const restrictedIds = [];
+        const hiddenPages = [];
+        for (const book of booksWithRestrictions) {
+            if (book.isHidden || book.isPrivate || book.ownerId) {
+                restrictedIds.push(book._id);
+                continue;
+            }
+            for (const range of hiddenPageConditions(book.hiddenPageRanges)) hiddenPages.push({ book: book._id, ...range });
+        }
 
         // חיפוש טקסט מלא במונגו (דורש אינדקס טקסט ב-Schema)
         const pages = await Page.find(
-            { $text: { $search: query }, book: { $nin: restrictedIds } },
+            { $text: { $search: query }, book: { $nin: restrictedIds }, ...(hiddenPages.length ? { $nor: hiddenPages } : {}) },
             { score: { $meta: "textScore" } }
         )
         .sort({ score: { $meta: "textScore" } })

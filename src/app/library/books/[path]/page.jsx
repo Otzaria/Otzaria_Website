@@ -227,7 +227,7 @@ export default function BookPage() {
                 if (result.success) {
                     setPages(prevPages => 
                         prevPages.map(page => 
-                            page.number === pageNumber ? result.page : page
+                            page.number === pageNumber ? { ...page, ...result.page } : page
                         )
                     );
                     setMyActivePages(n => n + 1);
@@ -362,7 +362,7 @@ export default function BookPage() {
       if (result.success) {
         setPages(prevPages => 
           prevPages.map(page => 
-            page.number === pageNumber ? result.page : page
+            page.number === pageNumber ? { ...page, ...result.page } : page
           )
         )
         setMyActivePages(n => n - 1)
@@ -627,6 +627,10 @@ export default function BookPage() {
             </div>
           </div>
           
+          {bookData.hasHiddenPages && !bookData.isOwner && !hasBookLibraryAccess(session?.user) && (
+            <p className="mb-5 text-sm text-on-surface/60">חלק מהעמודים בספר הזה אינם מוצגים כרגע.</p>
+          )}
+
           {session?.user && !bookData.isOwner && (
             <div className="mb-5">
               <ClaimQuotaBadge policy={claimPolicy} />
@@ -754,6 +758,9 @@ function PageCard({ page, eagerImage, viewMode, onClaim, onComplete, onRelease, 
       <div className="p-3 flex flex-col flex-1">
         <div className="flex items-center justify-between mb-2">
           <span className="text-lg font-bold text-on-surface">עמוד {page.number}</span>
+          {page.isHidden && (
+            <span className="material-symbols-outlined text-lg text-on-surface/60" title="מוסתר — רק מנהלים רואים" role="img" aria-label="עמוד מוסתר">visibility_off</span>
+          )}
           <span className={`px-2 py-0.5 rounded text-xs font-bold border ${status.bgColor} ${status.color} ${status.borderColor}`}>
             {status.label}
           </span>

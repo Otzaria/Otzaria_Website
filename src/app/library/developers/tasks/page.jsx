@@ -1,9 +1,8 @@
 // משימות פתוחות לתרומה. שני חלקים:
 //  1. משימות למתחילים עם הדרכה (src/data/developers/newcomer-tasks.json) — כל אחת נבדקת שוב מול GitHub
-//     (פתוחה ובלי assignee); בלי GITHUB_DEVHUB_TOKEN — הצילום, מסומן בתאריך הבדיקה.
+//     (פתוחה ובלי assignee); בלי GITHUB_DEVHUB_TOKEN — לא מוצג עד אימות הרשאות.
 //  2. כל ה-issues הפתוחים בארגון עם good first issue / help wanted ובלי assignee — מ-GitHub בזמן אמת (מטמון של
 //     דקה), עם תחום / עדיפות / מצב מלוח העבודה, רק במאגרים שהצופה רשאי לראות. בלי טוקן — "לא מוגדר".
-import Ltr from '@/components/ui/Ltr'
 import Notice from '@/components/ui/Notice'
 import ExternalLink from '@/components/developers/ExternalLink'
 import { GithubLoadError, GithubNotConfigured, VisibilityNote } from '@/components/developers/GithubStates'
@@ -30,7 +29,7 @@ function NewcomerSection({ result, names }) {
         </p>
       ) : (
         <Notice tone="warning" role={null}>
-          לא נבדק מול GitHub כעת (אין חיבור). הרשימה לפי בדיקה מ-<Ltr>{result.verifiedAt}</Ltr> — ייתכן שחלק מהמשימות כבר נלקחו. בדקו ב-issue לפני שמתחילים.
+          לא נבדק מול GitHub כעת (אין חיבור). משימות שלא ניתן לאמת אינן מוצגות.
         </Notice>
       )}
       {result.rows.length ? (
@@ -42,7 +41,6 @@ function NewcomerSection({ result, names }) {
 
 export default async function DevelopersTasksPage() {
   const ctx = await devhubGithubContext()
-  const names = repoHebrewNames(catalog.repos)
   const maintainers = maintainersByRepo(catalog.repos)
   const org = ctx.config.org
   // שתי הקריאות (משימות למתחילים, רשימת המשימות הכללית) רצות ברצף ולא במקביל: אחרי מגבלת קצב של GitHub אסור לשלוח בקשות נוספות עד האיפוס,
@@ -59,6 +57,8 @@ export default async function DevelopersTasksPage() {
   } else if (settled) {
     result = settled.value
   }
+  const visibleNames = new Set([...newcomer.rows.flatMap((t) => [t.repo, t.workRepo]), ...(result?.tasks || []).map((t) => t.repo)].map((r) => String(r).toLowerCase()))
+  const names = repoHebrewNames(catalog.repos.filter((r) => visibleNames.has(r.repo.toLowerCase())))
   let general
   if (!ctx.configured) general = <GithubNotConfigured section={SECTION} />
   else if (!result) general = <GithubLoadError section={SECTION} error={loadError} githubUrl={openTasksGithubUrl(org)} />

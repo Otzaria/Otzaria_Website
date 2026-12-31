@@ -8,6 +8,7 @@
 import AppReport from '../../models/AppReport.js'
 import { productOf } from '../app-reports/products.js'
 import { reportIssueRef } from './reportIssueRef.js'
+import { reportRepoFilter } from './reportRepoFilter.js'
 export { TRIAGE_BUCKETS, REPORT_TYPES } from './triageLabels.js'
 
 export const TRIAGE_QUEUE_LIMIT = 200
@@ -58,9 +59,9 @@ export function toTriageRow(doc, now = new Date()) {
 }
 
 /** הדיווחים שעוד לא נפתחו ב-GitHub (issuePending) או שעוכבו בבדיקה — מהחדש לישן */
-export async function listDevhubTriageQueue({ now = new Date(), limit = TRIAGE_QUEUE_LIMIT } = {}) {
+export async function listDevhubTriageQueue({ now = new Date(), limit = TRIAGE_QUEUE_LIMIT, allowedRepos = null } = {}) {
   // held — גם כשיש לו מספר (issue מקושר שאליו צורף): לא נפתח issue משלו, וההחלטה ("פתח בכל זאת") במסך הניהול
-  const q = { $or: [{ issuePending: true, issueNumber: null }, { 'triage.state': 'held' }] }
+  const q = reportRepoFilter({ $or: [{ issuePending: true, issueNumber: null }, { 'triage.state': 'held' }] }, allowedRepos, { includeLinked: true })
   const [docs, total] = await Promise.all([
     AppReport.find(q).select(FIELDS).sort({ createdAt: -1 }).limit(limit).lean(),
     AppReport.countDocuments(q),

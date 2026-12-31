@@ -6,12 +6,11 @@ import { GithubLoadError, GithubNotConfigured } from '@/components/developers/Gi
 import ResolvedQueue from '@/components/developers/ResolvedQueue'
 import { searchIssues } from '@/lib/devhub/githubQueries'
 import { githubErrorInfo } from '@/lib/devhub/githubErrors'
-import { fetchResolvedQueue } from '@/lib/devhub/resolvedQueue'
+import { fetchOrganizationResolvedQueue } from '@/lib/devhub/resolvedQueue'
 import { DEVELOPER_ONLY_TEXT } from '@/lib/devhub/sections'
 import { devhubDeveloperUser, devhubGithubContext } from '@/lib/devhub/serverContext'
 
 const SECTION = 'אימות פתרונות'
-const REPO = 'otzaria'
 
 export default async function DevelopersResolvedPage() {
   const ctx = await devhubGithubContext()
@@ -20,7 +19,7 @@ export default async function DevelopersResolvedPage() {
   let queue = null
   let loadError = null
   try {
-    if (await ctx.access.canSee(REPO)) queue = await fetchResolvedQueue({ github: ctx.github, access: ctx.access, org: ctx.config.org, repo: REPO, searchIssues })
+    queue = await fetchOrganizationResolvedQueue({ github: ctx.github, access: ctx.access, org: ctx.config.org, searchIssues })
   } catch (error) {
     console.error('Developer hub: resolved queue failed:', error?.message)
     loadError = githubErrorInfo(error)
@@ -29,11 +28,12 @@ export default async function DevelopersResolvedPage() {
   return (
     <div className="flex flex-col gap-5">
       <Notice tone="info" role={null}>
-        issues פתוחים במאגר התוכנה שיש להם PR מקושר. &quot;שוחרר&quot; — רק כשכל ה-PR הסוגרים מוזגו ונמצאים בגרסה האחרונה שפורסמה. ההחלטה והסגירה — ב-GitHub.
+        issues פתוחים במאגרים הנגישים בארגון שיש להם PR מקושר. &quot;שוחרר&quot; — רק כשכל ה-PR הסוגרים מוזגו ונמצאים בגרסה האחרונה שפורסמה. ההחלטה והסגירה — ב-GitHub.
       </Notice>
-      {queue.truncated && <Notice tone="warning" role={null}>מוצגים רק 200 ה-issues שעודכנו לאחרונה.</Notice>}
+      {queue.truncated && <Notice tone="warning" role={null}>החיפוש הגיע לתקרת התוצאות של GitHub; הרשימה חלקית.</Notice>}
       {queue.comparesCapped && <Notice tone="warning" role={null}>חלק מה-PR לא נבדקו מול הגרסה (מגבלת בקשות) ומסומנים &quot;לא ידוע&quot;.</Notice>}
-      <ResolvedQueue rows={queue.rows} release={queue.release} />
+      {queue.failedRepos.length > 0 && <Notice tone="warning" role={null}>טעינת חלק מהמאגרים נכשלה: {queue.failedRepos.join(', ')}.</Notice>}
+      <ResolvedQueue rows={queue.rows} releases={queue.releases} />
     </div>
   )
 }

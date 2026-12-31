@@ -1,5 +1,8 @@
 // מסך תורי האחריות (routing-queues.json) — מאחורי אותו מתג כמו כללי ההקצאה (DEVELOPER_HUB_AUTOMATION_ENABLED + DEVELOPER_HUB_AUTOMATION_RULES),
-// אחרת 404. מפתח ומנהל כללי בלבד. קריאה בלבד: אין כאן שמירה, אין כתיבה ל-GitHub ואין קריאה לרשת; הקובץ נשאר בריפו.
+// אחרת 404. מפתחים מכינים טיוטה; מנהל כללי יכול לשמור תצורה עם בקרת גרסאות.
+import { loadQueueConfig } from '@/lib/devhub/automation/queueStore'
+import { getAutomationStore } from '@/lib/devhub/automation/serverStore'
+import { isAdmin } from '@/lib/roles'
 import { notFound } from 'next/navigation'
 import NoAccess from '@/components/admin/list/NoAccess'
 import QueueConfigScreen from '@/components/developers/automation/QueueConfigScreen'
@@ -13,7 +16,11 @@ import { devhubDeveloperUser, devhubSession } from '@/lib/devhub/serverContext'
 export default async function DevelopersQueueConfigPage() {
   if (!isAutomationFeatureEnabled('RULES')) notFound()
   const session = await devhubSession()
-  if (!(await devhubDeveloperUser(session))) return <NoAccess description={DEVELOPER_ONLY_TEXT} />
-  const { queues, problems } = validateQueuesDraft(routingQueues)
-  return <QueueConfigScreen current={queues} fileProblems={problems} catalogLogins={[...catalogLoginSet(catalog.repos)]} />
+  const user = await devhubDeveloperUser(session)
+  if (!user) return <NoAccess description={DEVELOPER_ONLY_TEXT} />
+  let config
+  let available = true
+  try { config = await loadQueueConfig(getAutomationStore(), routingQueues) }
+  catch { config = validateQueuesDraft(routingQueues); available = false }
+  return <QueueConfigScreen current={config.queues} fileProblems={config.problems} catalogLogins={[...catalogLoginSet(catalog.repos)]} canSave={available && isAdmin(user)} version={config.version ?? null} storageUnavailable={!available} />
 }

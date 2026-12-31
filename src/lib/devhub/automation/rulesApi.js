@@ -15,13 +15,14 @@
  */
 import { hasAppReportsAccess, isAdmin } from '../../roles.js'
 import { checkSameOrigin } from '../../corrections/http.js'
+import { saveQueueConfig } from './queueStore.js'
 import { writeAudit } from './audit.js'
 import { isAutomationDryRun, isAutomationFeatureEnabled } from './flags.js'
 import { activeRules, applyRules, approveInventory, deleteRule, listRules, saveRule } from './rulesRunner.js'
 import { permissionAtLeast } from '../../devhubActions/definitions.js'
 import { canManageRule, previewRules, validateRule } from './rules.js'
 
-export const RULES_OPS = Object.freeze(['list', 'audit', 'save', 'set-enabled', 'delete', 'preview', 'approve-inventory', 'apply-inventory'])
+export const RULES_OPS = Object.freeze(['list', 'audit', 'save', 'set-enabled', 'delete', 'preview', 'approve-inventory', 'apply-inventory', 'save-queues'])
 const ID_RE = /^[a-z0-9][a-z0-9-]{1,48}$/
 const MAX_PREVIEW_ITEMS = 200
 
@@ -88,6 +89,14 @@ export async function handleRulesRequest({ request, body }, deps) {
   const identity = await deps.getIdentity(session.user)
   if (!identity?.login) return fail(403, 'github_not_linked')
 
+  if (op === 'save-queues') {
+    if (!isAdmin(user)) return fail(403, 'forbidden')
+    if (!deps.store) return fail(503, 'not_configured')
+    const result = await saveQueueConfig(deps.store, { raw: body.queues, expectedVersion: body.expectedVersion, actor: { siteAdmin: true, login: identity.login } })
+    if (result.ok) await writeAudit({ store: deps.store, logger: deps.logger, now: deps.now }, { kind: 'queue-config', actor: identity.login, actorKind: 'human-via-site', outcome: 'saved', detail: { version: result.version } })
+    return { status: result.status, body: result }
+  }
+  if (deps.getQueueConfig) deps = { ...deps, queues: (await deps.getQueueConfig()).queues }
   const permissionCache = new Map()
   async function permissionsFor(repos) {
     const out = {}
@@ -97,7 +106,7 @@ export async function handleRulesRequest({ request, body }, deps) {
     }
     return out
   }
-  const actorFor = async (rules) => ({ login: identity.login, siteAdmin: isAdmin(user), permissionByRepo: await permissionsFor([...new Set(rules.flatMap((r) => r.conditions?.repos || []))]) })
+  const actorFor = async (rules) => ({ login: identity.login, githubId: identity.id, siteAdmin: isAdmin(user), permissionByRepo: await permissionsFor([...new Set(rules.flatMap((r) => r.conditions?.repos || []))]) })
   const runDeps = { store: deps.store, logger: deps.logger, now: deps.now, queues: deps.queues, env, runAction: deps.runAction }
   const canReadRepos = async (repos) => {
     if (isAdmin(user)) return true

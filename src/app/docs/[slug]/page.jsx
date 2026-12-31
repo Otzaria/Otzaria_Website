@@ -17,13 +17,10 @@ export const revalidate = 1800;
 // דפים חדשים בוויקי נטענים on-demand גם אם לא היו קיימים בזמן ה-build
 export const dynamicParams = true;
 
-export async function generateStaticParams() {
-  try {
-    const nav = await getUserGuideNav();
-    return nav.map(({ slug }) => ({ slug }));
-  } catch {
-    return [];
-  }
+// Build without reaching out to GitHub for every guide. ISR generates and
+// caches each guide on its first request, so a remote outage cannot block a deployment.
+export function generateStaticParams() {
+  return [];
 }
 
 export async function generateMetadata({ params }) {

@@ -15,7 +15,7 @@ import { createLimiter } from './concurrency.js'
 
 const READ_PERMISSIONS = new Set(['admin', 'maintain', 'write', 'triage', 'read'])
 export const GITHUB_LOGIN_RE = /^[A-Za-z0-9-]{1,39}$/
-const MAX_REPO_PAGES = 5
+const MAX_REPO_PAGES = 20
 // בדיקת הרשאה למאגר פרטי נשמרת בלקוח רק 15 שניות (ולא דקה): ביטול גישה ב-GitHub חל במהירות, והעלות — בקשה אחת למאגר פרטי כל 15 שניות לכל צופה
 export const PERMISSION_TTL_MS = 15_000
 const PERMISSION_CONCURRENCY = 8
@@ -25,11 +25,16 @@ export async function orgRepoIndex(github, org) {
   const index = new Map()
   for (let page = 1; page <= MAX_REPO_PAGES; page += 1) {
     const batch = await github.rest(`/orgs/${encodeURIComponent(org)}/repos?type=all&per_page=100&page=${page}`)
-    if (!Array.isArray(batch)) break
-    for (const r of batch) index.set(String(r.name).toLowerCase(), { name: r.name, private: Boolean(r.private), archived: Boolean(r.archived) })
-    if (batch.length < 100) break
+    if (!Array.isArray(batch)) throw new Error('Invalid organization repository inventory')
+    for (const r of batch) {
+      if (typeof r?.name !== 'string' || !r.name) continue
+      // Internal organization repositories also require explicit viewer access.
+      const restricted = r.private !== false || (r.visibility != null && r.visibility !== 'public')
+      index.set(r.name.toLowerCase(), { name: r.name, private: restricted, archived: Boolean(r.archived), fork: Boolean(r.fork), description: r.description || '', technology: r.language || '' })
+    }
+    if (batch.length < 100) return index
   }
-  return index
+  throw new Error('Organization repository inventory exceeds safety limit')
 }
 
 /**
@@ -42,10 +47,10 @@ export function createRepoAccess({ github, org, login = null }) {
   const decisions = new Map()
   // בדיקות ההרשאה למאגרים פרטיים מוגבלות במקביליות (הן יוצאות כולן יחד כשנבדקים כל המאגרים של הארגון)
   const limit = createLimiter(PERMISSION_CONCURRENCY)
+  const repoIndex = () => indexPromise ??= orgRepoIndex(github, org)
 
   async function decide(repo) {
-    indexPromise ??= orgRepoIndex(github, org)
-    const info = (await indexPromise).get(String(repo || '').toLowerCase())
+    const info = (await repoIndex()).get(String(repo || '').toLowerCase())
     if (info && !info.private) return true
     if (!viewer) return false
     const r = await limit(() => github.restStatus(`/repos/${encodeURIComponent(org)}/${encodeURIComponent(info?.name ?? String(repo || ''))}/collaborators/${encodeURIComponent(viewer)}/permission`, { ttlMs: PERMISSION_TTL_MS }))
@@ -65,5 +70,15 @@ export function createRepoAccess({ github, org, login = null }) {
     return items.filter((_, i) => flags[i])
   }
 
-  return { canSee, filter, viewer }
+  return { canSee, filter, viewer, repoIndex }
+}
+
+/** Live, viewer-scoped organization inventory. Unknown, archived and inaccessible
+ * repositories never enter default management views or their metadata. */
+export async function visibleOrgRepos({ github, access, org, includeArchived = false, repoNames = null }) {
+  const index = await (access.repoIndex?.() ?? orgRepoIndex(github, org))
+  const candidates = [...index.values()].filter((r) =>
+    (includeArchived || !r.archived) && (!repoNames || repoNames.has(r.name.toLowerCase())))
+  const allowed = await Promise.all(candidates.map((r) => access.canSee(r.name)))
+  return candidates.filter((_, i) => allowed[i])
 }

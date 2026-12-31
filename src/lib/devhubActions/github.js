@@ -10,7 +10,7 @@ import { createDevhubGithub, createTtlCache, DevhubGithubError } from '../devhub
 import { GITHUB_LOGIN_RE } from '../devhub/visibility.js'
 import { issueMetaFromNode } from '../devhub/issueMeta.js'
 import { boardFor } from '../devhub/projectBoards.js'
-import { AREA_FIELD, STATUS_FIELD } from '../devhub/projectFields.js'
+import { AREA_FIELD, EFFORT_FIELD_ID, EFFORT_VALUES, STATUS_FIELD } from '../devhub/projectFields.js'
 
 const EFFORT_FIELD = 'Effort'
 
@@ -18,14 +18,18 @@ const API = 'https://api.github.com'
 const TIMEOUT_MS = 20_000
 
 const ISSUE_STATE_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){issue(number:$number){
- id number state updatedAt repository{name owner{login}} milestone{number} issueType{name}
+ id number state updatedAt locked repository{name owner{login} isArchived} milestone{number} issueType{name}
  labels(first:100){pageInfo{hasNextPage} nodes{name}} assignees(first:100){pageInfo{hasNextPage} nodes{login}}
  projectItems(first:100){pageInfo{hasNextPage} nodes{id project{id number owner{... on Organization{login}}}
   status:fieldValueByName(name:"${STATUS_FIELD}"){... on ProjectV2ItemFieldSingleSelectValue{name optionId}}
   area:fieldValueByName(name:"${AREA_FIELD}"){... on ProjectV2ItemFieldSingleSelectValue{name optionId}}}}
  issueFieldValues(first:100){pageInfo{hasNextPage} nodes{... on IssueFieldSingleSelectValue{name optionId field{... on IssueFieldSingleSelect{id name}}}}}}}}`
 
-const REPO_ID_QUERY = 'query($owner:String!,$name:String!){repository(owner:$owner,name:$name){id}}'
+const PR_COMMENT_STATE_QUERY = 'query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){id number state locked repository{name owner{login} isArchived}}}}'
+
+const REPO_ID_QUERY = 'query($owner:String!,$name:String!){repository(owner:$owner,name:$name){id isArchived}}'
+// Query the organization's live Issue Field options rather than relying on unverified IDs.
+const ISSUE_FIELD_OPTIONS_QUERY = 'query($id:ID!){node(id:$id){... on IssueFieldSingleSelect{id name options{id name}}}}'
 
 const PROJECT_META_QUERY = `query($org:String!,$number:Int!){organization(login:$org){projectV2(number:$number){id
  fields(first:50){nodes{... on ProjectV2SingleSelectField{id name options{id name}}}}}}}`
@@ -44,6 +48,8 @@ export function issueStateFromNode(issue) {
     repoOwner: issue.repository?.owner?.login ?? null,
     state: issue.state,
     updatedAt: issue.updatedAt,
+    ...(typeof issue.locked === 'boolean' ? { locked: issue.locked } : {}),
+    ...(typeof issue.repository?.isArchived === 'boolean' ? { archived: issue.repository.isArchived } : {}),
     labels: (issue.labels?.nodes || []).map((l) => l.name),
     assignees: (issue.assignees?.nodes || []).map((a) => a.login),
     projectItemId: meta.projectItemId,
@@ -66,6 +72,19 @@ export function projectMetaFromNode(project) {
   return { projectId: project.id, fields }
 }
 
+/** Parse only the trusted, exact Effort field; unexpected or duplicate option IDs fail closed. */
+export function effortOptionsFromNode(field, expectedId = EFFORT_FIELD_ID) {
+  if (field?.id !== expectedId || field?.name !== EFFORT_FIELD || !Array.isArray(field.options)) return null
+  const options = Object.create(null)
+  for (const option of field.options) {
+    if (!EFFORT_VALUES.includes(option?.name)) continue
+    if (typeof option.id !== 'string' || !/^IFSSO_[A-Za-z0-9_-]+$/.test(option.id)) return null
+    if (Object.hasOwn(options, option.name)) return null
+    options[option.name] = option.id
+  }
+  return Object.keys(options).length ? options : null
+}
+
 /**
  * @param {{ readToken: string, writeToken?: string|null, fetchImpl?: typeof fetch, org?: string }} opts
  */
@@ -78,9 +97,17 @@ export function createActionsGithub({ readToken, writeToken = null, fetchImpl = 
     return issueStateFromNode(data?.repository?.issue)
   }
 
+  async function loadPrCommentState(repo, number) {
+    const data = await read.graphql(PR_COMMENT_STATE_QUERY, { owner: org, name: repo, number })
+    const pr = data?.repository?.pullRequest
+    if (!pr?.id || !pr.repository?.name || !pr.repository?.owner?.login) return null
+    return { issueId: pr.id, number: pr.number, repo: pr.repository.name, repoOwner: pr.repository.owner.login,
+      state: pr.state, locked: pr.locked, archived: pr.repository.isArchived }
+  }
+
   async function repositoryId(name) {
     const data = await read.graphql(REPO_ID_QUERY, { owner: org, name })
-    return data?.repository?.id ?? null
+    return data?.repository?.isArchived ? null : data?.repository?.id ?? null
   }
 
   /** הפעולות כותבות רק ל-issues, ולכן תמיד לוח ה-Issues. מזהה שאינו זה שבתצורה = null, והפעולה נכשלת סגור (project_meta). */
@@ -89,6 +116,12 @@ export function createActionsGithub({ readToken, writeToken = null, fetchImpl = 
     const data = await read.graphql(PROJECT_META_QUERY, { org, number: board.number })
     const meta = projectMetaFromNode(data?.organization?.projectV2)
     return meta && board.id && meta.projectId !== board.id ? null : meta
+  }
+
+  /** Live GitHub metadata for the organization's Effort Issue Field. Read-only; errors stop the action before any mutation. */
+  async function issueFieldOptions() {
+    const result = await read.graphql(ISSUE_FIELD_OPTIONS_QUERY, { id: EFFORT_FIELD_ID })
+    return effortOptionsFromNode(result?.node)
   }
 
   /** ההרשאה של login במאגר (role_name: read/triage/write/maintain/admin), או null כשאין */
@@ -165,5 +198,5 @@ export function createActionsGithub({ readToken, writeToken = null, fetchImpl = 
     return done
   }
 
-  return { loadIssueState, repositoryId, projectMeta, permission, loginForId, execute }
+  return { loadIssueState, loadPrCommentState, repositoryId, projectMeta, issueFieldOptions, permission, loginForId, execute }
 }

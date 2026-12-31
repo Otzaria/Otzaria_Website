@@ -10,6 +10,7 @@
 import AppReport from '../../models/AppReport.js'
 import { productOf } from '../app-reports/products.js'
 import { reportIssueRef } from './reportIssueRef.js'
+import { reportRepoFilter } from './reportRepoFilter.js'
 
 export const LOGS_LIMIT = 30
 export const APP_REPORTS_ADMIN = '/library/admin/app-reports'
@@ -40,8 +41,8 @@ export function toLogRow(doc) {
 }
 
 /** הדיווחים האחרונים שיש להם לפחות קובץ אבחון אחד — מהחדש לישן */
-export async function listDevhubLogReports({ limit = LOGS_LIMIT } = {}) {
-  const q = { $or: KINDS.map((k) => ({ [`fileIds.${k}.gridfsId`]: { $ne: null } })) }
+export async function listDevhubLogReports({ limit = LOGS_LIMIT, allowedRepos = null } = {}) {
+  const q = reportRepoFilter({ $or: KINDS.map((k) => ({ [`fileIds.${k}.gridfsId`]: { $ne: null } })) }, allowedRepos)
   const [docs, total] = await Promise.all([
     AppReport.find(q).select(FIELDS).sort({ createdAt: -1 }).limit(limit).lean(),
     AppReport.countDocuments(q),

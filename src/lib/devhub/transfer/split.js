@@ -51,6 +51,7 @@ export function buildSplitPlan({ parent, children, targets, requestKey }) {
   const warn = (code, he) => warnings.push({ code, he })
 
   const runId = createHash('sha256').update(`split|${parent.nodeId}|${requestKey}`).digest('hex').slice(0, 32)
+  if (parent.archived) block('parent_archived', 'מאגר האב בארכיון.')
   if (parent.state !== 'open') block('parent_closed', 'משימת האב סגורה. אי אפשר לפצל משימה סגורה.')
   if (children.length < MIN_CHILDREN) block('too_few_children', `פיצול דורש לפחות ${MIN_CHILDREN} משימות משנה.`)
   if (children.length > MAX_CHILDREN) block('too_many_children', `אפשר לפצל ליותר מ-${MAX_CHILDREN} משימות משנה רק בכמה פעולות נפרדות.`)
@@ -88,7 +89,7 @@ export function buildSplitPlan({ parent, children, targets, requestKey }) {
     }
     const parentRank = visibilityRank(parent.visibility)
     const childRank = visibilityRank(t?.visibility)
-    if (parentRank < childRank) warn('visibility_mix', `האב במאגר מוגבל יותר מ-${c.repo} (נראות המאגר שם פתוחה יותר): הקישור לאב לא ייראה למי שאין לו גישה, אבל כדאי לוודא שהתכולה ניתנת לפרסום.`)
+    if (parentRank < childRank) block('visibility_mix', `לא ניתן לפצל ממאגר מוגבל יותר ל-${c.repo}: מזהה האב ותכולתו עלולים להיחשף.`)
     // האב פתוח יותר ממאגר המשנה: הערת הסיכום בגוף האב לא תכלול את שם המאגר, המספר והכותרת
     const redactInNote = t?.found !== false && childRank < parentRank
     if (redactInNote) warn('note_redacted', `משימת המשנה ב-${c.repo} במאגר מוגבל יותר מהאב: הערת הסיכום באב לא תכלול את שם המאגר, המספר או הכותרת שלה.`)

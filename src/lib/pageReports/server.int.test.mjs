@@ -357,6 +357,16 @@ test('שני אישורים מקבילים (approved → approved): השני מ�
   assert.equal((await PageReport.findById(id).lean()).finalProposed, 'שלומות')
 })
 
+test('a hidden page denies report access even to a claimant who previously reported it', async (t) => {
+  if (db.skip) return t.skip(db.skip)
+  const id = String(await newError())
+  await Book.updateOne({ _id: book._id }, { hiddenPageRanges: [{ from: 3, to: 3 }] })
+  assert.equal((await createPageReport(who(claimer), errorBody())).status, 403)
+  assert.equal((await listMyPageReports(who(claimer), 'sefer-test', '3')).status, 403)
+  assert.equal((await getPageReportForEditor(who(claimer), id)).status, 403)
+  assert.equal((await getPageReportForEditor(who(admin, 'admin_books'), id)).ok, true)
+})
+
 test('דיווח לעורך: מנהל ספרים, המדווח ומי שתפס — כן; אחר — 403; הודעה / מזהה לא תקין — 404', async (t) => {
   if (db.skip) return t.skip(db.skip)
   const id = String(await newError())

@@ -14,7 +14,7 @@ function fakeTransport(world) {
   const link = (path, page, total) => (page * PAGE < total ? { link: `<https://api.github.com${path.replace(/([?&])page=\d+/, `$1page=${page + 1}`)}>; rel="next"` } : {})
   const respond = (path, list) => {
     const page = Number(/[?&]page=(\d+)/.exec(path)?.[1] ?? 1)
-    return { status: 200, headers: { ...link(path, page, list.length), 'x-ratelimit-limit': '5000', 'x-ratelimit-remaining': String(world.remaining ?? 4000), 'x-ratelimit-reset': '1' }, body: list.slice((page - 1) * PAGE, page * PAGE) }
+    return { status: 200, headers: { ...link(path, page, list.length), 'x-ratelimit-limit': '5000', 'x-ratelimit-remaining': String(world.remaining ?? 4000), 'x-ratelimit-reset': String(Math.floor(Date.now() / 1000) + 3600) }, body: list.slice((page - 1) * PAGE, page * PAGE) }
   }
   return {
     log,
@@ -108,6 +108,28 @@ test('reader: parseHttpResponse, pagination, partial listing flagged incomplete,
   const low = createGithubReader(fakeTransport({ ...world, remaining: 100 }))
   await low.listOrgRepos('Otzaria')
   assert.equal(low.lowQuota(), true)
+})
+
+test('reader: a long-lived progress reader resumes after the GraphQL quota resets', async () => {
+  let now = NOW
+  let requests = 0
+  const reset = NOW + 60_000
+  const reader = createGithubReader(fakeTransport(mkWorld()), {
+    clock: () => now,
+    gql: { async query() {
+      requests += 1
+      return { status: 200, body: { data: { repository: { issue: null },
+        rateLimit: { remaining: now < reset ? 100 : 4500, resetAt: new Date(reset).toISOString() },
+      } } }
+    } },
+  })
+  const check = () => reader.getIssueProgress({ fullName: 'Otzaria/otzaria' }, { number: 1 }, 2)
+  assert.equal(await check(), null)
+  assert.equal(await check(), undefined)
+  assert.equal(requests, 1)
+  now = reset
+  assert.equal(await check(), null)
+  assert.equal(requests, 2)
 })
 
 test('sweep (open items only by default): all accessible repos, forks included like any repo, archived skipped, external-fork/bot/agent PRs ingested with source, no titles stored', async () => {

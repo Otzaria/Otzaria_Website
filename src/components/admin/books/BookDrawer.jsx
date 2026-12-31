@@ -76,6 +76,7 @@ export default function BookDrawer({ book, view: requestedView, onView, onClose,
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span>{[category, ownership.label].filter(Boolean).join(' · ')}</span>
           {book.isHidden && <Badge icon="visibility_off">מוסתר</Badge>}
+          {!book.isHidden && book.hiddenPageRanges?.length > 0 && <Badge icon="visibility_off">חלק מוסתר</Badge>}
           {p.stage === 'completed' && <Badge tone="success" icon="task_alt">הושלם</Badge>}
         </span>
       )}

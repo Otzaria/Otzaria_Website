@@ -47,12 +47,12 @@ jobs:
       - name: לוגיקה, נתונים, חיפוש עברי והרשאות
         run: |
           node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test --test-reporter=tap \
-            src/lib/devhub/*.test.mjs src/lib/devhubActions/*.test.mjs src/lib/accountMenu.test.mjs src/lib/sitemapEntries.test.mjs \
+            src/lib/devhub/*.test.mjs src/lib/devhub/*/*.test.mjs src/lib/devhubActions/*.test.mjs src/lib/accountMenu.test.mjs src/lib/sitemapEntries.test.mjs \
             2>&1 | tee devhub-node.tap
           grep -Eq '^# fail 0$' devhub-node.tap && grep -Eq '^# skipped 0$' devhub-node.tap
       - name: רכיבים ודפים
         run: |
-          node node_modules/vitest/vitest.mjs run --reporter=json --outputFile=build/developer-hub-qa/vitest.json \
+          node node_modules/vitest/vitest.mjs run --reporter=default --reporter=json --outputFile.json=build/developer-hub-qa/vitest.json \
             src/components/developers src/app/library/developers src/app/api/developers \
             src/components/layout/AccountActions.test.jsx src/components/layout/Header.test.jsx src/proxy.test.js
       - name: אימות שכל בדיקות Vitest בוצעו ללא דילוגים
@@ -66,5 +66,15 @@ jobs:
           assert.equal(report.numPassedTests, report.numTotalTests, 'Some tests did not pass');
           for (const key of ['numFailedTests', 'numPendingTests', 'numTodoTests']) assert.equal(report[key], 0, key);
           JS
+      - name: שמירת דוחות QA
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: developer-hub-qa
+          path: |
+            devhub-node.tap
+            build/developer-hub-qa/vitest.json
+          retention-days: 14
+          if-no-files-found: warn
       - name: בדיקת הקוד
         run: node node_modules/eslint/bin/eslint.js src/lib/devhub src/lib/devhubActions src/components/developers src/app/library/developers src/app/api/developers

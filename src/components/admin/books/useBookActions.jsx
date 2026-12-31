@@ -6,6 +6,7 @@ import { useBulkRun } from '@/components/admin/list/useBulkRun'
 import { withStopReason } from '@/lib/adminList/bulkText'
 import { isAccessLost } from '@/lib/adminList/requestErrors'
 import { DEFAULT_CATEGORY, bulkPlan, bulkResultText, bulkUndoText, deleteBookDialog, downloadFileName } from '@/lib/adminBooks/bookTerms'
+import { formatHiddenRanges } from '@/lib/hiddenPages'
 import { deleteBook, downloadBookPdf, downloadBookText, updateBook } from './booksApi'
 import { libraryHref } from './bookRowActions'
 import QuotedName from './QuotedName'
@@ -91,6 +92,18 @@ export function useBookActions({ setBooks, toast, confirm, router, refresh, onDi
       await updateBook(book.id, patch, 'לא הצלחנו לשמור את השינויים.')
       patchLocal([book.id], patch)
       toast.show({ message: name !== book.name ? <>השם עודכן ל<QuotedName name={name} /></> : 'הקטגוריה עודכנה' })
+    } finally {
+      unlock([book.id])
+    }
+  }, [lock, unlock, patchLocal, toast])
+
+  /** שמירת ההסתרה החלקית (מהדיאלוג). זורק בכשל — הדיאלוג מציג את השגיאה בתוכו. */
+  const saveHiddenPages = useCallback(async (book, ranges) => {
+    if (!lock([book.id])) throw new Error('יש כבר פעולה על הספר הזה. נסה שוב בעוד רגע.')
+    try {
+      await updateBook(book.id, { hiddenPageRanges: ranges }, 'לא הצלחנו לשמור את השינויים.')
+      patchLocal([book.id], { hiddenPageRanges: ranges })
+      toast.show({ message: ranges.length ? <>העמודים {formatHiddenRanges(ranges)} ב<QuotedName name={book.name} /> הוסתרו</> : <>כל העמודים של <QuotedName name={book.name} /> מוצגים</> })
     } finally {
       unlock([book.id])
     }
@@ -200,6 +213,7 @@ export function useBookActions({ setBooks, toast, confirm, router, refresh, onDi
     rename: (book) => onDialog('rename', book),
     changeCategory: (book) => onDialog('category', book),
     hide: (book) => setHidden(book, true),
+    hidePages: (book) => onDialog('hidePages', book),
     show: (book) => onDialog('show', book),
     remove,
     downloadText: (book) => download(book, 'text'),
@@ -207,5 +221,5 @@ export function useBookActions({ setBooks, toast, confirm, router, refresh, onDi
     merge: (books) => onDialog('merge', books),
   }), [onOpenDrawer, router, onDialog, setHidden, remove, download])
 
-  return { actions, setHidden, saveDetails, bulk, pending, working, bulkProgress, stopping, stopBulk, fail }
+  return { actions, setHidden, saveDetails, saveHiddenPages, bulk, pending, working, bulkProgress, stopping, stopBulk, fail }
 }

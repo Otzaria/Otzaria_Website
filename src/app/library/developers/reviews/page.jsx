@@ -24,6 +24,8 @@ export default async function DevelopersReviewsPage() {
     return <GithubLoadError section={SECTION} error={githubErrorInfo(error)} />
   }
   if (queue.repos.length && queue.failedRepos.length === queue.repos.length) return <GithubLoadError section={SECTION} error={githubErrorInfo(queue.errors[0])} />
+  const visible = new Set(queue.repos.map((r) => r.toLowerCase()))
+  const visibleCatalog = catalog.repos.filter((r) => visible.has(r.repo.toLowerCase()))
   return (
     <div className="flex flex-col gap-5">
       <VisibilityNote login={ctx.identity?.login} />
@@ -33,7 +35,7 @@ export default async function DevelopersReviewsPage() {
       {queue.truncatedRepos.length > 0 && (
         <Notice tone="warning" role={null}>מוצגים רק 100 ה-PR שעודכנו לאחרונה ב: {queue.truncatedRepos.join(', ')}.</Notice>
       )}
-      <ReviewQueue rows={withAreas(queue.rows)} names={repoHebrewNames(catalog.repos)} maintainersByRepo={maintainersByRepo(catalog.repos)} />
+      <ReviewQueue rows={withAreas(queue.rows)} names={repoHebrewNames(visibleCatalog)} maintainersByRepo={maintainersByRepo(visibleCatalog)} />
     </div>
   )
 }

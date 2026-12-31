@@ -6,6 +6,7 @@ import connectDB from '@/lib/db';
 import Page from '@/models/Page';
 import Book from '@/models/Book';
 import { hasBookLibraryAccess } from '@/lib/roles';
+import { HIDDEN_PAGE_FORBIDDEN, isPageHiddenFrom } from '@/lib/hiddenPages';
 import { canViewPageContent } from '@/lib/pageEditAccess';
 import { badRequest, forbidden, notFound, requireAccess, serverError, unauthorized } from '@/lib/apiResponse';
 import { loadOcrPageData, OCR_DATA_PAGE_FIELDS } from '@/lib/ocr/ocrPageData';
@@ -60,7 +61,7 @@ async function findPage(searchParams) {
   // ב-isValidObjectId ו-pageNumber ב-Number, ו-URLSearchParams עצמו אינו זורק על '%' פגום.
   const decodedPath = decodeBookPathParam(bookPath);
   if (decodedPath === null) return { error: badRequest(INVALID_BOOK_PATH_HE) };
-  const book = await Book.findOne({ $or: [{ slug: decodedPath }, { name: decodedPath }] }).select('_id isHidden isPrivate ownerId').lean();
+  const book = await Book.findOne({ $or: [{ slug: decodedPath }, { name: decodedPath }] }).select('_id isHidden isPrivate ownerId hiddenPageRanges').lean();
   if (!book) return { page: null };
   return { book, page: await Page.findOne({ book: book._id, pageNumber }).select(select).lean() };
 }
@@ -89,12 +90,15 @@ export async function GET(request) {
     const page = found.page;
     if (!page) return noStore(notFound('העמוד לא נמצא'));
 
-    const book = found.book ?? await Book.findById(page.book).select('isHidden isPrivate ownerId').lean();
+    const book = found.book ?? await Book.findById(page.book).select('isHidden isPrivate ownerId hiddenPageRanges').lean();
     if (!book) return noStore(notFound('הספר לא נמצא'));
     const userId = session.user._id || session.user.id;
     const ownsBook = userId && book.ownerId && String(book.ownerId) === String(userId);
     if ((book.isHidden || book.isPrivate || book.ownerId) && !ownsBook && !hasBookLibraryAccess(session.user)) {
       return noStore(forbidden('אין הרשאות לצפייה בספר זה'));
+    }
+    if (isPageHiddenFrom(book, page.pageNumber, { isAdmin: hasBookLibraryAccess(session.user), userId })) {
+      return noStore(forbidden(HIDDEN_PAGE_FORBIDDEN));
     }
 
     const access = canViewPageContent(page, session.user);

@@ -16,7 +16,7 @@ export default async function DevelopersTransferPage() {
   return (
     <section aria-labelledby="transfer-tools-title" className="flex flex-col gap-4">
       <h2 id="transfer-tools-title" className="text-headline-sm text-on-surface">העברה, שכפול ואימות</h2>
-      <TransferScreen cloneEnabled={isTransferFeatureEnabled('CLONE')} dryRun={isTransferDryRun()} actionsEnabled={isActionsEnabled() && isActionEnabled('approve-transfer')} />
+      <TransferScreen cloneEnabled={isTransferFeatureEnabled('CLONE')} splitEnabled={isTransferFeatureEnabled('SPLIT')} dryRun={isTransferDryRun()} actionsEnabled={isActionsEnabled() && isActionEnabled('approve-transfer')} />
     </section>
   )
 }

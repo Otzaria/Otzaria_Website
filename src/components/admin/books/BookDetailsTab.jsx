@@ -6,6 +6,7 @@ import Button from '@/components/ui/Button'
 import ProgressBar from '@/components/ui/ProgressBar'
 import RelativeTime from '@/components/ui/RelativeTime'
 import { bookOwnership, bookProgress, displayCategory, formatNumber, isPersonal, pagesText, progressText } from '@/lib/adminBooks/bookTerms'
+import { formatHiddenRanges } from '@/lib/hiddenPages'
 import CategoryLabel from './CategoryLabel'
 import { bookDrawerActions, libraryHref } from './bookRowActions'
 
@@ -15,7 +16,9 @@ const DD = 'text-body-md text-on-surface'
 /** "נראות" בפרטים — משפט אחד שאומר מי רואה את הספר (גם בספר אישי) */
 function visibilityText(book) {
   if (isPersonal(book)) return book.isHidden ? 'אישי — רק הבעלים ומנהלים רואים אותו' : 'מוצג לכולם'
-  return book.isHidden ? 'מוסתר — רק מנהלים רואים אותו' : 'מוצג לכולם'
+  if (book.isHidden) return 'מוסתר — רק מנהלים רואים אותו'
+  if (book.hiddenPageRanges?.length) return `מוצג לכולם, חוץ מהעמודים ${formatHiddenRanges(book.hiddenPageRanges)} (רק מנהלים רואים אותם)`
+  return 'מוצג לכולם'
 }
 
 /**

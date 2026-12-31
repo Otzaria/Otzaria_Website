@@ -37,6 +37,7 @@ import { BooksListSkeleton } from './BooksSkeleton'
 import MergeBooksDialog from './MergeBooksDialog'
 import QuotedName from './QuotedName'
 import { notificationOutcome } from './bookNotificationText'
+import HiddenPagesDialog from './HiddenPagesDialog'
 import RenameBookDialog from './RenameBookDialog'
 import ShowBookDialog from './ShowBookDialog'
 import { useBookActions } from './useBookActions'
@@ -171,11 +172,11 @@ export default function BooksScreen({ initialBooks, initialCategories, initialEr
   const drawerBook = drawerId ? books.find((b) => b.id === drawerId) : null
 
   // ----- דיאלוגים -----
-  const [dialog, setDialog] = useState(null) // { kind: 'add' | 'rename' | 'show' | 'merge', payload }
+  const [dialog, setDialog] = useState(null) // { kind: 'add' | 'rename' | 'category' | 'hidePages' | 'show' | 'merge', payload }
   const onDialog = useCallback((kind, payload) => setDialog({ kind, payload }), [])
   const closeDialog = useCallback(() => setDialog(null), [])
 
-  const { actions, setHidden, saveDetails, bulk, pending, working, bulkProgress, stopBulk } = useBookActions({
+  const { actions, setHidden, saveDetails, saveHiddenPages, bulk, pending, working, bulkProgress, stopBulk } = useBookActions({
     setBooks, toast, confirm, router, refresh, onDialog, onOpenDrawer: openDrawer,
   })
   // פעולה מרובה באמצע: יציאה מהמסך (קישור, "אחורה") שואלת, ו"עצור וצא" עוצר אותה; רענון / סגירה — אזהרת הדפדפן
@@ -346,6 +347,9 @@ export default function BooksScreen({ initialBooks, initialCategories, initialEr
           onSave={saveDetails}
           onClose={closeDialog}
         />
+      )}
+      {dialog?.kind === 'hidePages' && (
+        <HiddenPagesDialog book={dialog.payload} onSave={saveHiddenPages} onClose={closeDialog} />
       )}
       {dialog?.kind === 'show' && (
         <ShowBookDialog

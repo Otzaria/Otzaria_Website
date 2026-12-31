@@ -12,6 +12,7 @@ import User from '@/models/User'
 import { startMongo } from '@/lib/corrections/testing/mongo.js'
 import { claimBookPage, countActiveClaims } from '@/lib/bookPageClaims'
 import { POST } from './route'
+import { POST as completePage } from '../complete-page/route'
 
 vi.setConfig({ testTimeout: 60000 })
 const userId = '507f1f77bcf86cd799439011'
@@ -42,6 +43,19 @@ describe('ביטול סיום והמכסה ללא טרנזקציות', () => {
     expect((await Book.findById(book._id)).completedPages).toBe(0)
     expect((await User.findById(userId)).points).toBe(90)
   })
+  it('a claimant cannot complete a page after it is hidden', async () => {
+    await claim(1)
+    await Book.updateOne({ _id: book._id }, { hiddenPageRanges: [{ from: 1, to: 1 }] })
+    const page = await Page.findOne({ book: book._id, pageNumber: 1 })
+    const response = await completePage(new Request('http://localhost/api/book/complete-page', {
+      method: 'POST', body: JSON.stringify({ pageId: String(page._id) }),
+    }))
+    expect(response.status).toBe(403)
+    expect((await Page.findById(page._id)).status).toBe('in-progress')
+    expect((await Book.findById(book._id)).completedPages).toBe(1)
+    expect((await User.findById(userId)).points).toBe(100)
+  })
+
   it('דחייה בגלל מכסה משאירה עמוד שהושלם ומונים ללא שינוי', async () => {
     for (const number of [1, 2, 3, 4, 5]) await claim(number)
     const response = await undo()

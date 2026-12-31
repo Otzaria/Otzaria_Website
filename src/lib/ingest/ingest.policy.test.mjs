@@ -252,3 +252,27 @@ test('audit: secrets and tokens are redacted, long text truncated', async () => 
   assert.equal(redact({ a: [{ password: 'p' }] }).a[0].password, '[REDACTED]')
   void liveCfg
 })
+
+test('issue progress: duplicate event before write is not human drift; stale intent is withdrawn', () => {
+  const item = mk('issue', issue(repo('otzaria'), 91))
+  const tracked = { ...planItem({ ...ctx(), item }).record, phase: 'added', v: 1 }
+  const make = (record, current, desired) => planItem({ ...ctx(), item, tracked: record,
+    enrichment: { issueProgress: { onBoard: true, current, desired } } })
+  const triage = 'ממתין לסיווג', review = 'בסקירה'
+  const scheduled = make(tracked, triage, review)
+  assert.equal(scheduled.ops[0].fields.status.progressExpected, triage)
+  const duplicate = make(scheduled.record, triage, review)
+  assert.equal(duplicate.record.statusBy, 'ingest')
+  assert.equal(duplicate.ops.length, 0)
+  assert.deepEqual(duplicate.record.fields.status, scheduled.record.fields.status)
+  const cancelled = make(duplicate.record, triage, triage)
+  assert.deepEqual(cancelled.record.fields.status, { optionName: triage })
+  assert.equal(cancelled.ops.length, 0)
+  const completed = make(duplicate.record, review, review)
+  assert.deepEqual(completed.record.fields.status, { optionName: review })
+  assert.equal(completed.record.statusBy, 'ingest')
+  const human = make(duplicate.record, 'ממתין למידע', review)
+  assert.equal(human.record.statusBy, 'human')
+  assert.deepEqual(human.record.fields.status, { optionName: 'ממתין למידע' })
+  assert.equal(human.ops.length, 0)
+})

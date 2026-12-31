@@ -12,7 +12,7 @@ import { getDevhubGithubConfig } from '@/lib/devhub/flags'
 import { invalidateDevhubCache, getDevhubGithub } from '@/lib/devhub/github'
 import { getViewerGithubIdentity } from '@/lib/devhub/identity'
 import { isAutomationFeatureEnabled } from '@/lib/devhub/automation/flags'
-import { normalizeQueues } from '@/lib/devhub/automation/freeTasksLoader'
+import { loadQueueConfig } from '@/lib/devhub/automation/queueStore'
 import { handleRulesRequest, resolveAssigneeInfo } from '@/lib/devhub/automation/rulesApi'
 import { createMongoStore } from '@/lib/devhub/automation/store'
 import { loadHubScreen } from '@/lib/devhub/hub/loader'
@@ -61,7 +61,7 @@ export async function POST(request) {
       ...sessionDeps,
       store,
       github: actionsGithub,
-      queues: normalizeQueues(routingQueues),
+      getQueueConfig: () => loadQueueConfig(store, routingQueues),
       runAction: async (actionBody) => {
         const actionResult = await handleDevhubAction({ request, body: actionBody }, { ...sessionDeps, github: actionsGithub, reports, idempotency, rateLimit: actionRateLimit, audit: actionAudit, transferPilot: actionTransferPilot })
         if (shouldInvalidateAfterAction(actionResult)) invalidateDevhubCache()

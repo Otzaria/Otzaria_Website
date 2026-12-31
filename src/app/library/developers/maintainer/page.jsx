@@ -14,9 +14,9 @@ import { INFERRED_LABEL, repoAreas, repoHebrewNames } from '@/lib/devhub/catalog
 import { githubErrorInfo } from '@/lib/devhub/githubErrors'
 import { NEW_REPORT_DAYS, dependenciesFor, fetchMaintainerView, maintainerDirectory, maintainerRepos } from '@/lib/devhub/maintainerView'
 import { devhubGithubContext } from '@/lib/devhub/serverContext'
+import { visibleOrgRepos } from '@/lib/devhub/visibility'
 
 const SECTION = 'תצוגת מתחזק'
-const DIRECTORY = maintainerDirectory(catalog.repos)
 
 const ghSearch = (q) => `https://github.com/issues?q=${encodeURIComponent(q)}`
 const ghPulls = (q) => `https://github.com/pulls?q=${encodeURIComponent(q)}`
@@ -24,10 +24,17 @@ const ghPulls = (q) => `https://github.com/pulls?q=${encodeURIComponent(q)}`
 export default async function DevelopersMaintainerPage({ searchParams }) {
   const params = await searchParams
   const ctx = await devhubGithubContext()
+  if (!ctx.configured) return <GithubNotConfigured section={SECTION} />
+  let allowed
+  try {
+    allowed = new Set((await visibleOrgRepos({ github: ctx.github, access: ctx.access, org: ctx.config.org })).map((r) => r.name.toLowerCase()))
+  } catch (error) { return <GithubLoadError section={SECTION} error={githubErrorInfo(error)} /> }
+  const visibleCatalog = catalog.repos.filter((r) => allowed.has(r.repo.toLowerCase()))
+  const DIRECTORY = maintainerDirectory(visibleCatalog)
   const requested = typeof params?.m === 'string' ? params.m : null
   const own = ctx.identity?.login ? DIRECTORY.find((m) => m.login.toLowerCase() === ctx.identity.login.toLowerCase()) : null
   const chosen = DIRECTORY.find((m) => m.login.toLowerCase() === String(requested || '').toLowerCase()) || (!requested ? own : null)
-  const names = repoHebrewNames(catalog.repos)
+  const names = repoHebrewNames(visibleCatalog)
   const options = DIRECTORY.map((m) => ({ value: m.login, label: m.login, count: m.repos.length }))
 
   const header = (
@@ -55,23 +62,13 @@ export default async function DevelopersMaintainerPage({ searchParams }) {
     )
   }
 
-  const repos = maintainerRepos(catalog.repos, chosen.login)
-  const deps = dependenciesFor(dependencies.dependencies, repos)
+  const repos = maintainerRepos(visibleCatalog, chosen.login)
+  const deps = dependenciesFor(dependencies.dependencies.filter((d) => allowed.has(d.from.toLowerCase()) && allowed.has(d.to.toLowerCase())), repos)
   const depList = <DependencyList deps={deps} kinds={dependencies._meta.kinds} names={names} />
-  if (!ctx.configured) {
-    return (
-      <div className="flex flex-col gap-6">
-        {header}
-        <MaintainerRepoList login={chosen.login} repos={repos} visible={repos} names={names} />
-        <GithubNotConfigured section={SECTION} />
-        {depList}
-      </div>
-    )
-  }
 
   let view
   try {
-    view = await fetchMaintainerView({ github: ctx.github, access: ctx.access, org: ctx.config.org, login: chosen.login, repos, repoAreas: repoAreas(catalog.repos) })
+    view = await fetchMaintainerView({ github: ctx.github, access: ctx.access, org: ctx.config.org, login: chosen.login, repos, repoAreas: repoAreas(visibleCatalog) })
   } catch (error) {
     console.error('Developer hub: maintainer view failed:', error?.message)
     return <div className="flex flex-col gap-6">{header}<GithubLoadError section={SECTION} error={githubErrorInfo(error)} /></div>
