@@ -84,7 +84,7 @@ describe('BookEditorDownloadBanner', () => {
   it('הכפתור פותח את החלון', async () => {
     mockDevice(...WINDOWS)
     render(<BookEditorDownloadBanner />)
-    fireEvent.click(screen.getByRole('button', { name: /להורדת התוכנה/ }))
+    fireEvent.click(screen.getByRole('button', { name: /הורדה של התוכנה/ }))
     expect(await screen.findByRole('dialog', { name: 'עריכת ספרים בלי אינטרנט' })).toBeInTheDocument()
   })
 
