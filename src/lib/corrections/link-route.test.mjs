@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { validateIntakePayload } from './payload.js';
 import { SEFARIA_LINK_TYPES, linkBelongsToSefaria } from './link-target.js';
-import { reachesOtzariaInbox } from './report-email.js';
 import {
   REPORTING_ERRORS_RECIPIENT,
   SEFARIA_ERRORS_RECIPIENT,
@@ -23,17 +22,16 @@ function variant(change) {
 
 const recipientsOf = (payload) => getEmailRecipients(payload.source_folder, payload.report_kind, payload);
 
-test('link route: the shared Sefaria case validates and goes to Sefaria with a copy to Otzaria', () => {
+test('link route: the shared Sefaria case validates and goes to Sefaria only', () => {
   const payload = sefariaLink();
   assert.equal(validateIntakePayload(structuredClone(payload)).ok, true);
   assert.equal(linkBelongsToSefaria(payload), true);
   assert.deepEqual(recipientsOf(payload), {
     primary: SEFARIA_ERRORS_RECIPIENT,
-    cc: REPORTING_ERRORS_RECIPIENT,
+    cc: null,
     isSefariaOnly: false,
     isSefariaLink: true,
   });
-  assert.equal(reachesOtzariaInbox(payload.source_folder, payload.report_kind), true);
 });
 
 // type x provider of both books x namespaces x problem kind x old client
@@ -83,7 +81,7 @@ for (const type of SEFARIA_LINK_TYPES) {
       });
       assert.equal(linkBelongsToSefaria(payload), true, problem);
       assert.equal(recipientsOf(payload).primary, SEFARIA_ERRORS_RECIPIENT, problem);
-      assert.equal(recipientsOf(payload).cc, REPORTING_ERRORS_RECIPIENT, problem);
+      assert.equal(recipientsOf(payload).cc, null, problem);
     }
   });
 }
@@ -108,7 +106,7 @@ test('link route: the mail to Sefaria is readable for them and has no internal d
     c.targetLines.heRefEnd = 'ברכות ב׳ א:ה';
     p.error_details = 'הקישור <b>מפנה</b> לפסקה הבאה.';
   });
-  const { html, text } = buildEmailBodies(payload, [REPORTING_ERRORS_RECIPIENT]);
+  const { html, text } = buildEmailBodies(payload, []);
   assert.match(text, /סוג הבעיה: הקישור לא נכון/);
   assert.match(text, /מקור הקישור: ספר המקור, סימן א/);
   assert.match(text, /קישור למקור: https:\/\/www\.sefaria\.org\//);
@@ -116,7 +114,7 @@ test('link route: the mail to Sefaria is readable for them and has no internal d
   assert.ok(text.includes(`קישור ליעד: https://www.sefaria.org/${encodeURIComponent('ברכות ב׳ א:ג')}`));
   assert.match(text, /סוג הקישור: mesorat hashas/);
   assert.match(text, /הסבר המדווח:\nהקישור <b>מפנה<\/b> לפסקה הבאה\./);
-  assert.match(text, new RegExp(`עותק נשלח גם ל: ${REPORTING_ERRORS_RECIPIENT}`));
+  assert.ok(!text.includes('עותק נשלח גם ל'), 'no copy to Otzaria');
   assert.ok(!text.includes('היעד המוצע'), 'no proposal, no empty section');
   for (const body of [html, text]) {
     assert.ok(!body.includes('נתוני הקישור המלאים'), 'no JSON evidence');

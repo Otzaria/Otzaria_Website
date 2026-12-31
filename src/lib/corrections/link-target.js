@@ -35,7 +35,7 @@ const SEFARIA_FOLDER_RE = /sefaria/i;
  * (mostly Tur/Shulchan Arukh and parallel sections built by us), FOOTNOTES (our companion notes),
  * SOURCE (a mirror whose real type is unknown), and every unknown type. Measured in library v44
  * against the Sefaria export it was built from: at most 2.7% of the listed links between two
- * Sefaria books are ours (Otzaria always gets a copy of these).
+ * Sefaria books are ours.
  */
 export const SEFARIA_LINK_TYPES = new Set([
   'COMMENTARY', 'SUPER_COMMENTARY', 'TARGUM', 'REFERENCE', 'MIDRASH', 'OTHER', 'QUOTATION',

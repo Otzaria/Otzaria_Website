@@ -289,7 +289,7 @@ service_capacity         unsupported_capability   manual_required
 השרת שומר את הנתונים כ־`ErrorReport.linkContext` ו־`proposedTarget`, ואת המקור האמיתי
 ב־`sourceFolder`. הוא שולח לאוצריא את ההצעה ואת מלוא ההקשר המובנה, עם escaping
 ב־HTML. **קישור של ספריא** (`linkBelongsToSefaria` ב־`src/lib/corrections/link-target.js`) נשלח
-לספריא כנמען ראשי, עם עותק קבוע לאוצריא, במייל קריא לספריא (מראי מקום ספריא, קישורים
+לספריא בלבד, בלי עותק לאוצריא, במייל קריא לספריא (מראי מקום ספריא, קישורים
 ל־sefaria.org, סוג הבעיה, היעד המוצע והסבר המדווח; בלי מזהים פנימיים, מספרי שורות ו־JSON).
 קישור של ספריא = סוג הבעיה אינו `missing_link`, שני הספרים ב־namespace `o`, `source_folder`
 ו־`targetBook.sourceFolder` מכילים `sefaria`, ו־`connectionType` הוא אחד מהסוגים שהייצוא של ספריא כותב בין ספרי ספריא: `COMMENTARY`,
@@ -298,7 +298,7 @@ service_capacity         unsupported_capability   manual_required
 `EXPLICATION`, `LAW`, `SUMMARY`. נשארים אצל אוצריא בלבד: `LINKER` (המקשר שלנו), `RELATED` (רובו טור/שולחן
 ערוך וסעיפים מקבילים שלנו), `FOOTNOTES` (ההערות שלנו), `SOURCE` (מראה של קישור הפוך שסוגו האמיתי אינו
 ידוע) וכל סוג לא מוכר. בספרייה v44, מול ייצוא ספריא שממנו נבנתה, לכל היותר 2.7% מהקישורים מהסוגים
-הנשלחים בין שני ספרי ספריא הם שלנו; אוצריא מקבלת עותק גם מהם.
+הנשלחים בין שני ספרי ספריא הם שלנו. הדיווח המלא נשמר במסד של האתר כ־`email_only`.
 דיווח בלי `targetBook.sourceFolder` (לקוח ישן) נשאר אצל אוצריא בלבד. מפתח מניעת כפילות המייל נגזר מ־`content_digest` שחישב השרת לפני קיצור שדות התצוגה.
 אותו קישור שדווח שוב בגרסת ספרייה אחרת נשלח לבדיקה מול ה־artifact של אותה גרסה.
 הדיווח נמצא ב־`email_only`, והאירוע `report_received`

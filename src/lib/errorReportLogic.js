@@ -212,13 +212,13 @@ export function getDedupCutoff(referenceDate = new Date()) {
 
 /**
  * [payload] is needed only for link_target: the decision comes from linkBelongsToSefaria alone.
- * A link of Sefaria goes to Sefaria, and Otzaria always gets a copy (it keeps the link corrections).
+ * A link of Sefaria goes to Sefaria only, like a text report of a Sefaria book.
  */
 export function getEmailRecipients(sourceFolder, reportKind, payload = null) {
   if (reportKind === 'link_target' && linkBelongsToSefaria(payload)) {
     return {
       primary: SEFARIA_ERRORS_RECIPIENT,
-      cc: REPORTING_ERRORS_RECIPIENT,
+      cc: null,
       isSefariaOnly: false,
       isSefariaLink: true
     };
