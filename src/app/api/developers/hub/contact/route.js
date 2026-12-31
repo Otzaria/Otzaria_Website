@@ -4,6 +4,7 @@ import connectDB from '@/lib/db'
 import User from '@/models/User'
 import { checkRateLimit } from '@/lib/rate-limit'
 import { readJson } from '@/lib/corrections/http'
+import { resolveDevhubActionEnv } from '@/lib/devhub/actionCredentials'
 import { getDevhubGithubConfig } from '@/lib/devhub/flags'
 import { getViewerGithubId } from '@/lib/devhub/identity'
 import { invalidateDevhubCache } from '@/lib/devhub/github'
@@ -23,12 +24,15 @@ const reports = createReportStore({ connect: connectDB })
 const json = (body, status) => Response.json(body, { status, headers: { 'cache-control': 'private, no-store' } })
 async function handle(request, input, send) {
   try {
-    const readToken = getDevhubGithubConfig().token
+    const currentSession = await getServerSession(authOptions)
+    const env = await resolveDevhubActionEnv(process.env, { allowBot: Boolean(currentSession?.user?.id) })
+    const readToken = getDevhubGithubConfig(env).token
     const result = await handleReporterContact({ request, input, send }, {
-      getSession: () => getServerSession(authOptions),
+      env,
+      getSession: async () => currentSession,
       loadUser: async (u) => { await connectDB(); return User.findById(u.id).select('role roles').lean() },
       getIdentity: getViewerGithubId,
-      github: readToken ? createActionsGithub({ readToken, writeToken: actionsWriteToken() }) : null,
+      github: readToken ? createActionsGithub({ readToken, writeToken: actionsWriteToken(env) }) : null,
       reports, idempotency,
       rateLimit: async (userId, reportId) => (await actionRateLimit(userId)).ok && checkRateLimit(`report:${reportId}`, 'app-report-contact', 3, 'hour'),
       contact: (args) => contactReporter(args, { sendContactMail: sendAppReportContactEmail, config: getAppReportsConfig() }),

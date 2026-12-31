@@ -60,7 +60,7 @@ export function ownerOf(urlOrRepo) {
  * @param {{appId:string, privateKey:string}} app
  * @param {{fetchImpl?:typeof fetch, now?:() => number}} [opts]
  */
-export function createBotTokenProvider(app, { fetchImpl = fetch, now = Date.now, readOnly = false } = {}) {
+export function createBotTokenProvider(app, { fetchImpl = fetch, now = Date.now, readOnly = false, devhubWrite = false } = {}) {
   const cache = new Map();
   const provider = async (urlOrRepo) => {
     const owner = ownerOf(urlOrRepo) || 'Otzaria';
@@ -68,17 +68,17 @@ export function createBotTokenProvider(app, { fetchImpl = fetch, now = Date.now,
     if (hit && hit.expiresAt - REFRESH_MARGIN_MS > now()) return hit.token;
     const pending = (async () => {
       const jwt = createAppJwt(app, now());
-      const installationPath = readOnly ? `/orgs/${encodeURIComponent(owner)}/installation` : `/users/${encodeURIComponent(owner)}/installation`;
+      const installationPath = readOnly || devhubWrite ? `/orgs/${encodeURIComponent(owner)}/installation` : `/users/${encodeURIComponent(owner)}/installation`;
       const inst = await appFetch(installationPath, { jwt, fetchImpl });
       // A separate, downscoped installation credential for the developer hub.
       // Never request a permission that the installation does not already grant.
-      const permissions = readOnly ? botReadPermissions(inst.permissions) : null;
-      if (readOnly && !Object.keys(permissions).length) throw new Error('No confirmed read permissions for GitHub App');
-      const body = readOnly ? { permissions } : undefined;
+      const permissions = readOnly ? botReadPermissions(inst.permissions) : devhubWrite ? botDevhubWritePermissions(inst.permissions) : null;
+      if ((readOnly || devhubWrite) && !permissions?.metadata) throw new Error('Required GitHub App permissions are unavailable');
+      const body = permissions ? { permissions } : undefined;
       const t = await appFetch(`/app/installations/${inst.id}/access_tokens`, { jwt, method: 'POST', fetchImpl, body });
       if (!t?.token) throw new Error('GitHub App did not return an installation token');
-      if (readOnly && (!t.permissions || !Object.keys(t.permissions).length || Object.values(t.permissions).some((level) => level !== 'read'))) {
-        throw new Error('GitHub App did not confirm a read-only installation token');
+      if (permissions && (!t.permissions || Object.entries(permissions).some(([name, level]) => t.permissions[name] !== level) || Object.entries(t.permissions).some(([name, level]) => permissions[name] !== level))) {
+        throw new Error(readOnly ? 'GitHub App did not confirm a read-only installation token' : 'GitHub App did not confirm the required scoped write token');
       }
       return { token: t.token, expiresAt: Date.parse(t.expires_at) || now() + 3_600_000 };
     })();
@@ -108,12 +108,22 @@ export function createBotTokenProvider(app, { fetchImpl = fetch, now = Date.now,
 
 // These permissions are all optional except Metadata. Asking for read is permitted only
 // if the installation already grants that permission; this never edits App settings.
-const READ_PERMISSIONS = ['metadata', 'issues', 'pull_requests', 'checks', 'statuses', 'actions', 'organization_projects'];
+const READ_PERMISSIONS = ['metadata', 'issues', 'pull_requests', 'checks', 'statuses', 'actions', 'organization_projects', 'contents'];
 export function botReadPermissions(granted = {}) {
   return Object.fromEntries(READ_PERMISSIONS.filter((name) => granted?.[name] === 'read' || granted?.[name] === 'write').map((name) => [name, 'read']));
 }
 
+// All mutation permissions must be granted before issuing a write credential.
+// Do not include administration, secrets, workflows or Contents write.
+const DEVHUB_WRITE_PERMISSIONS = { metadata: 'read', issues: 'write', pull_requests: 'write', organization_projects: 'write' };
+export function botDevhubWritePermissions(granted = {}) {
+  const permits = (name, level) => granted?.[name] === level || (level === 'read' && granted?.[name] === 'write');
+  if (!Object.entries(DEVHUB_WRITE_PERMISSIONS).every(([name, level]) => permits(name, level))) return null;
+  return { ...DEVHUB_WRITE_PERMISSIONS };
+}
+
 let shared = null;
+let sharedActionWriter = null;
 let sharedReader = null;
 
 /** The App's read-only provider has an independent cache; never reuse a PAT or the write provider. */
@@ -123,6 +133,15 @@ export function getBotReadToken(env = process.env) {
   const key = `${app.appId}\n${app.privateKey}`;
   if (!sharedReader || sharedReader.key !== key) sharedReader = { key, provider: createBotTokenProvider(app, { readOnly: true }) };
   return sharedReader.provider;
+}
+
+/** Independent, restricted write provider; never the existing full-power bot or PAT. */
+export function getBotDevhubWriteToken(env = process.env) {
+  const app = getBotAppConfig(env);
+  if (!app) return null;
+  const key = `${app.appId}\n${app.privateKey}`;
+  if (!sharedActionWriter || sharedActionWriter.key !== key) sharedActionWriter = { key, provider: createBotTokenProvider(app, { devhubWrite: true }) };
+  return sharedActionWriter.provider;
 }
 
 /**

@@ -8,6 +8,7 @@ import User from '@/models/User'
 import catalog from '@/data/developers/catalog.json'
 import routingQueues from '@/data/developers/routing-queues.json'
 import { checkSameOrigin, readJson } from '@/lib/corrections/http'
+import { resolveDevhubActionEnv } from '@/lib/devhub/actionCredentials'
 import { getDevhubGithubConfig } from '@/lib/devhub/flags'
 import { invalidateDevhubCache, getDevhubGithub } from '@/lib/devhub/github'
 import { getViewerGithubIdentity } from '@/lib/devhub/identity'
@@ -44,11 +45,14 @@ export async function POST(request) {
     return json({ ok: false, error: 'invalid', message: 'גוף הבקשה אינו תקין.' }, error.status === 413 ? 413 : 400)
   }
   try {
-    const config = getDevhubGithubConfig()
+    const currentSession = await getServerSession(authOptions)
+    const env = await resolveDevhubActionEnv(process.env, { allowBot: Boolean(currentSession?.user?.id) })
+    const config = getDevhubGithubConfig(env)
     const readToken = config.token
-    const actionsGithub = readToken ? createActionsGithub({ readToken, writeToken: actionsWriteToken() }) : null
-    const session = () => getServerSession(authOptions)
+    const actionsGithub = readToken ? createActionsGithub({ readToken, writeToken: actionsWriteToken(env) }) : null
+    const session = async () => currentSession
     const sessionDeps = {
+      env,
       getSession: session,
       loadUser: async (sessionUser) => {
         await connectDB()

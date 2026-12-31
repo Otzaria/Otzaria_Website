@@ -45,7 +45,7 @@ export default async function DevelopersLayout({ children }) {
             subtitle="משימות, סקירות, תורי אחריות והגדרות הפיתוח של אוצריא."
           />
           <DevhubTabs tabs={devhubTabs(session?.user, { actionsEnabled: isActionsEnabled(), takeEnabled: isAutomationFeatureEnabled('TAKE'), rulesEnabled: isAutomationFeatureEnabled('RULES'), transferEnabled: isTransferEnabled() })} className="mb-6" />
-          {read.source === 'bot-read' && <Notice tone="info" title="חיבור קריאה באמצעות הבוט הקיים" className="mb-4">מוצגים מאגרים ציבוריים שהחיבור יכול לקרוא. גישה פרטית, פעולות כתיבה ושדות לוח מסוימים דורשים חיבור ייעודי. <Link href="/library/developers/account" className="underline">מצב החיבור</Link></Notice>}
+          {read.source === 'bot-read' && <Notice tone="info" title="חיבור קריאה באמצעות הבוט הקיים" className="mb-4">מוצגים מאגרים שההתקנה יכולה לקרוא ובהתאם להרשאות החשבון המקושר. פעולות כתיבה דורשות טוקן נפרד והרשאה מתאימה. <Link href="/library/developers/account" className="underline">מצב החיבור</Link></Notice>}
           <LabelNamesProvider names={LABEL_NAMES}>{children}</LabelNamesProvider>
         </div>
       </main>
