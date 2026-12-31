@@ -44,6 +44,8 @@ jobs:
           cache: npm
       - name: התקנת התלויות הנעולות
         run: npm ci --no-audit --no-fund
+      - name: הכנת MongoDB פעם אחת לפני הבדיקות המקביליות
+        run: node --input-type=module -e "const { MongoBinary } = await import('mongodb-memory-server-core'); await MongoBinary.getPath();"
       - name: לוגיקה, נתונים, חיפוש עברי והרשאות
         run: |
           node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test --test-reporter=tap \
