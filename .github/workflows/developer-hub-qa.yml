@@ -47,14 +47,14 @@ jobs:
       - name: לוגיקה, נתונים, חיפוש עברי והרשאות
         run: |
           node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test --test-reporter=tap \
-            src/lib/devhub/*.test.mjs src/lib/devhub/*/*.test.mjs src/lib/devhubActions/*.test.mjs src/lib/accountMenu.test.mjs src/lib/sitemapEntries.test.mjs \
+            src/lib/devhub/*.test.mjs src/lib/devhub/*/*.test.mjs src/lib/devhubActions/*.test.mjs src/lib/github/botToken.test.mjs src/lib/accountMenu.test.mjs src/lib/sitemapEntries.test.mjs \
             2>&1 | tee devhub-node.tap
           grep -Eq '^# fail 0$' devhub-node.tap && grep -Eq '^# skipped 0$' devhub-node.tap
       - name: רכיבים ודפים
         run: |
           node node_modules/vitest/vitest.mjs run --reporter=default --reporter=json --outputFile.json=build/developer-hub-qa/vitest.json \
             src/components/developers src/app/library/developers src/app/api/developers \
-            src/components/layout/AccountActions.test.jsx src/components/layout/Header.test.jsx src/proxy.test.js
+            src/components/layout/AccountActions.test.jsx src/components/layout/Header.test.jsx src/components/dashboard/GithubLinkSection.test.jsx src/proxy.test.js
       - name: אימות שכל בדיקות Vitest בוצעו ללא דילוגים
         run: |
           node --input-type=module <<'JS'

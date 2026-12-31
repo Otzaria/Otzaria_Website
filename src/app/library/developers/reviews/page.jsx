@@ -31,7 +31,7 @@ export default async function DevelopersReviewsPage() {
   const visibleCatalog = catalog.repos.filter((r) => visible.has(r.repo.toLowerCase()))
   return (
     <div className="flex flex-col gap-5">
-      <VisibilityNote login={ctx.identity?.login} />
+      <VisibilityNote login={ctx.identity?.login} publicOnly={ctx.config.publicOnly} />
       {queue.failedRepos.length > 0 && (
         <Notice tone="warning" role={null}>לא הצלחנו לטעון חלק מהמאגרים: {queue.failedRepos.join(', ')}.</Notice>
       )}

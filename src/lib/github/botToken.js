@@ -26,7 +26,7 @@ export function createAppJwt({ appId, privateKey }, nowMs = Date.now()) {
   return `${unsigned}.${signature}`;
 }
 
-async function appFetch(path, { jwt, method = 'GET', fetchImpl }) {
+async function appFetch(path, { jwt, method = 'GET', fetchImpl, body }) {
   const res = await fetchImpl(`${API}${path}`, {
     method,
     headers: {
@@ -34,7 +34,9 @@ async function appFetch(path, { jwt, method = 'GET', fetchImpl }) {
       ...(jwt ? { Authorization: `Bearer ${jwt}` } : {}),
       'X-GitHub-Api-Version': '2022-11-28',
       'User-Agent': 'otzaria-bot',
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
     },
+    ...(body ? { body: JSON.stringify(body) } : {}),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   const data = await res.json().catch(() => null);
@@ -58,7 +60,7 @@ export function ownerOf(urlOrRepo) {
  * @param {{appId:string, privateKey:string}} app
  * @param {{fetchImpl?:typeof fetch, now?:() => number}} [opts]
  */
-export function createBotTokenProvider(app, { fetchImpl = fetch, now = Date.now } = {}) {
+export function createBotTokenProvider(app, { fetchImpl = fetch, now = Date.now, readOnly = false } = {}) {
   const cache = new Map();
   const provider = async (urlOrRepo) => {
     const owner = ownerOf(urlOrRepo) || 'Otzaria';
@@ -66,8 +68,18 @@ export function createBotTokenProvider(app, { fetchImpl = fetch, now = Date.now 
     if (hit && hit.expiresAt - REFRESH_MARGIN_MS > now()) return hit.token;
     const pending = (async () => {
       const jwt = createAppJwt(app, now());
-      const inst = await appFetch(`/users/${encodeURIComponent(owner)}/installation`, { jwt, fetchImpl });
-      const t = await appFetch(`/app/installations/${inst.id}/access_tokens`, { jwt, method: 'POST', fetchImpl });
+      const installationPath = readOnly ? `/orgs/${encodeURIComponent(owner)}/installation` : `/users/${encodeURIComponent(owner)}/installation`;
+      const inst = await appFetch(installationPath, { jwt, fetchImpl });
+      // A separate, downscoped installation credential for the developer hub.
+      // Never request a permission that the installation does not already grant.
+      const permissions = readOnly ? botReadPermissions(inst.permissions) : null;
+      if (readOnly && !Object.keys(permissions).length) throw new Error('No confirmed read permissions for GitHub App');
+      const body = readOnly ? { permissions } : undefined;
+      const t = await appFetch(`/app/installations/${inst.id}/access_tokens`, { jwt, method: 'POST', fetchImpl, body });
+      if (!t?.token) throw new Error('GitHub App did not return an installation token');
+      if (readOnly && (!t.permissions || !Object.keys(t.permissions).length || Object.values(t.permissions).some((level) => level !== 'read'))) {
+        throw new Error('GitHub App did not confirm a read-only installation token');
+      }
       return { token: t.token, expiresAt: Date.parse(t.expires_at) || now() + 3_600_000 };
     })();
     // קריאות מקבילות מחכות לאותה בקשה; כשל לא נשמר
@@ -94,7 +106,24 @@ export function createBotTokenProvider(app, { fetchImpl = fetch, now = Date.now 
   return provider;
 }
 
+// These permissions are all optional except Metadata. Asking for read is permitted only
+// if the installation already grants that permission; this never edits App settings.
+const READ_PERMISSIONS = ['metadata', 'issues', 'pull_requests', 'checks', 'statuses', 'actions', 'organization_projects'];
+export function botReadPermissions(granted = {}) {
+  return Object.fromEntries(READ_PERMISSIONS.filter((name) => granted?.[name] === 'read' || granted?.[name] === 'write').map((name) => [name, 'read']));
+}
+
 let shared = null;
+let sharedReader = null;
+
+/** The App's read-only provider has an independent cache; never reuse a PAT or the write provider. */
+export function getBotReadToken(env = process.env) {
+  const app = getBotAppConfig(env);
+  if (!app) return null;
+  const key = `${app.appId}\n${app.privateKey}`;
+  if (!sharedReader || sharedReader.key !== key) sharedReader = { key, provider: createBotTokenProvider(app, { readOnly: true }) };
+  return sharedReader.provider;
+}
 
 /**
  * הטוקן לכל קריאות ה-GitHub של האתר: ספק הבוט כשהוגדר ב-env, אחרת DICTA_LIBRARY_GITHUB_TOKEN, אחרת null.

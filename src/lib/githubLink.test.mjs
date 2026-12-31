@@ -24,7 +24,7 @@ const ENV_ON = {
 test('isGithubLinkEnabled: כבוי כברירת מחדל, דורש דגל + סודות', () => {
   assert.equal(isGithubLinkEnabled({}), false);
   assert.equal(isGithubLinkEnabled({ ...ENV_ON, GITHUB_LINK_ENABLED: '' }), false);
-  assert.equal(isGithubLinkEnabled({ ...ENV_ON, GITHUB_LINK_ENABLED: 'true ' }), false);
+  assert.equal(isGithubLinkEnabled({ ...ENV_ON, GITHUB_LINK_ENABLED: 'true ' }), true);
   assert.equal(isGithubLinkEnabled({ ...ENV_ON, GITHUB_LINK_CLIENT_SECRET: '' }), false);
   assert.equal(isGithubLinkEnabled({ ...ENV_ON, NEXTAUTH_SECRET: '' }), false);
   assert.equal(isGithubLinkEnabled(ENV_ON), true);

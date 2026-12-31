@@ -9,6 +9,9 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/app/api/auth/[...nextauth]/route'
 import Header from '@/components/layout/Header'
 import PageHeader from '@/components/ui/PageHeader'
+import Notice from '@/components/ui/Notice'
+import Link from 'next/link'
+import { getDevhubReadConfig } from '@/lib/devhub/readConfig'
 import DevhubTabs from '@/components/developers/DevhubTabs'
 import { LabelNamesProvider } from '@/components/developers/LabelName'
 import { labelNamesOf } from '@/components/developers/labelNames'
@@ -31,6 +34,7 @@ export const metadata = {
 export default async function DevelopersLayout({ children }) {
   if (!isDevhubEnabled()) notFound()
   const session = await getServerSession(authOptions)
+  const read = getDevhubReadConfig()
   return (
     <>
       <Header />
@@ -38,9 +42,10 @@ export default async function DevelopersLayout({ children }) {
         <div className="mx-auto max-w-6xl">
           <PageHeader
             title="אזור המפתחים"
-            subtitle="איך מצטרפים לפיתוח אוצריא, אילו מאגרים יש, ומה פירוש המונחים — הכול במקום אחד, עם קישורים ישירים ל-GitHub."
+            subtitle="משימות, סקירות, תורי אחריות והגדרות הפיתוח של אוצריא."
           />
           <DevhubTabs tabs={devhubTabs(session?.user, { actionsEnabled: isActionsEnabled(), takeEnabled: isAutomationFeatureEnabled('TAKE'), rulesEnabled: isAutomationFeatureEnabled('RULES'), transferEnabled: isTransferEnabled() })} className="mb-6" />
+          {read.source === 'bot-read' && <Notice tone="info" title="חיבור קריאה באמצעות הבוט הקיים" className="mb-4">מוצגים מאגרים ציבוריים שהחיבור יכול לקרוא. גישה פרטית, פעולות כתיבה ושדות לוח מסוימים דורשים חיבור ייעודי. <Link href="/library/developers/account" className="underline">מצב החיבור</Link></Notice>}
           <LabelNamesProvider names={LABEL_NAMES}>{children}</LabelNamesProvider>
         </div>
       </main>

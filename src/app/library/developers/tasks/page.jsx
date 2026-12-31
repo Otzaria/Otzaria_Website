@@ -76,7 +76,7 @@ export default async function DevelopersTasksPage() {
 
   return (
     <div className="flex flex-col gap-8">
-      {ctx.configured && <VisibilityNote login={ctx.identity?.login} />}
+      {ctx.configured && <VisibilityNote login={ctx.identity?.login} publicOnly={ctx.config.publicOnly} />}
       <NewcomerSection result={newcomer} names={names} />
       <section className="flex flex-col gap-3" aria-labelledby="all-open-tasks">
         <div className="flex flex-wrap items-baseline justify-between gap-2">

@@ -85,7 +85,7 @@ export default async function DevelopersMaintainerPage({ searchParams }) {
   return (
     <div className="flex flex-col gap-8">
       {header}
-      <VisibilityNote login={ctx.identity?.login} />
+      <VisibilityNote login={ctx.identity?.login} publicOnly={ctx.config.publicOnly} />
       {view.failedRepos.length > 0 && <Notice tone="warning" role={null}>לא הצלחנו לטעון חלק מהמאגרים: <Ltr>{view.failedRepos.join(', ')}</Ltr>.</Notice>}
       {view.truncated && <Notice tone="warning" role={null}>בחלק מהרשימות מוצגות רק התוצאות הראשונות מ-GitHub.</Notice>}
       <MaintainerRepoList login={login} repos={repos} visible={view.repos} names={names} />

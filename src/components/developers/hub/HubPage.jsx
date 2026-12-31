@@ -39,7 +39,7 @@ export default async function HubPage({ kind, searchParams, mineTab = null, deps
   const initialState = tab?.sort && !params.has('sort') ? { ...data.initialState, sort: tab.sort.map((x) => ({ ...x })) } : data.initialState
   return (
     <div className="flex flex-col gap-4">
-      <VisibilityNote login={ctx.identity?.login} />
+      <VisibilityNote login={ctx.identity?.login} publicOnly={ctx.config.publicOnly} />
       <HubScreen kind={kind} descriptors={data.descriptors} items={data.items} partial={data.partial} reasons={data.reasons} repos={data.repos} total={data.total}
         fetchedAt={data.fetchedAt} serverState={data.serverState} initialState={initialState} viewerLogin={ctx.identity?.login ?? null} userId={ctx.session?.user?.id ?? null}
         manage={manage} mineTab={tab?.id ?? null}
