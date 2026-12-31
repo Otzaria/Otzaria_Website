@@ -2,6 +2,8 @@ import { buildInlineBody, describeInlineResult, validateInlineInput } from './in
 
 // Two requests per item (preview and commit), within the existing 30/minute limit.
 export const BULK_LIMIT = 10
+// Account-wide refusals (kill switch, role, link, CSRF, session): further items would fail the same way, so the batch stops.
+const BATCH_HALTING_ERRORS = new Set(['not_found', 'action_disabled', 'forbidden_role', 'github_not_linked', 'csrf_rejected', 'unauthorized', 'not_configured'])
 export const BULK_ACTION_IDS = Object.freeze(['set-status', 'set-area', 'set-priority', 'set-effort', 'set-issue-type', 'assign', 'set-labels'])
 
 /** Build an immutable preview snapshot. Every request retains its own expected value and key. */
@@ -30,7 +32,7 @@ export async function runBulkRequests(requests, { preview, send, onResult = () =
       try {
         const { status, body } = await send({ ...entry.body, dryRun: preview })
         result = describeInlineResult(status, body)
-        if (status === 429 || status === 0 || result.uncertain) stopped = true
+        if (status === 429 || status === 0 || result.uncertain || BATCH_HALTING_ERRORS.has(body?.error)) stopped = true
       } catch {
         result = { kind: 'error', title: 'לא התקבלה תשובה. בדקו ב-GitHub לפני ניסיון נוסף.', uncertain: !preview, refresh: !preview }
         stopped = true

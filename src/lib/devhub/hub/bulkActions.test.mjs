@@ -29,3 +29,17 @@ test('a rate limit or unknown write stops the batch without retry', async () => 
     assert.deepEqual(results.map((r) => r.result.kind), ['error', 'skipped'])
   }
 })
+test('a kill switch or role refusal stops the remaining items', async () => {
+  const requests = buildBulkRequests(items, 'assign', { login: 'new' }, key)
+  for (const [status, error] of [[404, 'not_found'], [403, 'action_disabled'], [403, 'forbidden_role'], [401, 'unauthorized']]) {
+    let calls = 0
+    const previewed = requests.map((r) => ({ ...r, result: { kind: 'plan' } }))
+    const results = await runBulkRequests(previewed, { preview: false, send: async () => { calls++; return { status, body: { ok: false, error } } } })
+    assert.equal(calls, 1)
+    assert.deepEqual(results.map((r) => r.result.kind), ['error', 'skipped'])
+  }
+  // a per-repo permission failure is item-specific and does not stop the batch
+  let calls = 0
+  await runBulkRequests(requests.map((r) => ({ ...r, result: { kind: 'plan' } })), { preview: false, send: async () => { calls++; return { status: 403, body: { ok: false, error: 'github_permission' } } } })
+  assert.equal(calls, 2)
+})
