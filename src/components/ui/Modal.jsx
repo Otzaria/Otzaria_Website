@@ -77,7 +77,7 @@ export default function Modal({
         </div>
 
         {/* Content - Scrollable */}
-        <div className="p-6 overflow-y-auto flex-1 custom-scrollbar">
+        <div className="p-6 overflow-y-auto flex-1 scrollbar-thin scrollbar-strong">
           {children}
         </div>
 

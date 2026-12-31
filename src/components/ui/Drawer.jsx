@@ -90,7 +90,7 @@ function DrawerPanel({ title, subtitle, onClose, children, header, footer, leadi
           {header}
         </div>
 
-        <div className={cx('custom-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6', bodyClassName)}>
+        <div className={cx('scrollbar-thin scrollbar-strong min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6', bodyClassName)}>
           {children}
         </div>
 

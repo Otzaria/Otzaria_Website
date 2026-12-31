@@ -281,7 +281,7 @@ export default function SpellcheckDialog({
             {misspellingsLimited && <p className="mt-2 text-on-surface-variant">מוצגות {MISSPELLINGS_LIMIT} השגיאות הראשונות.</p>}
           </div>
 
-          <ul className="custom-scrollbar mt-2 max-h-[min(360px,30dvh)] space-y-1 overflow-y-auto sm:max-h-[360px]">
+          <ul className="scrollbar-thin scrollbar-strong mt-2 max-h-[min(360px,30dvh)] space-y-1 overflow-y-auto sm:max-h-[360px]">
             {misspellings.map(item => (
               <li key={item.word}>
                 <button

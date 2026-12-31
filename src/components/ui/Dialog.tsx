@@ -43,7 +43,7 @@ type DialogProps = {
   dismissible?: boolean
   className?: string
   bodyClassName?: string
-  /** פס גלילה גלוי בגוף החלון כשהתוכן ארוך */
+  /** פס הגלילה גלוי תמיד בכל החלונות; הדגל מוסיף רק מיקוד מקלדת (tabIndex) לגוף הנגלל */
   showScrollbar?: boolean
 }
 
@@ -143,8 +143,7 @@ function DialogPanel({ title, subtitle, onClose, children, footer, dismissible =
         <div
           tabIndex={showScrollbar ? 0 : undefined}
           className={cx(
-            'min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-6',
-            showScrollbar ? 'scrollbar-thin' : 'custom-scrollbar',
+            'scrollbar-thin scrollbar-strong min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-6',
             bodyClassName
           )}
         >

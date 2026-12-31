@@ -62,16 +62,6 @@
     scroll-margin-top: var(--site-header-height);
   }
 
-  /* הסתרת פס גלילה */
-  .custom-scrollbar {
-    scrollbar-width: none;
-    -ms-overflow-style: none;
-  }
-
-  .custom-scrollbar::-webkit-scrollbar {
-    display: none;
-  }
-
   /* פס גלילה דק לאזור גלילה פנימי (סרגל צד דביק, תוכן עניינים, טבלה או בלוק קוד רחבים):
      ~6px, בלי חצים, מסילה שקופה, ואגודל מעוגל בצבע קו המתאר שמתכהה בריחוף.
      Chromium/Safari — ::-webkit-scrollbar (שם scrollbar-color היה מבטל את העיצוב הזה, ולכן
@@ -108,6 +98,13 @@
     .scrollbar-thin:hover {
       scrollbar-color: var(--scrollbar-thumb-hover) transparent;
     }
+  }
+
+  /* עם scrollbar-thin: אגודל כהה יותר, לחלונות, למגירות ולרשימות שבתוכם. שם הפס הוא הסימן היחיד
+     שיש עוד תוכן מתחת לקצה, ולכן הוא חייב לבלוט על הרקע. */
+  .scrollbar-strong {
+    --scrollbar-thumb: var(--color-outline);
+    --scrollbar-thumb-hover: var(--color-on-surface-variant);
   }
 
   /* פס גלילה שמופיע רק כשצריך אותו: בריחוף, בפוקוס מקלדת בתוך האזור (:focus-visible — לא אחרי

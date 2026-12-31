@@ -232,7 +232,7 @@ export default function FindReplaceDialog({
             </Button>
           </div>
 
-          <ul className="custom-scrollbar max-h-[200px] space-y-1.5 overflow-y-auto">
+          <ul className="scrollbar-thin scrollbar-strong max-h-[200px] space-y-1.5 overflow-y-auto">
             {savedSearches && savedSearches.length > 0 ? (
               savedSearches.map((search, index) => {
                 const isRemoveDigitsItem = search.isRemoveDigits;
