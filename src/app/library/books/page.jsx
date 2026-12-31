@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
+import BookEditorDownloadBanner from '@/components/bookEditorDownload/BookEditorDownloadBanner'
 import Header from '@/components/layout/Header'
 import WeeklyProgressChart from '@/components/data-display/WeeklyProgressChart'
 import { statusConfig } from '@/lib/library-data'
@@ -122,13 +123,19 @@ export default function LibraryBooksPage() {
             <div className="flex flex-col lg:flex-row gap-6 items-stretch">
                 
                 <div className="flex-1 flex flex-col gap-6">
-                    <div>
-                      <h1 className="text-4xl font-bold text-foreground font-frank mb-2">
-                        הספרייה
-                      </h1>
-                      <p className="text-on-surface/60 text-lg">
-                        {flatBooks.length} ספרים זמינים
-                      </p>
+                    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+                      <div>
+                        <h1 className="text-4xl font-bold text-foreground font-frank mb-2">
+                          הספרייה
+                        </h1>
+                        <p className="text-on-surface/60 text-lg">
+                          {flatBooks.length} ספרים זמינים
+                        </p>
+                      </div>
+                      {/* תיבות קטנות זו לצד זו; כשאין להן מקום ליד הכותרת, הן יורדות יחד לשורה שמתחתיה */}
+                      <div className="flex flex-wrap items-center gap-3">
+                        <BookEditorDownloadBanner />
+                      </div>
                     </div>
                     
                     {/* Search & Filter Controls */}

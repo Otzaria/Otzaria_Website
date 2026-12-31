@@ -1,8 +1,11 @@
+import { bookEditorVersion, parseBookEditorAssets, pickBookEditorRelease } from './bookEditorDownloads.js'
 import { extractPlatformDownloads, hasPlatformAssets } from './githubReleaseAssets.js'
 
 export const RELEASE_CACHE_CONTROL = 'public, max-age=300, stale-while-revalidate=1200'
 const APP_RELEASES_URL = 'https://api.github.com/repos/otzaria/otzaria/releases/latest'
 const OFFLINE_RELEASES_URL = 'https://api.github.com/repos/Otzaria/Otzaria_Offline_update/releases/latest'
+// רשימה ולא latest: במאגר של האתר יכולות להתפרסם גם גרסאות שאינן של עורך הספרים
+const BOOK_EDITOR_RELEASES_URL = 'https://api.github.com/repos/Otzaria/Otzaria_Website/releases?per_page=20'
 
 export class ReleaseNotFoundError extends Error {
   constructor() {
@@ -13,7 +16,7 @@ export class ReleaseNotFoundError extends Error {
 
 // Shared by API routes and server components. Never fetch this application's
 // own HTTP API during prerender: the live server may be unavailable during deploy.
-async function fetchLatestRelease(url) {
+async function fetchReleaseResponse(url) {
   const response = await fetch(url, {
     headers: { Accept: 'application/vnd.github.v3+json', 'User-Agent': 'Otzaria-Website' },
     next: { revalidate: 600 },
@@ -21,6 +24,11 @@ async function fetchLatestRelease(url) {
   })
   if (response.status === 404) throw new ReleaseNotFoundError()
   if (!response.ok) throw new Error('Failed to fetch releases')
+  return response
+}
+
+async function fetchLatestRelease(url) {
+  const response = await fetchReleaseResponse(url)
   const release = await response.json()
   if (!release || Array.isArray(release) || typeof release !== 'object' ||
       typeof release.tag_name !== 'string' || !Array.isArray(release.assets)) {
@@ -59,5 +67,23 @@ export async function getOfflineUpdateRelease() {
     releaseUrl: latest.html_url,
     windows: findAsset(a => a.name.toLowerCase().endsWith('.exe')),
     macos: findAsset(a => a.name.toLowerCase().includes('macos') && a.name.toLowerCase().endsWith('.zip')),
+  }
+}
+
+/** הגרסה העדכנית של עורך הספרים לשולחן העבודה והקבצים שלה (ראו bookEditorDownloads.js) */
+export async function getBookEditorRelease() {
+  for (let page = 1; ; page += 1) {
+    const response = await fetchReleaseResponse(`${BOOK_EDITOR_RELEASES_URL}&page=${page}`)
+    const releases = await response.json()
+    if (!Array.isArray(releases)) throw new Error('Invalid response from GitHub')
+    const release = pickBookEditorRelease(releases)
+    if (release) {
+      return {
+        version: bookEditorVersion(release.tag_name),
+        releaseUrl: release.html_url,
+        files: parseBookEditorAssets(Array.isArray(release.assets) ? release.assets : []),
+      }
+    }
+    if (!response.headers.get('Link')?.includes('rel="next"')) throw new ReleaseNotFoundError()
   }
 }
