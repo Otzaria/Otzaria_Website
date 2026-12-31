@@ -4,7 +4,7 @@ import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { canHandleCorrections, isAdmin as isAdminUser } from '@/lib/roles'
+import { canHandleCorrections, hasAiChatAccess, isAdmin as isAdminUser } from '@/lib/roles'
 import Header from '@/components/layout/Header'
 import { useDialog } from '@/components/providers/DialogContext'
 import Pagination from '@/components/ui/legacy/Pagination'
@@ -412,6 +412,13 @@ export default function DashboardPage() {
                 <Link href="/library/corrections" className="flex flex-col items-center gap-3 p-6 bg-primary-container rounded-xl hover:bg-primary/20 transition-all">
                   <span className="material-symbols-outlined text-4xl text-primary">spellcheck</span>
                   <span className="font-medium text-on-surface">דיווחי טעויות</span>
+                </Link>
+              )}
+
+              {hasAiChatAccess(session?.user) && (
+                <Link href="/library/ai" title="צ'אט AI לעבודה על אוצריא — שאלות, קוד והצעות שינוי במאגרים" className="flex flex-col items-center gap-3 p-6 bg-primary-container rounded-xl hover:bg-primary/20 transition-all">
+                  <span className="material-symbols-outlined text-4xl text-primary">smart_toy</span>
+                  <span className="font-medium text-on-surface">Otzaria AI</span>
                 </Link>
               )}
 

@@ -148,6 +148,11 @@ export function hasAppReportsAccess(subject) {
   return hasRole(subject, ROLES.ADMIN, ROLES.DEVELOPER)
 }
 
+/** צ'אט ה-AI (/library/ai, /api/ai/**) — מנהל כללי ומפתח. ניהול ה-AI עצמו (/library/admin/ai) — isAdmin בלבד. */
+export function hasAiChatAccess(subject) {
+  return hasRole(subject, ROLES.ADMIN, ROLES.DEVELOPER)
+}
+
 /** שליחת ספר אישי שלו ל-OCR (/api/user/books/ocr/*; הבעלות נבדקת שם — ocr/bookOcrAccess.js) */
 export function hasPrivateOcrAccess(subject) {
   return hasRole(subject, ROLES.ADMIN, ROLES.PRIVATE_OCR)

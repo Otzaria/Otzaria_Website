@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {
   getRoles, hasRole, normalizeRoles, primaryRole, roleQuery, notRoleQuery,
   isAdmin, hasBooksAccess, hasBookLibraryAccess, hasOcrAccess, hasPluginsAccess, hasAppReportsAccess,
-  hasSearchFeedbackAccess, hasTzuratAdminAccess, hasAnyAdminAccess, hasPrivateOcrAccess,
+  hasSearchFeedbackAccess, hasTzuratAdminAccess, hasAnyAdminAccess, hasPrivateOcrAccess, hasAiChatAccess,
   canEditLibraryDirectly, canHandleCorrections, canManageCorrections, canConfigureCorrections,
   ASSIGNABLE_ROLES,
 } from './roles.js'
@@ -96,9 +96,20 @@ test('OCR לספרים אישיים (private_ocr): הרשאה צרה, לא תפ�
   }
   // בלי שום גישת ניהול
   for (const fn of [isAdmin, hasAnyAdminAccess, hasBooksAccess, hasBookLibraryAccess, hasOcrAccess, hasPluginsAccess,
-    hasAppReportsAccess, hasSearchFeedbackAccess, hasTzuratAdminAccess, canEditLibraryDirectly, canHandleCorrections]) {
+    hasAppReportsAccess, hasAiChatAccess, hasSearchFeedbackAccess, hasTzuratAdminAccess, canEditLibraryDirectly, canHandleCorrections]) {
     assert.equal(fn(u), false, fn.name)
   }
   // תפקיד ראשי של מנהל לא מוחלף בו כשהם יחד
   assert.equal(primaryRole(['private_ocr', 'admin_ocr']), 'admin_ocr')
+})
+
+test('hasAiChatAccess: מנהל כללי ומפתח בלבד — לא שאר המנהלים ולא משתמש רגיל', () => {
+  assert.equal(hasAiChatAccess('admin'), true)
+  assert.equal(hasAiChatAccess('developer'), true)
+  assert.equal(hasAiChatAccess(['admin_ocr', 'developer']), true)
+  assert.equal(hasAiChatAccess({ role: 'user', roles: ['developer'] }), true)
+  for (const role of ['user', 'admin_books', 'admin_books_only', 'admin_plugins', 'admin_ocr', 'model_trainer', 'private_ocr']) {
+    assert.equal(hasAiChatAccess(role), false, role)
+  }
+  assert.equal(hasAiChatAccess(null), false)
 })
