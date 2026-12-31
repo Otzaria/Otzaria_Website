@@ -114,7 +114,7 @@ export default function PluginApproveModal({ plugin, onClose, onConfirm }) {
           ) : categories.length === 0 ? (
             <p className="text-body-sm text-on-surface-variant">אין עדיין קטגוריות גלויות בחנות.</p>
           ) : (
-            <ul className="custom-scrollbar max-h-56 space-y-0.5 overflow-y-auto rounded-(--radius-control) border border-outline-variant p-1.5">
+            <ul className="scrollbar-thin scrollbar-strong max-h-56 space-y-0.5 overflow-y-auto rounded-(--radius-control) border border-outline-variant p-1.5">
               {categories.map((category) => (
                 <li key={category.id}>
                   <CheckboxField

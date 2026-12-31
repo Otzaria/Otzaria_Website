@@ -59,7 +59,7 @@ export default function StreamTabs({ tabs = [], tabKey, setTabKey, className = '
   )
 
   return (
-    <div role="tablist" aria-label={label} dir="rtl" className={`flex items-end gap-1 overflow-x-auto border-b border-surface-variant px-2 pt-1 custom-scrollbar ${className}`}>
+    <div role="tablist" aria-label={label} dir="rtl" className={`flex items-end gap-1 overflow-x-auto border-b border-surface-variant px-2 pt-1 scrollbar-thin scrollbar-strong ${className}`}>
       {ordered.map((t, idx) => {
         const active = t.key === tabKey
         const a = approvalOf(t)

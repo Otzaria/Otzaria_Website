@@ -90,7 +90,7 @@ export default function MyMessagesModal({ messages, isReadByUser, currentUserId,
           </button>
         </div>
 
-        <div className="p-6 overflow-y-auto custom-scrollbar flex-1">
+        <div className="p-6 overflow-y-auto scrollbar-thin scrollbar-strong flex-1">
           {messages.length === 0 ? (
             <div className="text-center py-12">
               <span className="material-symbols-outlined text-6xl text-on-surface/30 mb-4">

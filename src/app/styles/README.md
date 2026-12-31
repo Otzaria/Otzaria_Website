@@ -66,7 +66,7 @@
 ## מחלקות CSS משותפות
 
 `effects.css`: `.glass`, `.donation-button` (+`-lg`, `.donation-nav-link`, `.donation-note`), `.donation-tip-*` (טיפ התרומה), `.donate-anim*` (`.donation-animated-icon`, אייקון התרומה המונפש), `.app-icon` (+`-donate`), `.loader*` (ui/Loader), `.title-ornament`, `.anchor-section`, `.spellcheck-highlight`.
-פסי גלילה (`effects.css`): `.custom-scrollbar` **מסתיר** את פס הגלילה (גלילה בלי פס גלוי); `.scrollbar-thin` — פס דק ומעוצב לאזור גלילה פנימי (+`.scrollbar-end-right`).
+פסי גלילה (`effects.css`): `.scrollbar-thin` — פס דק ומעוצב לאזור גלילה פנימי (+`.scrollbar-end-right`); `.scrollbar-strong` (יחד איתו) — אגודל כהה יותר, לחלונות, למגירות ולרשימות שבתוכם. לא מסתירים פס גלילה באזור שנגלל לאורך: בלעדיו התוכן נראה חתוך.
 `tooltip.css`: `.tooltip`, `.tooltip-host`, `.tooltip-bubble`, `.tooltip-compact` (ui/Tooltip; `position: fixed`, `--z-tooltip`, מתהפך למעלה כשאין מקום — `data-tip-side`).
 `nav.css`: `.nav-dropdown*`, `.mobile-nav-group*`.
 `animations.css`: `@keyframes` + `animate-*`, וגם מחלקות של אנימציות דף הבית — `.wordmark-handoff-target` ("מעבר שם האתר", `useWordmarkHandoff`), `.forever-*` (השורה המונפשת), `.golden-book-sprite` (הספר המוזהב).

@@ -279,7 +279,7 @@ export default function OcrWordPopup({ review, textContainerRef, onApplyText, on
       onMouseEnter={() => clearTimer('close')}
       onMouseLeave={() => { if (open.via === 'hover') { clearTimer('close'); timers.current.close = setTimeout(close, HOVER_CLOSE_MS) } }}
       style={{ top: place?.top ?? 0, left: place?.left ?? 0, maxHeight: place?.maxHeight, visibility: place ? 'visible' : 'hidden' }}
-      className="custom-scrollbar fixed z-(--z-overlay) w-80 max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-(--dialog-radius) border border-outline-variant bg-(--dialog-bg) p-3 text-on-surface shadow-(--dialog-shadow) outline-none"
+      className="scrollbar-thin scrollbar-strong fixed z-(--z-overlay) w-80 max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-(--dialog-radius) border border-outline-variant bg-(--dialog-bg) p-3 text-on-surface shadow-(--dialog-shadow) outline-none"
     >
       <div className="mb-1 flex items-center gap-2">
         <p className="min-w-0 flex-1 truncate text-title-md">{current.text}</p>

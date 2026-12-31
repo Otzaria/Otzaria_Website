@@ -151,7 +151,7 @@ function Panel({ title, icon, onClose, storageKey, width = 400, defaultPosition,
         {headerActions}
         <Button variant="text" size="sm" iconOnly icon="close" aria-label="סגירה" onClick={onClose} />
       </div>
-      <div data-panel-body="" className={cx('custom-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain', bodyClassName ?? 'p-4')}>
+      <div data-panel-body="" className={cx('scrollbar-thin scrollbar-strong min-h-0 flex-1 overflow-y-auto overscroll-contain', bodyClassName ?? 'p-4')}>
         {children}
       </div>
     </div>

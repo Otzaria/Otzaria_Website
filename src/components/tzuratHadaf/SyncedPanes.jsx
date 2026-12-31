@@ -21,7 +21,7 @@ function Pane({ side, label, src, boxes, zoom, hovered, onHover, paneRef, onScro
         ref={paneRef}
         dir="ltr"
         onScroll={onScroll}
-        className="custom-scrollbar relative h-[70vh] overflow-auto rounded-lg border border-outline-variant bg-neutral-100"
+        className="scrollbar-thin scrollbar-strong relative h-[70vh] overflow-auto rounded-lg border border-outline-variant bg-neutral-100"
         data-testid={`pane-${side}`}
         tabIndex={0}
         aria-label={label}

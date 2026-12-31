@@ -111,7 +111,7 @@ export default function DisplaySettingsSheet({ value, onChange, onClose, onReset
         <Button variant="text" size="sm" iconOnly icon="close" aria-label="סגירה" onClick={onClose} />
       </div>
 
-      <div className="custom-scrollbar min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <div className="scrollbar-thin scrollbar-strong min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
         <SheetSection title="ערכת צבעים">
           {(id) => (
             <SegmentedControl

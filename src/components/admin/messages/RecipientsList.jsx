@@ -24,7 +24,7 @@ export default function RecipientsList({ group }) {
         <ExpandToggle expanded={open} onToggle={() => setOpen((v) => !v)} controls={id} label={open ? 'הסתר' : 'הצג'} ariaLabel={open ? 'הסתר את הנמענים' : 'הצג את הנמענים'} />
       </div>
       {open && (
-        <ul id={id} aria-label="הנמענים" className="custom-scrollbar max-h-60 columns-2 gap-x-6 overflow-y-auto rounded-(--radius-control) bg-surface-container-low px-3 py-2 sm:columns-3">
+        <ul id={id} aria-label="הנמענים" className="scrollbar-thin scrollbar-strong max-h-60 columns-2 gap-x-6 overflow-y-auto rounded-(--radius-control) bg-surface-container-low px-3 py-2 sm:columns-3">
           {group.recipients.map((r) => (
             <li key={r.id} className="break-inside-avoid py-1 text-body-sm text-on-surface [overflow-wrap:anywhere]">{r.name || 'משתמש שנמחק'}</li>
           ))}

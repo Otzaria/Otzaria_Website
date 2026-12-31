@@ -65,7 +65,7 @@ export default function DrawBox({ src, W, H, value = null, onChange, label, focu
           </button>
         )}
       </figcaption>
-      <div ref={wrapRef} dir="ltr" className="custom-scrollbar max-h-[50vh] overflow-auto rounded-lg border border-outline-variant bg-neutral-100">
+      <div ref={wrapRef} dir="ltr" className="scrollbar-thin scrollbar-strong max-h-[50vh] overflow-auto rounded-lg border border-outline-variant bg-neutral-100">
         <div className="relative" style={{ width: zoomed ? '200%' : '100%' }}>
           <img src={src} alt={label} className="block h-auto w-full select-none" draggable={false} />
           <svg
