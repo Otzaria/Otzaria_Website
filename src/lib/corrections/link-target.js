@@ -27,20 +27,51 @@ const closed = (value, keys) => object(value) && Object.keys(value).every((key) 
 const optionalString = (value, max) => value == null || (typeof value === 'string' && value.length <= max);
 const nonblank = (value, max) => typeof value === 'string' && value.trim().length > 0 && value.length <= max;
 const optionalId = (value) => value == null || Number.isSafeInteger(value);
+const SEFARIA_FOLDER_RE = /sefaria/i;
+
+/**
+ * Stored link types that Sefaria's export writes between two Sefaria books (SeforimLibrary,
+ * generator/sefariasqlite). Not listed, so they stay with Otzaria: LINKER (our linker), RELATED
+ * (mostly Tur/Shulchan Arukh and parallel sections built by us), FOOTNOTES (our companion notes),
+ * SOURCE (a mirror whose real type is unknown), and every unknown type. Measured in library v44
+ * against the Sefaria export it was built from: at most 2.7% of the listed links between two
+ * Sefaria books are ours.
+ */
+export const SEFARIA_LINK_TYPES = new Set([
+  'COMMENTARY', 'SUPER_COMMENTARY', 'TARGUM', 'REFERENCE', 'MIDRASH', 'OTHER', 'QUOTATION',
+  'MESORAT_HASHAS', 'EIN_MISHPAT', 'MISHNAH_IN_TALMUD', 'SIFREI_MITZVOT', 'ESSAY', 'ALLUSION',
+  'LITURGY', 'ELUCIDATION', 'EXPLICATION', 'LAW', 'SUMMARY',
+]);
+
+/**
+ * True only when the reported link is Sefaria's: both books are official library books whose
+ * text comes from Sefaria, and the type is one of [SEFARIA_LINK_TYPES]. A missing link, a book of
+ * the user or of an attached library, or a report of a client without `targetBook.sourceFolder`
+ * stays with Otzaria. When in doubt: Otzaria.
+ */
+export function linkBelongsToSefaria(payload) {
+  if (payload?.report_kind !== LINK_TARGET_KIND || linkProblemOf(payload) === 'missing_link') return false;
+  const c = payload.link_context;
+  if (!object(c) || !object(c.sourceBook) || !object(c.targetBook)) return false;
+  return c.sourceBook.source === 'o' && c.targetBook.source === 'o'
+    && typeof payload.source_folder === 'string' && SEFARIA_FOLDER_RE.test(payload.source_folder)
+    && typeof c.targetBook.sourceFolder === 'string' && SEFARIA_FOLDER_RE.test(c.targetBook.sourceFolder)
+    && SEFARIA_LINK_TYPES.has(c.connectionType);
+}
 const offset = (value) => Number.isSafeInteger(value) && value >= 0;
 const fail = (error, status = 400) => ({ ok: false, status, error });
 
 function book(value, source) {
   const fields = source
     ? ['id', 'title', 'source', 'categoryId', 'versionTitle', 'fileType', 'filePath', 'externalLibraryId']
-    : ['id', 'title', 'path', 'source', 'categoryId', 'fileType'];
+    : ['id', 'title', 'path', 'source', 'categoryId', 'fileType', 'sourceFolder'];
   return closed(value, fields) && nonblank(value.title, 500)
     && optionalId(value.id) && optionalId(value.categoryId)
     && optionalString(value.source, 200) && optionalString(value.fileType, 100)
     && (source
       ? optionalString(value.versionTitle, 1000) && optionalString(value.filePath, 2000)
         && optionalString(value.externalLibraryId, 200)
-      : nonblank(value.path, 2000));
+      : nonblank(value.path, 2000) && optionalString(value.sourceFolder, 200));
 }
 
 function lines(value, target) {

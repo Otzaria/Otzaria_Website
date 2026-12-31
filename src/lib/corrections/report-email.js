@@ -174,7 +174,7 @@ export async function notifyReportByEmail(payload, { transportFactory = createSm
     const transporter = transportFactory();
     const senderValidation = validateEmail(payload.sender_email);
     const replyTo = senderValidation.isValid ? payload.sender_email : undefined;
-    const emailInfo = getEmailRecipients(payload.source_folder, payload.report_kind);
+    const emailInfo = getEmailRecipients(payload.source_folder, payload.report_kind, payload);
     const candidateRecipients = sourceOnly
       ? sourceRecipients(payload.source_folder, payload.report_kind)
       : [...new Set([emailInfo.primary, emailInfo.cc].map(normalizeRecipient).filter(Boolean))];
