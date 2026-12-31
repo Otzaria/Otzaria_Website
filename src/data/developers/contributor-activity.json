@@ -1,0 +1,481 @@
+{
+  "_meta": {
+    "date": "2026-12-31",
+    "scope": "מאגרים ציבוריים פעילים בלבד. פעילות: מחברי PR פתוחים ומשויכים לפריטים פתוחים. לא רשימת חברים, לא הרשאות ולא מינוי מתחזקים."
+  },
+  "repos": [
+    {
+      "repo": "archive",
+      "people": []
+    },
+    {
+      "repo": "bidi",
+      "people": []
+    },
+    {
+      "repo": "bloc",
+      "people": []
+    },
+    {
+      "repo": "Book-Reviews",
+      "people": []
+    },
+    {
+      "repo": "build-runner",
+      "people": []
+    },
+    {
+      "repo": "core",
+      "people": []
+    },
+    {
+      "repo": "dart_pdf",
+      "people": []
+    },
+    {
+      "repo": "dart-xml",
+      "people": []
+    },
+    {
+      "repo": "DictaToOtzaria",
+      "people": []
+    },
+    {
+      "repo": "EditingDictaBooks",
+      "people": []
+    },
+    {
+      "repo": "equatable",
+      "people": []
+    },
+    {
+      "repo": "flutter_file_picker",
+      "people": []
+    },
+    {
+      "repo": "flutter_inappwebview",
+      "people": []
+    },
+    {
+      "repo": "flutter_local_notifications",
+      "people": []
+    },
+    {
+      "repo": "flutter_spinbox",
+      "people": []
+    },
+    {
+      "repo": "flutter_widget_from_html",
+      "people": []
+    },
+    {
+      "repo": "flutter-quill",
+      "people": []
+    },
+    {
+      "repo": "flutter.widgets",
+      "people": []
+    },
+    {
+      "repo": "Header-processor-and-file-splitter",
+      "people": []
+    },
+    {
+      "repo": "irondash",
+      "people": []
+    },
+    {
+      "repo": "KleiKodeshProject",
+      "people": []
+    },
+    {
+      "repo": "kosher_dart",
+      "people": []
+    },
+    {
+      "repo": "labs",
+      "people": []
+    },
+    {
+      "repo": "Link-Notes",
+      "people": []
+    },
+    {
+      "repo": "LinkerToOtzaria",
+      "people": [
+        {
+          "login": "Y-PLONI",
+          "openPrs": 0,
+          "assignedOpen": 1
+        }
+      ]
+    },
+    {
+      "repo": "magiah",
+      "people": []
+    },
+    {
+      "repo": "nativeapi-core",
+      "people": []
+    },
+    {
+      "repo": "nodebb-plugin-web-push",
+      "people": [
+        {
+          "login": "palmoni5",
+          "openPrs": 1,
+          "assignedOpen": 0
+        }
+      ]
+    },
+    {
+      "repo": "opentype_shaper",
+      "people": []
+    },
+    {
+      "repo": "Orech-Menachem",
+      "people": []
+    },
+    {
+      "repo": "OrechMenachemPy",
+      "people": []
+    },
+    {
+      "repo": "otzar-HB_catalog",
+      "people": []
+    },
+    {
+      "repo": "otzaria",
+      "people": [
+        {
+          "login": "dudua99",
+          "openPrs": 42,
+          "assignedOpen": 38
+        },
+        {
+          "login": "palmoni5",
+          "openPrs": 1,
+          "assignedOpen": 22
+        },
+        {
+          "login": "Y-PLONI",
+          "openPrs": 7,
+          "assignedOpen": 7
+        },
+        {
+          "login": "Nathaniel-260",
+          "openPrs": 8,
+          "assignedOpen": 1
+        },
+        {
+          "login": "yom-chadash",
+          "openPrs": 7,
+          "assignedOpen": 1
+        },
+        {
+          "login": "Bshlomecha",
+          "openPrs": 5,
+          "assignedOpen": 2
+        },
+        {
+          "login": "mmichaelush",
+          "openPrs": 6,
+          "assignedOpen": 0
+        },
+        {
+          "login": "Rivka-Or",
+          "openPrs": 1,
+          "assignedOpen": 3
+        },
+        {
+          "login": "YMP112",
+          "openPrs": 2,
+          "assignedOpen": 1
+        }
+      ]
+    },
+    {
+      "repo": "otzaria_icons",
+      "people": []
+    },
+    {
+      "repo": "otzaria_library_updater",
+      "people": [
+        {
+          "login": "dudua99",
+          "openPrs": 1,
+          "assignedOpen": 0
+        }
+      ]
+    },
+    {
+      "repo": "otzaria_mcp",
+      "people": [
+        {
+          "login": "Y-PLONI",
+          "openPrs": 1,
+          "assignedOpen": 0
+        }
+      ]
+    },
+    {
+      "repo": "Otzaria_Offline_update",
+      "people": [
+        {
+          "login": "yeuda-zaksh",
+          "openPrs": 5,
+          "assignedOpen": 0
+        }
+      ]
+    },
+    {
+      "repo": "Otzaria_Website",
+      "people": []
+    },
+    {
+      "repo": "otzaria_widget",
+      "people": []
+    },
+    {
+      "repo": "otzaria-design",
+      "people": []
+    },
+    {
+      "repo": "otzaria-download-tracker",
+      "people": []
+    },
+    {
+      "repo": "otzaria-library",
+      "people": [
+        {
+          "login": "Swift-Sofer",
+          "openPrs": 10,
+          "assignedOpen": 0
+        },
+        {
+          "login": "Bshlomecha",
+          "openPrs": 5,
+          "assignedOpen": 0
+        },
+        {
+          "login": "soferbooks",
+          "openPrs": 3,
+          "assignedOpen": 0
+        },
+        {
+          "login": "mmichaelush",
+          "openPrs": 1,
+          "assignedOpen": 0
+        },
+        {
+          "login": "Nathaniel-260",
+          "openPrs": 1,
+          "assignedOpen": 0
+        },
+        {
+          "login": "Y-PLONI",
+          "openPrs": 1,
+          "assignedOpen": 0
+        }
+      ]
+    },
+    {
+      "repo": "otzaria-link-generator",
+      "people": []
+    },
+    {
+      "repo": "otzaria-plugin-store",
+      "people": [
+        {
+          "login": "yeuda-zaksh",
+          "openPrs": 2,
+          "assignedOpen": 0
+        },
+        {
+          "login": "palmoni5",
+          "openPrs": 1,
+          "assignedOpen": 0
+        }
+      ]
+    },
+    {
+      "repo": "otzaria-plugin-validator",
+      "people": []
+    },
+    {
+      "repo": "otzaria-plugins-store",
+      "people": [
+        {
+          "login": "dudua99",
+          "openPrs": 1,
+          "assignedOpen": 0
+        },
+        {
+          "login": "palmoni5",
+          "openPrs": 1,
+          "assignedOpen": 0
+        }
+      ]
+    },
+    {
+      "repo": "otzaria-total-uninstaller",
+      "people": []
+    },
+    {
+      "repo": "otzaria-wpe-runtime",
+      "people": []
+    },
+    {
+      "repo": "OtzariaLinker",
+      "people": []
+    },
+    {
+      "repo": "OtzariaSyncOffline",
+      "people": []
+    },
+    {
+      "repo": "packages",
+      "people": []
+    },
+    {
+      "repo": "pdfrx",
+      "people": [
+        {
+          "login": "dudua99",
+          "openPrs": 1,
+          "assignedOpen": 0
+        }
+      ]
+    },
+    {
+      "repo": "peninim_to_otzaria",
+      "people": []
+    },
+    {
+      "repo": "positioned_sliver_list",
+      "people": [
+        {
+          "login": "dudua99",
+          "openPrs": 1,
+          "assignedOpen": 0
+        }
+      ]
+    },
+    {
+      "repo": "provider",
+      "people": []
+    },
+    {
+      "repo": "screen_retriever",
+      "people": []
+    },
+    {
+      "repo": "SefariaExport",
+      "people": [
+        {
+          "login": "Y-PLONI",
+          "openPrs": 2,
+          "assignedOpen": 0
+        }
+      ]
+    },
+    {
+      "repo": "SeforimAcronymizer",
+      "people": []
+    },
+    {
+      "repo": "SeforimLibrary",
+      "people": [
+        {
+          "login": "Y-PLONI",
+          "openPrs": 2,
+          "assignedOpen": 0
+        },
+        {
+          "login": "dudua99",
+          "openPrs": 1,
+          "assignedOpen": 0
+        },
+        {
+          "login": "Nathaniel-260",
+          "openPrs": 1,
+          "assignedOpen": 0
+        }
+      ]
+    },
+    {
+      "repo": "SeforimMagicIndexer",
+      "people": []
+    },
+    {
+      "repo": "SeforimSearchEngine",
+      "people": [
+        {
+          "login": "palmoni5",
+          "openPrs": 1,
+          "assignedOpen": 0
+        }
+      ]
+    },
+    {
+      "repo": "SeforimSemanticSearch",
+      "people": []
+    },
+    {
+      "repo": "sentry-dart",
+      "people": []
+    },
+    {
+      "repo": "super_native_extensions",
+      "people": []
+    },
+    {
+      "repo": "ta-shma-to-otzaria",
+      "people": []
+    },
+    {
+      "repo": "tantivy",
+      "people": []
+    },
+    {
+      "repo": "toldot-gedolei-yisrael",
+      "people": [
+        {
+          "login": "dudua99",
+          "openPrs": 1,
+          "assignedOpen": 0
+        }
+      ]
+    },
+    {
+      "repo": "tools",
+      "people": []
+    },
+    {
+      "repo": "tzurat_hadaf",
+      "people": []
+    },
+    {
+      "repo": "tzurat-hadaf-contributions",
+      "people": []
+    },
+    {
+      "repo": "tzurat-hadaf-editions",
+      "people": []
+    },
+    {
+      "repo": "window_manager",
+      "people": [
+        {
+          "login": "dudua99",
+          "openPrs": 1,
+          "assignedOpen": 0
+        }
+      ]
+    },
+    {
+      "repo": "zmanenu-library",
+      "people": []
+    }
+  ]
+}

@@ -117,3 +117,18 @@ test('repoAreas: רק מאגרים עם תחום', async () => {
   const { repoAreas } = await import('./catalog.js')
   assert.deepEqual(repoAreas([{ repo: 'a', area: 'PDF' }, { repo: 'b', area: '' }]), { a: 'PDF' })
 })
+
+test('public routing map covers the active catalog once, mapped labels exist, no preassigned owners', () => {
+  const catalog = readJson('catalog.json').repos.filter((r) => r.kind !== 'מאגר בארכיון')
+  const queues = readJson('routing-queues.json')
+  const names = Object.values(queues).flatMap((q) => q.repos || []).map((r) => r.toLowerCase())
+  assert.equal(new Set(names).size, names.length)
+  assert.deepEqual(names.sort(), catalog.map((r) => r.repo.toLowerCase()).sort())
+  assert.ok(catalog.every((r) => r.heName && r.area))
+  const labels = new Set(readJson('glossary.json').terms.filter((t) => t.group === 'labels').map((t) => t.en.toLowerCase()))
+  for (const q of Object.values(queues)) {
+    assert.ok(q.description)
+    assert.deepEqual(q.owners, [])
+    for (const label of q.labels || []) assert.ok(labels.has(label.toLowerCase()), label)
+  }
+})

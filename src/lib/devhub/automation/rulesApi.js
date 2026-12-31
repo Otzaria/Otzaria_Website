@@ -92,7 +92,7 @@ export async function handleRulesRequest({ request, body }, deps) {
   if (op === 'save-queues') {
     if (!isAdmin(user)) return fail(403, 'forbidden')
     if (!deps.store) return fail(503, 'not_configured')
-    const result = await saveQueueConfig(deps.store, { raw: body.queues, expectedVersion: body.expectedVersion, actor: { siteAdmin: true, login: identity.login } })
+    const result = await saveQueueConfig(deps.store, { raw: body.queues, expectedVersion: body.expectedVersion, actor: { siteAdmin: true, login: identity.login }, publicRepoNames: deps.publicRepoNames })
     if (result.ok) await writeAudit({ store: deps.store, logger: deps.logger, now: deps.now }, { kind: 'queue-config', actor: identity.login, actorKind: 'human-via-site', outcome: 'saved', detail: { version: result.version } })
     return { status: result.status, body: result }
   }

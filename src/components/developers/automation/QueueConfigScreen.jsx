@@ -7,7 +7,7 @@ import EmptyState from '@/components/ui/EmptyState'
 import Ltr from '@/components/ui/Ltr'
 import Notice from '@/components/ui/Notice'
 import { FIELD_HINT, FIELD_LABEL, fieldClasses } from '@/components/ui/fieldStyles'
-import { describeQueues, serializeQueues, validateQueuesDraft } from '@/lib/devhub/automation/queueConfig'
+import { addSuggestedQueues, describeQueues, serializeQueues, validateQueuesDraft } from '@/lib/devhub/automation/queueConfig'
 
 export const QUEUES_FILE = 'src/data/developers/routing-queues.json'
 const OWNER_STATUS = {
@@ -15,11 +15,11 @@ const OWNER_STATUS = {
   unverified: { tone: 'warning', label: 'לא מאומת' },
 }
 let seq = 0
-const newRow = (name = '', he = '', owners = '') => ({ id: `r${++seq}`, name, he, owners })
+const newRow = (name = '', he = '', owners = '', description = '', repos = '', labels = '') => ({ id: `r${++seq}`, name, he, owners, description, repos, labels })
 const splitOwners = (s) => String(s || '').split(/[\s,;]+/).filter(Boolean)
 
 function rowsOf(queues) {
-  return Object.entries(queues).map(([name, q]) => newRow(name, q.he, q.owners.join(', ')))
+  return Object.entries(queues).map(([name, q]) => newRow(name, q.he, q.owners.join(', '), q.description || '', (q.repos || []).join(', '), (q.labels || []).join('\n')))
 }
 
 /** שורות הטיוטה ← אובייקט גולמי לאימות. שם ריק וכפול נתפסים כאן (אובייקט לא יכול להחזיק שני מפתחות זהים). */
@@ -29,19 +29,23 @@ export function rowsToDraft(rows) {
   const seen = new Set()
   for (const r of rows) {
     const name = r.name.trim()
-    if (!name && !r.he.trim() && !r.owners.trim()) continue
+    if (!name && !r.he.trim() && !r.owners.trim() && !r.description?.trim() && !r.repos?.trim() && !r.labels?.trim()) continue
     if (!name) { problems.push({ queue: null, field: 'name', message: 'יש שורה בלי שם תור.' }); continue }
     if (seen.has(name)) { problems.push({ queue: name, field: 'name', message: 'שם תור כפול; השורה השנייה לא נכללת.' }); continue }
     seen.add(name)
     raw[name] = { he: r.he, owners: splitOwners(r.owners) }
+    if (r.description?.trim()) raw[name].description = r.description.trim()
+    if (r.repos?.trim()) raw[name].repos = splitOwners(r.repos)
+    if (r.labels?.trim()) raw[name].labels = r.labels.split(/\r?\n/).map((v) => v.trim()).filter(Boolean)
   }
   return { raw, problems }
 }
 
-function QueueFields({ row, onChange, onRemove }) {
+function QueueFields({ row, onChange, onRemove, candidates = {} }) {
   const id = useId()
+  const suggestions = [...new Set(splitOwners(row.repos).flatMap((r) => candidates[r.toLowerCase()] || []))]
   return (
-    <li className="flex flex-col gap-3 rounded-(--radius-control) border border-outline-variant p-3 md:grid md:grid-cols-[10rem_1fr_1.4fr_auto] md:items-start">
+    <li className="flex flex-col gap-3 rounded-(--radius-control) border border-outline-variant p-4 md:grid md:grid-cols-[10rem_1fr_1.4fr_auto] md:items-start">
       <div>
         <label htmlFor={`${id}-n`} className={FIELD_LABEL}>שם התור</label>
         <input id={`${id}-n`} dir="ltr" value={row.name} onChange={(e) => onChange({ name: e.target.value })} className={fieldClasses()} placeholder="library-data" />
@@ -55,6 +59,12 @@ function QueueFields({ row, onChange, onRemove }) {
         <input id={`${id}-o`} dir="ltr" value={row.owners} onChange={(e) => onChange({ owners: e.target.value })} className={fieldClasses()} />
       </div>
       <div className="md:pt-9"><Button type="button" variant="text" icon="delete" onClick={onRemove}>הסר</Button></div>
+      <div className="md:col-span-4 grid gap-3 md:grid-cols-2">
+        <div className="md:col-span-2"><label htmlFor={`${id}-d`} className={FIELD_LABEL}>תחום אחריות וייעוד</label><input id={`${id}-d`} value={row.description || ''} onChange={(e) => onChange({ description: e.target.value })} className={fieldClasses()} /></div>
+        <div><label htmlFor={`${id}-r`} className={FIELD_LABEL}>מאגרים ציבוריים מהקטלוג (מופרדים בפסיק)</label><textarea id={`${id}-r`} dir="ltr" rows={2} value={row.repos || ''} onChange={(e) => onChange({ repos: e.target.value })} className={fieldClasses({ kind: 'textarea' })} /></div>
+        <div><label htmlFor={`${id}-l`} className={FIELD_LABEL}>תוויות ניתוב (אחת בשורה)</label><textarea id={`${id}-l`} dir="ltr" rows={2} value={row.labels || ''} onChange={(e) => onChange({ labels: e.target.value })} className={fieldClasses({ kind: 'textarea' })} /></div>
+        {suggestions.length > 0 && <p className="md:col-span-2 text-body-sm text-on-surface-variant">מועמדים לבדיקה לפי פעילות במאגרים (כולל מחברי PR ומשויכים): <Ltr>{suggestions.join(', ')}</Ltr>. לא נקבעו כאחראים.</p>}
+      </div>
     </li>
   )
 }
@@ -65,7 +75,7 @@ function QueueFields({ row, onChange, onRemove }) {
  * @param {{ current: Record<string,{he:string, owners:string[]}>, fileProblems: {queue:string|null, field:string, message:string}[],
  *   catalogLogins: string[], org?: string, repo?: string, branch?: string }} props
  */
-export default function QueueConfigScreen({ current, fileProblems = [], catalogLogins = [], org = 'Otzaria', repo = 'Otzaria_Website', branch = 'master', canSave = false, version = null, storageUnavailable = false }) {
+export default function QueueConfigScreen({ current, fileProblems = [], catalogLogins = [], org = 'Otzaria', repo = 'Otzaria_Website', branch = 'master', canSave = false, version = null, storageUnavailable = false, suggested = {}, candidates = {} }) {
   const known = useMemo(() => new Set(catalogLogins.map((l) => l.toLowerCase())), [catalogLogins])
   const [rows, setRows] = useState(() => rowsOf(current))
   const [copied, setCopied] = useState('')
@@ -111,7 +121,7 @@ export default function QueueConfigScreen({ current, fileProblems = [], catalogL
       <section aria-labelledby="qc-what" className="flex flex-col gap-2">
         <h2 id="qc-what" className="text-title-lg text-on-surface">תורי אחריות לניתוב</h2>
         <p className="text-body-md">תור אחריות הוא שם (למשל <Ltr className="font-mono">library-data</Ltr>) שמקבץ סוג עבודה ואת מי שאחראי עליו. כלל הקצאה יכול לנתב פריט לתור (תווית <Ltr className="font-mono">route:&lt;תור&gt;</Ltr>) בלי לשייך אותו למפתח, והפריט נשאר ברשימת המשימות הפנויות.</p>
-        <p className="text-body-sm text-on-surface-variant">ברירת המחדל נמצאת בקובץ <Ltr className="font-mono">{QUEUES_FILE}</Ltr>. מנהל כללי יכול לשמור תצורה באתר; מפתחים יכולים להכין שינוי ל-PR. שמות הבעלים לא נוחשו: מי שאינו בטבלת המתחזקים מסומן &quot;לא מאומת&quot;.</p>
+        <p className="text-body-sm text-on-surface-variant">ברירת המחדל נמצאת בקובץ <Ltr className="font-mono">{QUEUES_FILE}</Ltr>. מנהל כללי יכול לשמור תצורה באתר; מפתחים יכולים להכין שינוי ל-PR. המאגרים והתוויות ממופים כהצעה. ניתוב מפורש גובר על תווית תחום ועל מאגר ברירת המחדל; המיפוי אינו יוצר תוויות ואינו משייך מפתחים. יש למלא את האחראים לאחר אימות.</p>
       </section>
 
       {storageUnavailable && <Notice tone="warning" title="התצורה השמורה אינה זמינה">מוצגות ברירות המחדל בלבד; שמירה אינה זמינה כרגע.</Notice>}
@@ -135,8 +145,9 @@ export default function QueueConfigScreen({ current, fileProblems = [], catalogL
 
       <section aria-labelledby="qc-draft" className="flex flex-col gap-3">
         <h2 id="qc-draft" className="text-title-lg text-on-surface">טיוטה לעריכה</h2>
+        {Object.keys(suggested).length > 0 && <div><Button type="button" variant="outlined" onClick={() => setRows(rowsOf(addSuggestedQueues(queues, suggested)))}>השלמת מיפוי ברירת המחדל (שמירת האחראים הקיימים)</Button></div>}
         <ul className="flex flex-col gap-3" aria-label="שורות הטיוטה">
-          {rows.map((r) => <QueueFields key={r.id} row={r} onChange={(p) => patch(r.id, p)} onRemove={() => setRows((rs) => rs.filter((x) => x.id !== r.id))} />)}
+          {rows.map((r) => <QueueFields key={r.id} row={r} candidates={candidates} onChange={(p) => patch(r.id, p)} onRemove={() => setRows((rs) => rs.filter((x) => x.id !== r.id))} />)}
         </ul>
         <div><Button type="button" variant="outlined" icon="add" onClick={() => setRows((rs) => [...rs, newRow()])}>הוספת תור</Button></div>
 
@@ -175,6 +186,8 @@ function QueueRow({ r }) {
   return (
     <li className="rounded-(--radius-control) border border-outline-variant p-3">
       <p className="text-title-sm text-on-surface">{r.he} <Ltr className="font-mono text-body-sm text-on-surface-variant">({r.name})</Ltr></p>
+      {r.description && <p className="text-body-sm">{r.description}</p>}
+      {(r.repos.length > 0 || r.labels.length > 0) && <p className="text-body-sm text-on-surface-variant">{r.repos.length} מאגרים · {r.labels.length} תוויות ניתוב</p>}
       {r.ownerless ? <p className="text-body-sm text-on-surface-variant">אין בעלים: התור לא מקצה אף אחד.</p> : (
         <ul className="mt-1 flex flex-wrap gap-2" aria-label={`בעלי התור ${r.he}`}>
           {r.owners.map((o) => <li key={o.login}><Badge tone={OWNER_STATUS[o.status].tone}><Ltr className="font-mono">{o.login}</Ltr>{`: ${OWNER_STATUS[o.status].label}`}</Badge></li>)}

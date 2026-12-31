@@ -34,9 +34,18 @@ const lower = (s) => String(s || '').toLowerCase()
 export function routingOwnerOf(item, queues = {}) {
   const label = (item.labels || []).find((l) => lower(l).startsWith(ROUTE_LABEL_PREFIX))
   if (label) {
-    const queue = label.slice(ROUTE_LABEL_PREFIX.length)
+    const queue = lower(label.slice(ROUTE_LABEL_PREFIX.length))
     const q = queues[queue]
     return { queue, queueHe: q?.he || queue, owners: [...(q?.owners || [])], inferred: false, source: 'queue' }
+  }
+  // Exact observed labels are more specific than repository defaults. When
+  // multiple labels select different queues, fall back instead of guessing.
+  const byLabel = Object.entries(queues).filter(([, q]) => (q.labels || []).some((l) => (item.labels || []).some((x) => lower(x) === lower(l))))
+  const byRepo = Object.entries(queues).filter(([, q]) => (q.repos || []).some((r) => lower(r) === lower(item.repo)))
+  for (const [source, list] of [['label', byLabel], ['repo', byRepo]]) {
+    if (list.length !== 1) continue
+    const [queue, q] = list[0]
+    return { queue, queueHe: q.he, owners: [...q.owners], inferred: false, source }
   }
   // A configured area is a presentation-only fallback; never fabricate a GitHub label.
   const matches = item.area ? Object.entries(queues).filter(([, q]) => q.he === item.area) : []

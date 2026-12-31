@@ -92,3 +92,12 @@ test('תור לפי תחום מדויק בלבד, תווית מפורשת גוב
   assert.equal(routingOwnerOf(item, { ...queues, another: queues.search }), null)
   assert.equal(classifyFreeTask(item, { queues }).free, true)
 })
+
+test('routing uses explicit queue, then exact label then repo, without assigning a developer', () => {
+  const queues = { core: { he: 'ליבה', owners: [], repos: ['otzaria'] }, ui: { he: 'ממשק', owners: [], labels: ['area:ui'] } }
+  const item = makeIssue({ repo: 'OTZARIA', labels: ['area:ui'] })
+  assert.equal(routingOwnerOf(item, queues).queue, 'ui')
+  assert.equal(routingOwnerOf({ ...item, labels: [] }, queues).queue, 'core')
+  assert.equal(routingOwnerOf({ ...item, labels: ['route:core', 'area:ui'] }, queues).queue, 'core')
+  assert.equal(classifyFreeTask(item, { queues }).free, true)
+})

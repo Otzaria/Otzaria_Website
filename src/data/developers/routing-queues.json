@@ -1,50 +1,280 @@
 {
   "core": {
     "he": "ליבת התוכנה",
-    "owners": []
+    "owners": [],
+    "description": "ליבת Flutter, תיקונים כלליים ויכולות התוכנה",
+    "repos": [
+      "otzaria",
+      "otzaria_widget"
+    ],
+    "labels": []
+  },
+  "core-calendar": {
+    "he": "לוח שנה וזמנים",
+    "owners": [],
+    "description": "לוחות, זמני היום וחישובי תאריכים",
+    "repos": [
+      "kosher_dart"
+    ],
+    "labels": [
+      "area:calendar"
+    ]
+  },
+  "core-notes": {
+    "he": "הערות וספרים אישיים",
+    "owners": [],
+    "description": "הערות, סימניות, היסטוריה וספרים אישיים",
+    "repos": [],
+    "labels": [
+      "area:notes",
+      "area:user-books"
+    ]
+  },
+  "core-print": {
+    "he": "הדפסה וייצוא",
+    "owners": [],
+    "description": "הדפסה, ייצוא מסמכים והצגת PDF",
+    "repos": [],
+    "labels": [
+      "area:print"
+    ]
+  },
+  "core-settings": {
+    "he": "הגדרות והתאמה",
+    "owners": [],
+    "description": "הגדרות המשתמש והתוכנה",
+    "repos": [],
+    "labels": [
+      "area:settings"
+    ]
+  },
+  "core-ui": {
+    "he": "ממשק וניווט",
+    "owners": [],
+    "description": "חלונות, לשוניות, ניווט וממשק כללי",
+    "repos": [],
+    "labels": [
+      "area:ui"
+    ]
+  },
+  "dart-data": {
+    "he": "תלויות Dart ועיבוד נתונים",
+    "owners": [],
+    "description": "ספריות בסיס, כיווניות, XML ודחיסה",
+    "repos": [
+      "archive",
+      "bidi",
+      "core",
+      "dart-xml",
+      "labs"
+    ],
+    "labels": []
   },
   "design-icons": {
     "he": "עיצוב ואייקונים",
-    "owners": []
+    "owners": [],
+    "description": "אייקונים, עיצוב אותיות ומקורות גרפיים",
+    "repos": [
+      "opentype_shaper",
+      "otzaria_icons",
+      "otzaria-design"
+    ],
+    "labels": []
   },
   "docs": {
     "he": "תיעוד",
-    "owners": []
+    "owners": [],
+    "description": "מדריכים, תיעוד והדרכת מפתחים",
+    "repos": [],
+    "labels": [
+      "documentation",
+      "wiki-log"
+    ]
+  },
+  "flutter-ui": {
+    "he": "תלויות Flutter וממשק",
+    "owners": [],
+    "description": "רכיבי ממשק ותלויות Flutter שבארגון",
+    "repos": [
+      "bloc",
+      "equatable",
+      "flutter_spinbox",
+      "flutter_widget_from_html",
+      "flutter-quill",
+      "flutter.widgets",
+      "packages",
+      "positioned_sliver_list",
+      "provider"
+    ],
+    "labels": []
   },
   "infra-ci": {
     "he": "תשתית ו-CI",
-    "owners": []
+    "owners": [],
+    "description": "כלי בנייה, בדיקות ותשתיות",
+    "repos": [
+      "build-runner",
+      "sentry-dart",
+      "tools"
+    ],
+    "labels": [
+      "type-infra",
+      "github_actions",
+      "flaky-ci"
+    ]
   },
   "library-data": {
     "he": "ספרייה ונתונים",
-    "owners": []
+    "owners": [],
+    "description": "ספרים, מטא-נתונים, מקורות וקבצי הספרייה",
+    "repos": [
+      "Book-Reviews",
+      "otzar-HB_catalog",
+      "otzaria-library",
+      "peninim_to_otzaria",
+      "SefariaExport",
+      "SeforimLibrary",
+      "ta-shma-to-otzaria",
+      "toldot-gedolei-yisrael",
+      "zmanenu-library"
+    ],
+    "labels": [
+      "area:library"
+    ]
+  },
+  "library-editing": {
+    "he": "עריכת ספרים ועיבוד טקסט",
+    "owners": [],
+    "description": "כלי המרה, עריכה, תיקון כותרות ופיצול",
+    "repos": [
+      "DictaToOtzaria",
+      "EditingDictaBooks",
+      "Header-processor-and-file-splitter",
+      "KleiKodeshProject",
+      "Orech-Menachem",
+      "OrechMenachemPy",
+      "SeforimAcronymizer"
+    ],
+    "labels": []
   },
   "links": {
     "he": "קישורים",
-    "owners": []
+    "owners": [],
+    "description": "יצירה, ייבוא וניהול קישורים בין ספרים",
+    "repos": [
+      "Link-Notes",
+      "LinkerToOtzaria",
+      "otzaria-link-generator",
+      "OtzariaLinker"
+    ],
+    "labels": [
+      "linker"
+    ]
   },
   "ocr": {
     "he": "OCR",
-    "owners": []
+    "owners": [],
+    "description": "זיהוי ותיקון טקסט",
+    "repos": [
+      "magiah"
+    ],
+    "labels": []
   },
   "pdf": {
     "he": "PDF",
-    "owners": []
+    "owners": [],
+    "description": "ספריות PDF והצגת עמודים",
+    "repos": [
+      "dart_pdf",
+      "pdfrx"
+    ],
+    "labels": [
+      "PDF"
+    ]
+  },
+  "platform": {
+    "he": "התאמה למערכות הפעלה",
+    "owners": [],
+    "description": "חלונות, קבצים, התראות וממשק מערכת",
+    "repos": [
+      "flutter_file_picker",
+      "flutter_inappwebview",
+      "flutter_local_notifications",
+      "irondash",
+      "nativeapi-core",
+      "nodebb-plugin-web-push",
+      "screen_retriever",
+      "super_native_extensions",
+      "window_manager"
+    ],
+    "labels": []
   },
   "plugins": {
     "he": "תוספים",
-    "owners": []
+    "owners": [],
+    "description": "חנויות תוספים, SDK, בדיקה והפצה",
+    "repos": [
+      "otzaria_mcp",
+      "otzaria-plugin-store",
+      "otzaria-plugin-validator",
+      "otzaria-plugins-store",
+      "otzaria-wpe-runtime"
+    ],
+    "labels": [
+      "area:plugins",
+      "plugin-sdk"
+    ]
+  },
+  "reader": {
+    "he": "קריאת ספרים וצורת הדף",
+    "owners": [],
+    "description": "תצוגת ספר, מפרשים, תוכן עניינים וצורת הדף",
+    "repos": [
+      "tzurat_hadaf",
+      "tzurat-hadaf-contributions",
+      "tzurat-hadaf-editions"
+    ],
+    "labels": [
+      "area:reader"
+    ]
   },
   "release": {
     "he": "עדכון ופריסה",
-    "owners": []
+    "owners": [],
+    "description": "התקנה, הסרה, עדכון והפצה גם ללא רשת",
+    "repos": [
+      "otzaria_library_updater",
+      "Otzaria_Offline_update",
+      "otzaria-total-uninstaller",
+      "OtzariaSyncOffline"
+    ],
+    "labels": [
+      "area:install"
+    ]
   },
   "search": {
     "he": "חיפוש",
-    "owners": []
+    "owners": [],
+    "description": "חיפוש מלא, סמנטי ואינדוקס",
+    "repos": [
+      "SeforimMagicIndexer",
+      "SeforimSearchEngine",
+      "SeforimSemanticSearch",
+      "tantivy"
+    ],
+    "labels": [
+      "area:find-ref",
+      "search"
+    ]
   },
   "website": {
     "he": "אתר",
-    "owners": []
+    "owners": [],
+    "description": "האתר, חשבונות, דיווחים ושירותים",
+    "repos": [
+      "Otzaria_Website",
+      "otzaria-download-tracker"
+    ],
+    "labels": []
   }
 }

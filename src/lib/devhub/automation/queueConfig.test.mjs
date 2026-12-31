@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { normalizeQueues } from './freeTasksLoader.js'
-import { describeQueues, serializeQueues, validateQueuesDraft, QUEUE_NAME_RE } from './queueConfig.js'
+import { addSuggestedQueues, describeQueues, serializeQueues, validateQueuesDraft, QUEUE_NAME_RE } from './queueConfig.js'
 
 test('קובץ ריק {} תקין: אין תורים ואין בעיות (המסך מסביר זאת, לא מציג שגיאה)', () => {
   const r = validateQueuesDraft({})
@@ -91,4 +91,14 @@ test('serializeQueues: יציב וממוין, שני רווחים, שורה סו
 test('QUEUE_NAME_RE זהה לכלל של normalizeQueues', () => {
   for (const ok of ['a', 'a-b', '0x', 'a'.repeat(41)]) assert.ok(QUEUE_NAME_RE.test(ok), ok)
   for (const bad of ['', 'A', '-a', 'a b', 'a'.repeat(42), 'א']) assert.ok(!QUEUE_NAME_RE.test(bad), bad)
+})
+
+test('maps retain label/repo/description metadata across serialization and reject collisions', () => {
+  const raw = { core: { he: 'ליבה', owners: [], repos: ['otzaria'], labels: ['area:ui'], description: 'ממשק' } }
+  const parsed = validateQueuesDraft(raw)
+  assert.deepEqual(parsed.problems, [])
+  assert.deepEqual(JSON.parse(serializeQueues(parsed.queues)), raw)
+  const bad = validateQueuesDraft({ ...raw, other: { he: 'אחר', repos: ['OTZARIA'], labels: ['AREA:UI'] } })
+  assert.equal(bad.problems.length, 2)
+  assert.deepEqual(addSuggestedQueues({ core: { he: 'ליבה', owners: ['maint'] } }, raw).core, { ...raw.core, owners: ['maint'] })
 })

@@ -60,6 +60,7 @@ export async function POST(request) {
     const result = await handleRulesRequest({ request, body }, {
       ...sessionDeps,
       store,
+      publicRepoNames: new Set(catalog.repos.filter((repo) => repo.kind !== 'מאגר בארכיון').map((repo) => repo.repo.toLowerCase())),
       github: actionsGithub,
       getQueueConfig: () => loadQueueConfig(store, routingQueues),
       runAction: async (actionBody) => {
