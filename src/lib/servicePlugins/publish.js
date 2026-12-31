@@ -8,6 +8,7 @@ import { invalidatePluginSearchIndex } from '../pluginSearchIndex.js'
 import { sendPluginApprovalNotification } from '../emailService.js'
 import { syncPortReservations } from './ports.js'
 import { ACTIVE_STATUSES } from './policy.js'
+import { manifestWorksOffline, resolveWorksOffline } from '../pluginNetwork.js'
 import { settleTrustMarks, trustMarksState } from '../pluginVerifiedArtifacts.js'
 
 const PLUGIN_STABILITY = ['stable', 'beta', 'experimental']
@@ -47,6 +48,7 @@ function pluginFieldsOf(review, plugin, now) {
     compatibleWith: manifest.minAppVersion ? String(manifest.minAppVersion) : plugin.compatibleWith,
     maxAppVersion: manifest.maxAppVersion ? String(manifest.maxAppVersion) : null,
     requiresNetwork: manifest.network?.enabled === true,
+    worksOffline: manifestWorksOffline(manifest),
     status: PLUGIN_STABILITY.includes(manifest.stability) ? manifest.stability : 'stable',
     // ההורדה הוותיקה מגישה את הקובץ בשם הזה (Content-Disposition), כמו נתיב ההורדה המוצמד
     pluginFileName: plugin.slug ? `${plugin.slug}-${review.pluginVersion}${PLUGIN_FILE_EXT}` : PLUGIN_FILE_NAME,
@@ -77,6 +79,7 @@ export function nextVersions(plugin, incomingVersion, now) {
     compatibleWith: plugin.compatibleWith || '',
     maxAppVersion: plugin.maxAppVersion ?? null,
     requiresNetwork: plugin.requiresNetwork === true,
+    worksOffline: resolveWorksOffline(plugin.requiresNetwork, plugin.worksOffline),
     shortDescription: plugin.shortDescription || '',
     description: plugin.description || '',
     reviewId: currentReview,

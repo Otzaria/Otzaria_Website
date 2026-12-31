@@ -5,6 +5,10 @@
 import { diffWords } from '../dicta/text-diff.js';
 
 const MAX_GRAPHEMES = 400;
+// תקרת התאים של טבלת LCS אחת (זהה לזו של diffWords); מעליה הקטע מפוצל לפני שקוראים ל-diffWords.
+const MAX_WORD_CELLS = 1500 * 1500;
+// גודל פרוסה (בטוקנים) כשאין אף מילה משותפת לעגן לפיה.
+const CHUNK_TOKENS = 500;
 const segmenter = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter('he', { granularity: 'grapheme' }) : null;
 
 export function graphemes(s) {
@@ -37,14 +41,94 @@ function lcsDiff(a, b) {
   return out;
 }
 
-/** diff גרפמות בין שני קטעים קצרים; ארוכים מדי — בלוק אחד. */
+/** diff גרפמות בין שני קטעים קצרים; ארוכים מדי — הקצוות המשותפים נחתכים, והאמצע (אם עדיין ארוך) בלוק אחד. */
 export function diffGraphemes(before, after) {
   const a = graphemes(before);
   const b = graphemes(after);
-  if (a.length > MAX_GRAPHEMES || b.length > MAX_GRAPHEMES) {
-    return [...(before ? [{ type: 'del', text: before }] : []), ...(after ? [{ type: 'add', text: after }] : [])];
+  if (a.length <= MAX_GRAPHEMES && b.length <= MAX_GRAPHEMES) return lcsDiff(a, b);
+  const min = Math.min(a.length, b.length);
+  let start = 0;
+  while (start < min && a[start] === b[start]) start++;
+  let end = 0;
+  while (end < min - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
+  const midA = a.slice(start, a.length - end);
+  const midB = b.slice(start, b.length - end);
+  const mid = midA.length <= MAX_GRAPHEMES && midB.length <= MAX_GRAPHEMES
+    ? lcsDiff(midA, midB)
+    : [...(midA.length ? [{ type: 'del', text: midA.join('') }] : []), ...(midB.length ? [{ type: 'add', text: midB.join('') }] : [])];
+  return [
+    ...(start ? [{ type: 'equal', text: a.slice(0, start).join('') }] : []),
+    ...mid,
+    ...(end ? [{ type: 'equal', text: a.slice(a.length - end).join('') }] : []),
+  ];
+}
+
+/** עוגנים: מילים שמופיעות פעם אחת בדיוק בכל צד, בסדר עולה בשני הצדדים (patience — LIS ב-O(n log n)). */
+function uniqueAnchors(a, b) {
+  const index = (tokens) => {
+    const at = new Map();
+    tokens.forEach((t, i) => { if (/\S/.test(t)) at.set(t, at.has(t) ? -1 : i); });
+    return at;
+  };
+  const inB = index(b);
+  const pairs = [];
+  for (const [t, i] of index(a)) {
+    const j = inB.get(t);
+    if (i >= 0 && j !== undefined && j >= 0) pairs.push({ i, j, prev: null });
   }
-  return lcsDiff(a, b);
+  // Map שומר את סדר ההופעה הראשונה, ולכן pairs כבר ממוין לפי i.
+  const tails = [];
+  for (const p of pairs) {
+    let lo = 0;
+    let hi = tails.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (tails[mid].j < p.j) lo = mid + 1;
+      else hi = mid;
+    }
+    p.prev = lo ? tails[lo - 1] : null;
+    tails[lo] = p;
+  }
+  const out = [];
+  for (let p = tails[tails.length - 1] ?? null; p; p = p.prev) out.push(p);
+  return out.reverse();
+}
+
+/**
+ * diff מילים שאינו מוותר על שורה ארוכה: עד התקרה — diffWords כמו שהוא; מעליה השורה נחתכת בעוגנים וכל קטע
+ * שביניהם מושווה לבדו. בלי עוגנים (כל המילים השתנו או חוזרות) — פרוסות יחסיות. כל טבלה חסומה, והעבודה כמעט ליניארית.
+ */
+function diffWordsLong(before, after) {
+  const out = [];
+  const push = (type, text) => {
+    if (!text) return;
+    const last = out[out.length - 1];
+    if (last && last.type === type) last.text += text;
+    else out.push({ type, text });
+  };
+  const small = (a, b) => { for (const s of diffWords(a.join(''), b.join(''))) push(s.type, s.text); };
+  const walk = (a, b) => {
+    if (a.length * b.length <= MAX_WORD_CELLS) { small(a, b); return; }
+    const anchors = uniqueAnchors(a, b);
+    if (!anchors.length) {
+      const chunks = Math.ceil(Math.max(a.length, b.length) / CHUNK_TOKENS);
+      const cut = (list, k) => list.slice(Math.floor((list.length * k) / chunks), Math.floor((list.length * (k + 1)) / chunks));
+      for (let k = 0; k < chunks; k++) small(cut(a, k), cut(b, k));
+      return;
+    }
+    let i = 0;
+    let j = 0;
+    for (const p of anchors) {
+      walk(a.slice(i, p.i), b.slice(j, p.j));
+      push('equal', a[p.i]);
+      i = p.i + 1;
+      j = p.j + 1;
+    }
+    walk(a.slice(i), b.slice(j));
+  };
+  const tokenize = (s) => s.match(/\s+|\S+/g) || [];
+  walk(tokenize(before), tokenize(after));
+  return out;
 }
 
 /** אורך הקידומת והסיומת המשותפות, מקוצר לגבול רווח כדי לא לפצל מילה (או אות מהניקוד שלה). */
@@ -67,12 +151,12 @@ function commonEdges(a, b) {
 export function buildDiffView(before, after) {
   const a = before ?? '';
   const b = after ?? '';
-  // קידומת/סיומת משותפת נחתכות (בגבול רווח) לפני ה-diff: בשורה ארוכה diffWords חורג
-  // מתקרת הטוקנים ומחזיר את כל השורה כבלוק אחד — וכך שינוי קטן לא היה מודגש בכלל.
+  // קידומת/סיומת משותפת נחתכות (בגבול רווח) לפני ה-diff. זה לא מספיק כשהתיקונים מפוזרים לאורך שורה ארוכה:
+  // האמצע עצמו חורג מתקרת הטוקנים של diffWords, שמחזיר אז הכול כבלוק אחד — ולכן diffWordsLong.
   const { prefix, suffix } = commonEdges(a, b);
   const words = [
     ...(prefix ? [{ type: 'equal', text: a.slice(0, prefix) }] : []),
-    ...diffWords(a.slice(prefix, a.length - suffix), b.slice(prefix, b.length - suffix)),
+    ...diffWordsLong(a.slice(prefix, a.length - suffix), b.slice(prefix, b.length - suffix)),
     ...(suffix ? [{ type: 'equal', text: a.slice(a.length - suffix) }] : []),
   ];
   const out = [];
@@ -94,17 +178,42 @@ export function buildDiffView(before, after) {
   return out;
 }
 
-const INVISIBLE = { '\u00a0': '⍽', '\u200f': '‹RLM›', '\u200e': '‹LRM›', '\t': '⇥', '\u200b': '‹ZWSP›', '\ufeff': '‹BOM›' };
-const INVISIBLE_RE = /[\u00a0\u200f\u200e\t\u200b\ufeff]/g;
+const INVISIBLE = { '\u00a0': '⍽', '\u200f': '‹RLM›', '\u200e': '‹LRM›', '\t': '⇥', '\u200b': '‹ZWSP›', '\u200c': '‹ZWNJ›', '\u200d': '‹ZWJ›', '\u00ad': '‹SHY›', '\u034f': '‹CGJ›', '\ufeff': '‹BOM›' };
+// תווי עיצוב ובקרה, וכל רווח שאינו הרווח הרגיל או ירידת שורה.
+const INVISIBLE_RE = /[\p{Cf}\u034f]|(?![\n\r])\p{Cc}|(?![ \n\r])\s/gu;
 
 /** מחליף תווים בלתי נראים בסימן גלוי (לתצוגת שינויים בלבד). */
 export function revealInvisible(text) {
-  return String(text).replace(INVISIBLE_RE, (c) => INVISIBLE[c]);
+  return String(text).replace(INVISIBLE_RE, (c) => INVISIBLE[c] ?? `‹U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}›`);
 }
 
 export function hasInvisible(text) {
   INVISIBLE_RE.lastIndex = 0;
   return INVISIBLE_RE.test(String(text));
+}
+
+// סוגי ההבדל שהעין מפספסת, לפי סדר ההסרה: תגיות לפני רווחים (רווח בתוך תגית שייך לתגית).
+const SUBTLE = [
+  { label: 'בקידוד התווים', strip: (s) => s.normalize('NFC') },
+  { label: 'בתגיות עיצוב (HTML)', strip: (s) => s.replace(/<\/?[a-z][^<>]*>/gi, '') },
+  { label: 'בניקוד או בטעמים', strip: (s) => s.replace(/[\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7]/g, '') },
+  { label: 'בתווים בלתי נראים', strip: (s) => s.replace(/[\p{Cf}\u034f]|(?!\s)\p{Cc}/gu, '') },
+  { label: 'ברווחים', strip: (s) => s.replace(/\s+/g, '') },
+];
+
+/**
+ * הודעה למתנדב כשאין בין הנוסחים הבדל באותיות או בפיסוק, אלא רק במה שקל לפספס. null = יש הבדל גלוי (או טקסט זהה).
+ */
+export function subtleChangeNote(before, after) {
+  const a = String(before ?? '');
+  const b = String(after ?? '');
+  if (a === b) return null;
+  const same = (kinds) => kinds.reduce((s, k) => k.strip(s), a) === kinds.reduce((s, k) => k.strip(s), b);
+  if (!same(SUBTLE)) return null;
+  // סוג נחשב חלק מההבדל רק אם בלי להסיר אותו הנוסחים עדיין שונים.
+  const labels = SUBTLE.filter((k) => !same(SUBTLE.filter((x) => x !== k))).map((k) => k.label);
+  const what = labels.length ? labels.join(' ו') : SUBTLE[3].label;
+  return `ההבדל הוא ${what} בלבד — האותיות והפיסוק זהים בשני הנוסחים.`;
 }
 
 /**

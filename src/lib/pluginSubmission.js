@@ -3,6 +3,7 @@ import { buildVersionEntries } from './pluginCompatibility'
 import { isServiceInEffect } from './servicePlugins/existingPaths.js'
 import { ratingFieldsForPublic } from './pluginRating'
 import { TAG_MAX_COUNT, TAG_MAX_LENGTH, normalizeTagList } from './pluginTags.js'
+import { resolveWorksOffline } from './pluginNetwork.js'
 import { pluginMarkFields } from './pluginSections.js'
 import { pluginTrustToken, pluginArtifactTrustToken } from './pluginTrustToken.js'
 import { artifactForVersion, isArtifactVerified } from './pluginVerifiedArtifacts.js'
@@ -107,6 +108,7 @@ export function getLivePluginData(plugin) {
     compatibleWith: plugin.compatibleWith,
     maxAppVersion: plugin.maxAppVersion || null,
     requiresNetwork: plugin.requiresNetwork === true,
+    worksOffline: resolveWorksOffline(plugin.requiresNetwork, plugin.worksOffline),
     tags: plugin.tags || [],
     homepage: plugin.homepage || '',
     pluginFileName: plugin.pluginFileName || '',
@@ -126,7 +128,8 @@ export function getEditableSource(plugin) {
   // נירמול שדות שעשויים להיות חסרים ב-pendingUpdate שנשמרו לפני הוספת השדה ל-schema
   return {
     ...source,
-    requiresNetwork: source.requiresNetwork === true
+    requiresNetwork: source.requiresNetwork === true,
+    worksOffline: resolveWorksOffline(source.requiresNetwork, source.worksOffline)
   }
 }
 
@@ -142,6 +145,7 @@ function buildVersionsList(plugin) {
     compatibleWith: entry.compatibleWith,
     maxAppVersion: entry.maxAppVersion,
     requiresNetwork: entry.requiresNetwork,
+    worksOffline: entry.worksOffline,
     pluginFileSize: entry.pluginFileSize,
     sha256: entry.sha256,
     isVerified: isArtifactVerified(plugin, artifactForVersion(plugin, entry.version)),
@@ -210,6 +214,7 @@ export function formatPluginForPublic(plugin, options = {}) {
     compatibleWith: source.compatibleWith,
     maxAppVersion: source.maxAppVersion || null,
     requiresNetwork: source.requiresNetwork === true,
+    worksOffline: resolveWorksOffline(source.requiresNetwork, source.worksOffline),
     tags: source.tags || [],
     image: source.image?.ext ? `/api/plugins/${pluginId}/image${options.usePending ? '?pending=1' : ''}` : null,
     screenshots: (source.screenshots || []).map((_, index) => `/api/plugins/${pluginId}/screenshots/${index}${options.usePending ? '?pending=1' : ''}`),

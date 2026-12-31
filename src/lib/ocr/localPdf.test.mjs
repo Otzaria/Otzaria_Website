@@ -7,7 +7,7 @@ import path from 'node:path';
 import fs from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, PDFName } from 'pdf-lib';
 
 const JOB = '64b7f0c2a1b2c3d4e5f6000a';
 const sha = (b) => createHash('sha256').update(b).digest('hex');
@@ -207,3 +207,129 @@ test('OCR input copies verified original PDF pages while retaining the editor im
   const fallbackPdf = await PDFDocument.load(await fs.readFile(relToAbs(fallback.inputPath)));
   assert.deepEqual(fallbackPdf.getPage(0).getSize(), { width: 24, height: 33.6 });
 });
+
+test('OCR input writes a resource shared by several original pages only once', async () => {
+  const { storeBookSourcePdf } = await import('../bookSourcePdf.js');
+  const env = { ...process.env, BOOK_SOURCE_DIR: path.join(tmp, 'shared-source') };
+  const bookId = 'd'.repeat(24);
+  const original = await PDFDocument.create();
+  const shared = await original.embedJpg(new Uint8Array(imgs.j1));
+  for (const [width, height] of [[600, 800], [500, 700]]) original.addPage([width, height]).drawImage(shared, { x: 0, y: 0, width, height });
+  const sourcePdf = await storeBookSourcePdf(bookId, Buffer.from(await original.save()), 2, env);
+  const result = await buildJobInput({
+    jobId: 'e'.repeat(24),
+    pages: [page(1, 'page.1.jpg'), page(2, 'page.2.jpg')],
+    book: { _id: bookId, folderPath: '/uploads/books/b', sourcePdf },
+    env,
+    limits: { maxPages: 2, maxBytes: 1e6 },
+  });
+  assert.ok(result.pageMap.every((entry) => entry.displayImageSize), 'שני העמודים מהמקור');
+  const pdf = await fs.readFile(relToAbs(result.inputPath));
+  const first = pdf.indexOf(imgs.j1);
+  assert.ok(first > 0);
+  assert.equal(pdf.indexOf(imgs.j1, first + 1), -1, 'התמונה המשותפת נכתבה פעם אחת');
+});
+
+test('OCR input: a long chain of links between original pages neither fails nor drags in the linked pages', async () => {
+  const { storeBookSourcePdf } = await import('../bookSourcePdf.js');
+  const env = { ...process.env, BOOK_SOURCE_DIR: path.join(tmp, 'linked-source') };
+  const bookId = 'f'.repeat(24);
+  const original = await PDFDocument.create();
+  const sourcePages = Array.from({ length: 1000 }, () => original.addPage([600, 800]));
+  const annot = (dict) => original.context.register(original.context.obj({ Type: 'Annot', Rect: [0, 0, 9, 9], ...dict }));
+  sourcePages.forEach((p, i) => p.node.set(PDFName.of('Annots'), original.context.obj([
+    annot({ Subtype: 'Stamp' }),
+    ...(sourcePages[i + 1] ? [annot({ Subtype: 'Link', Dest: [sourcePages[i + 1].ref, 'Fit'] })] : []),
+  ])));
+  const sourcePdf = await storeBookSourcePdf(bookId, Buffer.from(await original.save()), 1000, env);
+  const result = await buildJobInput({
+    jobId: 'f'.repeat(24),
+    pages: [page(1, 'page.1.jpg')],
+    book: { _id: bookId, folderPath: '/uploads/books/b', sourcePdf },
+    env,
+  });
+  assert.deepEqual(result.pageMap[0].displayImageSize, [120, 160], 'העמוד מהמקור');
+  const pdf = await PDFDocument.load(await fs.readFile(relToAbs(result.inputPath)));
+  const subtypes = pdf.getPage(0).node.Annots().asArray().map((ref) => String(pdf.context.lookup(ref).get(PDFName.of('Subtype'))));
+  assert.deepEqual(subtypes, ['/Stamp'], 'הערה שאינה קישור נשמרת');
+  const pageObjects = pdf.context.enumerateIndirectObjects().filter(([, o]) => o.get?.(PDFName.of('Type')) === PDFName.of('Page'));
+  assert.equal(pageObjects.length, 1, 'עמודים מקושרים לא נגררו לקובץ');
+});
+
+for (const [defect, damage] of [
+  ['missing MediaBox', (_doc, p) => p.node.delete(PDFName.of('MediaBox'))],
+  ['invalid CropBox', (doc, p) => p.node.set(PDFName.of('CropBox'), doc.context.obj('invalid'))],
+  ['invalid Rotate', (doc, p) => p.node.set(PDFName.of('Rotate'), doc.context.obj('invalid'))],
+]) test(`OCR input: ${defect} uses its site image, and the other pages stay original`, async () => {
+  const { storeBookSourcePdf } = await import('../bookSourcePdf.js');
+  const env = { ...process.env, BOOK_SOURCE_DIR: path.join(tmp, 'odd-source') };
+  const bookId = '1'.repeat(24);
+  const original = await PDFDocument.create();
+  damage(original, original.addPage([600, 800]));
+  original.addPage([500, 700]);
+  const sourcePdf = await storeBookSourcePdf(bookId, Buffer.from(await original.save()), 2, env);
+  const result = await buildJobInput({
+    jobId: '2'.repeat(24),
+    pages: [page(1, 'page.1.jpg'), page(2, 'page.2.jpg')],
+    book: { _id: bookId, folderPath: '/uploads/books/b', sourcePdf },
+    env,
+  });
+  assert.deepEqual(result.pageMap.map((entry) => entry.displayImageSize), [undefined, [100, 140]]);
+  const pdf = await PDFDocument.load(await fs.readFile(relToAbs(result.inputPath)));
+  assert.deepEqual(pdf.getPages().map((p) => p.getSize()), [{ width: 28.8, height: 38.4 }, { width: 500, height: 700 }]);
+});
+
+test('OCR input: a broken site image of an original page is reported by number, not as a temporary fault', async () => {
+  const { storeBookSourcePdf } = await import('../bookSourcePdf.js');
+  const env = { ...process.env, BOOK_SOURCE_DIR: path.join(tmp, 'broken-image-source') };
+  const bookId = '3'.repeat(24);
+  const original = await PDFDocument.create();
+  for (let i = 0; i < 6; i++) original.addPage([600, 800]);
+  const sourcePdf = await storeBookSourcePdf(bookId, Buffer.from(await original.save()), 6, env);
+  await rejectsWith(
+    buildJobInput({ jobId: '4'.repeat(24), pages: [page(6, 'page.6.jpg')], book: { _id: bookId, folderPath: '/uploads/books/b', sourcePdf }, env }),
+    'missing_image',
+    [6]
+  );
+});
+
+test('OCR input: site images of pages taken from the original PDF do not count towards the size limit', async () => {
+  const { storeBookSourcePdf } = await import('../bookSourcePdf.js');
+  const env = { ...process.env, BOOK_SOURCE_DIR: path.join(tmp, 'small-source') };
+  const bookId = '5'.repeat(24);
+  const original = await PDFDocument.create();
+  for (const size of [[600, 800], [500, 700]]) original.addPage(size);
+  const sourcePdf = await storeBookSourcePdf(bookId, Buffer.from(await original.save()), 2, env);
+  const pages = [page(1, 'page.1.jpg'), page(2, 'page.2.jpg')];
+  const limits = { maxPages: 2, maxBytes: imgs.j1.length + imgs.j2.length - 1 };
+  const book = { _id: bookId, folderPath: '/uploads/books/b', sourcePdf };
+  const result = await buildJobInput({ jobId: '6'.repeat(24), pages, book, env, limits });
+  assert.ok(result.inputBytes <= limits.maxBytes);
+  // בלי מקור התמונות עצמן נכנסות לקובץ, והתקרה חלה עליהן
+  await rejectsWith(buildJobInput({ jobId: '7'.repeat(24), pages, env, limits }), 'input_too_large');
+});
+
+for (const defect of ['aspect ratio mismatch', 'missing MediaBox']) {
+  test(`OCR input: ${defect} counts fallback images before embedding past the limit`, async (t) => {
+    const { storeBookSourcePdf } = await import('../bookSourcePdf.js');
+    const env = { ...process.env, BOOK_SOURCE_DIR: path.join(tmp, 'limited-fallback', defect) };
+    const bookId = '8'.repeat(24);
+    const original = await PDFDocument.create();
+    for (let i = 0; i < 2; i++) {
+      const p = original.addPage([300, 300]);
+      if (defect === 'missing MediaBox') p.node.delete(PDFName.of('MediaBox'));
+    }
+    const sourcePdf = await storeBookSourcePdf(bookId, Buffer.from(await original.save()), 2, env);
+    const limits = { maxPages: 2, maxBytes: imgs.j1.length + imgs.j2.length - 1 };
+    assert.ok(sourcePdf.bytes < limits.maxBytes, 'the original passes the source-size check');
+    const embed = t.mock.method(PDFDocument.prototype, 'embedJpg');
+    await rejectsWith(buildJobInput({
+      jobId: '9'.repeat(24),
+      pages: [page(1, 'page.1.jpg'), page(2, 'page.2.jpg')],
+      book: { _id: bookId, folderPath: '/uploads/books/b', sourcePdf },
+      env,
+      limits,
+    }), 'input_too_large');
+    assert.equal(embed.mock.callCount(), 1, 'reject before embedding the image that exceeds the budget');
+  });
+}

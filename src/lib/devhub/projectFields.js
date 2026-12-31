@@ -1,14 +1,11 @@
 /**
- * לוח העבודה של הארגון ב-GitHub (Project v2 "Otzaria – Work", מספר 2) — שמות השדות והערכים, כפי שהוגדרו
- * בסקר הארגון (implementation/project/project-config.json) ונקראו מה-API ב-29.11.2026. טהור.
+ * לוחות העבודה של הארגון ב-GitHub (Projects v2) — שמות השדות והערכים, כפי שהוגדרו בסקר הארגון
+ * (implementation/project/project-config.json) ונקראו מה-API ב-29.11.2026. טהור, ומותר בדפדפן.
+ * איזה לוח שייך לכל סוג פריט (המספרים): projectBoards.js, בשרת בלבד.
  *
  * Status, תחום — שדות בחירה של ה-Project. Priority — שדה issue ברמת הארגון (Issue Field), לא של ה-Project.
  * אזור המפתחים קורא אותם; את הכתיבה (אם תופעל) עושה רק חבילת הפעולות (actions/), מאחורי מתגים.
  */
-export const PROJECT_OWNER = 'Otzaria'
-export const PROJECT_NUMBER = 2
-export const PROJECT_URL = `https://github.com/orgs/${PROJECT_OWNER}/projects/${PROJECT_NUMBER}`
-
 export const STATUS_FIELD = 'Status'
 export const AREA_FIELD = 'תחום'
 export const WAITING_FIELD = 'ממתין'
@@ -50,3 +47,14 @@ export const PRIORITY_OPTION_IDS = Object.freeze({
   Medium: 'IFSSO_kgDOA-sU3g',
   Low: 'IFSSO_kgDOA-sU3w',
 })
+
+/**
+ * Effort (שדה issue של הארגון): מזהה השדה נקרא מה-API ב-27.11.2026 (implementation/project/project-config.json).
+ * מזהי האפשרויות טרם נקראו — ריק בכוונה: set-effort נכשל סגור (effort_meta) ולא מנחש מזהה. למלא מקריאת ה-API לפני הפעלת הפעולה.
+ */
+export const EFFORT_FIELD_ID = 'IFSS_kgDOAj0-KQ'
+export const EFFORT_VALUES = Object.freeze(['S', 'M', 'L', 'XL'])
+export const EFFORT_OPTION_IDS = Object.freeze({})
+
+/** סוגי issue של הארגון (GitHub Issue Types) */
+export const ISSUE_TYPES = Object.freeze(['Bug', 'Feature', 'Task'])

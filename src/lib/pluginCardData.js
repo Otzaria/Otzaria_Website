@@ -28,6 +28,9 @@ export const PLUGIN_CARD_FIELDS = [
   'originalDate',
   'updatedAt',
   'hasService',
+  // תווית הרשת בשורת המטא (src/lib/pluginNetwork.js)
+  'requiresNetwork',
+  'worksOffline',
   // מדור החנות והנקודה שליד השם (src/lib/pluginSections.js)
   'isVerified',
   'aiTorahContent'

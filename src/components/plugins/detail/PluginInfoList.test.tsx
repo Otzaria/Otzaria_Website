@@ -18,10 +18,10 @@ describe('PluginInfoList', () => {
   it('רשימת הגדרות עם כל השדות והתוויות הקיימות', () => {
     const { container } = render(<PluginInfoList plugin={plugin} />)
     const labels = Array.from(container.querySelectorAll('dt')).map((dt) => dt.textContent)
-    expect(labels).toEqual(['גרסה', 'סטטוס', 'מפתח', 'עודכן', 'הורדות', 'גודל', 'תאימות', 'חיבור אינטרנט'])
+    expect(labels).toEqual(['גרסה', 'סטטוס', 'מפתח', 'עודכן', 'הורדות', 'גודל', 'תאימות', 'רשת'])
     expect(screen.getByText('בטא')).toBeInTheDocument()
     expect(screen.getByText('2 KB')).toBeInTheDocument()
-    expect(screen.getByText('נדרש')).toBeInTheDocument()
+    expect(screen.getByText('דורש רשת')).toBeInTheDocument()
   })
 
   it('בלי גודל ידוע ובלי תאימות — השורות לא מוצגות', () => {
@@ -29,6 +29,6 @@ describe('PluginInfoList', () => {
     expect(keys).not.toContain('size')
     expect(keys).not.toContain('compat')
     render(<PluginInfoList plugin={{ ...plugin, requiresNetwork: false }} />)
-    expect(screen.getByText('לא נדרש')).toBeInTheDocument()
+    expect(screen.getByText('עובד בלי רשת')).toBeInTheDocument()
   })
 })

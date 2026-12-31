@@ -1,6 +1,6 @@
 {
  "_meta": {
-  "source": "סקר הארגון (Otzaria-Organization-Audit), data/repository-catalog.csv + data/repository-maintainers.csv, 29.11.2026",
+  "source": "סקר הארגון (Otzaria-Organization-Audit), data/repository-catalog.csv + data/repository-maintainers.csv, 29.11.2026; רשומות מנועי החיפוש נבדקו מול המאגרים ב-27.12.2026",
   "status": "השמות והתיאורים בעברית — הצעה שטרם אושרה בידי המתחזקים. רשימת המתחזקים משוערת ולא מאושרת.",
   "scope": "מאגרים ציבוריים בלבד. מאגרים פרטיים לא נכללים בקובץ (האתר ציבורי בקוד פתוח); הם מוצגים רק מנתוני GitHub חיים, לפי הרשאת הצופה."
  },
@@ -567,24 +567,6 @@
    "newcomerFitBasis": "ציבורי, פעיל, יש README, אין CONTRIBUTING"
   },
   {
-   "repo": "otzaria_search_engine",
-   "url": "https://github.com/Otzaria/otzaria_search_engine",
-   "kind": "פעיל",
-   "area": "חיפוש",
-   "heName": "מנוע החיפוש",
-   "heDescription": "אינדקס וחיפוש לאוצריא.",
-   "descriptionSource": "proposed",
-   "technology": "Rust",
-   "maintenance": "פעיל (דחיפה ב-30 יום)",
-   "maintainersUnconfirmed": [
-    "Y-PLONI"
-   ],
-   "maintainerConfidence": "medium",
-   "hasContributing": false,
-   "newcomerFit": true,
-   "newcomerFitBasis": "ציבורי, פעיל, יש README, אין CONTRIBUTING"
-  },
-  {
    "repo": "Otzaria_Website",
    "url": "https://github.com/Otzaria/Otzaria_Website",
    "kind": "פעיל",
@@ -760,24 +742,6 @@
    "hasContributing": false,
    "newcomerFit": false,
    "newcomerFitBasis": ""
-  },
-  {
-   "repo": "otzaria-semantic-search",
-   "url": "https://github.com/Otzaria/otzaria-semantic-search",
-   "kind": "פעיל",
-   "area": "חיפוש",
-   "heName": "חיפוש סמנטי",
-   "heDescription": "חיפוש וקטורי וסמנטי.",
-   "descriptionSource": "proposed",
-   "technology": "Rust",
-   "maintenance": "פעיל (דחיפה ב-30 יום)",
-   "maintainersUnconfirmed": [
-    "Y-PLONI"
-   ],
-   "maintainerConfidence": "medium",
-   "hasContributing": false,
-   "newcomerFit": true,
-   "newcomerFitBasis": "ציבורי, פעיל, יש README, אין CONTRIBUTING"
   },
   {
    "repo": "otzaria-total-uninstaller",
@@ -1008,6 +972,43 @@
    "hasContributing": false,
    "newcomerFit": false,
    "newcomerFitBasis": ""
+  },
+  {
+   "repo": "SeforimSearchEngine",
+   "url": "https://github.com/Otzaria/SeforimSearchEngine",
+   "kind": "פעיל",
+   "area": "חיפוש",
+   "heName": "מנוע החיפוש",
+   "heDescription": "חיפוש בעברית בטקסט המלא של seforim.db, וחיפוש משולב (מילולי וסמנטי). ספריית Rust אחת עם ממשקי Dart ו-C#, לאוצריא ולכתבי הקודש.",
+   "descriptionSource": "proposed",
+   "technology": "Rust",
+   "maintenance": "פעיל (דחיפה ב-30 יום)",
+   "maintainersUnconfirmed": [
+    "Y-PLONI",
+    "KleiKodesh"
+   ],
+   "maintainerConfidence": "medium",
+   "hasContributing": true,
+   "newcomerFit": true,
+   "newcomerFitBasis": "ציבורי, פעיל, יש README, יש CONTRIBUTING"
+  },
+  {
+   "repo": "SeforimSemanticSearch",
+   "url": "https://github.com/Otzaria/SeforimSemanticSearch",
+   "kind": "פעיל",
+   "area": "חיפוש",
+   "heName": "חיפוש סמנטי",
+   "heDescription": "חיפוש לפי משמעות (וקטורי) ב-seforim.db, על המכשיר, עם עדכונים קטנים בין גרסאות הספרייה. מקומפל לתוך מנוע החיפוש.",
+   "descriptionSource": "proposed",
+   "technology": "Rust",
+   "maintenance": "פעיל (דחיפה ב-30 יום)",
+   "maintainersUnconfirmed": [
+    "Y-PLONI"
+   ],
+   "maintainerConfidence": "low",
+   "hasContributing": true,
+   "newcomerFit": true,
+   "newcomerFitBasis": "ציבורי, פעיל, יש README, יש CONTRIBUTING"
   },
   {
    "repo": "sentry-dart",

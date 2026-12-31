@@ -83,6 +83,7 @@ const BOOKS_ADMIN_BLOCKED_PAGES = [
   '/library/admin/search-feedback',
   // ניהול ה-AI (מפתח API, מכסות, מודלים) — מנהל כללי בלבד
   '/library/admin/ai',
+  '/library/admin/board-sync',
 ];
 const BOOKS_ADMIN_BLOCKED_API = [
   '/api/admin/users',

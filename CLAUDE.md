@@ -149,7 +149,7 @@ Middleware שחוסם את כל האתר (מלבד `/api/cron`, `/api/auth`, ו�
   (layout/lines/training): מעבר ל-requireAccess ותיקון 401/403") — לא "fix bug" גנרי. קומיט
   אחד = שינוי לוגי אחד; מיזוגים מסומנים במפורש בכותרת ("מיזוג: ...").
 - **מיקום/שם קובצי טסט**: הסיומת קובעת איפה הטסט רץ: `*.test.mjs` רץ ב-`node:test`
-  (`npm run test:node`, שאוסף רק מ-`src/lib/*`, `src/lib/*/*` ו-`src/app/**`), וכל השאר
+  (`npm run test:node`, שאוסף מ-`src/lib/**` (בכל עומק) ומ-`src/app/**`), וכל השאר
   (`*.test.js`/`.jsx`/`.ts`/`.tsx`) רץ ב-Vitest (+RTL לקומפוננטות). לוגיקה טהורה נטולת JSX/DOM
   בתיקיות האלה → `*.test.mjs`; לוגיקה טהורה תחת `src/components/` או `src/hooks/` (שאינן
   נאספות ב-`test:node`) → `*.test.js`/`.ts` ב-Vitest. `.mjs` מחוץ לנתיבים האלה לא ירוץ אף פעם.

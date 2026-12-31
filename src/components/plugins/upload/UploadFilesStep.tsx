@@ -11,45 +11,51 @@ export default function UploadFilesStep({ form, step }: { form: UploadPluginForm
   const { fieldErrors } = form
   return (
     <UploadStep id="upload-step-files" step={step} title="קבצים">
-      <FileDropZone
-        id={UPLOAD_FIELD_IDS.pluginFile}
-        icon="folder_zip"
-        label={<>קובץ תוסף (<bdi dir="ltr">.otzplugin</bdi>)</>}
-        required
-        inputRequired={!form.pluginFile}
-        accept=".otzplugin"
-        onChange={form.handlePluginFile}
-        onDropFiles={form.dropPluginFile}
-        error={fieldErrors.pluginFile}
-        hint={
-          <>
-            <p>
-              המערכת תחיל על הטופס את השדות מתוך <code dir="ltr">manifest.json</code>: שם התוסף, מחבר, תיאור קצר, גרסה, סטטוס וגרסת מינימום נתמכת.
-            </p>
-            <p>טיפ: ניתן גם לגרור את קובץ ה-<bdi dir="ltr">.otzplugin</bdi> לכאן.</p>
-          </>
-        }
-      >
-        {form.pluginFile && <SelectedFile>נבחר: {form.pluginFile.name}</SelectedFile>}
-      </FileDropZone>
+      {/* קובץ התוסף והתמונה זה לצד זה מ-md; בנייד — זה מתחת לזה.
+          ההסברים בשתיהן באותו אורך (שתי שורות), כדי שכפתורי הבחירה יהיו באותו גובה */}
+      <div className="grid gap-6 md:grid-cols-2">
+        <FileDropZone
+          id={UPLOAD_FIELD_IDS.pluginFile}
+          icon="folder_zip"
+          label={<>קובץ תוסף (<bdi dir="ltr">.otzplugin</bdi>)</>}
+          required
+          inputRequired={!form.pluginFile}
+          accept=".otzplugin"
+          onChange={form.handlePluginFile}
+          onDropFiles={form.dropPluginFile}
+          error={fieldErrors.pluginFile}
+          hint={
+            <>
+              <p>פרטי התוסף ימולאו ממנו אוטומטית.</p>
+              <p>ניתן גם לגרור את הקובץ לכאן.</p>
+            </>
+          }
+        >
+          {form.pluginFile && <SelectedFile>נבחר: {form.pluginFile.name}</SelectedFile>}
+        </FileDropZone>
 
-      <FileDropZone
-        id={UPLOAD_FIELD_IDS.imageFile}
-        icon="image"
-        label="תמונת תוסף (אופציונלי)"
-        accept="image/*"
-        onChange={form.handleImageFile}
-        onDropFiles={form.dropImageFile}
-        error={fieldErrors.imageFile}
-        hint={<p>טיפ: ניתן גם לגרור תמונה לכאן.</p>}
-      >
-        <div className="space-y-4">
-          <FormNote icon="lightbulb">
-            כדי להגביר את סיכויי הקבלה מומלץ לצרף תמונת תוסף איכותית, ברורה ומתאימה לתוכן התוסף. העלאה ללא תמונה או עם תמונה לא מתאימה עלולה להוביל לדחיית התוסף.
-          </FormNote>
+        <FileDropZone
+          id={UPLOAD_FIELD_IDS.imageFile}
+          icon="image"
+          label="תמונת תוסף (אופציונלי)"
+          accept="image/*"
+          onChange={form.handleImageFile}
+          onDropFiles={form.dropImageFile}
+          error={fieldErrors.imageFile}
+          hint={
+            <>
+              <p>תמונה ברורה שמתאימה לתוסף.</p>
+              <p>ניתן גם לגרור תמונה לכאן.</p>
+            </>
+          }
+        >
           {form.imagePreview && <IconPreview src={form.imagePreview} alt="תצוגה מקדימה" />}
-        </div>
-      </FileDropZone>
+        </FileDropZone>
+      </div>
+
+      <FormNote icon="lightbulb">
+        כדי להגביר את סיכויי הקבלה מומלץ לצרף תמונת תוסף איכותית, ברורה ומתאימה לתוכן התוסף. העלאה ללא תמונה או עם תמונה לא מתאימה עלולה להוביל לדחיית התוסף.
+      </FormNote>
 
       <FileDropZone
         id={UPLOAD_FIELD_IDS.screenshots}

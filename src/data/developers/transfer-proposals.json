@@ -1,6 +1,6 @@
 {
  "_meta": {
-  "source": "סקר הארגון, data/transfer-queue.json (שלב 4)",
+  "source": "סקר הארגון, data/transfer-queue.json (שלב 4); יעדי מנועי החיפוש עודכנו ב-27.12.2026",
   "snapshotDate": "2026-11-29",
   "sourceRepo": "otzaria",
   "status": "המלצות להעברת issue למאגר אחר — הצעה בלבד, לא החלטה. אין כאן שום פעולה: ההעברה נעשית ידנית ב-GitHub."
@@ -420,7 +420,7 @@
   {
    "number": 5525,
    "title": "[דיווח מהתוכנה] Smart search suggestion",
-   "targetRepo": "otzaria-semantic-search",
+   "targetRepo": "SeforimSemanticSearch",
    "alternatives": [
     "otzaria"
    ],
@@ -778,7 +778,7 @@
   {
    "number": 6102,
    "title": "[דיווח מהתוכנה] חיםוש במרחק מילים",
-   "targetRepo": "otzaria_search_engine",
+   "targetRepo": "SeforimSearchEngine",
    "alternatives": [
     "otzaria"
    ],

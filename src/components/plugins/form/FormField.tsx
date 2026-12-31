@@ -12,7 +12,7 @@ export function RequiredMark() {
 export function FieldError({ id, children }: { id: string; children: ReactNode }) {
   return (
     <p id={fieldErrorId(id)} className={FIELD_ERROR}>
-      <AppIcon name="error" className="mt-0.5 text-[1.1rem]" />
+      <AppIcon name="error" className="mt-0.5 shrink-0 text-[1.1rem]" />
       <span>{children}</span>
     </p>
   )

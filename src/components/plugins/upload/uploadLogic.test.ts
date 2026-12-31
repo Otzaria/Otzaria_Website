@@ -45,7 +45,8 @@ describe('readManifestFields / validateUploadManifest', () => {
     expect(validateUploadManifest(fields, '0.9.0')).toBeNull()
     expect(manifestToFormValues(fields)).toEqual({
       version: '1.2.0', name: 'מילון', author: 'ישראל', shortDescription: 'תיאור קצר',
-      status: 'beta', compatibleWith: '9.0.0', homepage: 'https://example.com'
+      status: 'beta', compatibleWith: '9.0.0', homepage: 'https://example.com',
+      requiresNetwork: false, worksOffline: false
     })
   })
 

@@ -21,7 +21,7 @@ test('ראשי תיבות בשני הכיוונים', () => {
 })
 
 test('כמה מילים, תחילית, עברית ואנגלית מעורבות, בלי תלות בסדר', () => {
-  assert.ok(matches('otzaria_search_engine מנוע החיפוש Rust', 'חיפוש rust'))
+  assert.ok(matches('SeforimSearchEngine מנוע החיפוש Rust', 'חיפוש rust'))
   assert.ok(matches('כלי הקישורים (לינקר) OtzariaLinker', 'לינקר'))
   assert.ok(!matches('מנוע החיפוש', 'אתר'))
   assert.ok(matches('ספריית אוצריא', 'ספרי'), 'התאמת תחילית')

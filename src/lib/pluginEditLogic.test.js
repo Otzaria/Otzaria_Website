@@ -300,3 +300,13 @@ describe('deriveOwnerFieldsFromManifest', () => {
     expect(result.requiresNetwork).toBe(false);
   });
 });
+
+describe('deriveOwnerFieldsFromManifest worksOffline', () => {
+  const manifest = (network) => ({ minAppVersion: MIN_SUPPORTED_APP_VERSION, network })
+
+  it('follows network.required: false only when the network is enabled', () => {
+    expect(deriveOwnerFieldsFromManifest(manifest({ enabled: true, required: false })).worksOffline).toBe(true)
+    expect(deriveOwnerFieldsFromManifest(manifest({ enabled: false, required: false })).worksOffline).toBe(false)
+    expect(deriveOwnerFieldsFromManifest(manifest({ enabled: true })).worksOffline).toBe(false)
+  })
+})

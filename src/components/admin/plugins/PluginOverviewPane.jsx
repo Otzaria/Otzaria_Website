@@ -168,7 +168,7 @@ export default function PluginOverviewPane({ plugin, mode, actions, busy, onAssi
           {source.requiresNetwork && (
             <>
               <dt className={DT}>אינטרנט</dt>
-              <dd className={DD}>צריך חיבור לאינטרנט</dd>
+              <dd className={DD}>{source.worksOffline ? 'צריך חיבור לאינטרנט (חלק מהתוסף עובד גם בלעדיו)' : 'צריך חיבור לאינטרנט'}</dd>
             </>
           )}
           {plugin.hasService && (

@@ -13,7 +13,7 @@ import { devhubDeveloperUser, devhubSession } from '@/lib/devhub/serverContext'
 import { DEVELOPER_ONLY_TEXT } from '@/lib/devhub/sections'
 
 // קו תחתון קבוע: קישור בתוך פסקה חייב להיות מזוהה לא רק לפי הצבע (axe link-in-text-block)
-const linkClass = cx('rounded text-primary underline underline-offset-2', FOCUS_RING)
+const linkClass = cx('inline-flex min-h-[24px] items-center rounded text-primary underline underline-offset-2', FOCUS_RING)
 
 export default async function DevelopersLogsPage() {
   const session = await devhubSession()

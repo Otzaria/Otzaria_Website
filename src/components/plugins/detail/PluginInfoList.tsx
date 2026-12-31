@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import AppIcon from '@/components/ui/AppIcon'
 import Ltr from '@/components/ui/Ltr'
 import { cx } from '@/components/ui/cx'
+import { networkSupportLabel } from '@/lib/pluginNetwork'
 import { formatPluginStatus } from '@/lib/pluginStatus'
 import { formatHebrewDate } from '@/lib/hebrewDate'
 import { formatFileSize } from '@/lib/formatFileSize'
@@ -17,7 +18,7 @@ type Row = { key: string; label: string; value: ReactNode }
 
 export function buildInfoRows(plugin: Pick<Plugin,
   'version' | 'status' | 'author' | 'fileUpdatedAt' | 'originalDate' | 'updatedAt' | 'downloadCount' |
-  'pluginFileSize' | 'compatibleWith' | 'requiresNetwork'
+  'pluginFileSize' | 'compatibleWith' | 'requiresNetwork' | 'worksOffline'
 >): Row[] {
   const rows: Row[] = [
     { key: 'version', label: 'גרסה', value: <Ltr>{plugin.version}</Ltr> },
@@ -34,11 +35,11 @@ export function buildInfoRows(plugin: Pick<Plugin,
   }
   rows.push({
     key: 'network',
-    label: 'חיבור אינטרנט',
+    label: 'רשת',
     value: (
       <span className="inline-flex items-center gap-1.5">
-        <AppIcon name={plugin.requiresNetwork ? 'wifi' : 'wifi_off'} className="text-[1.15em] text-on-surface-variant" />
-        {plugin.requiresNetwork ? 'נדרש' : 'לא נדרש'}
+        <AppIcon name={plugin.requiresNetwork && !plugin.worksOffline ? 'wifi' : 'wifi_off'} className="text-[1.15em] text-on-surface-variant" />
+        {networkSupportLabel(plugin)}
       </span>
     )
   })

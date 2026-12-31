@@ -21,7 +21,7 @@ export const TRUST_TOKEN_VERSION = 2
 export const MAX_TRUST_TOKEN_LENGTH = 1024
 export const TRUST_SIGNING_KEY_ENV = 'PLUGIN_TRUST_SIGNING_KEY'
 // המפתח הציבורי שמוצמד באפליקציה. מפתח פרטי שאינו תואם לו — אסימונים שהאפליקציה תדחה (מתריעים פעם אחת).
-export const PINNED_TRUST_PUBLIC_KEY_B64 = 'PB03A9T2iu5zwQ658L44pS9FT3ZF7Zhqk0VDbrVl1pA='
+export const PINNED_TRUST_PUBLIC_KEY_B64 = 'RpzDcanT4hC9ZQvXZa/qn+HpIMvHI/7/OYbm1xbbt9Q='
 
 // עטיפת PKCS#8 קבועה של זרע Ed25519 בן 32 בתים (RFC 8410)
 const PKCS8_ED25519_PREFIX = Buffer.from('302e020100300506032b657004220420', 'hex')

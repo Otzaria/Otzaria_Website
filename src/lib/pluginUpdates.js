@@ -114,6 +114,7 @@ function pushPluginUpdate(results, plugin, uid, installedVersion, appVersion) {
     version: selected.version,
     status: selected.status,
     requiresNetwork: selected.requiresNetwork,
+    worksOffline: selected.worksOffline,
     pluginFileSize: selected.pluginFileSize,
     sha256: selected.sha256,
     releasedAt: selected.releasedAt,

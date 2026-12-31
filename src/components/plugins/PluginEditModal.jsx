@@ -17,6 +17,7 @@ import { fieldA11yProps, fieldClasses } from '@/components/ui/fieldStyles'
 import { useDialog } from '@/components/providers/DialogContext'
 import { MIN_SUPPORTED_APP_VERSION, formatPluginStatus } from '@/lib/pluginStatus'
 import { normalizeTagList } from '@/lib/pluginTags'
+import { manifestWorksOffline, networkSupportLabel, resolveWorksOffline } from '@/lib/pluginNetwork'
 import { isAdmin as isAdminUser } from '@/lib/roles'
 
 const ALLOWED_IMAGE_MIMES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
@@ -77,7 +78,8 @@ function buildManifestDiff(manifest, current) {
     status: (typeof manifest.stability === 'string' ? manifest.stability : '').trim(),
     compatibleWith: (typeof manifest.minAppVersion === 'string' ? manifest.minAppVersion : '').trim(),
     homepage: (typeof manifest.homepage === 'string' ? manifest.homepage : '').trim(),
-    requiresNetwork: manifest.network?.enabled === true
+    requiresNetwork: manifest.network?.enabled === true,
+    worksOffline: manifestWorksOffline(manifest)
   }
 
   const labels = {
@@ -88,11 +90,13 @@ function buildManifestDiff(manifest, current) {
     status: 'רמת יציבות',
     compatibleWith: 'גרסת מינימום',
     homepage: 'אתר בית',
-    requiresNetwork: 'חיבור אינטרנט'
+    requiresNetwork: 'חיבור אינטרנט',
+    worksOffline: 'עובד חלקית בלי רשת'
   }
 
   const formatValue = (field, value) => {
     if (field === 'requiresNetwork') return value ? 'נדרש' : 'לא נדרש'
+    if (field === 'worksOffline') return value ? 'כן' : 'לא'
     if (field === 'status') return formatPluginStatus(value) || value || 'ללא'
     return value || 'ללא'
   }
@@ -102,7 +106,7 @@ function buildManifestDiff(manifest, current) {
     const newValue = manifestValues[field]
     const oldValue = current[field]
 
-    if (field === 'requiresNetwork') {
+    if (field === 'requiresNetwork' || field === 'worksOffline') {
       if (newValue !== (oldValue === true)) {
         changes.push({ field, label: labels[field], before: formatValue(field, oldValue === true), after: formatValue(field, newValue), value: newValue })
       }
@@ -142,6 +146,7 @@ export default function PluginEditModal({ plugin, endpoint, onClose, onSuccess }
     author: plugin.author || '',
     compatibleWith: plugin.compatibleWith || '',
     requiresNetwork: plugin.requiresNetwork === true,
+    worksOffline: plugin.worksOffline === true,
     // מנורמלות כבר בפתיחה (פיצול פסיקים, גרשיים, כפילויות) — מה שרואים הוא מה שיישמר
     tags: normalizeTagList(plugin.tags || []),
     homepage: plugin.homepage || ''
@@ -242,6 +247,7 @@ export default function PluginEditModal({ plugin, endpoint, onClose, onSuccess }
       handleChange('compatibleWith', minAppVersion)
       handleChange('homepage', manifestHomepage)
       handleChange('requiresNetwork', manifest.network?.enabled === true)
+      handleChange('worksOffline', manifestWorksOffline(manifest))
     } else {
       const diff = buildManifestDiff(manifest, formData)
       if (diff.length > 0) {
@@ -317,6 +323,7 @@ export default function PluginEditModal({ plugin, endpoint, onClose, onSuccess }
       data.append('author', formData.author)
       data.append('compatibleWith', formData.compatibleWith)
       data.append('requiresNetwork', formData.requiresNetwork ? 'true' : 'false')
+      data.append('worksOffline', resolveWorksOffline(formData.requiresNetwork, formData.worksOffline) ? 'true' : 'false')
       data.append('tags', JSON.stringify(normalizeTagList(formData.tags)))
       data.append('homepage', formData.homepage)
       // נעולה (מנהל קבע) — לא נשלחת; השרת מתעלם ממנה ממילא
@@ -431,15 +438,27 @@ export default function PluginEditModal({ plugin, endpoint, onClose, onSuccess }
                 icon={<AppIcon name={formData.requiresNetwork ? 'wifi' : 'wifi_off'} className="mt-0.5 text-[1.25rem] text-primary" />}
                 label="התוסף דורש חיבור אינטרנט"
               />
+              {formData.requiresNetwork && (
+                <CheckboxField
+                  id="edit-works-offline"
+                  checked={formData.worksOffline}
+                  onChange={(checked) => handleChange('worksOffline', checked)}
+                  label="עובד חלקית גם בלי רשת"
+                  description="משהו שימושי בתוסף עובד בלי חיבור לאינטרנט."
+                />
+              )}
             </>
           ) : (
             <>
               <FormNote>שאר המידע יילקח מקובץ התוסף.</FormNote>
               <div className="flex items-start gap-3 rounded-(--radius-control) border border-outline-variant px-4 py-3 text-body-sm text-on-surface-variant">
-                <AppIcon name={formData.requiresNetwork ? 'wifi' : 'wifi_off'} className="mt-0.5 text-[1.25rem] text-primary" />
+                <AppIcon name={formData.requiresNetwork && !formData.worksOffline ? 'wifi' : 'wifi_off'} className="mt-0.5 text-[1.25rem] text-primary" />
                 <span>
-                  חיבור אינטרנט: <strong className="font-normal text-on-surface">{formData.requiresNetwork ? 'נדרש' : 'לא נדרש'}</strong>
-                  {' '}(נקבע אוטומטית מ-<code dir="ltr">network.enabled</code> ב-<code dir="ltr">manifest.json</code>)
+                  רשת: <strong className="font-normal text-on-surface">{networkSupportLabel(formData)}</strong>
+                  {' '}(נקבע אוטומטית מ-<code dir="ltr">network</code> ב-<code dir="ltr">manifest.json</code>)
+                  {formData.requiresNetwork && (
+                    <span className="mt-1 block">אם משהו שימושי בתוסף עובד גם בלי חיבור, הוסיפו <code dir="ltr">&quot;required&quot;: false</code> תחת <code dir="ltr">network</code>.</span>
+                  )}
                 </span>
               </div>
             </>

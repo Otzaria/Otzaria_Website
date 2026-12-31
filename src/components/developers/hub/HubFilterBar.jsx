@@ -6,6 +6,7 @@ import Chip from '@/components/ui/Chip'
 import { fieldClasses } from '@/components/ui/fieldStyles'
 import SearchField from '@/components/ui/SearchField'
 import SelectMenu from '@/components/ui/SelectMenu'
+import { useHebrewLabel } from '@/components/developers/LabelName'
 import { countActiveFilters, DEFAULT_FILTERS, ME } from '@/lib/devhub/hub/filters'
 import {
   CI_LABELS, EFFORT_LABELS, ISSUE_TYPE_LABELS, PR_STATE_FILTER_LABELS, PR_STATE_LABELS, SOURCE_LABELS, STATE_FILTER_LABELS, WAITING_ON_LABELS,
@@ -33,6 +34,18 @@ const MULTI = [
   { key: 'waitingOn', facet: 'waitingOn', label: 'ממתין ל-', kinds: ['issues', 'prs'], labelOf: mapLabel(WAITING_ON_LABELS) },
 ]
 
+/** אפשרויות התגיות: שם עברי (המקור כ-hint), ואותה תווית ברישיות שונה במאגרים שונים — אפשרות אחת (גם הסינון אינו תלוי ברישיות) */
+function labelOptions(options, heLabel) {
+  const byName = new Map()
+  for (const o of options) {
+    const key = String(o.value).toLowerCase()
+    const prev = byName.get(key)
+    const he = heLabel(o.value)
+    byName.set(key, prev ? { ...prev, count: prev.count + o.count } : { ...o, ...(he ? { label: he, hint: o.value } : {}) })
+  }
+  return [...byName.values()].sort((a, b) => b.count - a.count)
+}
+
 const DATES = [['created', 'נפתח'], ['updated', 'עודכן'], ['closed', 'נסגר']]
 
 /**
@@ -41,6 +54,7 @@ const DATES = [['created', 'נפתח'], ['updated', 'עודכן'], ['closed', '�
  */
 export default function HubFilterBar({ kind, filters, onChange, facets, viewerLogin }) {
   const dateId = useId()
+  const heLabel = useHebrewLabel()
   const set = (patch) => onChange({ ...filters, ...patch })
   const active = countActiveFilters(filters)
   const stateOptions = Object.entries(kind === 'issues' ? STATE_FILTER_LABELS : PR_STATE_FILTER_LABELS).map(([value, label]) => ({ value, label }))
@@ -64,9 +78,11 @@ export default function HubFilterBar({ kind, filters, onChange, facets, viewerLo
       <div className="flex flex-wrap items-end gap-3">
         {MULTI.filter((m) => m.kinds.includes(kind)).map((m) => {
           const options = (facets[m.facet] || []).map((o) => ({ value: o.value, label: o.value === 'none' ? NONE_LABEL : m.labelOf(o.value), count: o.count }))
-          const all = m.key === 'assignees' ? withMe(options) : options
+          const all = m.key === 'assignees' ? withMe(options) : m.key === 'labels' ? labelOptions(options, heLabel) : options
+          // תגית שמורה ברישיות אחרת (קישור, תצוגה שמורה) — מסומנת באפשרות המאוחדת
+          const value = m.key === 'labels' ? filters.labels.map((l) => all.find((o) => o.value.toLowerCase() === l.toLowerCase())?.value ?? l) : filters[m.key]
           if (!all.length && !filters[m.key].length) return null
-          return <SelectMenu key={m.key} label={m.label} multiple options={all} value={filters[m.key]} onChange={(v) => set({ [m.key]: v })} placeholder="הכול" searchable={all.length > 8} />
+          return <SelectMenu key={m.key} label={m.label} multiple options={all} value={value} onChange={(v) => set({ [m.key]: v })} placeholder="הכול" searchable={all.length > 8} />
         })}
         {filters.labels.length > 1 && <Chip selected={filters.labelsMode === 'all'} onClick={() => set({ labelsMode: filters.labelsMode === 'all' ? 'any' : 'all' })}>כל התגיות יחד</Chip>}
       </div>

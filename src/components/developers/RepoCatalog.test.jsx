@@ -1,5 +1,5 @@
 // קטלוג המאגרים: חיפוש עברי, Fork מוסתרים כברירת מחדל, תגיות "לא מאושר"/"שם מוצע" וקישורים ישירים ל-GitHub.
-import { describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import RepoCatalog from './RepoCatalog'
@@ -9,12 +9,15 @@ const repo = (o) => ({
   technology: '', maintenance: '', maintainersUnconfirmed: [], maintainerConfidence: 'none', hasContributing: false, newcomerFit: false, newcomerFitBasis: '', ...o,
 })
 const REPOS = [
-  repo({ repo: 'otzaria_search_engine', heName: 'מנוע החיפוש', heDescription: 'אינדקס וחיפוש לאוצריא.', descriptionSource: 'proposed', technology: 'Rust', area: 'חיפוש', newcomerFit: true, maintainersUnconfirmed: ['dev-a'] }),
+  repo({ repo: 'SeforimSearchEngine', heName: 'מנוע החיפוש', heDescription: 'אינדקס וחיפוש לאוצריא.', descriptionSource: 'proposed', technology: 'Rust', area: 'חיפוש', newcomerFit: true, maintainersUnconfirmed: ['dev-a'] }),
   repo({ repo: 'otzaria-library', heName: 'ספריית אוצריא', technology: 'Python', area: 'ספרייה ונתונים' }),
   repo({ repo: 'bidi', kind: 'Fork', technology: 'Dart' }),
 ]
 
 const cards = () => screen.getAllByRole('listitem').filter((li) => li.querySelector('h3'))
+
+// המסננים נשמרים בכתובת (useUrlState), ובין בדיקות באותו קובץ הכתובת נשארת — מאפסים
+afterEach(() => window.history.replaceState(null, '', '/'))
 
 describe('RepoCatalog', () => {
   test('ברירת מחדל: בלי Fork; שם מוצע ומתחזקים "לפי פעילות, לא רשמי"; קישורים ל-GitHub בלשונית חדשה', () => {
@@ -26,7 +29,7 @@ describe('RepoCatalog', () => {
     expect(within(card).getByText('שם מוצע')).toBeInTheDocument()
     expect(within(card).getByText('(תיאור מוצע)', { exact: false })).toBeInTheDocument()
     const link = within(card).getByRole('link', { name: /^המאגר/ })
-    expect(link).toHaveAttribute('href', 'https://github.com/Otzaria/otzaria_search_engine')
+    expect(link).toHaveAttribute('href', 'https://github.com/Otzaria/SeforimSearchEngine')
     expect(link).toHaveAttribute('target', '_blank')
     expect(link).toHaveAttribute('rel', 'noopener noreferrer')
   })

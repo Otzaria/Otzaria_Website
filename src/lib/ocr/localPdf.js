@@ -18,7 +18,7 @@
 import { jobInputBuildLimiter, JOB_INPUT_BUILD_WAIT_MS } from './localLimiters.js';
 import fs from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { PDFDocument } from 'pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFObjectCopier, PDFPage } from 'pdf-lib';
 import sharp from 'sharp';
 import { bookSourcePdfPath, sourcePdfPageFor } from '../bookSourcePdf.js';
 import { resolveImageFsPath } from './images.js';
@@ -39,12 +39,12 @@ import {
 const MISSING_CODES = new Set(['ENOENT', 'ENOTDIR', 'EISDIR', 'ENAMETOOLONG', 'ELOOP', 'ERR_INVALID_ARG_VALUE']);
 
 // שלב 1 (זול, בלי לקרוא תוכן): נתיב חוקי וקיים לכל עמוד, ומועד עדכון. מחזיר את הנתיבים
-// ואת סכום הגדלים לבדיקת התקרה. כל הבעיות נאספות ומדווחות יחד.
+// ואת הגדלים לבדיקת התקרה. כל הבעיות נאספות ומדווחות יחד.
 async function statPages(pages) {
   const missing = [];
   const missingTs = [];
   const fsPaths = [];
-  let totalBytes = 0;
+  const sizes = [];
   for (const p of pages) {
     if (!(p.updatedAt instanceof Date) || Number.isNaN(p.updatedAt.getTime())) missingTs.push(p.pageNumber);
     let fsPath = null;
@@ -52,7 +52,7 @@ async function statPages(pages) {
       fsPath = resolveImageFsPath(p.imagePath);
       const st = await fs.stat(/*turbopackIgnore: true*/ fsPath);
       if (!st.isFile()) throw Object.assign(new Error('not a file'), { code: 'EISDIR' });
-      totalBytes += st.size;
+      sizes.push(st.size);
     } catch (err) {
       // נתיב מחוץ לתיקיית ההעלאות (resolveImageFsPath זורק בלי code) או קובץ שאינו קיים
       if (err?.code && !MISSING_CODES.has(err.code)) throw err; // I/O זמני — ניתן לנסות שוב
@@ -62,7 +62,7 @@ async function statPages(pages) {
   }
   if (missing.length) throw new LocalInputError('missing_image', { pageNumbers: missing });
   if (missingTs.length) throw new LocalInputError('missing_timestamp', { pageNumbers: missingTs });
-  return { fsPaths, totalBytes };
+  return { fsPaths, sizes };
 }
 
 /**
@@ -82,6 +82,18 @@ export async function buildJobInput(args) {
   return jobInputBuildLimiter.run(() => buildJobInputUnlimited(args), { timeoutMs: JOB_INPUT_BUILD_WAIT_MS });
 }
 
+// קישור מעמוד לעמוד גורר העתקה של עמוד היעד, ושרשרת קישורים ("הבא" בכל עמוד) את כל הספר ברקורסיה
+// שגולשת מהמחסנית. קישורים וחוטי קריאה (B) אינם חלק ממה שמזהים; שאר ההערות (חותמות וכד') נשארות.
+function dropPageLinks(page) {
+  page.node.delete(PDFName.of('B'));
+  const annots = page.node.lookup(PDFName.of('Annots'));
+  if (!(annots instanceof PDFArray)) return;
+  for (let i = annots.size() - 1; i >= 0; i--) {
+    const annot = annots.lookup(i);
+    if (annot instanceof PDFDict && annot.get(PDFName.of('Subtype')) === PDFName.of('Link')) annots.remove(i);
+  }
+}
+
 async function buildJobInputUnlimited({ jobId, pages, book = null, limits = readLocalLimits(), env = process.env }) {
   if (typeof jobId !== 'string' || !JOB_ID_RE.test(jobId)) throw new Error('invalid_job_id');
   if (!Array.isArray(pages) || pages.length === 0) throw new LocalInputError('no_pages');
@@ -89,9 +101,7 @@ async function buildJobInputUnlimited({ jobId, pages, book = null, limits = read
   const countErr = checkLimits({ count: pages.length, totalBytes: 0 }, limits);
   if (countErr) throw new LocalInputError(countErr.code, { messageHe: countErr.messageHe });
 
-  const { fsPaths, totalBytes } = await statPages(pages);
-  const sizeErr = checkLimits({ count: pages.length, totalBytes }, limits);
-  if (sizeErr) throw new LocalInputError(sizeErr.code, { messageHe: sizeErr.messageHe });
+  const { fsPaths, sizes } = await statPages(pages);
 
   // updateMetadata:false — בלי CreationDate/ModDate/Creator אוטומטיים (פלט דטרמיניסטי)
   const pdfDoc = await PDFDocument.create({ updateMetadata: false });
@@ -116,6 +126,13 @@ async function buildJobInputUnlimited({ jobId, pages, book = null, limits = read
     }
   }
 
+  // רק תמונות שייכנסו לקובץ: עמוד שנלקח מהמקור לא מוסיף את תמונת האתר שלו
+  let totalBytes = sizes.reduce((sum, size, i) => sum + (sourceDoc && sourcePdfPageFor(book, pages[i]) ? 0 : size), 0);
+  const sizeErr = checkLimits({ count: pages.length, totalBytes }, limits);
+  if (sizeErr) throw new LocalInputError(sizeErr.code, { messageHe: sizeErr.messageHe });
+
+  // מעתיק אחד לכל העמודים: copyPages פותח מעתיק חדש בכל קריאה, וגופן או תמונה משותפים היו מועתקים שוב לכל עמוד
+  const copier = sourceDoc && PDFObjectCopier.for(sourceDoc.context, pdfDoc.context);
   const unsupported = [];
   const broken = [];
   const withHashes = [];
@@ -134,19 +151,32 @@ async function buildJobInputUnlimited({ jobId, pages, book = null, limits = read
     withHashes.push(entry);
     const sourceNumber = sourceDoc && sourcePdfPageFor(book, p);
     if (sourceNumber) {
-      const meta = await sharp(buf).metadata();
-      const sourcePage = sourceDoc.getPage(sourceNumber - 1);
-      const box = sourcePage.getCropBox();
-      const quarterTurn = Math.abs(sourcePage.getRotation().angle % 180) === 90;
-      const sourceRatio = quarterTurn ? box.height / box.width : box.width / box.height;
-      const displayRatio = meta.width / meta.height;
-      if (Math.abs(sourceRatio / displayRatio - 1) < 0.02) {
-        const [copy] = await pdfDoc.copyPages(sourceDoc, [sourceNumber - 1]);
-        pdfDoc.addPage(copy);
-        entry.displayImageSize = [meta.width, meta.height];
-        continue;
+      try {
+        const meta = await sharp(buf).metadata();
+        const sourcePage = sourceDoc.getPage(sourceNumber - 1);
+        dropPageLinks(sourcePage);
+        const box = sourcePage.getCropBox();
+        const quarterTurn = Math.abs(sourcePage.getRotation().angle % 180) === 90;
+        const sourceRatio = quarterTurn ? box.height / box.width : box.width / box.height;
+        const displayRatio = meta.width / meta.height;
+        if (Math.abs(sourceRatio / displayRatio - 1) < 0.02) {
+          const node = copier.copy(sourcePage.node);
+          pdfDoc.addPage(PDFPage.of(node, pdfDoc.context.register(node), pdfDoc));
+          entry.displayImageSize = [meta.width, meta.height];
+          continue;
+        }
+      } catch (error) {
+        // עמוד מקור ש-pdf-lib לא מצליח לקרוא (למשל בלי MediaBox) — תמונת האתר, כמו במקור חסר
+        console.warn(`[ocr-input] original page ${sourceNumber} unusable: ${error?.code || error?.name || 'unknown'}`);
       }
     }
+
+    // מיפוי למקור הוא רק מועמד: יחס מידות שונה או עמוד פגום מחזירים לתמונה.
+    // סופרים אותה לפני ההטמעה כדי לא לצבור את כל תמונות הספר עד בדיקת הפלט.
+    // בתמונות שכבר נספרו מתקנים גם שינוי בגודל בין stat לקריאה.
+    totalBytes += sourceNumber ? buf.byteLength : buf.byteLength - sizes[i];
+    const fallbackSizeErr = checkLimits({ count: pages.length, totalBytes }, limits);
+    if (fallbackSizeErr) throw new LocalInputError(fallbackSizeErr.code, { messageHe: fallbackSizeErr.messageHe });
 
     const kind = sniffImageKind(buf);
     if (kind !== 'jpg' && kind !== 'png') {
