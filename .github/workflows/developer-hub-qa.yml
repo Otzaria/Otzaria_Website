@@ -10,6 +10,8 @@ on:
       - 'src/app/api/developers/**'
       - 'src/data/developers/**'
       - 'src/components/developers/**'
+      - 'src/components/dashboard/DeveloperQuickActions*'
+      - 'src/app/library/dashboard/page.jsx'
       - 'src/app/library/developers/**'
       - 'src/lib/accountMenu*'
       - 'src/components/layout/AccountMenu*'
@@ -56,7 +58,7 @@ jobs:
         run: |
           node node_modules/vitest/vitest.mjs run --reporter=default --reporter=json --outputFile.json=build/developer-hub-qa/vitest.json \
             src/components/developers src/app/library/developers src/app/api/developers \
-            src/components/layout/AccountActions.test.jsx src/components/layout/Header.test.jsx src/components/dashboard/GithubLinkSection.test.jsx src/proxy.test.js
+            src/components/layout/AccountActions.test.jsx src/components/layout/Header.test.jsx src/components/dashboard/GithubLinkSection.test.jsx src/components/dashboard/DeveloperQuickActions.test.jsx src/proxy.test.js
       - name: אימות שכל בדיקות Vitest בוצעו ללא דילוגים
         run: |
           node --input-type=module <<'JS'

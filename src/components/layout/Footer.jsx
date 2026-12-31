@@ -51,7 +51,7 @@ export default function Footer() {
         </div>
         
         <div className="border-t border-outline/20 pt-8 text-center text-on-surface/60 text-sm">
-          <p>© {new Date().getFullYear()} ספריית אוצריא. כל הזכויות שמורות.</p>
+          <p>© {Math.max(2027, new Date().getFullYear())} ספריית אוצריא. כל הזכויות שמורות.</p>
         </div>
       </div>
     </footer>

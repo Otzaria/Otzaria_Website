@@ -2,20 +2,20 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 
-const session = vi.hoisted(() => ({ current: null }))
+const session = vi.hoisted(() => ({ current: null, path: '/library/developers/repos' }))
 vi.mock('next-auth', () => ({ getServerSession: async () => session.current }))
 vi.mock('@/app/api/auth/[...nextauth]/route', () => ({ authOptions: {} }))
 vi.mock('@/components/layout/Header', () => ({ default: () => <header>כותרת</header> }))
 vi.mock('next/navigation', () => ({
   notFound: () => { throw new Error('NEXT_NOT_FOUND') },
-  usePathname: () => '/library/developers/repos',
+  usePathname: () => session.path,
 }))
 
 import DevelopersLayout from './layout'
 
 describe('DevelopersLayout', () => {
   const saved = process.env.DEVELOPER_HUB_ENABLED
-  beforeEach(() => { session.current = { user: { role: 'user' } } })
+  beforeEach(() => { session.current = { user: { role: 'user' } }; session.path = '/library/developers/repos' })
   afterEach(() => { process.env.DEVELOPER_HUB_ENABLED = saved })
 
   test.each([undefined, '', '0', 'false'])('המתג "%s" — 404', async (value) => {
@@ -28,8 +28,8 @@ describe('DevelopersLayout', () => {
     process.env.DEVELOPER_HUB_ENABLED = '1'
     render(await DevelopersLayout({ children: <p>תוכן</p> }))
     expect(screen.getByRole('heading', { level: 1, name: /אזור המפתחים/ })).toBeInTheDocument()
-    const nav = screen.getByRole('navigation', { name: 'אזור המפתחים' })
-    expect(nav).toBeInTheDocument()
+    const nav = screen.getByRole('navigation', { name: 'קטגוריות אזור המפתחים' })
+    expect(within(nav).getByRole('link', { name: 'מידע והצטרפות' })).toHaveAttribute('aria-current', 'location')
     expect(screen.getByRole('link', { name: /קטלוג המאגרים/ })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByText('תוכן')).toBeInTheDocument()
   })
@@ -40,19 +40,27 @@ describe('DevelopersLayout', () => {
       process.env.DEVELOPER_HUB_ENABLED = '1'
       for (const k of keys) delete process.env[k]
       session.current = { user: { role: 'developer' } }
+      session.path = '/library/developers/hub'
       const { unmount } = render(await DevelopersLayout({ children: <p>תוכן</p> }))
-      const nav = screen.getByRole('navigation', { name: 'אזור המפתחים' })
-      for (const name of [/מרכז העבודה/, /המשימות שלי/, /ה-PRs שלי/]) expect(within(nav).getByRole('link', { name })).toBeInTheDocument()
-      expect(within(nav).queryByRole('link', { name: /משימות פנויות/ })).toBeNull()
-      expect(within(nav).queryByRole('link', { name: /כללי הקצאה/ })).toBeNull()
+      const work = screen.getByRole('navigation', { name: 'מסכים: עבודה' })
+      expect(within(work).getByRole('link', { name: 'מרכז העבודה' })).toBeInTheDocument()
+      expect(within(work).queryByRole('link', { name: 'משימות פנויות' })).toBeNull()
       unmount()
+      session.path = '/library/developers/mine'
+      const personal = render(await DevelopersLayout({ children: <p>תוכן</p> }))
+      const mine = screen.getByRole('navigation', { name: 'מסכים: העבודה שלי' })
+      for (const name of ['המשימות שלי', 'ה-PRs שלי']) expect(within(mine).getByRole('link', { name })).toBeInTheDocument()
+      personal.unmount()
       process.env.DEVELOPER_HUB_AUTOMATION_ENABLED = '1'
       process.env.DEVELOPER_HUB_AUTOMATION_TAKE = '1'
       process.env.DEVELOPER_HUB_AUTOMATION_RULES = '1'
+      session.path = '/library/developers/hub'
+      const enabled = render(await DevelopersLayout({ children: <p>תוכן</p> }))
+      expect(within(screen.getByRole('navigation', { name: 'מסכים: עבודה' })).getByRole('link', { name: 'משימות פנויות' })).toBeInTheDocument()
+      enabled.unmount()
+      session.path = '/library/developers/rules'
       render(await DevelopersLayout({ children: <p>תוכן</p> }))
-      const on = screen.getByRole('navigation', { name: 'אזור המפתחים' })
-      expect(within(on).getByRole('link', { name: /משימות פנויות/ })).toBeInTheDocument()
-      expect(within(on).getByRole('link', { name: /כללי הקצאה/ })).toBeInTheDocument()
+      expect(within(screen.getByRole('navigation', { name: 'מסכים: כלי ניהול' })).getByRole('link', { name: 'כללי הקצאה' })).toBeInTheDocument()
     } finally {
       for (const k of keys) { if (savedAuto[k] === undefined) delete process.env[k]; else process.env[k] = savedAuto[k] }
     }
