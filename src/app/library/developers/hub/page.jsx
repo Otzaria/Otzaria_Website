@@ -13,9 +13,11 @@ import { loadQueueConfig } from '@/lib/devhub/automation/queueStore'
 import { githubErrorInfo } from '@/lib/devhub/githubErrors'
 import { loadHubScreen } from '@/lib/devhub/hub/loader'
 import { buildOverview } from '@/lib/devhub/hub/overview'
-import { devhubTabs } from '@/lib/devhub/sections'
+import { devhubTabs, devhubPageTitle } from '@/lib/devhub/sections'
 import { devhubGithubContext } from '@/lib/devhub/serverContext'
 import { isActionsEnabled } from '@/lib/devhubActions/flags'
+
+export const metadata = { title: devhubPageTitle('hub') }
 
 const SECTION = 'מרכז העבודה'
 

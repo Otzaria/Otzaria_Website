@@ -49,7 +49,7 @@ export const api = {
   },
   answer: (id, body) => apiJson(`${API}/items/${encodeURIComponent(id)}/answer`, { method: 'POST', body }),
   flag: (id, reason) => apiJson(`${API}/items/${encodeURIComponent(id)}/flag`, { method: 'POST', body: { reason } }),
-  bookPages: (slug) => apiJson(`${API}/books/${encodeURIComponent(slug)}/pages`),
+  bookPages: (slug, options) => apiJson(`${API}/books/${encodeURIComponent(slug)}/pages`, options),
   claim: (id) => apiJson(`${API}/pages/${encodeURIComponent(id)}/claim`, { method: 'POST', body: {} }),
   release: (id) => apiJson(`${API}/pages/${encodeURIComponent(id)}/release`, { method: 'POST', body: {} }),
   page: (id) => apiJson(`${API}/pages/${encodeURIComponent(id)}`),

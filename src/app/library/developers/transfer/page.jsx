@@ -5,9 +5,11 @@ import { notFound } from 'next/navigation'
 import NoAccess from '@/components/admin/list/NoAccess'
 import TransferScreen from '@/components/developers/transfer/TransferScreen'
 import { isTransferDryRun, isTransferEnabled, isTransferFeatureEnabled } from '@/lib/devhub/transfer/flags'
-import { DEVELOPER_ONLY_TEXT } from '@/lib/devhub/sections'
+import { DEVELOPER_ONLY_TEXT, devhubPageTitle } from '@/lib/devhub/sections'
 import { devhubDeveloperUser, devhubSession } from '@/lib/devhub/serverContext'
 import { isActionEnabled, isActionsEnabled } from '@/lib/devhubActions/flags'
+
+export const metadata = { title: devhubPageTitle('transfer-tools') }
 
 export default async function DevelopersTransferPage() {
   if (!isTransferEnabled()) notFound()

@@ -11,9 +11,11 @@ import { githubErrorInfo } from '@/lib/devhub/githubErrors'
 import catalog from '@/data/developers/catalog.json'
 import transfer from '@/data/developers/transfer-proposals.json'
 import { repoHebrewNames } from '@/lib/devhub/catalog'
-import { DEVELOPER_ONLY_TEXT } from '@/lib/devhub/sections'
+import { DEVELOPER_ONLY_TEXT, devhubPageTitle } from '@/lib/devhub/sections'
 import { devhubDeveloperUser, devhubGithubContext } from '@/lib/devhub/serverContext'
 import { TRANSFER_FIX_PR, buildTransferRows, fetchLiveIssues, isTransferFixDeployed } from '@/lib/devhub/transferQueue'
+
+export const metadata = { title: devhubPageTitle('transfer') }
 
 export default async function DevelopersTransferPage() {
   const ctx = await devhubGithubContext()

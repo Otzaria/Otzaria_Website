@@ -14,6 +14,9 @@ import OcrLayoutScreen from '@/components/admin/training/OcrLayoutScreen'
 import { TrainingScreenSkeleton } from '@/components/admin/training/TrainingSkeleton'
 import { SCREEN_TEXT, STATUS_LABELS } from '@/lib/adminTrainingScreen/trainingTerms'
 import { LAYOUT_TABS } from '@/lib/adminTrainingScreen/ocrLayoutQuery'
+import { adminPageTitle } from '@/lib/adminPageTitles'
+
+export const metadata = { title: adminPageTitle('ocr-layout') }
 
 export default async function AdminOcrLayoutPage() {
   const session = await getServerSession(authOptions)

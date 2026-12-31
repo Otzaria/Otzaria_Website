@@ -21,6 +21,9 @@ import BackupCard from '@/components/admin/dashboard/BackupCard'
 import { canDownloadBackup } from '@/lib/adminBackup'
 import { adminScreenTitle } from '@/lib/adminNav'
 import { getRoles } from '@/lib/roles'
+import { libraryTitle } from '@/lib/pageTitle'
+
+export const metadata = { title: libraryTitle('לוח הניהול') }
 
 export default async function AdminDashboardPage() {
   const session = await getServerSession(authOptions)

@@ -6,6 +6,9 @@ import { authOptions } from '@/app/api/auth/[...nextauth]/route'
 import { hasTzuratAdminAccess } from '@/lib/roles'
 import NoAccess from '@/components/admin/list/NoAccess'
 import TzuratScreen from '@/components/admin/tzurat/TzuratScreen'
+import { adminPageTitle } from '@/lib/adminPageTitles'
+
+export const metadata = { title: adminPageTitle('tzurat-hadaf') }
 
 export default async function TzuratHadafAdminPage() {
   const session = await getServerSession(authOptions)

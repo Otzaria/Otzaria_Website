@@ -7,6 +7,9 @@
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/app/api/auth/[...nextauth]/route'
 import AdminFrame from '@/components/admin/shell/AdminFrame'
+import { libraryTitle } from '@/lib/pageTitle'
+
+export const metadata = { title: libraryTitle('הצעות עריכה') }
 
 export default async function ModerationLayout({ children }) {
   const session = await getServerSession(authOptions)

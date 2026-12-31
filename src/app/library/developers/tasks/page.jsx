@@ -15,6 +15,9 @@ import { CONTRIBUTION_LABELS, fetchOpenTasks, openTasksGithubUrl } from '@/lib/d
 import { githubErrorInfo } from '@/lib/devhub/githubErrors'
 import { loadNewcomerTasks } from '@/lib/devhub/newcomerTasks'
 import { devhubGithubContext } from '@/lib/devhub/serverContext'
+import { devhubPageTitle } from '@/lib/devhub/sections'
+
+export const metadata = { title: devhubPageTitle('tasks') }
 
 const SECTION = 'משימות פתוחות'
 

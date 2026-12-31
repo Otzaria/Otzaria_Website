@@ -7,8 +7,10 @@ import ResolvedQueue from '@/components/developers/ResolvedQueue'
 import { searchIssues } from '@/lib/devhub/githubQueries'
 import { githubErrorInfo } from '@/lib/devhub/githubErrors'
 import { fetchOrganizationResolvedQueue } from '@/lib/devhub/resolvedQueue'
-import { DEVELOPER_ONLY_TEXT } from '@/lib/devhub/sections'
+import { DEVELOPER_ONLY_TEXT, devhubPageTitle } from '@/lib/devhub/sections'
 import { devhubDeveloperUser, devhubGithubContext } from '@/lib/devhub/serverContext'
+
+export const metadata = { title: devhubPageTitle('resolved') }
 
 const SECTION = 'אימות פתרונות'
 

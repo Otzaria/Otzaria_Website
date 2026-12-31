@@ -3,6 +3,9 @@
 import ConversationScreen from '@/components/ai/ConversationScreen'
 import { requireAiPage } from '../requireAiPage'
 
+// הכותרת המדויקת (נושא השיחה) נקבעת בדפדפן ב-ConversationScreen אחרי הטעינה
+export const metadata = { title: 'שיחה · Otzaria AI' }
+
 export const dynamic = 'force-dynamic'
 
 export default async function AiConversationPage({ params }) {

@@ -2,6 +2,9 @@
 import Notice from '@/components/ui/Notice'
 import OnboardingSteps from '@/components/developers/OnboardingSteps'
 import onboarding from '@/data/developers/onboarding.json'
+import { devhubPageTitle } from '@/lib/devhub/sections'
+
+export const metadata = { title: devhubPageTitle('overview') }
 
 export default function DevelopersOverviewPage() {
   return (

@@ -1,6 +1,9 @@
 // לשונית "הנחיות כלליות" של מסך הספרים (/library/admin/books/instructions) — Server Component.
 import GlobalInstructionsScreen from '@/components/admin/books/GlobalInstructionsScreen'
 import { loadGlobalFinishQuestions, loadGlobalInstructions } from '../booksPageData'
+import { libraryTitle } from '@/lib/pageTitle'
+
+export const metadata = { title: libraryTitle('הנחיות כלליות', 'ספרים', 'ניהול') }
 
 export const dynamic = 'force-dynamic'
 

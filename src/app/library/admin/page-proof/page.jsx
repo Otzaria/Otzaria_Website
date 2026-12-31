@@ -9,6 +9,9 @@ import { authOptions } from '@/app/api/auth/[...nextauth]/route'
 import { hasOcrAccess } from '@/lib/roles'
 import NoAccess from '@/components/admin/list/NoAccess'
 import TrainingProofAdmin from '@/components/trainingProof/admin/TrainingProofAdmin'
+import { adminPageTitle } from '@/lib/adminPageTitles'
+
+export const metadata = { title: adminPageTitle('page-proof') }
 
 export default async function TrainingProofAdminPage() {
   const session = await getServerSession(authOptions)

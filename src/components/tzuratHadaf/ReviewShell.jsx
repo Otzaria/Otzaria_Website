@@ -6,6 +6,8 @@ import { useRouter } from 'next/navigation'
 import Badge from '@/components/ui/Badge'
 import Button from '@/components/ui/Button'
 import { useDialog } from '@/components/providers/DialogContext'
+import { useDocumentTitle } from '@/hooks/useDocumentTitle'
+import { libraryTitle } from '@/lib/pageTitle'
 import { applyLineOps } from '@/lib/tzuratHadaf/lineOps'
 import HelpDialog, { HelpButton } from './HelpDialog'
 import LinesStage from './LinesStage'
@@ -34,6 +36,8 @@ const fmtUntil = (iso) => {
 
 export default function ReviewShell({ pageId }) {
   const [data, setData] = useState(null)
+  const page = data?.page
+  useDocumentTitle(page?.masechet && libraryTitle(`${page.masechet} ${page.daf || ''}`, 'בדיקת עמוד', 'צורת הדף'))
   const [fail, setFail] = useState(null)
   const [version, setVersion] = useState(0)
 

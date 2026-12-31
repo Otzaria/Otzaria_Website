@@ -8,6 +8,8 @@ import Badge from '@/components/ui/Badge'
 import AppIcon from '@/components/ui/AppIcon'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import { useDialog } from '@/components/providers/DialogContext'
+import { useDocumentTitle } from '@/hooks/useDocumentTitle'
+import { libraryTitle } from '@/lib/pageTitle'
 import FramesEditor from './FramesEditor'
 import FramesGuide from './FramesGuide'
 import StreamsPanel from './StreamsPanel'
@@ -119,6 +121,7 @@ export default function BookWorkspace({ bookKey }) {
   const pages = useMemo(() => data?.pages || [], [data])
   const page = pages[cur]
   const book = data?.book
+  useDocumentTitle(book?.alias && libraryTitle(book.alias, 'סימון אזורים'))
   const streams = useMemo(() => book?.streams || [], [book])
   const done = pages.filter((p) => isDoneState(p.state)).length
   const editable = page && page.state !== 'approved' && !lost

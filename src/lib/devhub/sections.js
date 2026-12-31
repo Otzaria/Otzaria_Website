@@ -8,6 +8,7 @@
  *               בטוקן ה-GitHub של האתר. ההרשמה לאתר פתוחה לכל מי שרוצה לתרום.
  *   developer — מפתח או מנהל כללי בלבד (hasAppReportsAccess): התורים הפנימיים.
  */
+import { libraryTitle } from '../pageTitle.js'
 import { hasAppReportsAccess } from '../roles.js'
 
 export const DEVHUB_BASE = '/library/developers'
@@ -35,6 +36,13 @@ export const DEVHUB_SECTIONS = Object.freeze([
   { id: 'queue-config', href: `${DEVHUB_BASE}/queue-config`, label: 'תורי אחריות', shortLabel: 'תורים', icon: 'inbox', audience: 'developer', requires: 'rules' },
   { id: 'transfer-tools', href: `${DEVHUB_BASE}/transfer`, label: 'העברה ושכפול', shortLabel: 'העברה', icon: 'swap_horiz', audience: 'developer', requires: 'transfer' },
 ])
+
+/** כותרת הלשונית בדפדפן של דף באזור — אותו שם כמו בלשוניות. מזהה לא מוכר — שגיאה (לא כותרת ריקה) */
+export function devhubPageTitle(id) {
+  const section = DEVHUB_SECTIONS.find((s) => s.id === id)
+  if (!section) throw new Error(`devhubPageTitle: אין לשונית "${id}"`)
+  return libraryTitle(section.label, 'אזור המפתחים')
+}
 
 /** האם הצופה רשאי לראות לשונית מסוג audience */
 export function canSeeAudience(user, audience) {

@@ -11,6 +11,9 @@ import { hasBooksAccess } from '@/lib/roles'
 import NoAccess from '@/components/admin/list/NoAccess'
 import PageReportsScreen from '@/components/admin/pageReports/PageReportsScreen'
 import { PageReportsScreenSkeleton } from '@/components/admin/pageReports/PageReportsSkeleton'
+import { adminPageTitle } from '@/lib/adminPageTitles'
+
+export const metadata = { title: adminPageTitle('page-reports') }
 
 export default async function AdminPageReportsPage() {
   const session = await getServerSession(authOptions)

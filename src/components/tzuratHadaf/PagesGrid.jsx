@@ -1,10 +1,12 @@
 'use client'
 
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import Badge from '@/components/ui/Badge'
 import { useDialog } from '@/components/providers/DialogContext'
+import { useDocumentTitle } from '@/hooks/useDocumentTitle'
+import { libraryTitle } from '@/lib/pageTitle'
 import PageCard from './PageCard'
 import { AccessNotice } from './TzuratShell'
 import { api } from './api'
@@ -22,7 +24,11 @@ export default function PagesGrid({ slug: wanted }) {
   const [data, setData] = useState(null)
   const [fail, setFail] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [loadVersion, setLoadVersion] = useState(0)
   const selectId = useId()
+
+  const masechet = books?.find((book) => book.slug === slug)?.masechet
+  useDocumentTitle(masechet && libraryTitle(masechet, 'בחירת עמוד לבדיקה', 'צורת הדף'))
 
   useEffect(() => {
     let alive = true
@@ -45,20 +51,22 @@ export default function PagesGrid({ slug: wanted }) {
     if (s && s !== wanted) router.replace(pagesPath(s))
   }, [books, wanted, router])
 
-  const load = useCallback(async (s) => {
-    if (!s) return
-    setData(null)
-    const r = await api.bookPages(s)
-    if (r.ok) {
-      setData(r.data)
-      setFail(null)
-    } else setFail({ status: r.status, error: r.error })
-  }, [])
-
   useEffect(() => {
+    if (!slug) return undefined
+    const controller = new AbortController()
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    load(slug)
-  }, [slug, load])
+    setData(null)
+    api.bookPages(slug, { signal: controller.signal }).then((r) => {
+      if (controller.signal.aborted) return
+      if (r.ok) {
+        setData(r.data)
+        setFail(null)
+      } else setFail({ status: r.status, error: r.error })
+    })
+    return () => controller.abort()
+  }, [slug, loadVersion])
+
+  const reload = () => setLoadVersion((version) => version + 1)
 
   const maxHeld = data?.maxHeld || DEFAULT_MAX_HELD
   const { here, elsewhere } = heldSplit(data?.pages, data?.held)
@@ -79,7 +87,7 @@ export default function PagesGrid({ slug: wanted }) {
     if (r.ok) router.push(reviewPath(page.id))
     else {
       showAlert('לא ניתן לקחת את העמוד', r.error)
-      load(slug)
+      reload()
     }
   }
 
@@ -114,7 +122,7 @@ export default function PagesGrid({ slug: wanted }) {
         )}
       </div>
 
-      {fail && <AccessNotice status={fail.status} error={fail.error} onRetry={() => load(slug)} />}
+      {fail && <AccessNotice status={fail.status} error={fail.error} onRetry={reload} />}
       {books && !books.length && <p className="text-on-surface/60">עדיין לא יובאו מסכתות לבדיקה.</p>}
 
       {data && (

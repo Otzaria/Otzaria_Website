@@ -13,6 +13,9 @@ import NoAccess from '@/components/admin/list/NoAccess'
 import TrainingPagesScreen from '@/components/admin/training/TrainingPagesScreen'
 import { SCREEN_TEXT } from '@/lib/adminTrainingScreen/trainingTerms'
 import { TrainingScreenSkeleton } from '@/components/admin/training/TrainingSkeleton'
+import { adminPageTitle } from '@/lib/adminPageTitles'
+
+export const metadata = { title: adminPageTitle('ocr-training') }
 
 export default async function AdminOcrTrainingPage() {
   const session = await getServerSession(authOptions)

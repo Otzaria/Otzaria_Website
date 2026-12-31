@@ -6,6 +6,9 @@
 import { Suspense } from 'react'
 import PagesScreen from '@/components/admin/pages/PagesScreen'
 import { PagesScreenSkeleton } from '@/components/admin/pages/PagesSkeleton'
+import { adminPageTitle } from '@/lib/adminPageTitles'
+
+export const metadata = { title: adminPageTitle('pages') }
 
 export default function AdminPagesPage() {
   return (

@@ -1,6 +1,9 @@
 // לשונית "מנויים" של מסך הספרים (/library/admin/books/subscribers) — Server Component.
 import SubscribersScreen from '@/components/admin/books/SubscribersScreen'
 import { loadSubscribers } from '../booksPageData'
+import { libraryTitle } from '@/lib/pageTitle'
+
+export const metadata = { title: libraryTitle('מנויים', 'ספרים', 'ניהול') }
 
 export const dynamic = 'force-dynamic'
 

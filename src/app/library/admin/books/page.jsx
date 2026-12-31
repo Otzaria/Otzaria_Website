@@ -2,6 +2,9 @@
 // וכל האינטראקציה (סינון, מגירה, דיאלוגים, פעולות) ב-BooksScreen (src/components/admin/books).
 import BooksScreen from '@/components/admin/books/BooksScreen'
 import { loadBooksScreenData, loadSubscriberCount } from './booksPageData'
+import { adminPageTitle } from '@/lib/adminPageTitles'
+
+export const metadata = { title: adminPageTitle('books') }
 
 // ליטרל מספרי בכוונה (לא REVALIDATE_SECONDS.BOOKS_ADMIN_LIST) — ה-segment config של Next נחלץ בניתוח
 // AST סטטי שלא תומך ב-property access על אובייקט מיובא; לעדכן ידנית יחד עם REVALIDATE_SECONDS.BOOKS_ADMIN_LIST.

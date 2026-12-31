@@ -16,6 +16,8 @@ import { getServicePluginConfig } from '@/lib/servicePlugins/config'
 import type { TagCount } from '@/components/plugins/listing/TagFilterChips'
 import UploadPluginPageClient from './UploadPluginPageClient'
 
+export const metadata = { title: 'העלאת תוסף | חנות התוספים של אוצריא' }
+
 // ליטרל מספרי בכוונה — ראו plugins/all/page.tsx. לעדכן יחד עם REVALIDATE_SECONDS.PLUGINS_PUBLIC.
 export const revalidate = 600
 

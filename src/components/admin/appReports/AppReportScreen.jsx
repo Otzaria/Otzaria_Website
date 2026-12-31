@@ -10,6 +10,8 @@ import Skeleton from '@/components/ui/Skeleton'
 import AdminScreenHeader from '@/components/admin/list/AdminScreenHeader'
 import LoadError from '@/components/admin/list/LoadError'
 import { requestJson } from '@/components/admin/list/adminRequest'
+import { useDocumentTitle } from '@/hooks/useDocumentTitle'
+import { libraryTitle } from '@/lib/pageTitle'
 import { fullDateText } from '@/lib/adminTerms'
 import { productLabel, systemText, triggerLabel, typeLabel } from '@/lib/adminAppReportsScreen/appReportsTerms'
 import ContactSection from './ContactSection'
@@ -70,6 +72,7 @@ function Facts({ report: r, canSeeEmail }) {
  */
 export default function AppReportScreen({ reportId }) {
   const [data, setData] = useState(null)
+  useDocumentTitle(data?.report?.title && libraryTitle(data.report.title, 'דיווח תקלה'))
   const [error, setError] = useState(null)
   const [reloadKey, setReloadKey] = useState(0)
 

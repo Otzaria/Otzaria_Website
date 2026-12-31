@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { res } from './testFixtures'
 
 const { replace, push, confirmMock, alertMock } = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), confirmMock: vi.fn(), alertMock: vi.fn() }))
@@ -75,6 +75,36 @@ describe('PagesGrid', () => {
     fireEvent.click(within(card('ב.')).getByRole('button', { name: /קח את העמוד/ }))
     await waitFor(() => expect(push).toHaveBeenCalledWith(`/library/tzurat-hadaf/review?page=${id(1)}`))
     expect(calls.some((c) => c.url === `/api/tzurat-hadaf/pages/${id(1)}/claim` && c.method === 'POST')).toBe(true)
+  })
+
+  it('שומר על המסכת שנבחרה גם אם תשובה למסכת הקודמת מגיעה באיחור', async () => {
+    let resolveBerakhot
+    const delayedBerakhot = new Promise((resolve) => { resolveBerakhot = resolve })
+    const books = [
+      { slug: 'berakhot', masechet: 'ברכות' },
+      { slug: 'shabbat', masechet: 'שבת' },
+    ]
+    const network = vi.fn(async (url) => {
+      if (url.endsWith('/overview')) return res(200, { books })
+      if (url.endsWith('/books/berakhot/pages')) return delayedBerakhot
+      if (url.endsWith('/books/shabbat/pages')) {
+        return res(200, { book: { ...books[1], pages: 0, pagesDone: 0 }, pages: [] })
+      }
+      throw new Error(url)
+    })
+    vi.stubGlobal('fetch', network)
+
+    const { rerender } = render(<PagesGrid slug="berakhot" />)
+    await waitFor(() => expect(network).toHaveBeenCalledWith('/api/tzurat-hadaf/books/berakhot/pages', expect.anything()))
+    rerender(<PagesGrid slug="shabbat" />)
+    await screen.findByText('אין עמודים במסכת הזו.')
+    expect(document.title).toMatch(/^שבת – /)
+
+    await act(async () => {
+      resolveBerakhot(res(200, { book: { ...books[0], pages: 1, pagesDone: 0 }, pages: [PAGES[0]] }))
+    })
+    expect(document.title).toMatch(/^שבת – /)
+    expect(screen.queryByTestId('page-card')).toBeNull()
   })
 
   it('מחזיקים את המקסימום — "קח" מושבת עם הסבר; עמודים ממסכת אחרת ברשימה', async () => {

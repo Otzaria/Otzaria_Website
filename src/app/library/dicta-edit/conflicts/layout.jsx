@@ -5,6 +5,9 @@
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/app/api/auth/[...nextauth]/route'
 import AdminFrame from '@/components/admin/shell/AdminFrame'
+import { libraryTitle } from '@/lib/pageTitle'
+
+export const metadata = { title: libraryTitle('התנגשויות בסנכרון') }
 
 export default async function ConflictsLayout({ children }) {
   const session = await getServerSession(authOptions)

@@ -5,6 +5,9 @@ import catalog from '@/data/developers/catalog.json'
 import { devhubGithubContext } from '@/lib/devhub/serverContext'
 import { visibleOrgRepos } from '@/lib/devhub/visibility'
 import { githubErrorInfo } from '@/lib/devhub/githubErrors'
+import { devhubPageTitle } from '@/lib/devhub/sections'
+
+export const metadata = { title: devhubPageTitle('repos') }
 
 export default async function DevelopersReposPage() {
   const ctx = await devhubGithubContext()

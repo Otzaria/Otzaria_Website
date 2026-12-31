@@ -5,8 +5,10 @@ import { notFound } from 'next/navigation'
 import NoAccess from '@/components/admin/list/NoAccess'
 import RulesScreen from '@/components/developers/automation/RulesScreen'
 import { isAutomationFeatureEnabled } from '@/lib/devhub/automation/flags'
-import { DEVELOPER_ONLY_TEXT } from '@/lib/devhub/sections'
+import { DEVELOPER_ONLY_TEXT, devhubPageTitle } from '@/lib/devhub/sections'
 import { devhubDeveloperUser, devhubSession } from '@/lib/devhub/serverContext'
+
+export const metadata = { title: devhubPageTitle('rules') }
 
 export default async function DevelopersRulesPage() {
   if (!isAutomationFeatureEnabled('RULES')) notFound()

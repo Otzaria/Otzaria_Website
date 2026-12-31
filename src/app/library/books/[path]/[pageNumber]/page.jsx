@@ -25,6 +25,8 @@ import { buildSearchRegex, findNextOutsideTags, processSearchPattern, rangeInTex
 import { hasBooksAccess } from '@/lib/roles'
 import { claimLimitMessage, claimRulesText, CLAIM_LIMIT_ERROR_CODE } from '@/lib/pageClaimPolicy'
 import { useRequireAuth } from '@/hooks/useRequireAuth'
+import { useDocumentTitle } from '@/hooks/useDocumentTitle'
+import { libraryTitle } from '@/lib/pageTitle'
 import { useUndoAvailability } from '@/hooks/useUndoAvailability'
 import { shortcutAllowed, shortcutContext } from './shortcutScope'
 import { editorFieldHistory } from '@/components/editor/v2/textareaHistory'
@@ -370,9 +372,7 @@ if (savedImageZoom) setImageZoom(parseFloat(savedImageZoom))
     return () => document.removeEventListener('fullscreenchange', handleFullScreenChange)
   }, [])
 
-  useEffect(() => {
-    if (bookData?.name) document.title = `עריכה: ${bookData.name} - עמוד ${pageNumber}`
-  }, [bookData, pageNumber])
+  useDocumentTitle(bookData?.name && libraryTitle(`עמוד ${pageNumber}`, bookData.name))
 
   const loadPageData = async signal => {
     if (signal.aborted) return

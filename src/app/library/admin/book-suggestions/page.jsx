@@ -7,6 +7,9 @@ import { hasBooksAccess } from '@/lib/roles'
 import NoAccess from '@/components/admin/list/NoAccess'
 import BookSuggestionsScreen from '@/components/admin/bookSuggestions/BookSuggestionsScreen'
 import { BookSuggestionsScreenSkeleton } from '@/components/admin/bookSuggestions/BookSuggestionsSkeleton'
+import { adminPageTitle } from '@/lib/adminPageTitles'
+
+export const metadata = { title: adminPageTitle('book-suggestions') }
 
 export default async function AdminBookSuggestionsPage() {
   const session = await getServerSession(authOptions)

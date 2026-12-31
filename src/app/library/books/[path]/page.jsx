@@ -12,6 +12,8 @@ import Header from '@/components/layout/Header'
 import { FOCUS_RING } from '@/components/ui/focusRing'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import { hasBookLibraryAccess } from '@/lib/roles'
+import { useDocumentTitle } from '@/hooks/useDocumentTitle'
+import { libraryTitle } from '@/lib/pageTitle'
 import { formatHebrewDate, formatTimeAgo } from './pageCardDates'
 import ClaimQuotaBadge from '@/components/library/ClaimQuotaBadge'
 import { canClaimAnotherPage, claimLimitMessage, claimRulesText, CLAIM_LIMIT_ERROR_CODE } from '@/lib/pageClaimPolicy'
@@ -81,6 +83,7 @@ export default function BookPage() {
   const bookPath = decodeURIComponent(rawPath)
   
   const [bookData, setBookData] = useState(null)
+  useDocumentTitle(bookData?.name && libraryTitle(bookData.name))
   const [pages, setPages] = useState([])
   // מכסת העמודים ושחרור אוטומטי (pageClaimPolicy.js) — מגיע מ-/api/book/[id]
   const [claimPolicy, setClaimPolicy] = useState(null)

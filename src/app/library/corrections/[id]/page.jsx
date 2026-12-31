@@ -18,6 +18,8 @@ import { errorText } from '@/lib/corrections/error-text'
 import { githubFileUrl } from '@/lib/corrections/github-link'
 import { reportedLinePick } from '@/lib/corrections/reported-line'
 import { reportKindLabel } from '@/lib/corrections/link-target'
+import { useDocumentTitle } from '@/hooks/useDocumentTitle'
+import { libraryTitle } from '@/lib/pageTitle'
 
 const SOURCE_STATUS = {
   exact: 'אותר בדיוק',
@@ -41,6 +43,7 @@ export default function CorrectionReportPage() {
 function CorrectionReport({ id }) {
   const { data: session } = useSession()
   const [detail, setDetail] = useState(null)
+  useDocumentTitle(detail?.report?.bookTitle && libraryTitle(detail.report.bookTitle, 'דיווח טעות'))
   const [error, setError] = useState(null)
   const [notice, setNotice] = useState(null)
   const [busy, setBusy] = useState(false)

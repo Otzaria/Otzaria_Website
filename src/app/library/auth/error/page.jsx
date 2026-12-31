@@ -1,5 +1,8 @@
 import Link from 'next/link'
 import Image from 'next/image'
+import { libraryTitle } from '@/lib/pageTitle'
+
+export const metadata = { title: libraryTitle('שגיאה בהתחברות') }
 
 // Server Component: הודעת השגיאה נגזרת מ-?error= כבר בשרת. בעבר זה היה 'use client'
 // עם useSearchParams בתוך Suspense — ה-HTML הכיל רק "טוען..." והתוכן הופיע אחרי

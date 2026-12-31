@@ -6,6 +6,11 @@ import { Suspense } from 'react'
 import PluginsScreen from '@/components/admin/plugins/PluginsScreen'
 import { PluginsScreenSkeleton } from '@/components/admin/plugins/PluginsSkeleton'
 import { viewFromParams } from '@/lib/adminPlugins/pluginsQuery'
+import { adminPluginsTitle } from '@/lib/adminPageTitles'
+
+export async function generateMetadata({ searchParams }) {
+  return { title: adminPluginsTitle(viewFromParams(await searchParams)) }
+}
 
 export default async function AdminPluginsPage({ searchParams }) {
   const view = viewFromParams(await searchParams)
