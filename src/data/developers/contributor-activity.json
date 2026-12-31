@@ -1,7 +1,13 @@
 {
   "_meta": {
     "date": "2026-12-31",
-    "scope": "מאגרים ציבוריים פעילים בלבד. פעילות: מחברי PR פתוחים ומשויכים לפריטים פתוחים. לא רשימת חברים, לא הרשאות ולא מינוי מתחזקים."
+    "scope": "מאגרים ציבוריים פעילים בלבד. פעילות פתוחה: מחברי PR ומשויכים. בנוסף PR שנפתחו ב-1–31.12.2026 לפי GitHub Search, ללא חשבונות בוט. authorAssociation היא העדות שנרשמה בפריט, לא רשימת חברים והרשאות רשמית. אין מינוי של מתחזקים.",
+    "december": {
+      "from": "2026-12-01",
+      "through": "2026-12-31",
+      "prs": 1827,
+      "people": 21
+    }
   },
   "repos": [
     {
@@ -30,7 +36,18 @@
     },
     {
       "repo": "dart_pdf",
-      "people": []
+      "people": [
+        {
+          "login": "Y-PLONI",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 1,
+          "decemberMerged": 1,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        }
+      ]
     },
     {
       "repo": "dart-xml",
@@ -54,11 +71,63 @@
     },
     {
       "repo": "flutter_inappwebview",
-      "people": []
+      "people": [
+        {
+          "login": "Y-PLONI",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 13,
+          "decemberMerged": 13,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "dudua99",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 7,
+          "decemberMerged": 7,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "palmoni5",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 7,
+          "decemberMerged": 7,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "aagprojectsteam-max",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 2,
+          "decemberMerged": 1,
+          "authorAssociations": [
+            "NONE"
+          ]
+        }
+      ]
     },
     {
       "repo": "flutter_local_notifications",
-      "people": []
+      "people": [
+        {
+          "login": "Y-PLONI",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 1,
+          "decemberMerged": 0,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        }
+      ]
     },
     {
       "repo": "flutter_spinbox",
@@ -66,7 +135,18 @@
     },
     {
       "repo": "flutter_widget_from_html",
-      "people": []
+      "people": [
+        {
+          "login": "Y-PLONI",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 1,
+          "decemberMerged": 1,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        }
+      ]
     },
     {
       "repo": "flutter-quill",
@@ -106,7 +186,32 @@
         {
           "login": "Y-PLONI",
           "openPrs": 0,
-          "assignedOpen": 1
+          "assignedOpen": 1,
+          "decemberPrs": 12,
+          "decemberMerged": 11,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "dudua99",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 11,
+          "decemberMerged": 11,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "palmoni5",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 3,
+          "decemberMerged": 3,
+          "authorAssociations": [
+            "MEMBER"
+          ]
         }
       ]
     },
@@ -130,7 +235,18 @@
     },
     {
       "repo": "opentype_shaper",
-      "people": []
+      "people": [
+        {
+          "login": "dudua99",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 2,
+          "decemberMerged": 2,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        }
+      ]
     },
     {
       "repo": "Orech-Menachem",
@@ -150,61 +266,272 @@
         {
           "login": "dudua99",
           "openPrs": 42,
-          "assignedOpen": 38
+          "assignedOpen": 38,
+          "decemberPrs": 641,
+          "decemberMerged": 527,
+          "authorAssociations": [
+            "MEMBER"
+          ]
         },
         {
           "login": "palmoni5",
           "openPrs": 1,
-          "assignedOpen": 22
+          "assignedOpen": 22,
+          "decemberPrs": 143,
+          "decemberMerged": 135,
+          "authorAssociations": [
+            "MEMBER"
+          ]
         },
         {
           "login": "Y-PLONI",
           "openPrs": 7,
-          "assignedOpen": 7
-        },
-        {
-          "login": "Nathaniel-260",
-          "openPrs": 8,
-          "assignedOpen": 1
-        },
-        {
-          "login": "yom-chadash",
-          "openPrs": 7,
-          "assignedOpen": 1
+          "assignedOpen": 7,
+          "decemberPrs": 134,
+          "decemberMerged": 112,
+          "authorAssociations": [
+            "MEMBER"
+          ]
         },
         {
           "login": "Bshlomecha",
           "openPrs": 5,
-          "assignedOpen": 2
+          "assignedOpen": 2,
+          "decemberPrs": 27,
+          "decemberMerged": 7,
+          "authorAssociations": [
+            "MEMBER"
+          ]
         },
         {
           "login": "mmichaelush",
           "openPrs": 6,
-          "assignedOpen": 0
+          "assignedOpen": 0,
+          "decemberPrs": 24,
+          "decemberMerged": 16,
+          "authorAssociations": [
+            "MEMBER"
+          ]
         },
         {
-          "login": "Rivka-Or",
-          "openPrs": 1,
-          "assignedOpen": 3
+          "login": "yom-chadash",
+          "openPrs": 7,
+          "assignedOpen": 1,
+          "decemberPrs": 17,
+          "decemberMerged": 10,
+          "authorAssociations": [
+            "MEMBER"
+          ]
         },
         {
           "login": "YMP112",
           "openPrs": 2,
-          "assignedOpen": 1
+          "assignedOpen": 1,
+          "decemberPrs": 14,
+          "decemberMerged": 12,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "Nathaniel-260",
+          "openPrs": 8,
+          "assignedOpen": 1,
+          "decemberPrs": 13,
+          "decemberMerged": 4,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "Rivka-Or",
+          "openPrs": 1,
+          "assignedOpen": 3,
+          "decemberPrs": 8,
+          "decemberMerged": 6,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "yeuda-zaksh",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 7,
+          "decemberMerged": 5,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "shishkoM",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 4,
+          "decemberMerged": 4,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "aagprojectsteam-max",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 2,
+          "decemberMerged": 0,
+          "authorAssociations": [
+            "CONTRIBUTOR"
+          ]
+        },
+        {
+          "login": "3236204-coder",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 1,
+          "decemberMerged": 0,
+          "authorAssociations": [
+            "NONE"
+          ]
+        },
+        {
+          "login": "elicohen8565-hue",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 1,
+          "decemberMerged": 0,
+          "authorAssociations": [
+            "NONE"
+          ]
+        },
+        {
+          "login": "ritzitzesko",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 1,
+          "decemberMerged": 0,
+          "authorAssociations": [
+            "FIRST_TIMER"
+          ]
+        },
+        {
+          "login": "yakov100",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 1,
+          "decemberMerged": 1,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "zevisvei",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 1,
+          "decemberMerged": 1,
+          "authorAssociations": [
+            "MEMBER"
+          ]
         }
       ]
     },
     {
       "repo": "otzaria_icons",
-      "people": []
+      "people": [
+        {
+          "login": "mmichaelush",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 6,
+          "decemberMerged": 6,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "dudua99",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 1,
+          "decemberMerged": 0,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "Y-PLONI",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 1,
+          "decemberMerged": 0,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        }
+      ]
     },
     {
       "repo": "otzaria_library_updater",
       "people": [
         {
+          "login": "palmoni5",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 4,
+          "decemberMerged": 4,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
           "login": "dudua99",
           "openPrs": 1,
-          "assignedOpen": 0
+          "assignedOpen": 0,
+          "decemberPrs": 2,
+          "decemberMerged": 1,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "Y-PLONI",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 2,
+          "decemberMerged": 1,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "yeuda-zaksh",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 2,
+          "decemberMerged": 2,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "Rivka-Or",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 1,
+          "decemberMerged": 1,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "YMP112",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 1,
+          "decemberMerged": 1,
+          "authorAssociations": [
+            "MEMBER"
+          ]
         }
       ]
     },
@@ -214,7 +541,22 @@
         {
           "login": "Y-PLONI",
           "openPrs": 1,
-          "assignedOpen": 0
+          "assignedOpen": 0,
+          "decemberPrs": 4,
+          "decemberMerged": 3,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "dudua99",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 4,
+          "decemberMerged": 4,
+          "authorAssociations": [
+            "MEMBER"
+          ]
         }
       ]
     },
@@ -224,13 +566,149 @@
         {
           "login": "yeuda-zaksh",
           "openPrs": 5,
-          "assignedOpen": 0
+          "assignedOpen": 0,
+          "decemberPrs": 50,
+          "decemberMerged": 37,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "Y-PLONI",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 6,
+          "decemberMerged": 6,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "yom-chadash",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 5,
+          "decemberMerged": 5,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "palmoni5",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 4,
+          "decemberMerged": 3,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "dudua99",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 3,
+          "decemberMerged": 3,
+          "authorAssociations": [
+            "MEMBER"
+          ]
         }
       ]
     },
     {
       "repo": "Otzaria_Website",
-      "people": []
+      "people": [
+        {
+          "login": "mmichaelush",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 24,
+          "decemberMerged": 18,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "yom-chadash",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 21,
+          "decemberMerged": 21,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "Y-PLONI",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 17,
+          "decemberMerged": 16,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "palmoni5",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 14,
+          "decemberMerged": 14,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "dudua99",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 9,
+          "decemberMerged": 9,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "yeuda-zaksh",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 6,
+          "decemberMerged": 5,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "zevisvei",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 2,
+          "decemberMerged": 2,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "ClickAndGoScript",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 1,
+          "decemberMerged": 1,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "Nathaniel-260",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 1,
+          "decemberMerged": 1,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        }
+      ]
     },
     {
       "repo": "otzaria_widget",
@@ -248,34 +726,84 @@
       "repo": "otzaria-library",
       "people": [
         {
-          "login": "Swift-Sofer",
-          "openPrs": 10,
-          "assignedOpen": 0
+          "login": "soferbooks",
+          "openPrs": 3,
+          "assignedOpen": 0,
+          "decemberPrs": 98,
+          "decemberMerged": 95,
+          "authorAssociations": [
+            "CONTRIBUTOR"
+          ]
         },
         {
           "login": "Bshlomecha",
           "openPrs": 5,
-          "assignedOpen": 0
+          "assignedOpen": 0,
+          "decemberPrs": 96,
+          "decemberMerged": 9,
+          "authorAssociations": [
+            "MEMBER"
+          ]
         },
         {
-          "login": "soferbooks",
-          "openPrs": 3,
-          "assignedOpen": 0
-        },
-        {
-          "login": "mmichaelush",
-          "openPrs": 1,
-          "assignedOpen": 0
-        },
-        {
-          "login": "Nathaniel-260",
-          "openPrs": 1,
-          "assignedOpen": 0
+          "login": "Swift-Sofer",
+          "openPrs": 10,
+          "assignedOpen": 0,
+          "decemberPrs": 33,
+          "decemberMerged": 14,
+          "authorAssociations": [
+            "CONTRIBUTOR"
+          ]
         },
         {
           "login": "Y-PLONI",
           "openPrs": 1,
-          "assignedOpen": 0
+          "assignedOpen": 0,
+          "decemberPrs": 22,
+          "decemberMerged": 12,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "palmoni5",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 15,
+          "decemberMerged": 2,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "dudua99",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 13,
+          "decemberMerged": 6,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "mmichaelush",
+          "openPrs": 1,
+          "assignedOpen": 0,
+          "decemberPrs": 3,
+          "decemberMerged": 1,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "Nathaniel-260",
+          "openPrs": 1,
+          "assignedOpen": 0,
+          "decemberPrs": 1,
+          "decemberMerged": 0,
+          "authorAssociations": [
+            "MEMBER"
+          ]
         }
       ]
     },
@@ -286,6 +814,16 @@
     {
       "repo": "otzaria-plugin-store",
       "people": [
+        {
+          "login": "Y-PLONI",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 1,
+          "decemberMerged": 1,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
         {
           "login": "yeuda-zaksh",
           "openPrs": 2,
@@ -300,7 +838,28 @@
     },
     {
       "repo": "otzaria-plugin-validator",
-      "people": []
+      "people": [
+        {
+          "login": "Y-PLONI",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 4,
+          "decemberMerged": 4,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "dudua99",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 1,
+          "decemberMerged": 1,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        }
+      ]
     },
     {
       "repo": "otzaria-plugins-store",
@@ -308,12 +867,32 @@
         {
           "login": "dudua99",
           "openPrs": 1,
-          "assignedOpen": 0
+          "assignedOpen": 0,
+          "decemberPrs": 1,
+          "decemberMerged": 0,
+          "authorAssociations": [
+            "MEMBER"
+          ]
         },
         {
           "login": "palmoni5",
           "openPrs": 1,
-          "assignedOpen": 0
+          "assignedOpen": 0,
+          "decemberPrs": 1,
+          "decemberMerged": 1,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "Y-PLONI",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 1,
+          "decemberMerged": 1,
+          "authorAssociations": [
+            "MEMBER"
+          ]
         }
       ]
     },
@@ -323,11 +902,33 @@
     },
     {
       "repo": "otzaria-wpe-runtime",
-      "people": []
+      "people": [
+        {
+          "login": "Y-PLONI",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 2,
+          "decemberMerged": 2,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        }
+      ]
     },
     {
       "repo": "OtzariaLinker",
-      "people": []
+      "people": [
+        {
+          "login": "mmichaelush",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 3,
+          "decemberMerged": 3,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        }
+      ]
     },
     {
       "repo": "OtzariaSyncOffline",
@@ -343,7 +944,22 @@
         {
           "login": "dudua99",
           "openPrs": 1,
-          "assignedOpen": 0
+          "assignedOpen": 0,
+          "decemberPrs": 2,
+          "decemberMerged": 1,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "Y-PLONI",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 1,
+          "decemberMerged": 1,
+          "authorAssociations": [
+            "MEMBER"
+          ]
         }
       ]
     },
@@ -357,7 +973,12 @@
         {
           "login": "dudua99",
           "openPrs": 1,
-          "assignedOpen": 0
+          "assignedOpen": 0,
+          "decemberPrs": 1,
+          "decemberMerged": 0,
+          "authorAssociations": [
+            "MEMBER"
+          ]
         }
       ]
     },
@@ -375,51 +996,199 @@
         {
           "login": "Y-PLONI",
           "openPrs": 2,
-          "assignedOpen": 0
+          "assignedOpen": 0,
+          "decemberPrs": 6,
+          "decemberMerged": 4,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "dudua99",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 4,
+          "decemberMerged": 4,
+          "authorAssociations": [
+            "MEMBER"
+          ]
         }
       ]
     },
     {
       "repo": "SeforimAcronymizer",
-      "people": []
+      "people": [
+        {
+          "login": "dudua99",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 9,
+          "decemberMerged": 8,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "palmoni5",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 5,
+          "decemberMerged": 5,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "Y-PLONI",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 4,
+          "decemberMerged": 4,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "Bshlomecha",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 1,
+          "decemberMerged": 1,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        }
+      ]
     },
     {
       "repo": "SeforimLibrary",
       "people": [
         {
-          "login": "Y-PLONI",
-          "openPrs": 2,
-          "assignedOpen": 0
-        },
-        {
           "login": "dudua99",
           "openPrs": 1,
-          "assignedOpen": 0
+          "assignedOpen": 0,
+          "decemberPrs": 62,
+          "decemberMerged": 57,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "Y-PLONI",
+          "openPrs": 2,
+          "assignedOpen": 0,
+          "decemberPrs": 55,
+          "decemberMerged": 49,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "palmoni5",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 28,
+          "decemberMerged": 26,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "Bshlomecha",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 4,
+          "decemberMerged": 4,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "yom-chadash",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 2,
+          "decemberMerged": 1,
+          "authorAssociations": [
+            "MEMBER"
+          ]
         },
         {
           "login": "Nathaniel-260",
           "openPrs": 1,
-          "assignedOpen": 0
+          "assignedOpen": 0,
+          "decemberPrs": 1,
+          "decemberMerged": 0,
+          "authorAssociations": [
+            "MEMBER"
+          ]
         }
       ]
     },
     {
       "repo": "SeforimMagicIndexer",
-      "people": []
+      "people": [
+        {
+          "login": "Y-PLONI",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 2,
+          "decemberMerged": 1,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        }
+      ]
     },
     {
       "repo": "SeforimSearchEngine",
       "people": [
         {
+          "login": "Y-PLONI",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 17,
+          "decemberMerged": 17,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "KleiKodesh",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 3,
+          "decemberMerged": 3,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
           "login": "palmoni5",
           "openPrs": 1,
-          "assignedOpen": 0
+          "assignedOpen": 0,
+          "decemberPrs": 2,
+          "decemberMerged": 0,
+          "authorAssociations": [
+            "MEMBER"
+          ]
         }
       ]
     },
     {
       "repo": "SeforimSemanticSearch",
-      "people": []
+      "people": [
+        {
+          "login": "Y-PLONI",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 2,
+          "decemberMerged": 2,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        }
+      ]
     },
     {
       "repo": "sentry-dart",
@@ -435,15 +1204,61 @@
     },
     {
       "repo": "tantivy",
-      "people": []
+      "people": [
+        {
+          "login": "Y-PLONI",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 1,
+          "decemberMerged": 1,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        }
+      ]
     },
     {
       "repo": "toldot-gedolei-yisrael",
       "people": [
         {
+          "login": "Y-PLONI",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 7,
+          "decemberMerged": 7,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
           "login": "dudua99",
           "openPrs": 1,
-          "assignedOpen": 0
+          "assignedOpen": 0,
+          "decemberPrs": 1,
+          "decemberMerged": 0,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "Bshlomecha",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 1,
+          "decemberMerged": 1,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "YMP112",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 1,
+          "decemberMerged": 1,
+          "authorAssociations": [
+            "MEMBER"
+          ]
         }
       ]
     },
@@ -453,11 +1268,63 @@
     },
     {
       "repo": "tzurat_hadaf",
-      "people": []
+      "people": [
+        {
+          "login": "palmoni5",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 7,
+          "decemberMerged": 6,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "dudua99",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 4,
+          "decemberMerged": 3,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "Y-PLONI",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 4,
+          "decemberMerged": 4,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "Swift-Sofer",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 1,
+          "decemberMerged": 0,
+          "authorAssociations": [
+            "NONE"
+          ]
+        }
+      ]
     },
     {
       "repo": "tzurat-hadaf-contributions",
-      "people": []
+      "people": [
+        {
+          "login": "Y-PLONI",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 1,
+          "decemberMerged": 0,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        }
+      ]
     },
     {
       "repo": "tzurat-hadaf-editions",
@@ -469,7 +1336,22 @@
         {
           "login": "dudua99",
           "openPrs": 1,
-          "assignedOpen": 0
+          "assignedOpen": 0,
+          "decemberPrs": 2,
+          "decemberMerged": 1,
+          "authorAssociations": [
+            "MEMBER"
+          ]
+        },
+        {
+          "login": "aagprojectsteam-max",
+          "openPrs": 0,
+          "assignedOpen": 0,
+          "decemberPrs": 1,
+          "decemberMerged": 1,
+          "authorAssociations": [
+            "NONE"
+          ]
         }
       ]
     },

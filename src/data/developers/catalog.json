@@ -1,8 +1,14 @@
 {
   "_meta": {
-    "source": "סקר הארגון (Otzaria-Organization-Audit), data/repository-catalog.csv + data/repository-maintainers.csv, 29.11.2026; רשומות מנועי החיפוש נבדקו מול המאגרים ב-27.12.2026; 29.12.2026: רשימת המאגרים הציבוריים אומתה מחדש ב-GitHub, ונוספו שמונה מאגרים; אין שמות מתחזקים חדשים שלא אומתו.; 31.12.2026: מיפוי כל 73 המאגרים הציבוריים שאינם בארכיון, כולל שני מאגרים שהיו חסרים. תורי ברירת המחדל לפי routing-queues.json.",
+    "source": "סקר הארגון (Otzaria-Organization-Audit), data/repository-catalog.csv + data/repository-maintainers.csv, 29.11.2026; רשומות מנועי החיפוש נבדקו מול המאגרים ב-27.12.2026; 29.12.2026: רשימת המאגרים הציבוריים אומתה מחדש ב-GitHub, ונוספו שמונה מאגרים; אין שמות מתחזקים חדשים שלא אומתו.; 31.12.2026: מיפוי כל 73 המאגרים הציבוריים שאינם בארכיון, כולל שני מאגרים שהיו חסרים. תורי ברירת המחדל לפי routing-queues.json.; המאגרים שבארכיון הוסרו מהקטלוג הפעיל לאחר אימות נוסף.",
     "status": "הצעה: שמות, תיאורים וסיווגים בעברית דורשים בדיקה; לא הומצאו מתחזקים או הרשאות.",
-    "scope": "מאגרים ציבוריים בלבד. מאגרים פרטיים לא נכללים בקובץ (האתר ציבורי בקוד פתוח); הם מוצגים רק מנתוני GitHub חיים, לפי הרשאת הצופה."
+    "scope": "מאגרים ציבוריים בלבד. מאגרים פרטיים לא נכללים בקובץ (האתר ציבורי בקוד פתוח); הם מוצגים רק מנתוני GitHub חיים, לפי הרשאת הצופה.",
+    "archivedExcluded": [
+      "otzaria_search_engine",
+      "otzaria-semantic-search",
+      "otzaria-editor-metadata",
+      "SeforimLibrarySearchEngine"
+    ]
   },
   "repos": [
     {
@@ -615,22 +621,6 @@
       "newcomerFitBasis": "ציבורי, פעיל, יש README, אין CONTRIBUTING"
     },
     {
-      "repo": "otzaria_search_engine",
-      "url": "https://github.com/Otzaria/otzaria_search_engine",
-      "kind": "מאגר בארכיון",
-      "area": "חיפוש",
-      "heName": "מנוע החיפוש של אוצריא (ארכיון)",
-      "heDescription": "מנוע חיפוש בארכיון",
-      "descriptionSource": "none",
-      "technology": "Rust",
-      "maintenance": "ארכיון",
-      "maintainersUnconfirmed": [],
-      "maintainerConfidence": "none",
-      "hasContributing": false,
-      "newcomerFit": false,
-      "newcomerFitBasis": ""
-    },
-    {
       "repo": "Otzaria_Website",
       "url": "https://github.com/Otzaria/Otzaria_Website",
       "kind": "פעיל",
@@ -699,22 +689,6 @@
         "palmoni5"
       ],
       "maintainerConfidence": "low",
-      "hasContributing": false,
-      "newcomerFit": false,
-      "newcomerFitBasis": ""
-    },
-    {
-      "repo": "otzaria-editor-metadata",
-      "url": "https://github.com/Otzaria/otzaria-editor-metadata",
-      "kind": "מאגר בארכיון",
-      "area": "",
-      "heName": "",
-      "heDescription": "",
-      "descriptionSource": "none",
-      "technology": "HTML",
-      "maintenance": "פעיל (דחיפה ב-30 יום)",
-      "maintainersUnconfirmed": [],
-      "maintainerConfidence": "none",
       "hasContributing": false,
       "newcomerFit": false,
       "newcomerFitBasis": ""
@@ -803,22 +777,6 @@
         "Y-PLONI"
       ],
       "maintainerConfidence": "low",
-      "hasContributing": false,
-      "newcomerFit": false,
-      "newcomerFitBasis": ""
-    },
-    {
-      "repo": "otzaria-semantic-search",
-      "url": "https://github.com/Otzaria/otzaria-semantic-search",
-      "kind": "מאגר בארכיון",
-      "area": "חיפוש",
-      "heName": "חיפוש סמנטי (ארכיון)",
-      "heDescription": "חיפוש סמנטי ווקטורי של אוצריא",
-      "descriptionSource": "github",
-      "technology": "Rust",
-      "maintenance": "ארכיון",
-      "maintainersUnconfirmed": [],
-      "maintainerConfidence": "none",
       "hasContributing": false,
       "newcomerFit": false,
       "newcomerFitBasis": ""
@@ -1031,22 +989,6 @@
       "descriptionSource": "proposed",
       "technology": "Kotlin",
       "maintenance": "fork (לא בתחזוקה ארגונית)",
-      "maintainersUnconfirmed": [],
-      "maintainerConfidence": "none",
-      "hasContributing": false,
-      "newcomerFit": false,
-      "newcomerFitBasis": ""
-    },
-    {
-      "repo": "SeforimLibrarySearchEngine",
-      "url": "https://github.com/Otzaria/SeforimLibrarySearchEngine",
-      "kind": "מאגר בארכיון",
-      "area": "חיפוש",
-      "heName": "מנוע חיפוש ספרים (ארכיון)",
-      "heDescription": "",
-      "descriptionSource": "none",
-      "technology": "",
-      "maintenance": "ארכיון",
       "maintainersUnconfirmed": [],
       "maintainerConfidence": "none",
       "hasContributing": false,

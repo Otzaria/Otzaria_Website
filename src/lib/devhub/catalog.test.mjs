@@ -119,7 +119,8 @@ test('repoAreas: רק מאגרים עם תחום', async () => {
 })
 
 test('public routing map covers the active catalog once, mapped labels exist, no preassigned owners', () => {
-  const catalog = readJson('catalog.json').repos.filter((r) => r.kind !== 'מאגר בארכיון')
+  const { _meta, repos: catalog } = readJson('catalog.json')
+  assert.ok(catalog.every((r) => r.kind !== 'מאגר בארכיון' && !_meta.archivedExcluded.includes(r.repo)))
   const queues = readJson('routing-queues.json')
   const names = Object.values(queues).flatMap((q) => q.repos || []).map((r) => r.toLowerCase())
   assert.equal(new Set(names).size, names.length)
@@ -130,5 +131,19 @@ test('public routing map covers the active catalog once, mapped labels exist, no
     assert.ok(q.description)
     assert.deepEqual(q.owners, [])
     for (const label of q.labels || []) assert.ok(labels.has(label.toLowerCase()), label)
+  }
+})
+
+test('label proposal and public activity cover only active catalog repositories with no duplicate label creation', () => {
+  const catalog = readJson('catalog.json').repos
+  const plan = readJson('label-plan.json')
+  const activity = readJson('contributor-activity.json')
+  assert.deepEqual(plan.repositories.map((r) => r.repo).sort(), catalog.map((r) => r.repo).sort())
+  assert.deepEqual(activity.repos.map((r) => r.repo).sort(), catalog.map((r) => r.repo).sort())
+  assert.equal(new Set(plan.repositories.flatMap((r) => r.existing)).size, plan._meta.existingDistinct)
+  for (const repo of plan.repositories) {
+    const exists = new Set(repo.existing.map((l) => l.toLowerCase()))
+    assert.equal(new Set(repo.proposed.map((l) => l.toLowerCase())).size, repo.proposed.length)
+    assert.ok(repo.proposed.every((l) => !exists.has(l.toLowerCase())))
   }
 })
