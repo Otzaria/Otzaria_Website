@@ -16,6 +16,7 @@ import NotificationSubscriptionModal from '@/components/dashboard/NotificationSu
 import MyMessagesModal from '@/components/dashboard/MyMessagesModal'
 import GithubLinkSection from '@/components/dashboard/GithubLinkSection'
 import Loader from '@/components/ui/Loader'
+import MyBookSuggestions from '@/components/library/bookSuggestions/MyBookSuggestions'
 
 export default function DashboardPage() {
   const { data: session, status, update } = useSession()
@@ -355,6 +356,8 @@ export default function DashboardPage() {
                 <span className="material-symbols-outlined text-4xl text-primary">upload_file</span>
                 <span className="font-medium text-on-surface">שליחת ספרים</span>
               </Link>
+
+              <MyBookSuggestions />
 
               <button 
                 onClick={() => setShowMessageForm(true)}

@@ -8,6 +8,7 @@ import Header from '@/components/layout/Header'
 import WeeklyProgressChart from '@/components/data-display/WeeklyProgressChart'
 import { statusConfig } from '@/lib/library-data'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
+import SuggestBookBox from '@/components/library/bookSuggestions/SuggestBookBox'
 
 // מספר הכרטיסים שנוספים בכל פעם. הקטלוג צייר בעבר את כל הספרים בבת אחת, מה
 // שיצר DOM עצום ומאות בקשות תמונה בו-זמנית.
@@ -135,6 +136,7 @@ export default function LibraryBooksPage() {
                       {/* תיבות קטנות זו לצד זו; כשאין להן מקום ליד הכותרת, הן יורדות יחד לשורה שמתחתיה */}
                       <div className="flex flex-wrap items-center gap-3">
                         <BookEditorDownloadBanner />
+                        <SuggestBookBox />
                       </div>
                     </div>
                     

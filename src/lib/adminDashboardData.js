@@ -36,6 +36,7 @@ import Book from '@/models/Book'
 import AppReport from '@/models/AppReport'
 import SpellWordSkip from '@/models/SpellWordSkip'
 import PageReport from '@/models/PageReport'
+import BookSuggestion from '@/models/BookSuggestion'
 import { ADMIN_BADGE_FILTERS, getRequestAdminBadgeCounts } from '@/lib/adminBadgeCounts'
 import { failedPublishFilter, queuedFilter } from '@/lib/corrections/listFilters'
 import { ACTIVE_STATUSES as BOOK_INFO_ACTIVE_STATUSES } from '@/lib/bookinfo/service'
@@ -155,6 +156,15 @@ const QUEUE_LOADERS = {
       oldest: earliest(...rows.map((r) => r.oldest)),
       parts: { book_error: of('book_error'), message: of('message') },
     }
+  },
+
+  // הצעות לספרים חדשים — אותו תנאי כמו מונה הסרגל
+  'book-suggestions': async (ctx) => {
+    const [counts, oldest] = await Promise.all([
+      ctx.badgeCounts(),
+      oldestDate(BookSuggestion, ADMIN_BADGE_FILTERS.pendingBookSuggestions, 'createdAt', ctx),
+    ])
+    return { count: counts.pendingBookSuggestions, oldest }
   },
 
   // תיקוני טקסט — הלשונית "פנויים ובטיפולי" (ברירת המחדל), בלי מה שכבר בידיים של מישהו

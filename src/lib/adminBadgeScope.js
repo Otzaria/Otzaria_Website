@@ -9,6 +9,7 @@
 // - העלאות ממתינות: hasBooksAccess (admin / admin_books), כמו /api/admin/uploads/list.
 // - תוספים ממתינים: hasPluginsAccess (admin / admin_plugins), כמו /api/admin/plugins.
 // - דיווחים על עמודים ממתינים: hasBooksAccess (admin / admin_books), כמו /api/admin/page-reports.
+// - הצעות ספרים ממתינות: hasBooksAccess, כמו /api/admin/book-suggestions.
 import { ROLES, hasBooksAccess, hasPluginsAccess, hasRole } from './roles.js'
 
 const MESSAGE_BADGE_ROLES = [ROLES.ADMIN, ROLES.ADMIN_PLUGINS, ROLES.ADMIN_BOOKS]
@@ -20,13 +21,13 @@ export function adminBadgeScope(role) {
     uploads: hasBooksAccess(role),
     plugins: hasPluginsAccess(role),
     pageReports: hasBooksAccess(role),
+    bookSuggestions: hasBooksAccess(role),
   }
 }
 
 /** האם לתפקיד יש מונה כלשהו לרענן (אם לא — אין טעם לתשאל כלל) */
 export function hasAnyAdminBadge(role) {
-  const scope = adminBadgeScope(role)
-  return scope.messages || scope.uploads || scope.plugins || scope.pageReports
+  return Object.values(adminBadgeScope(role)).some(Boolean)
 }
 
 export const EMPTY_ADMIN_BADGE_COUNTS = Object.freeze({
@@ -34,4 +35,5 @@ export const EMPTY_ADMIN_BADGE_COUNTS = Object.freeze({
   pendingUploads: 0,
   pendingPlugins: 0,
   pendingPageReports: 0,
+  pendingBookSuggestions: 0,
 })

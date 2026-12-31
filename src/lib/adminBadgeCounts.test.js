@@ -1,12 +1,13 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from 'vitest'
 
-const m = vi.hoisted(() => ({ pluginCount: vi.fn(), uploadCount: vi.fn(), pageReportCount: vi.fn() }))
+const m = vi.hoisted(() => ({ pluginCount: vi.fn(), uploadCount: vi.fn(), pageReportCount: vi.fn(), suggestionCount: vi.fn() }))
 vi.mock('@/lib/db', () => ({ default: vi.fn().mockResolvedValue(undefined) }))
 vi.mock('@/models/Message', () => ({ default: { countDocuments: vi.fn().mockResolvedValue(0) } }))
 vi.mock('@/models/Upload', () => ({ default: { countDocuments: m.uploadCount } }))
 vi.mock('@/models/Plugin', () => ({ default: { countDocuments: m.pluginCount } }))
 vi.mock('@/models/PageReport', () => ({ default: { countDocuments: m.pageReportCount } }))
+vi.mock('@/models/BookSuggestion', () => ({ default: { countDocuments: m.suggestionCount } }))
 
 import { getAdminBadgeCounts } from './adminBadgeCounts'
 
@@ -49,5 +50,16 @@ describe('getAdminBadgeCounts — דיווחים על עמודים', () => {
     m.pageReportCount.mockClear()
     expect((await getAdminBadgeCounts('admin_plugins')).pendingPageReports).toBe(0)
     expect(m.pageReportCount).not.toHaveBeenCalled()
+  })
+})
+
+describe('getAdminBadgeCounts — הצעות ספרים', () => {
+  it('סופר את הממתינות — רק לבעלי hasBooksAccess', async () => {
+    m.suggestionCount.mockReset().mockResolvedValue(3)
+    expect((await getAdminBadgeCounts('admin_books')).pendingBookSuggestions).toBe(3)
+    expect(m.suggestionCount).toHaveBeenCalledWith({ status: 'pending' }, { maxTimeMS: expect.any(Number) })
+    m.suggestionCount.mockClear()
+    expect((await getAdminBadgeCounts('admin_plugins')).pendingBookSuggestions).toBe(0)
+    expect(m.suggestionCount).not.toHaveBeenCalled()
   })
 })
