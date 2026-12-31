@@ -2,6 +2,7 @@ import Card from '@/components/ui/Card'
 import AppIcon from '@/components/ui/AppIcon'
 import Notice from '@/components/ui/Notice'
 import FetchedAt from '@/components/developers/FetchedAt'
+import { groupDevhubSections } from '@/lib/devhub/sections'
 
 const ICONS = { untriaged: 'inbox', free: 'volunteer_activism', review: 'rate_review', 'failing-ci': 'error', conflicts: 'sync_problem', 'awaiting-me': 'person' }
 
@@ -46,13 +47,13 @@ export default function HubOverview({ overview, sections, reasons = [], fetchedA
       </section>
       <section aria-label="מעבר למסכים" className="flex flex-col gap-3">
         <h2 className="text-title-lg text-on-surface">מעבר למסכים</h2>
-        <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {sections.map((s) => (
+        {groupDevhubSections(sections).map((group) => <div key={group.id} className="flex flex-col gap-2"><h3 className="text-title-sm">{group.label}</h3><ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {group.children.map((s) => (
             <li key={s.id}>
               <Card href={s.href} padding="sm" className="flex items-center gap-2 text-body-md text-on-surface"><AppIcon name={s.icon || 'arrow_back'} className="text-icon-lg" aria-hidden="true" />{s.label}</Card>
             </li>
           ))}
-        </ul>
+        </ul></div>)}
       </section>
     </div>
   )

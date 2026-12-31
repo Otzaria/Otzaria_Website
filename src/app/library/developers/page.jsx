@@ -9,8 +9,8 @@ export const metadata = { title: devhubPageTitle('overview') }
 export default function DevelopersOverviewPage() {
   return (
     <div className="flex flex-col gap-5">
-      <Notice tone="info" title="כל שלב עובד גם ישירות ב-GitHub">
-        לא צריך הרשאה מיוחדת כדי לתרום: עובדים מ-Fork אישי ופותחים Pull Request. ההסבר כאן הוא ניסוח ראשוני.
+      <Notice tone="info" title="איך מתחילים לתרום">
+        אפשר לתרום גם בלי הרשאת כתיבה למאגר. התחילו במשימה קטנה, תאמו עבודה עם המתחזק, ובצעו שינוי בענף אישי. הקישור לאתר מסייע בניהול, אך אינו תנאי לפתיחת PR ב-GitHub.
       </Notice>
       <OnboardingSteps steps={onboarding.steps} />
     </div>

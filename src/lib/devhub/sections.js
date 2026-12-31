@@ -18,6 +18,7 @@ export const DEVHUB_SECTIONS = Object.freeze([
   { id: 'overview', href: DEVHUB_BASE, label: 'מסלול הצטרפות', shortLabel: 'הצטרפות', icon: 'school', audience: 'member' },
   { id: 'hub', href: `${DEVHUB_BASE}/hub`, label: 'מרכז העבודה', shortLabel: 'מרכז', icon: 'dashboard', audience: 'member' },
   { id: 'mine', href: `${DEVHUB_BASE}/mine`, label: 'המשימות שלי', shortLabel: 'משימות שלי', icon: 'person', audience: 'member' },
+  { id: 'account', href: `${DEVHUB_BASE}/account`, label: 'חשבון וחיבור GitHub', shortLabel: 'חשבון GitHub', icon: 'link', audience: 'member' },
   { id: 'mine-prs', href: `${DEVHUB_BASE}/mine/prs`, label: 'ה-PRs שלי', shortLabel: 'PRs שלי', icon: 'call_merge', audience: 'member' },
   { id: 'free-tasks', href: `${DEVHUB_BASE}/free-tasks`, label: 'משימות פנויות', shortLabel: 'פנויות', icon: 'volunteer_activism', audience: 'member', requires: 'take' },
   { id: 'repos', href: `${DEVHUB_BASE}/repos`, label: 'קטלוג המאגרים', shortLabel: 'מאגרים', icon: 'account_tree', audience: 'member' },
@@ -27,6 +28,7 @@ export const DEVHUB_SECTIONS = Object.freeze([
   { id: 'reviews', href: `${DEVHUB_BASE}/reviews`, label: 'תור הסקירה', shortLabel: 'סקירה', icon: 'rate_review', audience: 'member' },
   { id: 'maintainer', href: `${DEVHUB_BASE}/maintainer`, label: 'תצוגת מתחזק', shortLabel: 'מתחזק', icon: 'manage_accounts', audience: 'member' },
   { id: 'glossary', href: `${DEVHUB_BASE}/glossary`, label: 'מילון מונחים', shortLabel: 'מילון', icon: 'label', audience: 'member' },
+  { id: 'reports', href: `${DEVHUB_BASE}/reports`, label: 'דיווחי תוכנה', icon: 'bug_report', audience: 'developer' },
   { id: 'triage', href: `${DEVHUB_BASE}/queues/triage`, label: 'דיווחים לטיפול', shortLabel: 'דיווחים', icon: 'bug_report', audience: 'developer' },
   { id: 'transfer', href: `${DEVHUB_BASE}/queues/transfer`, label: 'תור העברות', shortLabel: 'העברות', icon: 'swap_horiz', audience: 'developer' },
   { id: 'resolved', href: `${DEVHUB_BASE}/queues/resolved`, label: 'אימות פתרונות', shortLabel: 'אימות', icon: 'fact_check', audience: 'developer' },
@@ -73,3 +75,19 @@ export function activeSectionId(pathname, sections = DEVHUB_SECTIONS) {
 
 /** ההסבר במסך "אין הרשאה" של התורים הפנימיים */
 export const DEVELOPER_ONLY_TEXT = 'המסך פתוח למפתחים ולמנהל כללי. אם אתה אמור לראות אותו, פנה למנהל האתר.'
+
+
+// One primary navigation row and one contextual sub-navigation row. All existing
+// routes and role/feature filtering remain unchanged.
+export const DEVHUB_GROUPS = Object.freeze([
+  { id: 'work', label: 'עבודה', icon: 'dashboard', ids: ['hub', 'issues', 'prs', 'free-tasks'] },
+  { id: 'personal', label: 'העבודה שלי', icon: 'person', ids: ['mine', 'mine-prs', 'account'] },
+  { id: 'review', label: 'סקירה וטיפול', icon: 'rate_review', ids: ['reviews', 'reports', 'maintainer', 'triage', 'resolved'] },
+  { id: 'management', label: 'כלי ניהול', icon: 'settings', ids: ['transfer-tools', 'actions', 'transfer', 'rules', 'queue-config', 'logs'] },
+  { id: 'guide', label: 'מידע והצטרפות', icon: 'school', ids: ['overview', 'repos', 'tasks', 'glossary'] },
+])
+export function groupDevhubSections(tabs) {
+  const byId = new Map(tabs.map((tab) => [tab.id, tab]))
+  return DEVHUB_GROUPS.map((g) => ({ ...g, children: g.ids.map((id) => byId.get(id)).filter(Boolean) }))
+    .filter((g) => g.children.length).map((g) => ({ ...g, href: g.children[0].href }))
+}

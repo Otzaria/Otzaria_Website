@@ -3,7 +3,7 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { DEVHUB_SECTIONS, activeSectionId, canSeeAudience, devhubTabs } from './sections.js'
+import { DEVHUB_SECTIONS, activeSectionId, canSeeAudience, devhubTabs, groupDevhubSections } from './sections.js'
 import { isDevhubEnabled } from './flags.js'
 
 test('isDevhubEnabled: כבוי כברירת מחדל, רק 1/true מפעיל', () => {
@@ -93,4 +93,16 @@ test('devhubTabs: מרכז העבודה, המשימות שלי וה-PRs שלי �
   assert.equal(activeSectionId('/library/developers/mine/prs'), 'mine-prs')
   assert.equal(activeSectionId('/library/developers/mine'), 'mine')
   assert.equal(activeSectionId('/library/developers/free-tasks'), 'free-tasks')
+})
+
+test('grouped navigation covers each permitted section exactly once and preserves role filtering', () => {
+  for (const role of ['developer', 'user']) {
+    const tabs = devhubTabs({ role }, { actionsEnabled: true, takeEnabled: true, rulesEnabled: true, transferEnabled: true })
+    const groups = groupDevhubSections(tabs)
+    assert.equal(groups.length, role === 'developer' ? 5 : 4)
+    const ids = groups.flatMap((g) => g.children.map((t) => t.id))
+    assert.deepEqual(ids.sort(), tabs.map((t) => t.id).sort())
+    assert.ok(groups.find((g) => g.id === 'personal').children.some((t) => t.id === 'account'))
+    assert.equal(ids.includes('reports'), role === 'developer')
+  }
 })

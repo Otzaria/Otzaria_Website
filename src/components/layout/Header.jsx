@@ -62,7 +62,7 @@ export default function Header({ adminMenu = null }) {
             <LibraryMenuButton isOpen={menu.isOpen} buttonProps={menu.buttonProps} collapseAt={collapseAt} />
           </div>
         ) : (
-          <LibraryMenuButton isOpen={menu.isOpen} buttonProps={menu.buttonProps} />
+          <div className="md:hidden"><LibraryMenuButton isOpen={menu.isOpen} buttonProps={menu.buttonProps} /></div>
         )}
       </div>
 
