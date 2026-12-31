@@ -24,7 +24,7 @@ import { mutateItem } from './itemState.js'
 import { normalizeItem, normalizeRepo } from './items.js'
 import { installationPermissionProblems } from './permissions.js'
 import { makeOp, planItem } from './planner.js'
-import { applyRepositoryEvent } from './repos.js'
+import { applyRepositoryEvent, repoDecision } from './repos.js'
 
 export const SUPPORTED_EVENTS = Object.freeze({
   issues: ['opened', 'reopened', 'transferred', 'closed', 'deleted', 'edited', 'labeled', 'unlabeled', 'assigned', 'unassigned'],
@@ -131,10 +131,25 @@ export async function ingestItem(item, ctx, { repoRec = null, copyFields = null,
   const projectKey = projectForKind(projectsCfg, item.kind).key
   const repo = repoRec ?? (await store.getRepo(item.repoNodeId))
   const tombstone = await store.getTombstone(projectKey, item.nodeId, now)
+  const canCheckProgress = item.kind === 'issue' && item.state === 'open' && ctx.issueProgress &&
+    !tombstone && repoDecision(repo, cfg).include
+  let progressRead = false
   let plan
   for (let i = 0; i < 5; i++) {
     const tracked = await store.getItem(projectKey, item.nodeId)
     if (tracked?.transferredTo) { plan = { action: 'noop', reason: 'superseded_by_transfer', ops: [], record: null }; break }
+    // The planner only uses progress on tracked board items whose status it owns.
+    if (canCheckProgress && !progressRead && tracked?.phase === 'added' && tracked.statusBy !== 'human' &&
+        (Date.parse(item.updatedAt) || now) >= (tracked.lastEventAt ?? 0)) {
+      progressRead = true
+      try {
+        const progress = await ctx.issueProgress(repo, item)
+        if (progress) enrichment = { ...enrichment, issueProgress: progress }
+      } catch (err) {
+        if (err.code === 'RATE_LIMITED') throw err
+        await audit(store, now, { event: 'item', decision: 'progress_read_failed', nodeId: item.nodeId })
+      }
+    }
     plan = planItem({ item, tracked, repoRec: repo, projectsCfg, cfg, now, tombstone, enrichment, copyFields })
     if (tracked && copyFields && plan.action !== 'add' && !tracked.transferredFrom) plan = copyIntoTracked({ plan, tracked, item, copyFields, projectsCfg })
     if (!plan.record) break
@@ -192,7 +207,17 @@ export async function applyEnvelope(env, ctx) {
       if (!live || live.nodeId !== item.nodeId) return out('ignored', 'item_gone_or_replaced')
       item = live
     }
+    if (env.event === 'pull_request' && ctx.issueProgress && ctx.github?.hasSignals) {
+      try {
+        const sig = await ctx.github.getPrSignals(repoRec, item.number)
+        if (sig?.nodeId === item.nodeId) await refreshLinkedIssueProgress(sig.signals, ctx)
+      } catch (err) { if (err.code === 'RATE_LIMITED') throw err }
+    }
     const plan = await ingestItem(item, ctx, { repoRec, source: `webhook:${env.event}.${env.action}` })
+    if (env.event === 'issues' && env.action === 'opened' && ctx.canonicalize && ctx.incomingIssue &&
+        plan.record && plan.action !== 'skip' && repoDecision(repoRec, cfg).include && !cfg.dryRun) {
+      await ctx.incomingIssue(item, repoRec)
+    }
     return out('applied', plan.reason, { action: plan.action, ops: plan.ops.length })
   }
 
@@ -256,6 +281,21 @@ export async function applyEnvelope(env, ctx) {
   return out('ignored', 'unsupported')
 }
 
+// Only refs returned by the live GitHub reader, in repositories included
+// by the existing ingest policy, can cause an issue status re-evaluation.
+async function refreshLinkedIssueProgress(signals, ctx) {
+  if (!signals?.linkedIssues) return
+  const repos = await ctx.store.listRepos()
+  for (const ref of signals.linkedIssues.split(', ').slice(0, 10)) {
+    const parsed = /^([A-Za-z0-9._-]+)#([1-9]\d*)$/.exec(ref)
+    if (!parsed) continue
+    const repo = repos.find((r) => r.name.toLowerCase() === parsed[1].toLowerCase() && repoDecision(r, ctx.cfg).include)
+    if (!repo) continue
+    const issue = await ctx.github.getItem(repo, 'issue', Number(parsed[2]))
+    if (issue && issue.state === 'open') await ingestItem(issue, ctx, { repoRec: repo, source: 'webhook:linked-pr' })
+  }
+}
+
 /** אדם שינה שדה בלוח: שומרים את הערך ברשומה (Status גם מסומן statusBy=human), כדי שפתיחה מחדש לא תדרוס אותו והעברת issue תעתיק אותו. */
 async function rememberBoardEdit({ env, ctx, kind, project, tracked, out }) {
   const { store, now } = ctx
@@ -288,7 +328,7 @@ async function refreshPrs(env, ctx) {
     if (ctx.github?.hasSignals) {
       try {
         const [item, sig] = await Promise.all([ctx.github.getItem(repoRec, 'pr', ref.number), ctx.github.getPrSignals(repoRec, ref.number)])
-        if (item && sig && item.nodeId === tracked.nodeId) { await ingestItem(item, ctx, { repoRec, source: `webhook:${env.event}.${env.action}`, enrichment: sig.signals }); refreshed += 1; continue }
+        if (item && sig && item.nodeId === tracked.nodeId) { await ingestItem(item, ctx, { repoRec, source: `webhook:${env.event}.${env.action}`, enrichment: sig.signals }); if (ctx.issueProgress) await refreshLinkedIssueProgress(sig.signals, ctx); refreshed += 1; continue }
       } catch (err) { if (err.code === 'RATE_LIMITED') throw err }
     }
     await mutateItem(store, projectKey, tracked.nodeId, (cur) => (cur ? { ...cur, signalsStale: true } : null))

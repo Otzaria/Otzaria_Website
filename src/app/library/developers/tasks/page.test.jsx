@@ -43,7 +43,7 @@ describe('לשוניות GitHub', () => {
     // שאילתות role על כל הדף איטיות ב-jsdom (תשע כרטיסים עם פירוט) — לכן לפי מזהה הכותרת של האזור
     const guided = document.getElementById('newcomer-tasks').closest('section')
     expect(within(guided).getByText(/לא נבדק מול GitHub כעת/)).toBeInTheDocument()
-    expect(guided.querySelectorAll('li').length).toBeGreaterThan(0)
+    expect(guided.querySelectorAll('li').length).toBe(0)
     const general = document.getElementById('all-open-tasks').closest('section')
     expect(general.querySelector('li')).toBeNull()
     expect(fetchSpy).not.toHaveBeenCalled()

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
+import { isDevhubEnabled } from './src/lib/devhub/flags.js'
 
 // חותם הגרסה של הדפלוי, כפי ש-generate-version כתב אותו ל-public/version.json
 // ממש לפני next build. מוטמע ב-HTML (layout.tsx → VersionNotice) כדי שהלקוח לא
@@ -26,7 +27,7 @@ const nextConfig = {
   env: {
     DEPLOY_VERSION: readDeployVersion(),
     // הקישור ל"אזור המפתחים" בתפריט החשבון (רכיב לקוח). הדפים עצמם בודקים את DEVELOPER_HUB_ENABLED בזמן ריצה.
-    DEVELOPER_HUB_NAV: ['1', 'true'].includes(String(process.env.DEVELOPER_HUB_ENABLED).toLowerCase()) ? '1' : '',
+    DEVELOPER_HUB_NAV: isDevhubEnabled() ? '1' : '',
   },
   serverExternalPackages: ['pdf-to-img', 'pdfjs-dist', '@napi-rs/canvas'],
   // Workers execute these source files directly, outside the route bundles.

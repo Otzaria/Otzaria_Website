@@ -70,7 +70,7 @@ test('אזהרות: משימה בלי מטפל; אב פרטי עם משימת מ
   const none = kids(); none[2].assignees = []
   assert.ok(codes(plan({ children: none }).warnings).includes('no_assignee'))
   const mix = plan({ parent: parent({ visibility: 'private' }) })
-  assert.ok(codes(mix.warnings).includes('visibility_mix'))
+  assert.ok(codes(mix.blockers).includes('visibility_mix'))
 })
 
 // ===== ביצוע (GitHub מדומה) =====
@@ -297,8 +297,8 @@ test('אב ציבורי עם משימת משנה במאגר פרטי/פנימי:
   }
 })
 
-test('אב פרטי עם משימת משנה ציבורית: אזהרת visibility_mix; האב פרטי ומשימת המשנה פרטית — בלי הסתרה', () => {
-  assert.ok(codes(plan({ parent: parent({ visibility: 'internal' }) }).warnings).includes('visibility_mix'))
+test('אב פרטי עם משימת משנה ציבורית: חסימת visibility_mix; האב פרטי ומשימת המשנה פרטית — בלי הסתרה', () => {
+  assert.ok(codes(plan({ parent: parent({ visibility: 'internal' }) }).blockers).includes('visibility_mix'))
   const allPrivate = plan({ parent: parent({ visibility: 'private' }), targets: targets({ otzaria: tgt({ visibility: 'private' }), 'otzaria-library': tgt({ visibility: 'private' }), OtzariaLinker: tgt({ visibility: 'private', assignableLogins: ['dev-b'] }) }) })
   assert.ok(!codes(allPrivate.warnings).includes('note_redacted'))
   assert.ok(!codes(allPrivate.warnings).includes('visibility_mix'))

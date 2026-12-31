@@ -26,26 +26,14 @@ describe('תצוגת מתחזק', () => {
     vi.restoreAllMocks()
   })
 
-  test('בלי בחירה ובלי חשבון מקושר — "בחרו מתחזק", עם הסבר שהאחריות אינה רשמית', async () => {
-    render(await page())
-    expect(screen.getByRole('heading', { name: 'בחרו מתחזק' })).toBeInTheDocument()
-    expect(screen.getAllByText('לפי פעילות, לא רשמי').length).toBeGreaterThan(0)
-    expect(fetchSpy).not.toHaveBeenCalled()
-  })
-
-  test('מתחזק שאינו בטבלה — לא מוצג (אין שמות שלא מהקטלוג)', async () => {
-    render(await page('someone-else'))
-    expect(screen.getByRole('heading', { name: 'המתחזק לא נמצא בטבלה' })).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: /^המאגרים של / })).toBeNull()
-  })
-
-  test('מתחזק מהטבלה בלי טוקן — מאגרים עם תווית משוערת, "לא מוגדר", ותלויות מהצילום', async () => {
-    render(await page('Y-PLONI'))
-    const repos = screen.getByRole('heading', { name: /^המאגרים של / })
-    expect(repos).toHaveTextContent('Y-PLONI')
-    expect(repos).toHaveTextContent('לפי פעילות, לא רשמי')
-    expect(screen.getByRole('heading', { name: 'תצוגת מתחזק: לא מוגדר' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'תלויות בין מאגרים' })).toBeInTheDocument()
+  test('בלי טוקן אין הצגה של רשומות היסטוריות או תלויות שלא אומתו', async () => {
+    for (const selected of [undefined, 'someone-else', 'Y-PLONI']) {
+      const { unmount } = render(await page(selected))
+      expect(screen.getByRole('heading', { name: 'תצוגת מתחזק: לא מוגדר' })).toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: /^המאגרים של / })).toBeNull()
+      expect(screen.queryByRole('heading', { name: 'תלויות בין מאגרים' })).toBeNull()
+      unmount()
+    }
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 

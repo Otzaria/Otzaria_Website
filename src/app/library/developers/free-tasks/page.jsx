@@ -8,6 +8,7 @@ import catalog from '@/data/developers/catalog.json'
 import routingQueues from '@/data/developers/routing-queues.json'
 import { isAutomationFeatureEnabled } from '@/lib/devhub/automation/flags'
 import { loadFreeTasks } from '@/lib/devhub/automation/freeTasksLoader'
+import { loadQueueConfig } from '@/lib/devhub/automation/queueStore'
 import { getAutomationStore } from '@/lib/devhub/automation/serverStore'
 import { githubErrorInfo } from '@/lib/devhub/githubErrors'
 import { devhubGithubContext } from '@/lib/devhub/serverContext'
@@ -22,7 +23,7 @@ export default async function DevelopersFreeTasksPage({ deps = {} } = {}) {
   try {
     data = await (deps.load ?? loadFreeTasks)({
       github: ctx.github, access: ctx.access, org: ctx.config.org, catalogRepos: catalog.repos, store: deps.store ?? getAutomationStore(),
-      viewerLogin: ctx.identity?.login ?? null, queues: routingQueues,
+      viewerLogin: ctx.identity?.login ?? null, queues: (await loadQueueConfig(deps.store ?? getAutomationStore(), routingQueues)).queues,
     })
   } catch (error) {
     console.error('Developer hub: free tasks load failed:', githubErrorInfo(error).kind)

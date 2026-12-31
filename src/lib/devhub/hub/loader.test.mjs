@@ -38,12 +38,12 @@ function setup({ login = null, permission = 'none' } = {}) {
 const load = (s, over = {}) => loadHubScreen({ github: s.gh, access: s.access, org: 'Otzaria', catalogRepos: CATALOG, kind: 'issues', searchParams: '', now: NOW, ...over })
 const queriedRepos = (gh) => [...new Set(gh.calls.filter((c) => c.kind === 'graphql').map((c) => c.variables.name))].sort()
 
-test('צופה בלי חשבון מקושר: אין בקשה, שם, ספירה או פריט של מאגר פרטי; ארכיוני ו-fork לא נטענים כברירת מחדל', async () => {
+test('צופה בלי חשבון מקושר: אין בקשה, שם, ספירה או פריט של מאגר פרטי; ארכיוני אינו נטען ו-fork כן נטען כברירת מחדל', async () => {
   const s = setup()
   const r = await load(s)
-  assert.deepEqual(queriedRepos(s.gh), ['otzaria'])
-  assert.deepEqual(r.items.map((i) => i.repo), ['otzaria'])
-  assert.deepEqual(r.repos.map((x) => x.repo), ['otzaria'])
+  assert.deepEqual(queriedRepos(s.gh), ['forked-lib', 'otzaria'])
+  assert.deepEqual(r.items.map((i) => i.repo).sort(), ['forked-lib', 'otzaria'])
+  assert.deepEqual(r.repos.map((x) => x.repo).sort(), ['forked-lib', 'otzaria'])
   assert.ok(!JSON.stringify(r).includes('secret-plan'), 'המאגר הפרטי לא מופיע בשום מקום בתשובה')
   assert.deepEqual(r.descriptors.map((d) => d.repo).sort(), ['forked-lib', 'old-tool', 'otzaria'], 'בורר המאגרים מציג מה שנראה, גם אם לא נטען')
 })
@@ -51,23 +51,23 @@ test('צופה בלי חשבון מקושר: אין בקשה, שם, ספירה �
 test('צופה עם הרשאה במאגר הפרטי רואה ונטען גם אותו', async () => {
   const s = setup({ login: 'dev-a', permission: 'write' })
   const r = await load(s)
-  assert.deepEqual(queriedRepos(s.gh), ['otzaria', 'secret-plan'])
+  assert.deepEqual(queriedRepos(s.gh), ['forked-lib', 'otzaria', 'secret-plan'])
   assert.ok(r.items.some((i) => i.repo === 'secret-plan'))
 })
 
 test('צופה עם חשבון אך בלי הרשאה במאגר הפרטי: כמו בלי חשבון', async () => {
   const s = setup({ login: 'stranger', permission: 'none' })
   const r = await load(s)
-  assert.deepEqual(queriedRepos(s.gh), ['otzaria'])
+  assert.deepEqual(queriedRepos(s.gh), ['forked-lib', 'otzaria'])
   assert.ok(!JSON.stringify(r).includes('secret-plan'))
 })
 
-test('archived=1 מוסיף מאגרים ארכיוניים לטעינה; fork לעולם לא נטען', async () => {
+test('archived=1 מוסיף מאגרים ארכיוניים לטעינה; fork נטען תמיד', async () => {
   const s = setup()
   const r = await load(s, { searchParams: 'archived=1' })
-  assert.deepEqual(queriedRepos(s.gh), ['old-tool', 'otzaria'])
+  assert.deepEqual(queriedRepos(s.gh), ['forked-lib', 'old-tool', 'otzaria'])
   assert.equal(r.serverState.includeArchived, true)
-  assert.ok(!r.items.some((i) => i.repo === 'forked-lib'))
+  assert.ok(r.items.some((i) => i.repo === 'forked-lib'))
 })
 
 test('מצב המסך ההתחלתי נקרא מהכתובת, והמצב בשרת לפי סוג המסך', async () => {

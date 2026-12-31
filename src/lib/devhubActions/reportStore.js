@@ -30,6 +30,13 @@ export function createReportStore({ connect }) {
      * הדיווח שה-issue שלו נמצא עכשיו ב-repo#number (שם קצר של מאגר ב-Otzaria), או null. רק מזהה והיסטוריית מיקומים — בלי פרטי המדווח.
      * @returns {Promise<{reportId:string, history:{repo:string, number:number, movedAt:string|null}[]}|null>}
      */
+    async contactOptions({ repo, number, nodeId }) {
+      await connect()
+      const docs = await AppReport.find({ ...locationFilter(repo, number), issueNodeId: nodeId,
+        reporterEmail: { $type: 'string', $ne: '' }, unsubscribed: { $ne: true } })
+        .select('reportId').sort({ reportId: 1 }).limit(50).lean()
+      return docs.map(({ reportId }) => ({ reportId }))
+    },
     async byLocation(repo, number) {
       await connect()
       const doc = await AppReport.findOne(locationFilter(`${ORG}/${shortName(repo)}`, number)).select('reportId locationHistory').lean()

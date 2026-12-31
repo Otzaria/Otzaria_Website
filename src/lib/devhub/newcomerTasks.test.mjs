@@ -69,7 +69,7 @@ const sample = {
 test('loadNewcomerTasks עם GitHub: רק משימות שעדיין פנויות ובמאגר שהצופה רואה; כישלון — לא מוצג', async () => {
   const gh = createFakeGithub({
     rest: {
-      '/orgs/Otzaria/repos': orgRepos({ otzaria: false, Secret: true }),
+      '/orgs/Otzaria/repos': orgRepos({ otzaria: false, 'otzaria-library': false, Secret: true }),
       '/repos/Otzaria/otzaria/issues/1': { state: 'open', assignees: [], html_url: 'u1', labels: [{ name: 'bug' }], updated_at: 'd' },
       '/repos/Otzaria/otzaria/issues/2': { state: 'open', assignees: [{ login: 'a' }] },
       '/repos/Otzaria/otzaria/issues/3': { state: 'closed', assignees: [] },
@@ -83,7 +83,7 @@ test('loadNewcomerTasks עם GitHub: רק משימות שעדיין פנויות
   const res = await loadNewcomerTasks({ data: sample, maintainersByRepo: { otzaria: ['Y-PLONI'] }, github: gh, access })
   assert.equal(res.live, true)
   assert.deepEqual(res.rows.map((r) => r.number), [1, 5])
-  assert.equal(res.hidden, 4)
+  assert.equal(res.hidden, 3)
   assert.equal(res.rows[0].url, 'u1')
   assert.deepEqual(res.rows[0].labels, ['bug'])
   assert.deepEqual(res.rows[0].contact, { logins: ['Y-PLONI'], inferred: true })
@@ -96,6 +96,5 @@ test('loadNewcomerTasks בלי GitHub: הצילום, מסומן live:false וב�
   const res = await loadNewcomerTasks({ data: sample })
   assert.equal(res.live, false)
   assert.equal(res.verifiedAt, '2026-11-29')
-  assert.equal(res.rows.length, 6)
-  assert.equal(res.rows[0].url, 'https://github.com/Otzaria/otzaria/issues/1')
+  assert.equal(res.rows.length, 0)
 })

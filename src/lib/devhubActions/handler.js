@@ -50,7 +50,7 @@ const MESSAGES = {
   report_not_pending: 'הדיווח כבר נפתח או קושר ל-issue, ולכן אי אפשר לקשר אותו מכאן.',
   repo_mismatch: 'אפשר לקשר את הדיווח רק ל-issue במאגר של המוצר שלו.',
   project_meta: 'לא נמצאו השדות של לוח העבודה ב-GitHub.',
-  effort_meta: 'שינוי Effort עדיין לא זמין: מזהי האפשרויות של השדה בארגון טרם הוגדרו באתר.',
+  effort_meta: 'לא נמצאה אפשרות תקינה לשדה Effort ב-GitHub. בדקו את הגדרות השדה ואת הרשאות הקריאה.',
 }
 /** Upstream error text goes to the server log and the audit collection: strip anything that looks like a GitHub credential. */
 const redactSecrets = (text) => String(text || '').replace(/(?:Bearer|token)\s+\S+|\b(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+/gi, '[redacted]')
@@ -138,7 +138,7 @@ export async function handleDevhubAction({ request, body }, deps) {
   // יומן: ללא טוקנים/סודות; idempotencyKey הוא מזהה אקראי של הלקוח (לא סוד); ערכים — רק current/desired של השדה
   // שהפעולה משנה (תווית/תחום/סטטוס/עדיפות/שיוך) ומקוצצים.
   const audit = {
-    action: typeof body?.action === 'string' ? body.action.slice(0, 100) : null, actorUserId: String(session.user.id), actorKind: 'human-via-site', actorLogin: null,
+    action: typeof body?.action === 'string' ? body.action.slice(0, 100) : null, actorUserId: String(session.user.id), actorKind: deps.actorKind === 'automation' ? 'automation' : 'human-via-site', actorLogin: null,
     repo: typeof body?.repo === 'string' ? body.repo.slice(0, 100) : null, number: Number.isSafeInteger(body?.number) ? body.number : null,
     reportId: typeof body?.reportId === 'string' ? body.reportId.slice(0, 100) : null,
     idempotencyKey: typeof body?.idempotencyKey === 'string' ? body.idempotencyKey.slice(0, 100) : null,
@@ -179,7 +179,7 @@ export async function handleDevhubAction({ request, body }, deps) {
   const githubFailure = (error, uncertain = false) => {
     const info = githubErrorInfo(error)
     const { title, description } = describeGithubError(info)
-    return finish({ status: info.kind === 'rate-limit' ? 429 : 502, body: { ok: false, error: `github_${info.kind}`, message: `${title}. ${description}${uncertain ? ' ייתכן שהפעולה בוצעה בחלקה. בדקו ב-GitHub לפני ניסיון חדש.' : ''}`, uncertain, resetAt: info.resetAt } }, { githubError: redactSecrets(error?.message).slice(0, 200) })
+    return finish({ status: info.kind === 'rate-limit' ? 429 : 502, body: { ok: false, error: `github_${info.kind}`, message: `${title}. ${description}${uncertain ? ' ייתכן שהפעולה בוצעה בחלקה. בדקו ב-GitHub לפני ניסיון חדש.' : ''}`, uncertain, resetAt: info.resetAt } }, { githubError: def.id === 'add-comment' ? '[comment-error]' : redactSecrets(error?.message).slice(0, 200) })
   }
 
   // העברה כפופה גם למתגי כלי ההעברה (כמו שכפול ופיצול): בלי DEVELOPER_HUB_TRANSFER_DRY_RUN=0 היא תוכנית בלבד
@@ -226,10 +226,12 @@ export async function handleDevhubAction({ request, body }, deps) {
       if ((issue.repo && issue.repo.toLowerCase() !== repo.toLowerCase()) || (issue.repoOwner && issue.repoOwner.toLowerCase() !== 'otzaria') || issue.number !== v.number) return finish(fail(409, 'moved'))
       state = { repo: report.repo, issueNumber: report.issueNumber ?? null }
     } else {
-      state = await deps.github.loadIssueState(repo, v.number)
+      state = def.id === 'add-comment' && v.kind === 'pr' ? await deps.github.loadPrCommentState?.(repo, v.number) : await deps.github.loadIssueState(repo, v.number)
       if (!state) return finish(fail(404, 'issue_not_found'))
       if ((state.repo && state.repo.toLowerCase() !== repo.toLowerCase()) || (state.repoOwner && state.repoOwner.toLowerCase() !== 'otzaria') || state.number !== v.number) return finish(fail(409, 'moved'))
     }
+    if (state.archived) return finish(fail(403, 'github_permission', { message: 'מאגר בארכיון אינו ניתן לשינוי.' }))
+    if (def.id === 'add-comment' && state.locked) return finish(fail(403, 'github_permission', { message: 'הדיון נעול לתגובות.' }))
     if (def.id === 'link-reference') {
       // ההפניה כותבת שם מאגר אחר בתגובה: אסור לחשוף קיום מאגר שהמבצע עצמו לא רואה (לא נבדק קיום הפריט: loadIssueState לא מכסה PR)
       const refRepo = String(v.reference).split('#')[0]
@@ -251,7 +253,7 @@ export async function handleDevhubAction({ request, body }, deps) {
         const expectedOk = def.compareExpected ? def.compareExpected(v.expected, current) : def.same(v.expected ?? null, current)
         if (!expectedOk) return finish(fail(409, 'conflict', { current }))
         const desired = def.desired(v, state)
-        audit.desired = clip(desired)
+        audit.desired = def.id === 'add-comment' ? '[comment]' : clip(desired)
         if (def.same(current, desired)) {
           const res = { status: 200, body: { ok: true, result: 'noop', message: 'הערך כבר כזה — לא נשלח דבר.', current } }
           return finish(res)
@@ -266,8 +268,9 @@ export async function handleDevhubAction({ request, body }, deps) {
         }
 
         // ===== התוכנית =====
-        const ctx = { org: 'Otzaria', actorLogin: login, project: null }
+        const ctx = { org: 'Otzaria', actorLogin: login, project: null, effortOptions: null }
         if (PROJECT_ACTIONS.has(def.id) && !(def.id === 'triage-decision' && v.decision === 'reject')) ctx.project = await deps.github.projectMeta()
+        if (def.id === 'set-effort') ctx.effortOptions = await deps.github.issueFieldOptions?.() ?? null
         let steps
         try {
           steps = def.plan(state, v, ctx)

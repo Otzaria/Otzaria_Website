@@ -11,7 +11,7 @@ vi.mock('next/navigation', () => ({ notFound: () => { throw new Error('NEXT_NOT_
 
 import DevelopersTransferPage from './page'
 
-const KEYS = ['DEVELOPER_HUB_ENABLED', 'DEVELOPER_HUB_TRANSFER_ENABLED', 'DEVELOPER_HUB_TRANSFER_CLONE', 'DEVELOPER_HUB_TRANSFER_DRY_RUN', 'DEVELOPER_HUB_ACTIONS_ENABLED']
+const KEYS = ['DEVELOPER_HUB_ENABLED', 'DEVELOPER_HUB_TRANSFER_ENABLED', 'DEVELOPER_HUB_TRANSFER_CLONE', 'DEVELOPER_HUB_TRANSFER_SPLIT', 'DEVELOPER_HUB_TRANSFER_DRY_RUN', 'DEVELOPER_HUB_ACTIONS_ENABLED']
 
 describe('DevelopersTransferPage', () => {
   const saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]))
@@ -56,5 +56,12 @@ describe('DevelopersTransferPage', () => {
     process.env.DEVELOPER_HUB_TRANSFER_CLONE = '1'
     render(await DevelopersTransferPage())
     expect(screen.getByRole('radio', { name: 'שכפול' })).toBeInTheDocument()
+  })
+
+  test('מתג הפיצול דלוק: כלי הפיצול מופיע', async () => {
+    on()
+    process.env.DEVELOPER_HUB_TRANSFER_SPLIT = '1'
+    render(await DevelopersTransferPage())
+    expect(screen.getByRole('radio', { name: 'פיצול' })).toBeInTheDocument()
   })
 })

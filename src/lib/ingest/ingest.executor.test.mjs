@@ -324,3 +324,46 @@ test('github writer: addItem reads the current values in the same mutation (no e
   assert.deepEqual(sent[0][1], { p: 'PVT_x1', c: 'I_abc', n0: 'Status', n1: 'תחום"){id}' })
   assert.ok(!sent[0][0].includes('תחום'))
 })
+
+async function setupIssueProgress() {
+  const { registry, cfg: pcfg } = registryFor(); const cfg = liveCfg()
+  const store = createMemoryStore(), w = fakeWriter(), c = mkClock()
+  const r = repo('otzaria'), item = rn('issue', issue(r, 92))
+  await enqueueItems(store, cfg, pcfg, [item])
+  const drainOpts = { store, cfg, projectsCfg: pcfg, writer: w, getRegistry: async () => registry, ...c }
+  await run(drainOpts)
+  const rec = await store.getItem('issues', item.nodeId)
+  const progress = { onBoard: true, itemId: 'PVTI_fresh1', current: 'ממתין לסיווג', desired: 'בסקירה' }
+  const plan = planItem({ item, tracked: rec, repoRec: { name: 'otzaria', state: 'active', fork: false }, projectsCfg: pcfg, cfg, now: c.clock(), enrichment: { issueProgress: progress } })
+  await store.putItem(plan.record, { expectV: rec.v })
+  await createOpSink({ store, cfg, now: c.clock() }).push(plan.ops)
+  return { store, w, c, item, progress, drainOpts }
+}
+
+test('issue progress: reads after the write budget wait and writes to the fresh project item', async () => {
+  const { store, w, c, item, progress, drainOpts } = await setupIssueProgress()
+  let checks = 0
+  const before = w.calls.length
+  const beforeBudgetWait = c.clock()
+  await run({ ...drainOpts, checkIssueProgress: async () => {
+    checks += 1
+    assert.ok(c.clock() > beforeBudgetWait)
+    return progress
+  } })
+  assert.equal(checks, 1)
+  assert.equal(w.calls.length, before + 1)
+  assert.equal(w.calls.at(-1)[1].itemId, progress.itemId)
+  assert.deepEqual((await store.getItem('issues', item.nodeId)).fields.status, { optionName: 'בסקירה' })
+})
+
+test('issue progress: pause for unavailable quota, then cancel an opted-out or closed issue', async () => {
+  const { store, w, c, item, drainOpts } = await setupIssueProgress()
+  const before = w.calls.length
+  await run({ ...drainOpts, checkIssueProgress: async () => undefined })
+  assert.equal(await store.countOps('pending'), 1)
+  c.advance(5 * 60_000)
+  await run({ ...drainOpts, checkIssueProgress: async () => null })
+  assert.equal(await store.countOps('pending'), 0)
+  assert.equal(w.calls.length, before)
+  assert.deepEqual((await store.getItem('issues', item.nodeId)).fields.status, { optionName: 'ממתין לסיווג' })
+})

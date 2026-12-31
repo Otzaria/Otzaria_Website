@@ -6,7 +6,7 @@ import { buildFreeTasksModel } from '@/lib/devhub/automation/freeTasks'
 
 vi.mock('next/navigation', () => ({ notFound: () => { throw new Error('NEXT_NOT_FOUND') }, useSearchParams: () => null, useRouter: () => ({ refresh: vi.fn() }) }))
 vi.mock('@/lib/devhub/serverContext', () => ({ devhubGithubContext: vi.fn() }))
-vi.mock('@/lib/devhub/automation/serverStore', () => ({ getAutomationStore: () => ({ list: async () => [] }) }))
+vi.mock('@/lib/devhub/automation/serverStore', () => ({ getAutomationStore: () => ({ list: async () => [], get: async () => null }) }))
 
 import DevelopersFreeTasksPage from './page'
 

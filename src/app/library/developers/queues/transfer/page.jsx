@@ -5,6 +5,9 @@ import Ltr from '@/components/ui/Ltr'
 import Notice from '@/components/ui/Notice'
 import ExternalLink from '@/components/developers/ExternalLink'
 import TransferQueue from '@/components/developers/TransferQueue'
+import { GithubLoadError, GithubNotConfigured } from '@/components/developers/GithubStates'
+import { visibleOrgRepos } from '@/lib/devhub/visibility'
+import { githubErrorInfo } from '@/lib/devhub/githubErrors'
 import catalog from '@/data/developers/catalog.json'
 import transfer from '@/data/developers/transfer-proposals.json'
 import { repoHebrewNames } from '@/lib/devhub/catalog'
@@ -16,38 +19,38 @@ export default async function DevelopersTransferPage() {
   const ctx = await devhubGithubContext()
   if (!(await devhubDeveloperUser(ctx.session))) return <NoAccess description={DEVELOPER_ONLY_TEXT} />
   const { sourceRepo, snapshotDate } = transfer._meta
-  let live = null
-  let liveFailed = false
-  if (ctx.configured) {
-    try {
-      if (await ctx.access.canSee(sourceRepo)) {
-        live = await fetchLiveIssues(ctx.github, ctx.config.org, sourceRepo, transfer.proposals.map((p) => p.number), { access: ctx.access })
-      }
-    } catch (error) {
-      console.error('Developer hub: transfer live state failed:', error?.message)
-      liveFailed = true
-    }
-  }
+  if (!ctx.configured) return <GithubNotConfigured section="תור העברות" />
+  let rows, visibleCatalog
   const transferFixDeployed = isTransferFixDeployed()
-  const rows = buildTransferRows({ proposals: transfer.proposals, sourceRepo, org: 'Otzaria', live, transferFixDeployed })
+  let allowed
+  try {
+    allowed = new Set((await visibleOrgRepos({ github: ctx.github, access: ctx.access, org: ctx.config.org })).map((r) => r.name.toLowerCase()))
+  } catch (error) {
+    return <GithubLoadError section="תור העברות" error={githubErrorInfo(error)} />
+  }
+  if (!allowed.has(sourceRepo.toLowerCase())) return <NoAccess description={DEVELOPER_ONLY_TEXT} />
+  try {
+    visibleCatalog = catalog.repos.filter((r) => allowed.has(r.repo.toLowerCase()))
+    const proposals = transfer.proposals.filter((p) => allowed.has(p.targetRepo.toLowerCase()) &&
+      (p.alternatives || []).every((r) => allowed.has(r.toLowerCase())))
+    const live = await fetchLiveIssues(ctx.github, ctx.config.org, sourceRepo, proposals.map((p) => p.number), { access: ctx.access })
+    // Never fall back to historical titles for a missing/inaccessible issue after a transfer.
+    rows = buildTransferRows({ proposals: proposals.filter((p) => live.get(p.number)), sourceRepo, org: ctx.config.org, live, transferFixDeployed })
+  } catch (error) {
+    return <GithubLoadError section="תור העברות" error={githubErrorInfo(error)} />
+  }
   return (
     <div className="flex flex-col gap-5">
       <Notice tone="info" role={null} title="הצעות בלבד — אין כאן פעולה">
         ההמלצות על מאגר היעד מסקר הארגון (<Ltr>{snapshotDate}</Ltr>), והן אינן החלטה. ההעברה עצמה נעשית ידנית ב-GitHub.
       </Notice>
-      {!ctx.configured && (
-        <Notice tone="warning" role={null} title="מצב חי מ-GitHub: לא מוגדר">
-          בלי <Ltr className="font-mono">GITHUB_DEVHUB_TOKEN</Ltr> מוצג הצילום מ-<Ltr>{snapshotDate}</Ltr> — ייתכן שחלק מה-issues כבר נסגרו או הועברו.
-        </Notice>
-      )}
-      {liveFailed && <Notice tone="warning" role={null}>הטעינה של המצב החי מ-GitHub נכשלה; מוצג הצילום מ-<Ltr>{snapshotDate}</Ltr>.</Notice>}
       {!transferFixDeployed && (
         <Notice tone="warning" role={null} title="דיווחים מהתוכנה חסומים להעברה">
           עד שתיקון ההעברה באתר ימוזג, ייפרס ויאומת (<ExternalLink href={TRANSFER_FIX_PR}><Ltr>Otzaria_Website#322</Ltr></ExternalLink>),
           העברה של issue שנפתח מדיווח בתוכנה נראית לאתר כסגירה, והמדווח מקבל הודעה שגויה.
         </Notice>
       )}
-      <TransferQueue rows={rows} names={repoHebrewNames(catalog.repos)} />
+      <TransferQueue rows={rows} names={repoHebrewNames(visibleCatalog)} />
     </div>
   )
 }

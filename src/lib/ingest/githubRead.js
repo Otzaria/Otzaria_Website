@@ -7,6 +7,7 @@
  * ה-reader אינו מכיר שום מתודה אחרת מ-GET. `assertReadOnlyTransport` עוטף כל transport ומסרב לכל דבר אחר.
  */
 import { execFileSync } from 'node:child_process'
+import { ISSUE_PROGRESS_QUERY, issueProgressFromNode } from './issueProgress.js'
 import { normalizeItem, normalizeRepo, isPullRequestIssue } from './items.js'
 import { PR_SIGNALS_ONE_QUERY, PR_SIGNALS_QUERY, assertQueryOnly, derivePrSignals } from './prSignals.js'
 
@@ -97,10 +98,11 @@ const TRANSIENT = new Set(['transport', 'SERVER_ERROR'])
  * @param {{quotaFraction?:number, gql?:{query:Function}|null, retries?:number, sleep?:(ms:number)=>Promise<void>, org?:string}} [opts]
  *   retries: ניסיונות חוזרים לכשל זמני (transport / 5xx) בתוך בקשה אחת. gql: transport של שאילתות לשדות ה-PR (אופציונלי).
  */
-export function createGithubReader(transport, { quotaFraction = 0.2, gql = null, retries = 3, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), org = 'Otzaria' } = {}) {
+export function createGithubReader(transport, { quotaFraction = 0.2, gql = null, retries = 3, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), org = 'Otzaria', clock = Date.now } = {}) {
   const rate = { limit: null, remaining: null, reset: null }
   let requests = 0
   let gqlRemaining = null // מכסת GraphQL נפרדת ממכסת ה-REST (core)
+  let gqlReset = null
   const track = (h) => {
     if (h['x-ratelimit-limit']) { rate.limit = Number(h['x-ratelimit-limit']); rate.remaining = Number(h['x-ratelimit-remaining']); rate.reset = Number(h['x-ratelimit-reset']) }
   }
@@ -134,7 +136,10 @@ export function createGithubReader(transport, { quotaFraction = 0.2, gql = null,
         const errs = r.body?.errors ?? []
         if (errs.some((e) => /rate limit/i.test(e.message ?? '') || e.type === 'RATE_LIMITED')) throw new GithubReadError('RATE_LIMITED', 'GitHub graphql rate limit')
         if (r.status !== 200 || !r.body?.data) throw new GithubReadError('BAD_RESPONSE', `graphql status ${r.status}`, { status: r.status })
-        if (r.body.data.rateLimit) gqlRemaining = r.body.data.rateLimit.remaining
+        if (r.body.data.rateLimit) {
+          gqlRemaining = r.body.data.rateLimit.remaining
+          gqlReset = Date.parse(r.body.data.rateLimit.resetAt) || null
+        }
         // NOT_FOUND על מאגר שאין גישה אליו: data.repository=null, לא כשל
         return r.body.data
       } catch (e) {
@@ -143,7 +148,11 @@ export function createGithubReader(transport, { quotaFraction = 0.2, gql = null,
       }
     }
   }
-  const lowQuota = () => (rate.limit != null && rate.remaining < rate.limit * quotaFraction) || (gqlRemaining != null && gqlRemaining < 5000 * quotaFraction)
+  const lowRestQuota = () => rate.limit != null && rate.remaining < rate.limit * quotaFraction &&
+    (!rate.reset || clock() < rate.reset * 1000)
+  const lowGraphqlQuota = () => gqlRemaining != null && gqlRemaining < 5000 * quotaFraction &&
+    (!gqlReset || clock() < gqlReset)
+  const lowQuota = () => lowRestQuota() || lowGraphqlQuota()
 
   return {
     get rate() { return { ...rate, graphqlRemaining: gqlRemaining } },
@@ -239,6 +248,14 @@ export function createGithubReader(transport, { quotaFraction = 0.2, gql = null,
       const data = await runQuery(PR_SIGNALS_ONE_QUERY, { owner, name, number: Number(number) })
       const n = data.repository?.pullRequest
       return n?.id ? { nodeId: n.id, signals: derivePrSignals(n, { org }) } : null
+    },
+
+    async getIssueProgress(repoRec, item, projectNumber) {
+      if (!gql) return null
+      if (lowGraphqlQuota()) return undefined // Pause queued checks until the GraphQL budget resets.
+      const [owner, name] = repoRec.fullName.split('/')
+      const data = await runQuery(ISSUE_PROGRESS_QUERY, { owner, name, number: item.number })
+      return issueProgressFromNode(data.repository?.issue, item, { org, number: projectNumber })
     },
 
     /** פריטי Project קיימים (REST, קריאה בלבד): מחזיר nodeIds של התוכן. */

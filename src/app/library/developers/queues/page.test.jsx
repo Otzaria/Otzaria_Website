@@ -1,7 +1,7 @@
 // התורים הפנימיים של אזור המפתחים: מפתח ומנהל כללי בלבד (התפקיד מה-DB, לא מה-JWT); בלי טוקן GitHub —
 // "לא מוגדר" (אימות פתרונות) או הצילום המתוארך עם סימון (תור העברות); בלי שום בקשת רשת.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 
 const state = vi.hoisted(() => ({ session: null, dbRole: null }))
 vi.mock('next-auth', () => ({ getServerSession: async () => state.session }))
@@ -61,20 +61,24 @@ describe('התורים הפנימיים', () => {
     expect(screen.getByText('אין לך הרשאה למסך הזה')).toBeInTheDocument()
   })
 
+  const enableVisibleReports = () => {
+    process.env.GITHUB_DEVHUB_TOKEN = 'test-report-queues'
+    fetchSpy.mockResolvedValue({ status: 200, ok: true, headers: { get: () => null }, text: async () => JSON.stringify([{ name: 'otzaria', private: false, archived: false }]) })
+  }
+
   test('דיווחים לטיפול (מפתח): קישור למסך הדיווח בניהול', async () => {
     state.dbRole = 'developer'
+    enableVisibleReports()
     render(await TriagePage())
     expect(screen.getByRole('link', { name: 'קריסה בפתיחת ספר' })).toHaveAttribute('href', '/library/admin/app-reports/r-1')
     expect(screen.getAllByText('פתיחת ה-issue נכשלה').length).toBeGreaterThan(0)
   })
 
-  test('תור העברות (מנהל כללי) בלי טוקן: הצילום המתוארך, "לא מוגדר" למצב החי, חסימת דיווחים מהתוכנה', async () => {
+  test('תור העברות בלי טוקן מסתיר מידע היסטורי שלא אומת', async () => {
     state.dbRole = 'admin'
     render(await TransferPage())
-    expect(screen.getByText('מצב חי מ-GitHub: לא מוגדר')).toBeInTheDocument()
-    expect(screen.getByText('דיווחים מהתוכנה חסומים להעברה')).toBeInTheDocument()
-    const list = screen.getByRole('region', { name: 'תור העברות' })
-    expect(within(list).getAllByText('לפי הצילום (אין מצב חי)').length).toBeGreaterThan(0)
+    expect(screen.getByRole('heading', { name: 'תור העברות: לא מוגדר' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'תור העברות' })).toBeNull()
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
@@ -88,6 +92,7 @@ describe('התורים הפנימיים', () => {
 
   test('לוגים ואבחון (מפתח): קישור לניהול דיווחי התוכנה ולמסך הדיווח; פנייה למדווח רק דרך המנגנון הקיים', async () => {
     state.dbRole = 'developer'
+    enableVisibleReports()
     render(await LogsPage())
     expect(screen.getByRole('link', { name: 'ניהול דיווחי התוכנה' })).toHaveAttribute('href', '/library/admin/app-reports')
     expect(screen.getByRole('link', { name: 'קריסה עם minidump' })).toHaveAttribute('href', '/library/admin/app-reports/r-2')
@@ -95,14 +100,14 @@ describe('התורים הפנימיים', () => {
     expect(document.body.innerHTML).not.toMatch(/[a-z0-9._-]+@[a-z0-9-]+\.[a-z]/i)
   })
 
-  test('תור העברות: כישלון בדיקת הרשאת המקור מציג צילום ואזהרה במקום להפיל את הדף', async () => {
+  test('תור העברות: כישלון בדיקת הרשאת המקור לא מציג צילום', async () => {
     state.dbRole = 'developer'
     process.env.GITHUB_DEVHUB_TOKEN = 'read-only-test-token'
     const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
       render(await TransferPage())
-      expect(screen.getByText(/הטעינה של המצב החי מ-GitHub נכשלה/)).toBeInTheDocument()
-      expect(screen.getByRole('region', { name: 'תור העברות' })).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'תור העברות: GitHub אינו זמין כרגע' })).toBeInTheDocument()
+      expect(screen.queryByRole('region', { name: 'תור העברות' })).toBeNull()
       expect(fetchSpy).toHaveBeenCalled()
     } finally { consoleSpy.mockRestore() }
   })

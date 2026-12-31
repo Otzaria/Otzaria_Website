@@ -6,7 +6,9 @@ import { loadHubScreen } from '@/lib/devhub/hub/loader'
 import { mineTabById } from '@/lib/devhub/hub/mineTabs'
 import { devhubGithubContext } from '@/lib/devhub/serverContext'
 import { FETCH_DEFAULTS } from '@/lib/devhub/hub/fetch'
-import { isActionsEnabled } from '@/lib/devhubActions/flags'
+import { isActionEnabled, isActionsEnabled } from '@/lib/devhubActions/flags'
+import { BULK_ACTION_IDS } from '@/lib/devhub/hub/bulkActions'
+import { hasAppReportsAccess } from '@/lib/roles'
 import HubScreen from './HubScreen'
 
 const SECTIONS = { issues: 'כל האיסויים', prs: 'כל ה-PR' }
@@ -24,8 +26,8 @@ export default async function HubPage({ kind, searchParams, mineTab = null, deps
   const tab = mineTab ? mineTabById(kind, mineTab) : null
   const params = new URLSearchParams(searchParams)
   if (tab) params.set('state', tab.serverState)
-  const manage = deps.manage ?? { actionsEnabled: isActionsEnabled(), takeEnabled: isAutomationFeatureEnabled('TAKE') }
   const ctx = await (deps.context ?? devhubGithubContext)()
+  const manage = deps.manage ?? { actionsEnabled: isActionsEnabled(), takeEnabled: isAutomationFeatureEnabled('TAKE'), commentEnabled: Boolean(ctx.identity?.login && hasAppReportsAccess(ctx.session?.user) && isActionEnabled('add-comment')), bulkActions: kind === 'issues' && ctx.identity?.login && hasAppReportsAccess(ctx.session?.user) ? BULK_ACTION_IDS.filter((id) => isActionEnabled(id)) : [] }
   if (!ctx.configured) return <GithubNotConfigured section={section} />
   let data
   try {

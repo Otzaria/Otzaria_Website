@@ -105,3 +105,11 @@ test('אותו מספר issue בשני ריפואים: שתי שורות, שני
   assert.equal(b.issueUrl, 'https://github.com/Otzaria/otzaria-library/issues/5')
   assert.notEqual(a.issueRepo, b.issueRepo)
 })
+
+test('viewer repository scope filters moved report records and totals before query limit', async (t) => {
+  if (db.skip) return t.skip(db.skip)
+  await AppReport.create([withFiles({ reportId: 'visible', issueNumber: 5 }), withFiles({ reportId: 'hidden', issueNumber: 6, issueRepo: 'Otzaria/private-repo' })])
+  const result = await listDevhubLogReports({ allowedRepos: ['Otzaria/otzaria'] })
+  assert.equal(result.total, 1)
+  assert.deepEqual(result.rows.map((r) => r.reportId), ['visible'])
+})

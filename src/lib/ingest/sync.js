@@ -194,7 +194,7 @@ export async function sweep(d) {
 export async function reconcileIncremental(d) {
   const { store, github, cfg, projectsCfg, now, sink } = d
   const rep = { repos: 0, items: 0, byDecision: {}, failedRepos: [], retriedScans: 0, partial: false, stoppedBy: null }
-  const ctx = { store, cfg, projectsCfg, now, sink }
+  const ctx = { store, cfg, projectsCfg, now, sink, issueProgress: d.issueProgress }
   if (!d.skipDiscovery) await discoverRepos({ store, github, cfg, now })
   for (const repo of (await store.listRepos()).sort((a, b) => a.fullName.localeCompare(b.fullName))) {
     if (!repoDecision(repo, cfg).include) continue
@@ -259,7 +259,7 @@ export async function seedReconcileCursors({ store, now }) {
 export async function reconcileOpenSets(d) {
   const { store, github, cfg, projectsCfg, now, sink } = d
   const rep = { repos: 0, missing: 0, stale: 0, openOnGithub: { issues: 0, pullRequests: 0 }, added: 0, skipped: 0, enriched: 0, deferred: 0, failedRepos: [], alerts: [], partial: false }
-  const ctx = { store, cfg, projectsCfg, now, sink }
+  const ctx = { store, cfg, projectsCfg, now, sink, issueProgress: d.issueProgress }
   if (!d.skipDiscovery) await discoverRepos({ store, github, cfg, now })
   const pendingKeys = new Set([...(await store.listOps({ status: 'pending' })), ...(await store.listOps({ status: 'in_progress' }))].map((o) => o.supersedeKey))
   const tracked = (await Promise.all(['issues', 'pullRequests'].map((k) => store.listItems(k)))).flat()

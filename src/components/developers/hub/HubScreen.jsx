@@ -13,6 +13,8 @@ import { buildScreenModel } from '@/lib/devhub/hub/screenModel'
 import { DEFAULT_SORT, toggleSort } from '@/lib/devhub/hub/sorting'
 import { encodeHubState } from '@/lib/devhub/hub/urlState'
 import { upsertView, removeView } from '@/lib/devhub/hub/views'
+import { BULK_LIMIT } from '@/lib/devhub/hub/bulkActions'
+import BulkActionPanel from './BulkActionPanel'
 import HubFilterBar from './HubFilterBar'
 import HubToolbar from './HubToolbar'
 import InlineActionPanel from './InlineActionPanel'
@@ -51,6 +53,8 @@ export default function HubScreen({ kind, descriptors, items: serverItems, parti
   const [open, setOpen] = useState(null)
   const [tab, setTab] = useState(mineTab)
   const [reload, setReload] = useState(0)
+  const [selected, setSelected] = useState([])
+  const [bulkBusy, setBulkBusy] = useState(false)
   // עדכון מקומי אחרי שינוי מוצלח, עד שהנתונים נטענים מחדש מהשרת (אז הפריטים החדשים מחליפים אותו)
   const [applied, setApplied] = useState({ base: serverItems, map: {} })
   const nouns = NOUNS[kind]
@@ -111,13 +115,14 @@ export default function HubScreen({ kind, descriptors, items: serverItems, parti
   const changeTab = (id) => {
     const t = mineTabById(kind, id)
     if (!t) return
+    if (!bulkBusy) setSelected([])
     setTab(id)
     setActiveViewId(null)
     setLimit(PAGE_SIZE)
     setState((s) => ({ ...s, filters: { ...s.filters, state: t.serverState }, sort: t.sort ? t.sort : [...DEFAULT_SORT] }))
   }
 
-  const patch = useCallback((next) => { setState((s) => ({ ...s, ...next })); setLimit(PAGE_SIZE) }, [])
+  const patch = useCallback((next) => { if (!bulkBusy) setSelected([]); setState((s) => ({ ...s, ...next })); setLimit(PAGE_SIZE) }, [bulkBusy])
   const setDensity = (density) => { patch({ density }); update((p) => ({ ...p, density })) }
   const views = prefs.views[kind]
   const defaultView = prefs.defaults[kind]
@@ -162,6 +167,18 @@ export default function HubScreen({ kind, descriptors, items: serverItems, parti
     renderPanel: (item) => <div className="sticky start-0 w-[min(36rem,calc(100vw-4rem))]">{panelFor(item)}</div>,
   } : null
   const shown = model.rows.slice(0, limit)
+  const bulkOn = kind === 'issues' && Boolean(manage.bulkActions?.length)
+  const selectedItems = useMemo(() => {
+    if (!bulkOn || !selected.length) return []
+    const keys = new Set(selected)
+    const matches = new Map()
+    for (const item of liveItems) {
+      if (keys.has(item.key)) matches.set(item.key, item)
+      if (matches.size === keys.size) break
+    }
+    return selected.map((key) => matches.get(key)).filter(Boolean)
+  }, [bulkOn, liveItems, selected])
+  const toggleSelected = (item) => setSelected((prev) => prev.includes(item.key) ? prev.filter((key) => key !== item.key) : prev.length < BULK_LIMIT ? [...prev, item.key] : prev)
   const unscanned = useMemo(() => (staleServer ? [] : unscannedRepos(model.scopeRepos, descriptors, repos)), [staleServer, model.scopeRepos, descriptors, repos])
   const noneScanned = unscanned.length > 0 && unscanned.length === model.scopeRepos.length
   const Panel = tabs ? 'div' : Fragment
@@ -193,6 +210,9 @@ export default function HubScreen({ kind, descriptors, items: serverItems, parti
         {pending || stale ? 'טוען מחדש מ-GitHub…' : `מוצגים ${shown.length} מתוך ${model.counts.shown} ${nouns.plural} (מתוך ${model.counts.total} בבחירת המאגרים)${loading ? ' · עוד פריטים נטענים ברקע' : ''}`}
       </p>
 
+      {bulkOn && selectedItems.length > 0 && <BulkActionPanel key={selectedItems.map((item) => item.key).join('|')}
+            items={selectedItems} actions={manage.bulkActions} onBusy={setBulkBusy} onApplied={onApplied} onRefresh={refresh} onClear={() => setSelected([])} />}
+
       {pending || stale ? <Loader label="טוען מחדש מ-GitHub" /> : model.scopeRepos.length === 0 ? (
         <EmptyState tone="plain" icon="account_tree" title="לא נבחרו מאגרים" description="בחרו מאגר אחד או יותר, או חזרו ל״כל המאגרים״." />
       ) : noneScanned ? (
@@ -202,7 +222,7 @@ export default function HubScreen({ kind, descriptors, items: serverItems, parti
       ) : (
         <>
           <ItemsTable kind={kind} rows={shown} columns={columns} sort={state.sort} onSort={(key) => patch({ sort: toggleSort(state.sort, key) })}
-            density={state.density} activeKey={activeItem?.key ?? null} onOpen={(item, trigger) => setOpen({ key: item.key, trigger })} rowActions={rowActions} />
+            density={state.density} activeKey={activeItem?.key ?? null} onOpen={(item, trigger) => setOpen({ key: item.key, trigger })} rowActions={rowActions} selection={bulkOn ? { keys: selected, toggle: toggleSelected, busy: bulkBusy, limit: BULK_LIMIT } : null} />
           {model.rows.length > shown.length && (
             <div className="flex justify-center"><Button variant="tonal" onClick={() => setLimit((n) => n + PAGE_SIZE)}>הצגת עוד {Math.min(PAGE_SIZE, model.rows.length - shown.length)}</Button></div>
           )}
@@ -211,7 +231,7 @@ export default function HubScreen({ kind, descriptors, items: serverItems, parti
 
       </Panel>
 
-      {activeItem && <ItemDrawer item={activeItem} onClose={() => setOpen(null)} returnFocus={open?.trigger} reloadToken={reload} manage={manageOn ? panelFor(activeItem) : null} />}
+      {activeItem && <ItemDrawer item={activeItem} onClose={() => setOpen(null)} returnFocus={open?.trigger} reloadToken={reload} commentEnabled={Boolean(manage.commentEnabled && !activeItem.repoArchived)} manage={manageOn ? panelFor(activeItem) : null} />}
     </div>
   )
 }

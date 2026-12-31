@@ -40,7 +40,7 @@ export function buildRepoDescriptors({ orgIndex, canSee, catalogRepos = [] }) {
     if (!canSee(info.name)) continue
     const c = catalog.get(lower(info.name))
     const kind = c?.kind ?? null
-    const fork = kind === FORK_KIND
+    const fork = info.fork === true || kind === FORK_KIND
     out.push({
       repo: info.name,
       heName: c?.heName || '',

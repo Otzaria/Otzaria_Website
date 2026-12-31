@@ -113,7 +113,7 @@ test('העשרת מטא-דאטה: אצוות של 50 רצות במקביל (לפ
 test('תור הסקירה ותצוגת המתחזק: בדיקות ההרשאה למאגרים מקבילות (לא await ברצף לכל מאגר)', async () => {
   const t = tracker()
   const access = { canSee: async () => { t.enter(); await delay(10); t.leave(); return true }, filter: async (x) => x }
-  const github = { graphql: async () => ({ repository: { defaultBranchRef: { name: 'dev' }, pullRequests: { pageInfo: { hasNextPage: false }, nodes: [] } }, recent: { nodes: [], issueCount: 0 }, question: { nodes: [], issueCount: 0 }, board: { nodes: [], issueCount: 0 } }) }
+  const github = { rest: async () => ['a', 'b', 'c', 'd', 'e', 'f'].map((name) => ({ name, private: false, archived: false })), graphql: async () => ({ repository: { defaultBranchRef: { name: 'dev' }, pullRequests: { pageInfo: { hasNextPage: false }, nodes: [] } }, recent: { nodes: [], issueCount: 0 }, question: { nodes: [], issueCount: 0 }, board: { nodes: [], issueCount: 0 } }) }
   await fetchReviewQueue({ github, access, org: 'Otzaria', repos: ['a', 'b', 'c', 'd', 'e', 'f'] })
   assert.ok(t.peak() >= 3, `תור סקירה: peak ${t.peak()}`)
   const t2 = tracker()

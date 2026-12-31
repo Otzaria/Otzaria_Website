@@ -31,8 +31,8 @@ test('לא פנוי: משויך, PR פתוח, סגור, ריפו לא פעיל/�
   assert.equal(reason({ linkedPrs: [{ key: 'otzaria#9', state: 'open', merged: false, draft: true, ci: 'none' }] }), 'has-open-pr')
   assert.equal(reason({ state: 'closed' }), 'closed')
   assert.equal(reason({ repoArchived: true }), 'repo-not-active')
-  assert.equal(reason({ repoFork: true }), 'repo-not-active')
-  assert.equal(reason({ repoActive: false }), 'repo-not-active')
+  assert.equal(reason({ repoFork: true }), null)
+  assert.equal(reason({ repoActive: false }), null)
   assert.equal(reason({ kind: 'pr' }), 'not-issue')
   assert.equal(classifyFreeTask(makeIssue({ linkedPrs: [{ key: 'otzaria#9', state: 'closed', merged: false, draft: false, ci: 'none' }] })).free, true)
 })
@@ -82,4 +82,13 @@ test('פעולת הצופה: קח / ביטול בקשה / שחרר / אין; ח�
   assert.equal(viewerAction(row({ free: false, developers: ['me'] }), 'me').id, 'release')
   assert.equal(viewerAction(row({ free: false, developers: ['x'] }), 'me').enabled, false)
   assert.equal(viewerAction(row(), null).enabled, false)
+})
+
+test('תור לפי תחום מדויק בלבד, תווית מפורשת גוברת, התאמה כפולה לא מנחשת', () => {
+  const queues = { search: { he: 'חיפוש', owners: ['maint'] }, core: { he: 'ליבה', owners: [] } }
+  const item = makeIssue({ area: 'חיפוש' })
+  assert.deepEqual(routingOwnerOf(item, queues), { queue: 'search', queueHe: 'חיפוש', owners: ['maint'], inferred: false, source: 'area' })
+  assert.equal(routingOwnerOf({ ...item, labels: ['route:core'] }, queues).queue, 'core')
+  assert.equal(routingOwnerOf(item, { ...queues, another: queues.search }), null)
+  assert.equal(classifyFreeTask(item, { queues }).free, true)
 })

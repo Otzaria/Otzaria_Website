@@ -7,6 +7,7 @@
  * חתימה לא תקינה נדחית 401 לפני כל גישה לאחסון; משלוח כפול (אותו X-GitHub-Delivery) לא מעובד שוב.
  */
 import { audit } from './audit.js'
+import { repoDecision } from './repos.js'
 import { applyEnvelope, reduceWebhook } from './events.js'
 import { drain } from './executor.js'
 import { backoffMs } from './rateLimit.js'
@@ -29,7 +30,7 @@ const hdr = (headers, name) => {
   return k ? headers[k] : undefined
 }
 
-export function createIngestService({ store, cfg, projectsCfg, secret, github = null, writer = null, getRegistry = null, clock = Date.now, sleep, rand = Math.random }) {
+export function createIngestService({ store, cfg, projectsCfg, secret, github = null, writer = null, getRegistry = null, clock = Date.now, sleep, rand = Math.random, incomingIssue = null, issueProgress = null }) {
   /** מונים לניטור (קירוב: קריאה-שינוי-כתיבה לא אטומית בין תהליכים; הערכים לתצוגה והתראות, לא לחיוב). */
   const count = async (name, n = 1) => { const m = (await store.getState('metrics')) ?? {}; m[name] = (m[name] ?? 0) + n; m.updatedAt = clock(); await store.putState('metrics', m) }
   /** רושם מתי כל משימה רצה והאם הסתיימה (לדוח התפעולי ולהתראה על קרון שלא רץ). ריצה חלקית או כושלת אינה מוחקת את מועד ההצלחה האחרון. */
@@ -51,7 +52,7 @@ export function createIngestService({ store, cfg, projectsCfg, secret, github = 
     } catch (e) { await save({ ok: false, stoppedBy: 'error', partial: true, error: String(e.code ?? e.name).slice(0, 60) }); throw e }
   }
   const isKilled = async () => cfg.killAll || Boolean((await store.getState('kill'))?.on)
-  const sinkCtx = () => { const now = clock(); const sink = createOpSink({ store, cfg, now }); return { sink, ctx: { store, cfg, projectsCfg, now, sink, github, getRegistry, canonicalize: Boolean(github) } } }
+  const sinkCtx = () => { const now = clock(); const sink = createOpSink({ store, cfg, now }); return { sink, ctx: { store, cfg, projectsCfg, now, sink, github, getRegistry, canonicalize: Boolean(github), incomingIssue, issueProgress } } }
 
   const runInbox = async (max) => {
     const rep = { processed: 0, retried: 0, dead: 0, ignored: 0 }
@@ -80,7 +81,7 @@ export function createIngestService({ store, cfg, projectsCfg, secret, github = 
   const runReconcile = async (mode) => {
     if (await isKilled()) return { stoppedBy: 'kill_switch' }
     const { sink, ctx } = sinkCtx()
-    const base = { store, github, cfg, projectsCfg, now: ctx.now, sink }
+    const base = { store, github, cfg, projectsCfg, now: ctx.now, sink, issueProgress }
     if (mode === 'incremental') return reconcileIncremental(base)
     if (mode === 'hourly') return reconcileOpenSets(base)
     const s = await sweep({ ...base, force: true })
@@ -156,7 +157,7 @@ export function createIngestService({ store, cfg, projectsCfg, secret, github = 
       if (!github) throw new Error('sweep requires a github reader')
       if (await isKilled()) return { stoppedBy: 'kill_switch' }
       const { sink, ctx } = sinkCtx()
-      const rep = await sweep({ ...opts, store, github, cfg, projectsCfg, now: ctx.now, sink })
+      const rep = await sweep({ ...opts, store, github, cfg, projectsCfg, now: ctx.now, sink, issueProgress })
       await seedReconcileCursors({ store, now: ctx.now })
       return { ...rep, planned: cfg.dryRun ? sink.planned.length : undefined, enqueued: cfg.dryRun ? undefined : sink.counts }
     },
@@ -173,7 +174,12 @@ export function createIngestService({ store, cfg, projectsCfg, secret, github = 
 
     async drain(opts = {}) {
       if (!writer || !getRegistry) return { stoppedBy: 'no_writer', executedSteps: 0 }
-      const r = await drain({ store, cfg, projectsCfg, writer, getRegistry, clock, sleep, rand, ...opts })
+      const checkIssueProgress = async (op) => {
+        const repo = await store.getRepo(op.content.repoNodeId)
+        if (!issueProgress || !repoDecision(repo, cfg).include) return null
+        return issueProgress(repo, { nodeId: op.content.nodeId, number: op.content.number, key: op.content.key, kind: 'issue' })
+      }
+      const r = await drain({ store, cfg, projectsCfg, writer, getRegistry, clock, sleep, rand, ...opts, checkIssueProgress })
       await store.putState('registryProblems', r.problems ?? [])
       return r
     },

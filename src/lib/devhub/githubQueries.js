@@ -5,6 +5,8 @@
 import { repoFromApiUrl } from './github.js'
 import { PR_FIELDS, toPrRow } from './prWaiting.js'
 import { enrichIssues } from './issueMeta.js'
+import { visibleOrgRepos } from './visibility.js'
+import { createLimiter } from './concurrency.js'
 
 export const CONTRIBUTION_LABELS = Object.freeze(['good first issue', 'help wanted'])
 const MAX_SEARCH_PAGES = 3
@@ -113,10 +115,11 @@ export async function fetchRepoPrs(github, org, name, { now = Date.now(), access
  * תור הסקירה: ה-PR הפתוחים במאגרים שהוגדרו, מסווגים (classify) — רק במאגרים שהצופה רשאי לראות.
  * מאגר שנכשל לא מפיל את כל התור: הוא מדווח ב-failedRepos.
  */
-export async function fetchReviewQueue({ github, access, org, repos, now = Date.now() }) {
-  const seen = await Promise.all(repos.map((r) => access.canSee(r)))
-  const visible = repos.filter((_, i) => seen[i])
-  const results = await Promise.allSettled(visible.map((r) => fetchRepoPrs(github, org, r, { now, access })))
+export async function fetchReviewQueue({ github, access, org, repos = [], now = Date.now() }) {
+  const configured = new Set(repos.map((r) => r.toLowerCase()))
+  const visible = (await visibleOrgRepos({ github, access, org, repoNames: configured.size ? configured : null })).map((r) => r.name)
+  const limit = createLimiter(6)
+  const results = await Promise.allSettled(visible.map((r) => limit(() => fetchRepoPrs(github, org, r, { now, access }))))
   const rows = []
   const failedRepos = []
   const errors = []

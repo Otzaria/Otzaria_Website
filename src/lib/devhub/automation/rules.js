@@ -19,17 +19,17 @@ import { GITHUB_LOGIN_RE } from '../visibility.js'
 import { PRIORITIES, PROJECT_AREAS, PROJECT_STATUSES, STATUS_AWAITING_TRIAGE } from '../projectFields.js'
 import { developersOf, ROUTE_LABEL_PREFIX } from './freeTasks.js'
 
-export const RULE_ACTION_TYPES = Object.freeze(['routingQueue', 'assign', 'addLabel', 'setArea', 'setPriority', 'setStatus', 'addToProject'])
+export const RULE_ACTION_TYPES = Object.freeze(['routingQueue', 'assign', 'addLabel', 'setArea', 'setPriority', 'setStatus', 'addToProject', 'comment'])
 export const RULE_ACTION_LABELS = Object.freeze({
   routingQueue: 'שיוך לתור אחריות', assign: 'הקצאה למפתח', addLabel: 'הוספת תווית', setArea: 'קביעת תחום',
-  setPriority: 'קביעת עדיפות', setStatus: 'קביעת סטטוס', addToProject: 'שיוך ללוח העבודה',
+  setPriority: 'קביעת עדיפות', setStatus: 'קביעת סטטוס', addToProject: 'שיוך ללוח העבודה', comment: 'תגובה אוטומטית',
 })
 /** תוויות שאוטומציות קיימות בארגון נשענות עליהן — אסור לכללים להוסיף אותן (או להסיר) */
 export const PROTECTED_LABELS = Object.freeze(['run-ci', 'automerge', 'goldens-approved', 'ui-baseline', 'flaky-ci'])
 /** תווית שמסמנת "אל תפעילו אוטומציה על הפריט הזה" */
 export const OPT_OUT_LABELS = Object.freeze(['no-automation', 'manual'])
 const CLOSING_STATUSES = new Set(['הושלם'])
-const EXCLUSIVE = { routingQueue: 'route', assign: 'assign', setArea: 'area', setPriority: 'priority', setStatus: 'status', addToProject: 'status' }
+const EXCLUSIVE = { routingQueue: 'route', assign: 'assign', setArea: 'area', setPriority: 'priority', setStatus: 'status', addToProject: 'status', comment: 'comment' }
 const REPO_RE = /^[A-Za-z0-9._-]{1,100}$/
 const LABEL_RE = /^[^\u0000-\u001f,]{1,50}$/
 const ID_RE = /^[a-z0-9][a-z0-9-]{1,48}$/
@@ -91,8 +91,12 @@ export function validateRule(raw, ctx = {}) {
         else actions.push({ type: t, login: a.login })
       } else if (t === 'addLabel') {
         if (typeof a.label !== 'string' || !LABEL_RE.test(a.label)) errors.push('שם תווית לא תקין')
-        else if (PROTECTED_LABELS.includes(a.label) || a.label.toLowerCase().startsWith(ROUTE_LABEL_PREFIX)) errors.push(`אי אפשר להוסיף את התווית ${a.label} בכלל: אוטומציות אחרות נשענות עליה או שהיא שמורה לתורי ניתוב`)
+        else if (PROTECTED_LABELS.includes(a.label.toLowerCase()) || a.label.toLowerCase().startsWith(ROUTE_LABEL_PREFIX)) errors.push(`אי אפשר להוסיף את התווית ${a.label} בכלל: אוטומציות אחרות נשענות עליה או שהיא שמורה לתורי ניתוב`)
         else actions.push({ type: t, label: a.label })
+      } else if (t === 'comment') {
+        const value = typeof a.value === 'string' ? a.value.trim() : ''
+        if (!value || value.length > 2000) errors.push('נדרש תוכן תגובה אוטומטית עד 2,000 תווים')
+        else actions.push({ type: t, value })
       } else if (t === 'setArea') {
         if (!PROJECT_AREAS.includes(a.area)) errors.push(`תחום לא מוכר: ${a.area}`)
         else actions.push({ type: t, area: a.area })
@@ -182,14 +186,21 @@ export function evaluateRules(rules, item, ctx = {}) {
     matched.push(rule.id)
     if (optedOut) { skip(rule, null, 'item-locked', 'הפריט מסומן "אל תפעילו אוטומציה"'); if (rule.stopOnMatch) break; continue }
     for (const action of rule.actions) {
+      if (action.type === 'comment' && (ctx.mode ?? 'incoming') !== 'incoming') { skip(rule, action, 'existing-inventory', 'תגובה אוטומטית מיועדת לאיסויים חדשים בלבד'); continue }
       const field = EXCLUSIVE[action.type]
       let value
-      if (action.type === 'routingQueue') value = `${ROUTE_LABEL_PREFIX}${action.queue}`
+      if (action.type === 'routingQueue') {
+        if (ctx.queues && !Object.hasOwn(ctx.queues, action.queue)) {
+          skip(rule, action, 'missing-queue', 'התור אינו מוגדר'); continue
+        }
+        value = `${ROUTE_LABEL_PREFIX}${action.queue}`
+      }
       else if (action.type === 'assign') value = action.login
       else if (action.type === 'addLabel') value = action.label
       else if (action.type === 'setArea') value = action.area
       else if (action.type === 'setPriority') value = action.priority
       else if (action.type === 'setStatus') value = action.status
+      else if (action.type === 'comment') value = action.value
       else value = STATUS_AWAITING_TRIAGE
 
       if (action.type === 'addLabel') {
@@ -241,6 +252,7 @@ export function buildOps(item, planned) {
     if (p.field === 'assign') ops.push({ ...o, action: 'assign', assignee: p.value, expected: [...(item.assignees || [])] })
     else if (p.field === 'area') ops.push({ ...o, action: 'set-area', value: p.value, expected: item.areaSource === 'project' ? item.area ?? null : null })
     else if (p.field === 'priority') ops.push({ ...o, action: 'set-priority', value: p.value, expected: item.priority ?? null })
+    else if (p.field === 'comment') ops.push({ ...o, action: 'add-comment', kind: 'issue', value: p.value, expected: item.nodeId })
     else if (p.field === 'status') ops.push({ ...o, action: 'set-status', value: p.value, expected: item.status ?? null })
   }
   return ops

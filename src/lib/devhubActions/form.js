@@ -17,6 +17,7 @@ export const ACTION_FORMS = Object.freeze({
   'set-issue-type': { label: 'שינוי סוג', fields: ['repo', 'number', 'issueType'], expected: 'value' },
   'set-milestone': { label: 'שינוי גרסת יעד (Milestone)', fields: ['repo', 'number', 'milestone'], expected: 'number' },
   'add-to-project': { label: 'שיוך ללוח העבודה', fields: ['repo', 'number'], expected: 'value' },
+  'add-comment': { label: 'פרסום תגובה', fields: ['repo', 'number', 'kind', 'value'], expected: 'value' },
   'link-reference': { label: 'קישור ל-PR או ל-issue אחר', fields: ['repo', 'number', 'reference'], expected: 'value' },
   'link-report': { label: 'קישור דיווח מהתוכנה ל-issue קיים', fields: ['reportId', 'number'], expected: 'number' },
   'approve-transfer': { label: 'אישור העברה למאגר אחר', fields: ['repo', 'number', 'targetRepo'], expected: 'repo' },
@@ -33,6 +34,7 @@ export function buildActionBody(f, { dryRun, idempotencyKey }) {
   const body = { action, dryRun: Boolean(dryRun), idempotencyKey }
   if (form.fields.includes('repo')) body.repo = String(f.repo || '').trim()
   body.number = Number(f.number)
+  if (action === 'add-comment') { body.kind = f.kind; body.value = f.value }
   if (action === 'set-area') body.value = f.area
   if (action === 'set-status') body.value = f.status
   if (action === 'set-priority') body.value = f.priority

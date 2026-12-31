@@ -1,4 +1,4 @@
-// קטלוג המאגרים: חיפוש עברי, Fork מוסתרים כברירת מחדל, תגיות "לא מאושר"/"שם מוצע" וקישורים ישירים ל-GitHub.
+// קטלוג המאגרים: חיפוש עברי, Fork מוצגים כברירת מחדל, תגיות "לא מאושר"/"שם מוצע" וקישורים ישירים ל-GitHub.
 import { afterEach, describe, expect, test } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -20,10 +20,10 @@ const cards = () => screen.getAllByRole('listitem').filter((li) => li.querySelec
 afterEach(() => window.history.replaceState(null, '', '/'))
 
 describe('RepoCatalog', () => {
-  test('ברירת מחדל: בלי Fork; שם מוצע ומתחזקים "לפי פעילות, לא רשמי"; קישורים ל-GitHub בלשונית חדשה', () => {
+  test('ברירת מחדל: כולל Fork; שם מוצע ומתחזקים "לפי פעילות, לא רשמי"; קישורים ל-GitHub בלשונית חדשה', () => {
     render(<RepoCatalog repos={REPOS} />)
-    expect(screen.getByRole('status')).toHaveTextContent('2 מאגרים')
-    expect(screen.queryByRole('heading', { name: 'bidi' })).toBeNull()
+    expect(screen.getByRole('status')).toHaveTextContent('3 מאגרים')
+    expect(screen.getByRole('heading', { name: 'bidi' })).toBeInTheDocument()
     const card = cards().find((li) => within(li).queryByRole('heading', { name: 'מנוע החיפוש' }))
     expect(within(card).getByText('לפי פעילות, לא רשמי')).toBeInTheDocument()
     expect(within(card).getByText('שם מוצע')).toBeInTheDocument()
@@ -46,10 +46,10 @@ describe('RepoCatalog', () => {
     const user = userEvent.setup()
     render(<RepoCatalog repos={REPOS} />)
     const forks = screen.getByRole('button', { name: /הצג גם Fork/ })
-    expect(forks).toHaveAttribute('aria-pressed', 'false')
-    await user.click(forks)
     expect(forks).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('heading', { name: 'bidi' })).toBeInTheDocument()
+    await user.click(forks)
+    expect(forks).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.queryByRole('heading', { name: 'bidi' })).toBeNull()
     await user.click(screen.getByRole('button', { name: 'מתאים למתחילים' }))
     expect(screen.getByRole('status')).toHaveTextContent('מאגר אחד')
   })
@@ -60,6 +60,6 @@ describe('RepoCatalog', () => {
     await user.type(screen.getByRole('searchbox', { name: 'חיפוש מאגר' }), 'אין-כזה{Enter}')
     expect(screen.getByRole('heading', { name: 'לא נמצאו מאגרים' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /ניקוי הסינון/ }))
-    expect(screen.getByRole('status')).toHaveTextContent('2 מאגרים')
+    expect(screen.getByRole('status')).toHaveTextContent('3 מאגרים')
   })
 })

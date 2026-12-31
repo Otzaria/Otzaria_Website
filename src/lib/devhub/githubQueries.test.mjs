@@ -87,3 +87,18 @@ test('public PR closing references are filtered per viewer, including on a warme
   assert.deepEqual(await view('outsider'), [1, 4])
   assert.equal(raw.closingIssuesReferences.nodes.length, 4, 'shared raw response is not mutated')
 })
+
+test('organization-wide default reviews include unlisted repositories and forks, never archived or denied private/internal repos', async () => {
+  const repos = [...orgRepos({ 'outside-pilot': false, 'allowed-private': true, 'denied-private': true }),
+    { name: 'forked', private: false, fork: true }, { name: 'archived', private: false, archived: true },
+    { name: 'internal', private: false, visibility: 'internal' }]
+  const gh = createFakeGithub({
+    rest: { '/orgs/Otzaria/repos': repos },
+    status: { '/repos/Otzaria/allowed-private/collaborators/dev/permission': { status: 200, data: { permission: 'read' } } },
+    graphql: () => ({ repository: { defaultBranchRef: { name: 'dev' }, pullRequests: { pageInfo: {}, nodes: [] } } }),
+  })
+  const access = createRepoAccess({ github: gh, org: 'Otzaria', login: 'dev' })
+  const result = await fetchReviewQueue({ github: gh, access, org: 'Otzaria' })
+  assert.deepEqual(result.repos, ['outside-pilot', 'allowed-private', 'forked'])
+  assert.deepEqual(gh.calls.filter((c) => c.kind === 'graphql').map((c) => c.variables.name).sort(), result.repos.slice().sort())
+})
