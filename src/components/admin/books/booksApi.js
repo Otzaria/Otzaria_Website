@@ -27,7 +27,8 @@ export function saveCategories(categories) {
 /**
  * עדכון ספר: שם, קטגוריה, הסתרה / הצגה (ועם הצגה — האם לשלוח הודעה למנויים).
  * @param {string} bookId
- * @param {{ name?: string, category?: string, isHidden?: boolean, sendNotification?: boolean }} patch
+ * @param {{ name?: string, category?: string, isHidden?: boolean, sendNotification?: boolean,
+ *   hiddenPageRanges?: { from: number, to: number }[] }} patch
  */
 export function updateBook(bookId, patch, fallback = 'לא הצלחנו לעדכן את הספר.') {
   return requestJson('/api/admin/books/update', { method: 'PUT', body: { bookId, ...patch }, fallback })

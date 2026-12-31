@@ -7,6 +7,8 @@ import Page from '@/models/Page';
 import Book from '@/models/Book';
 import PageLayout from '@/models/PageLayout';
 import { canViewPageContent, canWritePageLayout } from '@/lib/pageEditAccess';
+import { hasBookLibraryAccess } from '@/lib/roles';
+import { canSeeHiddenPages, HIDDEN_PAGE_FORBIDDEN, isPageHidden } from '@/lib/hiddenPages';
 import { apiError, badRequest, forbidden, notFound, serverError, unauthorized } from '@/lib/apiResponse';
 import { inspectPageImage } from '@/lib/ocr/ocrPageData';
 import { decodeBookPathParam, INVALID_BOOK_PATH_HE } from '@/lib/ocr/ocrDataQuery.pure';
@@ -45,6 +47,7 @@ const MISSING_ID = 'חסר מזהה עמוד או נתיב ספר ומספר ע�
 const CONFLICT = 'התיבות של העמוד עודכנו בינתיים — טען את העמוד מחדש ונסה שוב';
 const IMAGE_CHANGED = 'תמונת העמוד הוחלפה מאז שהתיבות חושבו — טען את העמוד מחדש ונסה שוב';
 const PAGE_FIELDS = '_id book pageNumber status claimedBy imagePath';
+const BOOK_FIELDS = 'ownerId isHidden isPrivate hiddenPageRanges';
 
 async function findPage({ pageId, bookPath, pageNumber: pageNumberRaw }) {
   if (pageId) {
@@ -57,9 +60,9 @@ async function findPage({ pageId, bookPath, pageNumber: pageNumberRaw }) {
   }
   const decodedPath = decodeBookPathParam(bookPath);
   if (decodedPath === null) return { error: badRequest(INVALID_BOOK_PATH_HE) };
-  const book = await Book.findOne({ $or: [{ slug: decodedPath }, { name: decodedPath }] }).select('_id').lean();
+  const book = await Book.findOne({ $or: [{ slug: decodedPath }, { name: decodedPath }] }).select(BOOK_FIELDS).lean();
   if (!book) return { page: null };
-  return { page: await Page.findOne({ book: book._id, pageNumber }).select(PAGE_FIELDS).lean() };
+  return { book, page: await Page.findOne({ book: book._id, pageNumber }).select(PAGE_FIELDS).lean() };
 }
 
 // עמוד + בדיקת גישה; מחזיר { page } או { response }
@@ -69,6 +72,12 @@ async function loadAccessiblePage(ids, user) {
   if (!found.page) return { response: notFound('העמוד לא נמצא') };
   const access = canViewPageContent(found.page, user);
   if (!access.ok) return { response: forbidden(access.error) };
+  const book = found.book ?? await Book.findById(found.page.book).select(BOOK_FIELDS).lean();
+  if (!book) return { response: notFound('הספר לא נמצא') };
+  if (!canSeeHiddenPages(book, { isAdmin: hasBookLibraryAccess(user), userId: user._id || user.id })) {
+    if (book.isHidden || book.isPrivate || book.ownerId) return { response: forbidden('אין הרשאות לצפייה בספר זה') };
+    if (isPageHidden(book.hiddenPageRanges, found.page.pageNumber)) return { response: forbidden(HIDDEN_PAGE_FORBIDDEN) };
+  }
   return { page: found.page };
 }
 

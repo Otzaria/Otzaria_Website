@@ -9,6 +9,7 @@ import { unauthorized, forbidden, notFound, serverError } from '@/lib/apiRespons
 import { normalizeBookFinishQuestions } from '@/lib/finishQuestions';
 import { releaseExpiredPageClaims, countActiveClaims } from '@/lib/bookPageClaims';
 import { isPersonalBook, MAX_ACTIVE_PAGE_CLAIMS, PAGE_RELEASE_AFTER_DAYS } from '@/lib/pageClaimPolicy';
+import { canSeeHiddenPages, hiddenPageConditions, isPageHidden } from '@/lib/hiddenPages';
 
 export async function GET(request, { params }) {
   try {
@@ -49,6 +50,9 @@ export async function GET(request, { params }) {
     const pageParam = new URL(request.url).searchParams.get('page');
     const onlyPage = pageParam !== null && /^\d+$/.test(pageParam) ? Number(pageParam) : null;
     const pagesQuery = onlyPage === null ? { book: book._id } : { book: book._id, pageNumber: onlyPage };
+    const seesHidden = canSeeHiddenPages(book, { isAdmin, userId });
+    const excluded = seesHidden ? [] : hiddenPageConditions(book.hiddenPageRanges);
+    if (excluded.length) pagesQuery.$nor = excluded;
 
     // שחרור אוטומטי של עמודים שלא נערכו 5 ימים — גם כאן ולא רק ב-cron, כדי
     // שהספר יוצג נכון גם אם ה-cron עוד לא רץ (pageClaimPolicy.js)
@@ -63,6 +67,7 @@ export async function GET(request, { params }) {
       .lean();
 
     const formattedPages = pages.map(p => ({
+      ...(seesHidden && isPageHidden(book.hiddenPageRanges, p.pageNumber) ? { isHidden: true } : {}),
       id: p._id,
       number: p.pageNumber,
       status: p.status,
@@ -88,9 +93,10 @@ export async function GET(request, { params }) {
         description: book.description,
         editingInfo: book.editingInfo || null,
         finishQuestions: normalizeBookFinishQuestions(book.finishQuestions),
-        examplePage: book.examplePage || null,
+        examplePage: seesHidden || !isPageHidden(book.hiddenPageRanges, book.examplePage) ? book.examplePage || null : null,
         isPrivate: book.isPrivate || false,
-        isOwner: isOwner
+        isOwner: isOwner,
+        hasHiddenPages: Boolean(book.hiddenPageRanges?.length),
       },
       pages: formattedPages,
       claimPolicy: {

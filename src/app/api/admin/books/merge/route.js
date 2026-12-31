@@ -14,6 +14,7 @@ import { hasBookLibraryAccess } from '@/lib/roles';
 import { removeBookSourcePdf } from '@/lib/bookSourcePdf';
 import { CACHE_TAGS, revalidateNow } from '@/lib/cacheTags';
 import { badRequest, notFound, requireAccess, serverError } from '@/lib/apiResponse';
+import { isPageHidden, rangesFromPageNumbers } from '@/lib/hiddenPages';
 import {
     BOOK_APPLY_IN_PROGRESS_MESSAGE_HE,
     cancelActiveOcrForBooks,
@@ -106,7 +107,7 @@ export async function POST(request) {
             thumbnail: newThumbnailPath,
             totalPages: 0,
             completedPages: 0,
-            isHidden: isHidden || false
+            isHidden: true
         });
 
         console.log(`New book created: ${newBook.name} (${newBook._id})`);
@@ -114,6 +115,7 @@ export async function POST(request) {
         let globalPageCount = 0;
         let totalCompleted = 0;
         const newPagesData = [];
+        const hiddenNumbers = []; // ההסתרה החלקית של ספרי המקור עוברת למספור החדש
 
         for (const oldBook of sortedOldBooks) {
             console.log(`Processing book: ${oldBook.name}`);
@@ -127,6 +129,7 @@ export async function POST(request) {
 
             for (const page of pages) {
                 globalPageCount++;
+                if (isPageHidden(oldBook.hiddenPageRanges, page.pageNumber)) hiddenNumbers.push(globalPageCount);
 
                 const sourceImagePath = page.imagePath || page.path || page.url;
 
@@ -176,6 +179,9 @@ export async function POST(request) {
 
         newBook.totalPages = globalPageCount;
         newBook.completedPages = totalCompleted;
+        if (hiddenNumbers.length) newBook.hiddenPageRanges = rangesFromPageNumbers(hiddenNumbers);
+        // החשיפה לציבור מתרחשת רק אחרי שהעמודים והטווחים הממופים נשמרים.
+        newBook.isHidden = isHidden || false;
         await newBook.save();
 
 

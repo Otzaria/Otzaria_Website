@@ -6,6 +6,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import { hasBookLibraryAccess } from '@/lib/roles';
 import { serverError } from '@/lib/apiResponse';
+import { canSeeHiddenPages, firstVisiblePage, hiddenPageConditions, hiddenPagesCount } from '@/lib/hiddenPages';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,6 +21,7 @@ export async function GET(request) {
 
     const session = await getServerSession(authOptions);
     const isAdmin = hasBookLibraryAccess(session?.user);
+    const viewer = { isAdmin, userId: session?.user?._id || session?.user?.id };
 
     await connectDB();
 
@@ -27,27 +29,34 @@ export async function GET(request) {
 
     let booksQuery = Book.find(query)
       .select(catalogView
-        ? 'name slug totalPages category updatedAt isHidden ownerId isPrivate'
-        : 'name slug totalPages category updatedAt isHidden editingInfo ownerId originalOwnerId isPrivate')
+        ? 'name slug totalPages category updatedAt isHidden ownerId isPrivate hiddenPageRanges'
+        : 'name slug totalPages category updatedAt isHidden editingInfo ownerId originalOwnerId isPrivate hiddenPageRanges')
       .populate('ownerId', 'name');
     if (!catalogView) booksQuery = booksQuery.populate('originalOwnerId', 'name');
     const books = await booksQuery
       .sort({ updatedAt: -1 })
       .lean();
 
-    const stats = await Page.aggregate([
-      {
-        $group: {
-          _id: '$book',
-          completed: { 
-            $sum: { $cond: [{ $eq: ["$status", "completed"] }, 1, 0] } 
+    const hiddenBooks = books.filter(book => book.hiddenPageRanges?.length && !canSeeHiddenPages(book, viewer));
+    const hiddenBookIds = new Set(hiddenBooks.map(book => String(book._id)));
+    const hiddenPages = hiddenBooks.flatMap(book =>
+      hiddenPageConditions(book.hiddenPageRanges).map(range => ({ book: book._id, ...range })));
+    const coversQuery = hiddenBooks.map(book => ({ book: book._id, pageNumber: firstVisiblePage(book.hiddenPageRanges) }));
+
+    const [stats, covers] = await Promise.all([
+      Page.aggregate([
+        { $match: { status: { $in: ['completed', 'in-progress'] }, ...(hiddenPages.length ? { $nor: hiddenPages } : {}) } },
+        {
+          $group: {
+            _id: '$book',
+            completed: { $sum: { $cond: [{ $eq: ['$status', 'completed'] }, 1, 0] } },
+            inProgress: { $sum: { $cond: [{ $eq: ['$status', 'in-progress'] }, 1, 0] } },
           },
-          inProgress: { 
-            $sum: { $cond: [{ $eq: ["$status", "in-progress"] }, 1, 0] } 
-          }
-        }
-      }
+        },
+      ]),
+      coversQuery.length ? Page.find({ $or: coversQuery }).select('book imagePath').lean() : [],
     ]);
+    const coversByBook = new Map(covers.map(page => [String(page.book), page.imagePath]));
 
     const statsMap = stats.reduce((acc, curr) => {
       acc[curr._id.toString()] = curr;
@@ -56,20 +65,24 @@ export async function GET(request) {
 
     const formattedBooks = books.map(book => {
       const bookStats = statsMap[book._id.toString()] || { completed: 0, inProgress: 0 };
+      const hidesPages = hiddenBookIds.has(String(book._id));
+      const totalPages = hidesPages ? book.totalPages - hiddenPagesCount(book.hiddenPageRanges, book.totalPages) : book.totalPages;
+      const thumbnail = hidesPages ? coversByBook.get(String(book._id)) || null : `/uploads/books/${book.slug}/page.1.jpg`;
       
       return {
         id: book._id,
         name: book.name,
         path: book.slug,
-        thumbnail: `/uploads/books/${book.slug}/page.1.jpg`,
-        totalPages: book.totalPages,
+        thumbnail,
+        totalPages,
         completedPages: bookStats.completed,
         inProgressPages: bookStats.inProgress,
-        availablePages: Math.max(0, book.totalPages - bookStats.completed - bookStats.inProgress),
+        availablePages: Math.max(0, totalPages - bookStats.completed - bookStats.inProgress),
         category: book.category || 'כללי',
-        status: bookStats.completed === book.totalPages ? 'completed' : 'in-progress',
+        status: bookStats.completed === totalPages ? 'completed' : 'in-progress',
         lastUpdated: book.updatedAt,
         isHidden: book.isHidden || false,
+        ...(isAdmin && book.hiddenPageRanges?.length ? { hiddenPageRanges: book.hiddenPageRanges } : {}),
         editingInfo: book.editingInfo || null,
         
         ownerId: book.ownerId,

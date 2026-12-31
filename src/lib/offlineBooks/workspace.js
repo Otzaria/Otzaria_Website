@@ -2,6 +2,8 @@
 // שולחן העבודה (desktop/): בניית רשימת העמודים של המשתמש מהשרת, ומיזוגה עם העותקים
 // המקומיים (store.js). בלי DOM, בלי localStorage ובלי fetch — כך שאפשר לבדוק ב-node:test.
 
+import { isPageHiddenFrom } from '../hiddenPages.js'
+
 /** מצבו המקומי של עמוד: לא הוכן / מוכן / טיוטה ממתינה לסנכרון / נעצר בבעיה */
 export function localPageState(record) {
   if (!record) return 'not-prepared'
@@ -19,6 +21,7 @@ const id = value => (value == null ? null : String(value))
  * books — מסמכי הספרים של העמודים האלה ושל הספרים האישיים;
  * personalPages — עמודי הספרים האישיים שהמשתמש רשאי לערוך (פנויים או בטיפולו).
  * ספר מוסתר/פרטי שאינו של המשתמש מסונן, אלא אם המשתמש מנהל ספרייה — כמו בראוט העורך.
+ * כך גם עמוד מוסתר בספר גלוי.
  */
 export function buildWorkspace({ userId, isAdmin = false, claimedPages = [], books = [], personalPages = [] }) {
   const user = String(userId)
@@ -45,6 +48,7 @@ export function buildWorkspace({ userId, isAdmin = false, claimedPages = [], boo
   }
   const add = (page, book) => {
     if (!book || !visible(book)) return
+    if (isPageHiddenFrom(book, page.pageNumber, { isAdmin, userId: user })) return
     const mine = id(page.claimedBy) === user
     if (page.status === 'in-progress' && !mine) return
     if (page.status === 'completed') return

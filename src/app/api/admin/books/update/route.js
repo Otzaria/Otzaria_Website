@@ -7,6 +7,7 @@ import { queueBookNotification } from '@/lib/book-notifications/request';
 import { hasBookLibraryAccess } from '@/lib/roles';
 import { CACHE_TAGS, revalidateNow } from '@/lib/cacheTags';
 import { badRequest, notFound, requireAccess, serverError } from '@/lib/apiResponse';
+import { normalizeHiddenRanges } from '@/lib/hiddenPages';
 
 export async function PUT(request) {
   try {
@@ -16,7 +17,7 @@ export async function PUT(request) {
     const denied = requireAccess(session, hasBookLibraryAccess);
     if (denied) return denied;
 
-    const { bookId, name, category, author, description, isHidden, sendNotification } = await request.json();
+    const { bookId, name, category, author, description, isHidden, hiddenPageRanges, sendNotification } = await request.json();
     await connectDB();
 
     // שליפת הספר הנוכחי לבדיקת סטטוס לפני עדכון
@@ -35,6 +36,14 @@ export async function PUT(request) {
         return badRequest('לא ניתן להפוך ספרים אישיים לגלויים');
     }
 
+    // הסתרה חלקית: לא נשלח = לא משתנה, [] = ביטול
+    let ranges;
+    if (hiddenPageRanges !== undefined) {
+        const parsed = normalizeHiddenRanges(hiddenPageRanges, { total: currentBook.totalPages });
+        if (!parsed.ok) return badRequest(parsed.error);
+        ranges = parsed.ranges;
+    }
+
     // בדיקה ששם הספר לא תפוס ע"י ספר אחר
     if (name && name !== currentBook.name) {
         const existing = await Book.findOne({ name, _id: { $ne: bookId } });
@@ -45,7 +54,7 @@ export async function PUT(request) {
 
     const updatedBook = await Book.findByIdAndUpdate(
         bookId,
-        { name, category, author, description, isHidden },
+        { name, category, author, description, isHidden, ...(ranges ? { hiddenPageRanges: ranges } : {}) },
         { returnDocument: 'after' }
     );
 

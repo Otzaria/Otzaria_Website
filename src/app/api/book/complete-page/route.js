@@ -6,7 +6,8 @@ import User from '@/models/User';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import { hasBookLibraryAccess } from '@/lib/roles';
-import { unauthorized, badRequest, notFound, serverError } from '@/lib/apiResponse';
+import { HIDDEN_PAGE_FORBIDDEN, isPageHiddenFrom } from '@/lib/hiddenPages';
+import { unauthorized, badRequest, forbidden, notFound, serverError } from '@/lib/apiResponse';
 
 export async function POST(request) {
   try {
@@ -27,6 +28,14 @@ export async function POST(request) {
 
     if (!page) {
         return notFound(isAdmin ? 'Page not found' : 'Page not found or unauthorized');
+    }
+
+    if (!isAdmin) {
+        const book = await Book.findById(page.book).select('ownerId hiddenPageRanges').lean();
+        if (!book) return notFound('Book not found');
+        if (isPageHiddenFrom(book, page.pageNumber, { userId: session.user._id || session.user.id })) {
+            return forbidden(HIDDEN_PAGE_FORBIDDEN);
+        }
     }
 
     if (page.status !== 'in-progress' && page.status !== 'completed') {

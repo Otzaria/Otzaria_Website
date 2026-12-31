@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
+import { canSeeHiddenPages, HIDDEN_PAGE_FORBIDDEN, isPageHidden } from '@/lib/hiddenPages';
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import connectDB from '@/lib/db';
 import Book from '@/models/Book';
@@ -14,7 +15,7 @@ import {
   callGemini,
   matchGeminiResults,
 } from '@/lib/ocr/gemini';
-import { isAdmin as isAdminUser } from '@/lib/roles';
+import { isAdmin as isAdminUser, hasBookLibraryAccess } from '@/lib/roles';
 
 // ============================================================
 // הגדרות קבועות לעריכה ידנית
@@ -84,7 +85,7 @@ async function fetchAndUploadImage(imagePath, requestUrl, apiKey) {
   return { uri: uploaded.uri, mimeType: uploaded.mimeType, name: uploaded.name };
 }
 
-async function loadExamplePagesFromConfig(config, requestUrl, apiKey) {
+async function loadExamplePagesFromConfig(config, requestUrl, apiKey, viewer) {
   if (!Array.isArray(config) || config.length === 0) return [];
 
   const results = [];
@@ -95,6 +96,10 @@ async function loadExamplePagesFromConfig(config, requestUrl, apiKey) {
       console.warn(`[gemini-ocr-batch] example book not found: ${entry.bookSlug}`);
       continue;
     }
+    if (!canSeeHiddenPages(book, viewer) && (
+      book.isHidden || book.isPrivate || book.ownerId || isPageHidden(book.hiddenPageRanges, entry.pageNumber)
+    )) continue;
+
     const page = await Page.findOne({ book: book._id, pageNumber: entry.pageNumber }).lean();
     if (!page) {
       console.warn(
@@ -149,6 +154,7 @@ export async function POST(request) {
 
     const userId = (session?.user?._id || session?.user?.id)?.toString();
     const isAdmin = isAdminUser(session.user);
+    const viewer = { isAdmin: hasBookLibraryAccess(session.user), userId };
 
     const body = await request.json();
     const { bookPath, pages, customPrompt, examples, customExamples } = body || {};
@@ -206,15 +212,23 @@ export async function POST(request) {
     const isBookOwner =
       !!book.ownerId && book.ownerId.toString() === userId;
 
-    const dbPages = await Page.find({
-      book: book._id,
-      pageNumber: { $in: pageNumbers },
-    });
+    const seesHidden = canSeeHiddenPages(book, viewer);
+    if (!seesHidden && (book.isHidden || book.isPrivate || book.ownerId)) {
+      return NextResponse.json({ error: 'אין הרשאות לצפייה בספר זה' }, { status: 403 });
+    }
+
+    const requested = new Set(pageNumbers);
+    const allowed = new Set(seesHidden ? requested : [...requested].filter(num => !isPageHidden(book.hiddenPageRanges, num)));
+    const dbPages = allowed.size ? await Page.find({ book: book._id, pageNumber: { $in: [...allowed] } }) : [];
     const dbByNumber = new Map(dbPages.map((p) => [p.pageNumber, p]));
 
     const results = [];
     const workable = [];
     for (const num of pageNumbers) {
+      if (!allowed.has(num)) {
+        results.push({ pageNumber: num, success: false, error: HIDDEN_PAGE_FORBIDDEN });
+        continue;
+      }
       const p = dbByNumber.get(num);
       if (!p) {
         results.push({ pageNumber: num, success: false, error: 'הדף לא נמצא במסד' });
@@ -248,7 +262,7 @@ export async function POST(request) {
       const exampleConfig =
         examples === 'X' ? customExamples : EXAMPLE_PAGES[examples] || [];
       try {
-        exampleData = await loadExamplePagesFromConfig(exampleConfig, request.url, apiKey);
+        exampleData = await loadExamplePagesFromConfig(exampleConfig, request.url, apiKey, viewer);
       } catch (e) {
         console.error('[gemini-ocr-batch] failed to load examples:', e);
       }

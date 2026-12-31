@@ -4,6 +4,7 @@ import { useState } from 'react'
 import Button from '@/components/ui/Button'
 import Dialog from '@/components/ui/Dialog'
 import { formatNumber } from '@/lib/adminBooks/bookTerms'
+import { formatHiddenRanges } from '@/lib/hiddenPages'
 import QuotedName from './QuotedName'
 
 /**
@@ -41,6 +42,9 @@ export default function ShowBookDialog({ book, subscriberCount = null, onConfirm
     >
       <div className="flex flex-col gap-3 text-center text-body-md text-on-surface-variant">
         <p><QuotedName name={book.name} /> יופיע בספרייה לכל המשתמשים.</p>
+        {book.hiddenPageRanges?.length > 0 && (
+          <p className="text-on-surface">העמודים {formatHiddenRanges(book.hiddenPageRanges)} יישארו מוסתרים.</p>
+        )}
         <p>אפשר גם לשלוח למנויים הודעה במייל על הספר. הודעה שנשלחה אי אפשר להחזיר.</p>
         {typeof subscriberCount === 'number' && (
           <p className="text-on-surface">

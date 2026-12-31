@@ -166,6 +166,19 @@ describe('/api/page-layout', () => {
     expect((await put({ pageId, ...layout() })).status).toBe(200)
   })
 
+  it('denies hidden pages by both identifiers, even for the current claimant', async () => {
+    const { page, book, slug } = await setup()
+    await Book.updateOne({ _id: book._id }, { hiddenPageRanges: [{ from: 1, to: 1 }] })
+    const pageId = String(page._id)
+    const byId = await get({ pageId })
+    expect(byId).toMatchObject({ status: 403, cache: 'private, no-store' })
+    expect((await get({ bookPath: slug, pageNumber: '1' })).status).toBe(403)
+    expect((await put({ pageId, ...layout() })).status).toBe(403)
+
+    getServerSessionMock.mockResolvedValue(ADMIN)
+    expect((await get({ pageId })).status).toBe(200)
+  })
+
   it('expectedVersion: 0 רק כשאין רשומה, n רק כשהגרסה תואמת — אחרת 409', async () => {
     const { page } = await setup()
     const pageId = String(page._id)

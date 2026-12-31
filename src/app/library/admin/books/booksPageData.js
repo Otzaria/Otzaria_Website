@@ -25,7 +25,7 @@ async function loadAdminBooksUncached() {
   await dbConnect()
 
   const books = await Book.find({})
-    .select('name slug totalPages category updatedAt isHidden ownerId originalOwnerId isPrivate')
+    .select('name slug totalPages category updatedAt isHidden ownerId originalOwnerId isPrivate hiddenPageRanges')
     .populate('ownerId', 'name')
     .populate('originalOwnerId', 'name')
     .sort({ updatedAt: -1 })
@@ -58,6 +58,7 @@ async function loadAdminBooksUncached() {
       category: book.category || 'כללי',
       lastUpdated: book.updatedAt ? new Date(book.updatedAt).toISOString() : null,
       isHidden: book.isHidden || false,
+      ...(book.hiddenPageRanges?.length ? { hiddenPageRanges: book.hiddenPageRanges } : {}),
       ownerId: book.ownerId?._id ? book.ownerId._id.toString() : (book.ownerId ? book.ownerId.toString() : null),
       ownerName: book.ownerId?.name || null,
       originalOwnerId: book.originalOwnerId?._id

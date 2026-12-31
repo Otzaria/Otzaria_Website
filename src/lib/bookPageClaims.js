@@ -13,6 +13,7 @@ import {
   isPersonalBook,
   pageReleaseCutoff,
 } from './pageClaimPolicy.js';
+import { HIDDEN_PAGE_FORBIDDEN, isPageHiddenFrom } from './hiddenPages.js';
 
 const RELEASE_UPDATE = {
   $set: { status: 'available' },
@@ -187,6 +188,9 @@ async function writeClaim({ userId, isAdmin, book, page, update }) {
 export async function claimBookPage({ userId, isAdmin, book, pageNumber, now = new Date() }) {
   const beforeRelease = await Page.findOne({ book: book._id, pageNumber });
   if (!beforeRelease) return { status: 404, body: { success: false, error: 'Page not found' } };
+  if (isPageHiddenFrom(book, beforeRelease.pageNumber, { isAdmin, userId })) {
+    return { status: 403, body: { success: false, error: HIDDEN_PAGE_FORBIDDEN } };
+  }
   const personal = isPersonalBook(book);
   // שחרור בפועל בכל ספרי המשתמש לפני הקצאה חדשה: שמירה ישנה לא יכולה להחיות
   // את הסטטוס אחרי השחרור, ושמירה שקדמה לו נבדקת שוב במסנן updatedAt של השחרור.
@@ -225,6 +229,7 @@ export async function uncompleteBookPage({ userId, isAdmin, pageId, now = new Da
   if (!page) return { status: 400, body: { error: 'Page update failed or page not found' } };
   const book = await Book.findById(page.book);
   if (!book) return { status: 400, body: { error: 'Page update failed or page not found' } };
+  if (isPageHiddenFrom(book, page.pageNumber, { isAdmin, userId })) return { status: 403, body: { error: HIDDEN_PAGE_FORBIDDEN } };
   const ownerId = page.claimedBy || userId;
   if (!isAdmin && !isPersonalBook(book)) await releaseExpiredPageClaims({ now, userId: ownerId });
   const written = await writeClaim({ userId: ownerId, isAdmin, book, page, update: {

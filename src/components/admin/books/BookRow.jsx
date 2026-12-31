@@ -17,7 +17,7 @@ import {
 } from './bookRowLayout'
 
 /**
- * שורת ספר ברשימה: בחירה, כריכה, שם (ותג "מוסתר" — רק הוא מסומן; גלוי הוא ברירת המחדל), שורת פרטים
+ * שורת ספר ברשימה: בחירה, כריכה, שם (ותג "מוסתר" / "חלק מוסתר" — רק הם מסומנים; גלוי הוא ברירת המחדל), שורת פרטים
  * (קטגוריה עם נקודת צבע · בעלות), התקדמות, "פתח" (המגירה) ו-⋮ לשאר.
  * לחיצה על השם פותחת גם היא (נוחות לעכבר; למקלדת ולקורא המסך — "פתח").
  * busy — יש בקשה פתוחה על הספר: הפקדים מושבתים (בלי בקשה כפולה).
@@ -29,6 +29,7 @@ import {
 function BookRow({ book, colorOf, selected, onSelect, onOpen, actions, busy = false }) {
   const category = displayCategory(book)
   const ownership = bookOwnership(book)
+  const hiddenLabel = book.isHidden ? 'מוסתר' : book.hiddenPageRanges?.length ? 'חלק מוסתר' : null
   return (
     <li data-row={book.id} className={cx('transition-colors', selected && 'bg-surface-selected')}>
       <div className={cx(ROW_GRID, ROW_PADDING)}>
@@ -44,13 +45,13 @@ function BookRow({ book, colorOf, selected, onSelect, onOpen, actions, busy = fa
           <h3 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-title-sm text-on-surface">
             {/* לחיצה על השם פותחת (עכבר); הפקד הנגיש — "פתח" */}
             <span className="cursor-pointer break-words hover:text-primary" onClick={() => onOpen(book)}>{book.name}</span>
-            {book.isHidden && <Badge icon="visibility_off" className="@max-2xl:hidden">מוסתר</Badge>}
+            {hiddenLabel && <Badge icon="visibility_off" className="@max-2xl:hidden">{hiddenLabel}</Badge>}
           </h3>
           <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1 text-body-sm text-on-surface-variant">
             {/* ברשימה צרה התג עובר לשורת הפרטים — כדי שלא יתפוס שורה משלו (שורה של כ-90px בטלפון) */}
-            {book.isHidden && (
+            {hiddenLabel && (
               <>
-                <span className="inline-flex items-center gap-0.5 @2xl:hidden"><AppIcon name="visibility_off" className="text-icon-sm" />מוסתר</span>
+                <span className="inline-flex items-center gap-0.5 @2xl:hidden"><AppIcon name="visibility_off" className="text-icon-sm" />{hiddenLabel}</span>
                 <span aria-hidden="true" className="@2xl:hidden">·</span>
               </>
             )}
