@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { fromLayout } from '../editor/trackingSource.js';
+import { normalizePageLayout } from './localResultLayout.pure.js';
 import fs from 'node:fs';
 import { boxToSourceEnvelope, boxToSourceQuad, fromSourcePoint, toSourcePoint, wordBox } from './ocrLayoutGeometry.js';
 
@@ -46,6 +48,19 @@ test('boxToSourceQuad (TL,TR,BR,BL) ו-boxToSourceEnvelope', () => {
 test('wordBox: x מהמילה, y מהשורה', () => {
   const line = L1.lines[0];
   assert.deepEqual(wordBox(line, line.words[2]), [208, 299, 420, 347]);
+});
+
+test('optional word heights survive intake and follow the word on a curved line', () => {
+  const layout = structuredClone(L1);
+  const line = layout.lines[0];
+  line.wordYBounds = line.words.map((_, i) => i === 2 ? [310.5, 324] : null);
+  const result = normalizePageLayout(layout, { imageSha256: layout.image.imageSha256 });
+  assert.equal(result.status, 'ok');
+  const tracking = fromLayout(result.layoutJson);
+  const word = tracking.lines.find((l) => l.id === layout.lines[0].k).words.find((w) => w.conf === layout.lines[0].words[2][2]);
+  assert.deepEqual(word.bbox, boxToSourceEnvelope(M, [208, 310.5, 420, 324]).map((v) => Math.round(v * 100) / 100));
+  line.wordYBounds[2][1] = 305;
+  assert.equal(normalizePageLayout(layout, { imageSha256: layout.image.imageSha256 }).status, 'invalid');
 });
 
 test('original PDF layout maps back to the editor JPEG without altering stored OCR geometry', async () => {
