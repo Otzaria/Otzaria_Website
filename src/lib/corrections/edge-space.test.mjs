@@ -49,3 +49,15 @@ test('ניתוב: בלי הסיומת, מקור אחר, שינוי נוסף או
     [value({ approvalScope: 'technical_only' }), ctx()], [value(), ctx({ autoPublish: false })], [value(), ctx({ inexactMatch: true })],
   ]) assert.deepEqual(routeVerifyDecision(v, c), MODIFIED);
 });
+
+test('כלל הרווחים: התיקון כולו ברווחים, והרווח שבקצה חזר → פרסום; בכלל אחר → למתנדב', () => {
+  const o = 'אין אומר ין המסייע';
+  const sent = 'אין אומריןהמסייע';
+  const back = 'אין אומרין המסייע';
+  const c = ctx({ sentNewLine: sent, sentOriginalLine: o });
+  const v = (trialRule, newLine = back) => value({ trialRule }, { originalLine: o, newLine });
+  assert.deepEqual(routeVerifyDecision(v('approve_spacing_edge_space'), c), { route: 'publish', spaceRepaired: true });
+  assert.deepEqual(routeVerifyDecision(v('approve_lexical_ocr_edge_space'), c), MODIFIED);
+  assert.deepEqual(routeVerifyDecision(v('approve_spacing_edge_space', 'אין אומרים המסייע'), c), MODIFIED);
+  assert.deepEqual(routeVerifyDecision(value({ trialRule: 'approve_spacing_edge_space' }), ctx()), MODIFIED, 'כלל הרווחים אינו משנה אותיות');
+});

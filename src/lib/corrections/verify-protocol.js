@@ -202,19 +202,21 @@ export function isAddedMarkDrop({ originalLine, proposedLine, serviceLine }) {
 
 /** הסיומת של trial_rule באישור שבו השירות תיקן את הרווח שבקצה הבחירה של המדווח. */
 export const EDGE_SPACE_SUFFIX = '_edge_space';
+const SPACING_EDGE_RULE = `approve_spacing${EDGE_SPACE_SUFFIX}`;
 export const isEdgeSpaceRule = (trialRule) => typeof trialRule === 'string' && trialRule.endsWith(EDGE_SPACE_SUFFIX);
 
 /**
  * האם שורת השירות היא ההצעה, עם רווח אחד שנוסף או הוסר בקצה הקטע שהשתנה — וזה ההבדל היחיד. המדווח סימן "חשבון " עם הרווח
  * וכתב "העליון" בלעדיו (המילה הבאה הייתה נדבקת), או להפך.
  * - לכל היותר רווח אחד בכל אחד משני קצות הקטע ששונה, ושאר התווים זהים בבתים;
- * - שורת השירות שונה מההצעה וגם מהמקורית (נשאר תיקון ממשי).
+ * - שורת השירות שונה מההצעה וגם מהמקורית (נשאר תיקון ממשי);
+ * - spacesOnly: התיקון עצמו הוא ברווחים בלבד ("אומר ין " → "אומרין"), ולכן האותיות זהות למקור. רק בכלל הרווחים של השירות.
  */
-export function isEdgeSpaceRepair({ originalLine, proposedLine, serviceLine }) {
+export function isEdgeSpaceRepair({ originalLine, proposedLine, serviceLine, spacesOnly = false }) {
   if (typeof originalLine !== 'string' || typeof proposedLine !== 'string' || typeof serviceLine !== 'string') return false;
   if (serviceLine === proposedLine || serviceLine === originalLine) return false;
   const squeeze = (s) => s.replace(/ /g, '');
-  if (squeeze(serviceLine) !== squeeze(proposedLine) || squeeze(serviceLine) === squeeze(originalLine)) return false;
+  if (squeeze(serviceLine) !== squeeze(proposedLine) || (squeeze(serviceLine) === squeeze(originalLine)) !== spacesOnly) return false;
   let i = 0;
   let j = 0;
   let edits = 0;
@@ -391,7 +393,7 @@ export function routeVerifyDecision(value, ctx) {
       const onTrial = lineDiffers && typeof value.trialRule === 'string' && value.trialRule !== ''
         && typeof ctx.sentOriginalLine === 'string' && c.originalLine === ctx.sentOriginalLine;
       const lines = { originalLine: ctx.sentOriginalLine, proposedLine: ctx.sentNewLine, serviceLine: c.newLine };
-      const spaceRepaired = onTrial && isEdgeSpaceRule(value.trialRule) && isEdgeSpaceRepair(lines);
+      const spaceRepaired = onTrial && isEdgeSpaceRule(value.trialRule) && isEdgeSpaceRepair({ ...lines, spacesOnly: value.trialRule === SPACING_EDGE_RULE });
       const markDropped = onTrial && !spaceRepaired && isAddedMarkDrop(lines);
       const repaired = markDropped || spaceRepaired;
       if (lineDiffers && !repaired) return modified;
