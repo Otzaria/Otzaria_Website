@@ -93,9 +93,10 @@ export function fromLayout(layout) {
     const ws = Array.isArray(l.words) ? l.words.filter((w) => Array.isArray(w) && Number.isFinite(w[0]) && Number.isFinite(w[1]) && w[1] >= w[0]) : [];
     if (ws.length) {
       const texts = wordTexts(l.wordTexts, text, ws.length);
+      const vertical = ws.length === l.words.length && l.wordYBounds?.length === ws.length ? l.wordYBounds : null;
       out.words = ws.map((w, i) => {
         /** @type {TrackWord} */
-        const tw = { bbox: env(wordBox(l, w)) };
+        const tw = { bbox: env(wordBox(l, w, vertical?.[i])) };
         if (texts) tw.text = texts[i];
         if (Number.isFinite(w[2])) tw.conf = w[2];
         return tw;

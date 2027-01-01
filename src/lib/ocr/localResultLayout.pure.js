@@ -198,6 +198,10 @@ function lineProblems(line, i, push) {
   const wordsOk = words === null || (Array.isArray(words) && words.length <= MAX_WORDS && words.every(isWord));
   if (!wordsOk) push(`${at}.words invalid`);
   const nWords = Array.isArray(words) ? words.length : 0;
+  if (!absent(line.wordYBounds) && !(Array.isArray(line.wordYBounds) && line.wordYBounds.length === nWords
+    && line.wordYBounds.every((b) => b === null || (Array.isArray(b) && b.length === 2 && b.every(isNum) && b[1] > b[0])))) {
+    push(`${at}.wordYBounds invalid`);
+  }
   if (!absent(line.wordScript) && !(isStrArray(line.wordScript) && line.wordScript.length === nWords)) {
     push(`${at}.wordScript invalid`);
   }

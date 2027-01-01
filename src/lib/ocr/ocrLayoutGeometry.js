@@ -4,7 +4,7 @@
 // ביטול ההשטחה ולפני ביטול היישור). toSource = [a,b,c,d,e,f] היא מטריצה אפינית שממפה נקודה
 // מהמרחב המיושר לפיקסלי תמונת העמוד באתר (Page.imagePath, בכיוון האחסון — לפני EXIF):
 //   x_s = a·x + b·y + c,   y_s = d·x + e·y + f
-// מילה היא [x0, x1, wc]; הגובה שלה הוא גובה השורה (bbox[1]..bbox[3]).
+// מילה היא [x0, x1, wc]. הגובה מגיע מ-wordYBounds אם קיים, או מתיבת השורה.
 // דיוק מובטח: ±1px במרחב המקור (pdfium מותח את הרינדור בפיקסל בגדלים מסוימים, לא ניתן לשחזור) —
 // אין להניח דיוק תת-פיקסלי בחפיפה או בבדיקת פגיעה. בעמוד שהושטח (geometry "approx") ה-y מקורב יותר.
 
@@ -37,9 +37,12 @@ export function boxToSourceEnvelope(M, box) {
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 }
 
-/** תיבת מילה במרחב המיושר: [word.x0, line.y0, word.x1, line.y1] */
-export function wordBox(line, word) {
-  return [word[0], line.bbox[1], word[1], line.bbox[3]];
+/** Word geometry in aligned coordinates. Older results inherit the line height. */
+export function wordBox(line, word, yBounds) {
+  const [x0, x1] = word;
+  const [y0, y1] = Array.isArray(yBounds) ? yBounds : [];
+  if (Number.isFinite(y0) && Number.isFinite(y1) && y1 > y0) return [x0, y0, x1, y1];
+  return [x0, line.bbox[1], x1, line.bbox[3]];
 }
 
 
