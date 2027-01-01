@@ -17,3 +17,12 @@ test('queue defaults, admin save and concurrent edit protection', async () => {
   assert.equal((await saveQueueConfig(store, { raw: defaults, expectedVersion: null, actor })).status, 409)
   assert.equal((await saveQueueConfig(store, { raw: defaults, expectedVersion: 1, actor })).version, 2)
 })
+
+test('shared queue edit cannot persist an unknown or private repository mapping', async () => {
+  const store = createMemoryStore()
+  const actor = { siteAdmin: true, login: 'admin' }
+  const publicRepoNames = new Set(['public'])
+  const input = (repo) => ({ core: { he: 'ליבה', owners: [], repos: [repo] } })
+  assert.equal((await saveQueueConfig(store, { raw: input('unknown'), expectedVersion: null, actor, publicRepoNames })).status, 400)
+  assert.equal((await saveQueueConfig(store, { raw: input('Public'), expectedVersion: null, actor, publicRepoNames })).status, 200)
+})

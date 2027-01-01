@@ -8,6 +8,7 @@ import connectDB from '@/lib/db'
 import User from '@/models/User'
 import { checkSameOrigin, readJson } from '@/lib/corrections/http'
 import { getAutomationStore } from '@/lib/devhub/automation/serverStore'
+import { resolveDevhubActionEnv } from '@/lib/devhub/actionCredentials'
 import { getDevhubGithubConfig } from '@/lib/devhub/flags'
 import { getDevhubGithub } from '@/lib/devhub/github'
 import { getViewerGithubIdentity } from '@/lib/devhub/identity'
@@ -35,15 +36,18 @@ export async function POST(request) {
     return json({ ok: false, error: 'invalid_input', message: 'גוף הבקשה אינו תקין.' }, error.status === 413 ? 413 : 400)
   }
   try {
-    const config = getDevhubGithubConfig()
+    const currentSession = await getServerSession(authOptions)
+    const env = await resolveDevhubActionEnv(process.env, { allowBot: Boolean(currentSession?.user?.id) })
+    const config = getDevhubGithubConfig(env)
     const result = await handleTransferOperation({ request, body }, {
-      getSession: () => getServerSession(authOptions),
+      env,
+      getSession: async () => currentSession,
       loadUser: async (sessionUser) => {
         await connectDB()
         return User.findById(sessionUser.id).select('role roles').lean()
       },
       getIdentity: (sessionUser) => getViewerGithubIdentity(sessionUser, { github: getDevhubGithub(config) }),
-      github: config.token ? createTransferGithub({ readToken: config.token, writeToken: actionsWriteToken() }) : null,
+      github: config.token ? createTransferGithub({ readToken: config.token, writeToken: actionsWriteToken(env) }) : null,
       store: getAutomationStore(),
       reports,
       rateLimit: actionRateLimit,

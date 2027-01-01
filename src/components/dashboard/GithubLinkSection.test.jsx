@@ -49,3 +49,9 @@ describe('GithubLinkSection', () => {
     expect(window.location.search).toBe('')
   })
 })
+
+it('developer connection page describes unconfigured OAuth instead of hiding the section', async () => {
+  global.fetch = vi.fn().mockReturnValue(json(404, { error: 'לא נמצא' }))
+  render(<GithubLinkSection showUnavailable />)
+  expect(await screen.findByText(/פרטי OAuth חסרים/)).toBeInTheDocument()
+})

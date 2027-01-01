@@ -10,7 +10,7 @@
  * - נשמר רק המזהה המספרי היציב (githubId) + login לתצוגה. הטוקן של GitHub לא נשמר.
  * - הקישור לא מעניק דבר: תפקיד באתר לא נגזר ממנו, והרשאות ריפו לא נגזרות מהתפקיד באתר.
  */
-import { isUnset } from './devhub/flags.js';
+import { productionDefault } from './devhub/flags.js';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'crypto';
 
 export const GITHUB_LINK_STATE_TTL_MS = 10 * 60 * 1000;
@@ -33,7 +33,7 @@ const GITHUB_LOGIN_RE = /^[A-Za-z0-9-]{1,39}$/;
 
 /** בייצור פעיל כברירת מחדל רק עם כל הסודות הנדרשים; ערך מפורש גובר. */
 export function isGithubLinkEnabled(env = process.env) {
-  return (isUnset(env.GITHUB_LINK_ENABLED) ? env.NODE_ENV === 'production' : env.GITHUB_LINK_ENABLED === '1')
+  return productionDefault(env.GITHUB_LINK_ENABLED, env)
     && Boolean(env.GITHUB_LINK_CLIENT_ID)
     && Boolean(env.GITHUB_LINK_CLIENT_SECRET)
     && Boolean(env.NEXTAUTH_SECRET);

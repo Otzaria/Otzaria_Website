@@ -181,6 +181,7 @@ describe('Header — כפתור הניהול (adminMenu)', () => {
     render(<Header />)
     expect(screen.getByRole('navigation', { name: 'ניווט הספרייה', hidden: true }).className).toContain('md:flex')
     expect(getMenuButton().className).toContain('md:hidden')
+    expect(getMenuButton().parentElement.className).toContain('md:hidden')
   })
 
   test('עם adminMenu: הכפתור בשורה העליונה ליד "תפריט", והניווט מתקפל מתחת ל-xl', () => {

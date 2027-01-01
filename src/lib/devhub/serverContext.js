@@ -8,7 +8,7 @@ import { authOptions } from '@/app/api/auth/[...nextauth]/route'
 import connectDB from '@/lib/db'
 import User from '@/models/User'
 import { hasAppReportsAccess } from '@/lib/roles'
-import { getDevhubGithubConfig } from './flags.js'
+import { getDevhubReadConfig } from './readConfig.js'
 import { getDevhubGithub } from './github.js'
 import { getViewerGithubIdentity } from './identity.js'
 import { createRepoAccess } from './visibility.js'
@@ -30,7 +30,7 @@ export async function devhubDeveloperUser(session) {
 
 export async function devhubGithubContext() {
   const session = await getServerSession(authOptions)
-  const config = getDevhubGithubConfig()
+  const config = getDevhubReadConfig()
   const github = getDevhubGithub(config)
   if (!github) return { configured: false, session, config }
   const identity = await getViewerGithubIdentity(session?.user, { github })
@@ -40,6 +40,6 @@ export async function devhubGithubContext() {
     config,
     github,
     identity,
-    access: createRepoAccess({ github, org: config.org, login: identity?.login ?? null }),
+    access: createRepoAccess({ github, org: config.org, login: config.publicOnly ? null : identity?.login ?? null }),
   }
 }

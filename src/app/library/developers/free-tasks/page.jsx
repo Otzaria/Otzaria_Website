@@ -34,7 +34,7 @@ export default async function DevelopersFreeTasksPage({ deps = {} } = {}) {
   }
   return (
     <div className="flex flex-col gap-4">
-      <VisibilityNote login={ctx.identity?.login} />
+      <VisibilityNote login={ctx.identity?.login} publicOnly={ctx.config.publicOnly} />
       <FreeTasksScreen model={data.model} partial={data.partial} reasons={data.reasons} fetchedAt={data.fetchedAt} claimsFailed={data.claimsFailed} />
     </div>
   )

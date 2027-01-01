@@ -9,12 +9,16 @@ export async function loadQueueConfig(store, defaults) {
   return { ...parsed, version: rec?.version ?? null }
 }
 
-export async function saveQueueConfig(store, { raw, expectedVersion, actor }) {
+export async function saveQueueConfig(store, { raw, expectedVersion, actor, publicRepoNames }) {
   if (!actor?.siteAdmin) return { ok: false, status: 403, error: 'forbidden' }
   if (expectedVersion !== null && (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1)) {
     return { ok: false, status: 400, error: 'invalid_version' }
   }
   const { queues, problems } = validateQueuesDraft(raw)
+  // Shared queue metadata is visible to all developers. Do not persist private or unknown repo names.
+  if (publicRepoNames) for (const [queue, q] of Object.entries(queues)) {
+    if ((q.repos || []).some((repo) => !publicRepoNames.has(repo.toLowerCase()))) problems.push({ queue, field: 'repos', message: 'ניתן למפות כאן רק מאגרים ציבוריים מתוך הקטלוג.' })
+  }
   if (problems.length || Object.keys(queues).length > 100 ||
       Object.values(queues).some((q) => q.owners.length > 50)) return { ok: false, status: 400, error: 'invalid', problems }
   const value = { queues, updatedBy: actor.login }

@@ -8,6 +8,7 @@ import NoAccess from '@/components/admin/list/NoAccess'
 import QueueConfigScreen from '@/components/developers/automation/QueueConfigScreen'
 import catalog from '@/data/developers/catalog.json'
 import routingQueues from '@/data/developers/routing-queues.json'
+import activity from '@/data/developers/contributor-activity.json'
 import { isAutomationFeatureEnabled } from '@/lib/devhub/automation/flags'
 import { catalogLoginSet, validateQueuesDraft } from '@/lib/devhub/automation/queueConfig'
 import { DEVELOPER_ONLY_TEXT, devhubPageTitle } from '@/lib/devhub/sections'
@@ -24,5 +25,10 @@ export default async function DevelopersQueueConfigPage() {
   let available = true
   try { config = await loadQueueConfig(getAutomationStore(), routingQueues) }
   catch { config = validateQueuesDraft(routingQueues); available = false }
-  return <QueueConfigScreen current={config.queues} fileProblems={config.problems} catalogLogins={[...catalogLoginSet(catalog.repos)]} canSave={available && isAdmin(user)} version={config.version ?? null} storageUnavailable={!available} />
+  const candidates = Object.fromEntries(catalog.repos.map((r) => [r.repo.toLowerCase(), [...(r.maintainersUnconfirmed || [])]]))
+  for (const r of activity.repos) {
+    const key = r.repo.toLowerCase()
+    candidates[key] = [...new Set([...(candidates[key] || []), ...r.people.map((person) => person.login)])]
+  }
+  return <QueueConfigScreen suggested={routingQueues} candidates={candidates} current={config.queues} fileProblems={config.problems} catalogLogins={[...catalogLoginSet(catalog.repos)]} canSave={available && isAdmin(user)} version={config.version ?? null} storageUnavailable={!available} />
 }

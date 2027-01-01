@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import EmptyState from '@/components/ui/EmptyState'
 import Notice from '@/components/ui/Notice'
 import Ltr from '@/components/ui/Ltr'
@@ -14,9 +15,10 @@ export function GithubNotConfigured({ section }) {
     <EmptyState
       icon="cloud_off"
       title={`${section}: לא מוגדר`}
+      actions={<Link href="/library/developers/account" className="text-primary underline">בדיקת מצב החיבור וקישור החשבון</Link>}
       description={(
         <>
-          החיבור ל-GitHub לא הוגדר בשרת (<Ltr className="font-mono">GITHUB_DEVHUB_TOKEN</Ltr>), ולכן אין נתונים להצגה.
+          לא נמצא חיבור קריאה מוגדר בשרת: טוקן ייעודי (<Ltr className="font-mono">GITHUB_DEVHUB_TOKEN</Ltr>) או התקנת הבוט הקיימת. אין נתונים חיים להצגה.
           הנתונים בלשונית הזו מגיעים רק מ-GitHub, בלי נתוני דוגמה.
         </>
       )}
@@ -56,7 +58,8 @@ export function GithubIdentityUnverified() {
 }
 
 /** מה הצופה רואה: ציבורי בלבד, או גם מאגרים פרטיים שלחשבון המקושר יש בהם הרשאה */
-export function VisibilityNote({ login }) {
+export function VisibilityNote({ login, publicOnly = false }) {
+  if (publicOnly) return <Notice tone="info" role={null}>חיבור הבוט מוגבל לקריאת מאגרים ציבוריים; קישור החשבון אינו מרחיב את היקף ההרשאה.</Notice>
   return login ? (
     <Notice tone="info" role={null}>
       מוצגים מאגרים ציבוריים, ומאגרים פרטיים שלחשבון <Ltr>{login}</Ltr> יש בהם הרשאה. הנתונים מתעדכנים מ-GitHub כל דקה.

@@ -2,11 +2,19 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 
-const state = vi.hoisted(() => ({ dbRole: 'developer' }))
+const state = vi.hoisted(() => ({ dbRole: 'developer', scopedApp: false }))
 vi.mock('next-auth', () => ({ getServerSession: async () => ({ user: { id: 'u1', role: 'developer' } }) }))
 vi.mock('@/app/api/auth/[...nextauth]/route', () => ({ authOptions: {} }))
 vi.mock('@/lib/db', () => ({ default: async () => {} }))
 vi.mock('@/models/User', () => ({ default: { findById: () => ({ select: () => ({ lean: async () => (state.dbRole ? { _id: 'u1', role: state.dbRole } : null) }) }) } }))
+vi.mock('@/lib/devhub/actionCredentials', async (importOriginal) => {
+  const real = await importOriginal()
+  return { ...real, resolveDevhubActionEnv: async () => state.scopedApp
+    ? real.resolveDevhubActionEnv({ ...process.env, GITHUB_DEVHUB_USE_BOT_WRITE: '1' }, {
+      getRead: () => ({ org: 'Otzaria', token: async () => 'test-reader' }),
+      getWriter: () => async () => 'test-writer',
+    }) : real.resolveDevhubActionEnv() }
+})
 vi.mock('next/navigation', () => ({ notFound: () => { throw new Error('NEXT_NOT_FOUND') } }))
 
 import DevelopersTransferPage from './page'
@@ -19,6 +27,7 @@ describe('DevelopersTransferPage', () => {
   beforeEach(() => {
     for (const k of KEYS) delete process.env[k]
     state.dbRole = 'developer'
+    state.scopedApp = false
     fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({ status: 200, json: async () => ({ ok: true }) })
   })
   afterEach(() => { for (const k of KEYS) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k] } vi.restoreAllMocks() })
@@ -63,5 +72,13 @@ describe('DevelopersTransferPage', () => {
     process.env.DEVELOPER_HUB_TRANSFER_SPLIT = '1'
     render(await DevelopersTransferPage())
     expect(screen.getByRole('radio', { name: 'פיצול' })).toBeInTheDocument()
+  })
+  test('scoped App credentials enable the live transfer notice when configured', async () => {
+    on()
+    process.env.DEVELOPER_HUB_TRANSFER_DRY_RUN = '0'
+    state.scopedApp = true
+    render(await DevelopersTransferPage())
+    expect(screen.getByText(/הכתיבה כפופה להרשאות/)).toBeInTheDocument()
+    expect(screen.queryByText(/dry-run/)).toBeNull()
   })
 })

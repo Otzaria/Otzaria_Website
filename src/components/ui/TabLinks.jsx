@@ -33,7 +33,7 @@ const fadeMask = (left, right) => {
   return `linear-gradient(to right, ${stops.join(', ')})`
 }
 
-export default function TabLinks({ label, items, activeId, className, disabled = false, wrap = false }) {
+export default function TabLinks({ label, items, activeId, className, disabled = false, wrap = false, currentType = 'page' }) {
   const navRef = useRef(null)
   const [overflow, setOverflow] = useState({ left: false, right: false })
 
@@ -60,7 +60,7 @@ export default function TabLinks({ label, items, activeId, className, disabled =
 
   useEffect(() => {
     const nav = navRef.current
-    const active = nav?.querySelector('[aria-current="page"]')
+    const active = nav?.querySelector('[aria-current]')
     if (!active || nav.scrollWidth <= nav.clientWidth) return
     const box = nav.getBoundingClientRect()
     const tab = active.getBoundingClientRect()
@@ -86,7 +86,7 @@ export default function TabLinks({ label, items, activeId, className, disabled =
             <li key={item.id}>
               <Link
                 href={item.href}
-                aria-current={active ? 'page' : undefined}
+                aria-current={active ? currentType : undefined}
                 aria-disabled={disabled || undefined}
                 tabIndex={disabled && !active ? -1 : undefined}
                 onClick={disabled ? (e) => e.preventDefault() : undefined}

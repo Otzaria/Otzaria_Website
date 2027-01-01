@@ -4,13 +4,21 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
-const state = vi.hoisted(() => ({ dbRole: 'developer' }))
+const state = vi.hoisted(() => ({ dbRole: 'developer', scopedApp: false }))
 vi.mock('next-auth', () => ({ getServerSession: async () => ({ user: { id: 'u1', role: 'developer' } }) }))
 vi.mock('@/app/api/auth/[...nextauth]/route', () => ({ authOptions: {} }))
 vi.mock('@/lib/db', () => ({ default: async () => {} }))
 vi.mock('@/models/User', () => ({
   default: { findById: () => ({ select: () => ({ lean: async () => (state.dbRole ? { _id: 'u1', role: state.dbRole } : null) }) }) },
 }))
+vi.mock('@/lib/devhub/actionCredentials', async (importOriginal) => {
+  const real = await importOriginal()
+  return { ...real, resolveDevhubActionEnv: async () => state.scopedApp
+    ? real.resolveDevhubActionEnv({ ...process.env, GITHUB_DEVHUB_USE_BOT_WRITE: '1' }, {
+      getRead: () => ({ org: 'Otzaria', token: async () => 'test-reader' }),
+      getWriter: () => async () => 'test-writer',
+    }) : real.resolveDevhubActionEnv() }
+})
 vi.mock('next/navigation', () => ({ notFound: () => { throw new Error('NEXT_NOT_FOUND') } }))
 
 import DevelopersActionsPage from './page'
@@ -23,6 +31,7 @@ describe('מסך הפעולות', () => {
   beforeEach(() => {
     for (const k of KEYS) delete process.env[k]
     state.dbRole = 'developer'
+    state.scopedApp = false
     fetchSpy = vi.spyOn(globalThis, 'fetch')
   })
   afterEach(() => {
@@ -70,5 +79,19 @@ describe('מסך הפעולות', () => {
     const retry = JSON.parse(fetchSpy.mock.calls[1][1].body)
     expect(retry.expected).toBe('OCR')
     expect(retry.idempotencyKey).not.toBe(body.idempotencyKey)
+  })
+  test('scoped App credentials enable the execution button, while an explicit dry-run still disables it', async () => {
+    process.env.DEVELOPER_HUB_ENABLED = '1'
+    process.env.DEVELOPER_HUB_ACTIONS_ENABLED = '1'
+    process.env.DEVELOPER_HUB_ACTION_SET_AREA = '1'
+    process.env.DEVELOPER_HUB_ACTIONS_DRY_RUN = '0'
+    state.scopedApp = true
+    const live = render(await DevelopersActionsPage())
+    expect(screen.getByRole('button', { name: 'ביצוע' })).toBeEnabled()
+    expect(screen.getByText('הפעולות כותבות ל-GitHub')).toBeInTheDocument()
+    live.unmount()
+    process.env.DEVELOPER_HUB_ACTIONS_DRY_RUN = '1'
+    render(await DevelopersActionsPage())
+    expect(screen.getByRole('button', { name: 'ביצוע' })).toBeDisabled()
   })
 })

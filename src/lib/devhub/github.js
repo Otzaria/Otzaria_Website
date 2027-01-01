@@ -127,11 +127,14 @@ export function createDevhubGithub({
   async function sendOnce(url, init) {
     let res
     try {
+      // Obtain a fresh, short-lived App credential when a read provider is configured.
+      const credential = typeof token === 'function' ? await token(url) : token
+      if (!credential) throw new Error('GitHub read credential unavailable')
       res = await fetchImpl(url, {
         ...init,
         headers: {
           Accept: 'application/vnd.github+json',
-          Authorization: `Bearer ${token}`,
+          Authorization: `Bearer ${credential}`,
           'X-GitHub-Api-Version': '2022-11-28',
           'User-Agent': userAgent,
           ...(init.body ? { 'Content-Type': 'application/json' } : {}),

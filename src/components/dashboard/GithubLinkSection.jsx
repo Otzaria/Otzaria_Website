@@ -32,9 +32,11 @@ function readOutcomeFromUrl() {
   }
 }
 
-export default function GithubLinkSection() {
+export default function GithubLinkSection({ showUnavailable = false } = {}) {
   const { showConfirm } = useDialog()
   const [status, setStatus] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [failure, setFailure] = useState(null)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState(null)
 
@@ -42,9 +44,11 @@ export default function GithubLinkSection() {
     try {
       const res = await fetch('/api/user/github', { cache: 'no-store' })
       setStatus(res.ok ? await res.json() : null)
+      setFailure(res.ok ? null : res.status === 404 ? 'disabled' : 'unavailable')
     } catch {
       setStatus(null)
-    }
+      setFailure('unavailable')
+    } finally { setLoading(false) }
   }, [])
 
   useEffect(() => {
@@ -84,7 +88,14 @@ export default function GithubLinkSection() {
     setBusy(false)
   }
 
-  if (!status) return null
+  if (!status) {
+    if (!showUnavailable) return null
+    return <section className="rounded-2xl border border-outline-variant p-5" aria-labelledby="github-link-unavailable-title">
+      <h2 id="github-link-unavailable-title" className="text-title-lg">קישור חשבון GitHub</h2>
+      <p role="status" className="mt-2 text-body-md">{loading ? 'בודק את מצב החשבון…' : failure === 'disabled' ? 'קישור החשבון עדיין לא זמין: פרטי OAuth חסרים בשרת או שהיכולת כבויה. אין צורך ליצור חשבון נוסף.' : 'לא הצלחנו לבדוק את מצב הקישור. נסו שוב.'}</p>
+      {!loading && failure !== 'disabled' && <button type="button" onClick={load} className="mt-3 rounded border border-outline-variant px-3 py-2">בדיקה מחדש</button>}
+    </section>
+  }
 
   return (
     <section className="glass-strong p-8 rounded-2xl mb-8" aria-labelledby="github-link-title">

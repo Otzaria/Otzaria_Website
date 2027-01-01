@@ -1,0 +1,1621 @@
+{
+  "_meta": {
+    "date": "2026-12-31",
+    "status": "הצעה בלבד — אין יצירה אוטומטית של תוויות, יש לאמת Issues מופעל במאגר לפני יישום. לא ליצור תוויות שמחליפות שדה סטטוס רשמי או תוויות CI. תוויות route מיועדות לאפשר ניתוב מפורש; ברירת המחדל לפי מאגר עובדת גם בלעדיהן.",
+    "scope": "73 מאגרים ציבוריים פעילים בלבד",
+    "existingDistinct": 63,
+    "existingOccurrences": 730
+  },
+  "common": [
+    {
+      "name": "needs-triage",
+      "he": "ממתין לסיווג",
+      "why": "כבר מזוהה במסך משימות פנויות"
+    },
+    {
+      "name": "needs-info",
+      "he": "נדרש מידע",
+      "why": "תיאום עם המדווח; אם לוח סטטוסים זמין הוא מקור אמת"
+    },
+    {
+      "name": "needs-decision",
+      "he": "ממתין להחלטה",
+      "why": "משימה דורשת הכרעת מתחזק; כבר מזוהה במסך משימות פנויות"
+    },
+    {
+      "name": "blocked",
+      "he": "חסום",
+      "why": "זיהוי חסימה לצד תלות GitHub"
+    },
+    {
+      "name": "complex",
+      "he": "מורכב",
+      "why": "סיווג משימות גדולות"
+    },
+    {
+      "name": "no-automation",
+      "he": "ללא אוטומציה",
+      "why": "מנוע כללי ההקצאה ומנוע ההתקדמות מכבדים את התווית כבקשת טיפול ידני"
+    }
+  ],
+  "areas": {
+    "website": "area:website",
+    "infra-ci": "type-infra",
+    "ocr": "area:ocr",
+    "pdf": "PDF",
+    "links": "linker",
+    "search": "search",
+    "release": "area:install",
+    "design-icons": "area:design",
+    "library-editing": "area:library",
+    "dart-data": "area:dependencies",
+    "flutter-ui": "area:ui",
+    "platform": "area:platform"
+  },
+  "repositories": [
+    {
+      "repo": "archive",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:dart-data"
+      ]
+    },
+    {
+      "repo": "bidi",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:dart-data"
+      ]
+    },
+    {
+      "repo": "bloc",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:flutter-ui"
+      ]
+    },
+    {
+      "repo": "Book-Reviews",
+      "existing": [
+        "accessibility",
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:library-data"
+      ]
+    },
+    {
+      "repo": "build-runner",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:infra-ci",
+        "type-infra",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "core",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "package:characters",
+        "package:collection",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:dart-data"
+      ]
+    },
+    {
+      "repo": "dart_pdf",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:pdf",
+        "PDF",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "dart-xml",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:dart-data"
+      ]
+    },
+    {
+      "repo": "DictaToOtzaria",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:library-editing"
+      ]
+    },
+    {
+      "repo": "EditingDictaBooks",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:library-editing"
+      ]
+    },
+    {
+      "repo": "equatable",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:flutter-ui"
+      ]
+    },
+    {
+      "repo": "flutter_file_picker",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:platform"
+      ]
+    },
+    {
+      "repo": "flutter_inappwebview",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:platform",
+        "area:platform",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "flutter_local_notifications",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:platform",
+        "area:platform",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "flutter_spinbox",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:flutter-ui"
+      ]
+    },
+    {
+      "repo": "flutter_widget_from_html",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:flutter-ui",
+        "area:ui",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "flutter-quill",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:flutter-ui"
+      ]
+    },
+    {
+      "repo": "flutter.widgets",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:flutter-ui"
+      ]
+    },
+    {
+      "repo": "Header-processor-and-file-splitter",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:library-editing",
+        "area:library",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "irondash",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:platform"
+      ]
+    },
+    {
+      "repo": "KleiKodeshProject",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:library-editing"
+      ]
+    },
+    {
+      "repo": "kosher_dart",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:core-calendar"
+      ]
+    },
+    {
+      "repo": "labs",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "package:timezone",
+        "question",
+        "type-infra",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:dart-data"
+      ]
+    },
+    {
+      "repo": "Link-Notes",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:links"
+      ]
+    },
+    {
+      "repo": "LinkerToOtzaria",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:links",
+        "linker",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "magiah",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:ocr"
+      ]
+    },
+    {
+      "repo": "nativeapi-core",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:platform"
+      ]
+    },
+    {
+      "repo": "nodebb-plugin-web-push",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:platform"
+      ]
+    },
+    {
+      "repo": "opentype_shaper",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:design-icons",
+        "area:design",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "Orech-Menachem",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:library-editing"
+      ]
+    },
+    {
+      "repo": "OrechMenachemPy",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:library-editing"
+      ]
+    },
+    {
+      "repo": "otzar-HB_catalog",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:library-data"
+      ]
+    },
+    {
+      "repo": "otzaria",
+      "existing": [
+        "area:calendar",
+        "area:find-ref",
+        "area:install",
+        "area:library",
+        "area:notes",
+        "area:plugins",
+        "area:print",
+        "area:reader",
+        "area:settings",
+        "area:ui",
+        "area:user-books",
+        "auto-report",
+        "automerge",
+        "bug",
+        "codex",
+        "crash",
+        "dependencies",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "flaky-ci",
+        "from-app",
+        "from-forum",
+        "goldens-approved",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "linker",
+        "PDF",
+        "performance",
+        "platform:android",
+        "platform:ios",
+        "platform:linux",
+        "platform:macos",
+        "platform:windows",
+        "plugin-developer",
+        "plugin-sdk",
+        "question",
+        "run-ci",
+        "search",
+        "suggestion",
+        "UI change",
+        "ui-baseline",
+        "wiki-log",
+        "wontfix",
+        "אושר לבדיקה",
+        "ממתין",
+        "ספק"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:core",
+        "route:core-notes",
+        "route:core-print",
+        "route:core-settings",
+        "route:core-ui",
+        "route:docs",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "otzaria_icons",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:design-icons",
+        "area:design",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "otzaria_library_updater",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:release",
+        "area:install",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "otzaria_mcp",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:plugins",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "Otzaria_Offline_update",
+      "existing": [
+        "auto-report",
+        "bug",
+        "crash",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "from-app",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "performance",
+        "platform:android",
+        "platform:ios",
+        "platform:linux",
+        "platform:macos",
+        "platform:other",
+        "platform:windows",
+        "question",
+        "suggestion",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:release",
+        "area:install",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "Otzaria_Website",
+      "existing": [
+        "bug",
+        "dependencies",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "javascript",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:website",
+        "area:website",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "otzaria_widget",
+      "existing": [
+        "accessibility",
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:core",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "otzaria-design",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:design-icons"
+      ]
+    },
+    {
+      "repo": "otzaria-download-tracker",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:website",
+        "area:website",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "otzaria-library",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "run-ci",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:library-data",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "otzaria-link-generator",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:links",
+        "linker",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "otzaria-plugin-store",
+      "existing": [
+        "accessibility",
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:plugins",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "otzaria-plugin-validator",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:plugins",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "otzaria-plugins-store",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:plugins",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "otzaria-total-uninstaller",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:release"
+      ]
+    },
+    {
+      "repo": "otzaria-wpe-runtime",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:plugins",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "OtzariaLinker",
+      "existing": [
+        "bug",
+        "dependencies",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "github_actions",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "javascript",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:links",
+        "linker",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "OtzariaSyncOffline",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:release"
+      ]
+    },
+    {
+      "repo": "packages",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "p: flutter_svg",
+        "question",
+        "triage-engine",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:flutter-ui"
+      ]
+    },
+    {
+      "repo": "pdfrx",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:pdf",
+        "PDF",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "peninim_to_otzaria",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:library-data"
+      ]
+    },
+    {
+      "repo": "positioned_sliver_list",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:flutter-ui",
+        "area:ui",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "provider",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:flutter-ui"
+      ]
+    },
+    {
+      "repo": "screen_retriever",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:platform"
+      ]
+    },
+    {
+      "repo": "SefariaExport",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:library-data",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "SeforimAcronymizer",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:library-editing",
+        "area:library",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "SeforimLibrary",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "run-ci",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:library-data",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "SeforimMagicIndexer",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:search",
+        "search",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "SeforimSearchEngine",
+      "existing": [
+        "accessibility",
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "unsupported-model",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:search",
+        "search",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "SeforimSemanticSearch",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:search",
+        "search",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "sentry-dart",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:infra-ci"
+      ]
+    },
+    {
+      "repo": "super_native_extensions",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:platform"
+      ]
+    },
+    {
+      "repo": "ta-shma-to-otzaria",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:library-data"
+      ]
+    },
+    {
+      "repo": "tantivy",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:search",
+        "search",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "toldot-gedolei-yisrael",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:library-data",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "tools",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "package:csslib",
+        "package:html",
+        "package:markdown",
+        "question",
+        "skip-changelog-check",
+        "type-infra",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:infra-ci"
+      ]
+    },
+    {
+      "repo": "tzurat_hadaf",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:reader",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "tzurat-hadaf-contributions",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:reader",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "tzurat-hadaf-editions",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:reader",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "window_manager",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "needs-triage",
+        "needs-info",
+        "needs-decision",
+        "blocked",
+        "complex",
+        "route:platform",
+        "area:platform",
+        "no-automation"
+      ]
+    },
+    {
+      "repo": "zmanenu-library",
+      "existing": [
+        "bug",
+        "documentation",
+        "duplicate",
+        "enhancement",
+        "good first issue",
+        "help wanted",
+        "invalid",
+        "question",
+        "wontfix"
+      ],
+      "proposed": [
+        "route:library-data"
+      ]
+    }
+  ]
+}

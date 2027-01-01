@@ -51,7 +51,7 @@ export default async function DevelopersHubPage({ deps = {} } = {}) {
   return (
     <div className="flex flex-col gap-4">
       <PreferredHome userId={ctx.session?.user?.id ?? null} />
-      <VisibilityNote login={ctx.identity?.login} />
+      <VisibilityNote login={ctx.identity?.login} publicOnly={ctx.config.publicOnly} />
       <HubOverview overview={overview} sections={sections} reasons={reasons} fetchedAt={fetchedAt} />
     </div>
   )

@@ -97,3 +97,33 @@ test('getGithubToken: הבוט כשהוגדר, אחרת הטוקן האישי, �
   assert.equal(getGithubToken({}), null);
   assert.equal(await resolveGithubToken('pat', 'Otzaria/x'), 'pat');
 });
+
+test('bot reader requests only permissions already granted at read level; rejects unrestricted tokens', async () => {
+  const calls = []
+  let unrestricted = false
+  const makeReader = () => createBotTokenProvider(app, { readOnly: true, fetchImpl: async (url, init) => {
+    if (url.endsWith('/installation')) { assert.match(url, /\/orgs\/Otzaria\/installation$/); return { ok: true, json: async () => ({ id: 7, permissions: { metadata: 'read', issues: 'write', pull_requests: 'read', contents: 'write', administration: 'write' } }) } }
+    calls.push(JSON.parse(init.body))
+    return { ok: true, json: async () => ({ token: 'scoped', permissions: { metadata: 'read', issues: unrestricted ? 'write' : 'read', pull_requests: 'read', contents: 'read' }, expires_at: new Date(Date.now() + 3600000).toISOString() }) }
+  } })
+  assert.equal(await makeReader()('Otzaria/otzaria'), 'scoped')
+  assert.deepEqual(calls[0], { permissions: { metadata: 'read', issues: 'read', pull_requests: 'read', contents: 'read' } })
+  unrestricted = true
+  await assert.rejects(makeReader()('Otzaria/otzaria'), /read-only/)
+})
+
+test('scoped developer write token requires all declared mutation grants and requests no other write powers', async () => {
+  const permissions = { metadata: 'read', issues: 'write', pull_requests: 'write', organization_projects: 'write' }
+  let grant = { ...permissions, contents: 'write', administration: 'write' }
+  let issued = 0
+  const writer = () => createBotTokenProvider(app, { devhubWrite: true, fetchImpl: async (url, init) => {
+    if (url.endsWith('/installation')) return { ok: true, json: async () => ({ id: 7, permissions: grant }) }
+    issued++
+    assert.deepEqual(JSON.parse(init.body), { permissions })
+    return { ok: true, json: async () => ({ token: 'writer', permissions, expires_at: new Date(Date.now() + 3600000).toISOString() }) }
+  } })
+  assert.equal(await writer()('Otzaria/repo'), 'writer')
+  grant = { ...grant, organization_projects: 'read' }
+  await assert.rejects(writer()('Otzaria/repo'), /permissions/)
+  assert.equal(issued, 1)
+})

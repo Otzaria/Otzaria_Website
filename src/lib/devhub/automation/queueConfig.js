@@ -11,6 +11,7 @@ export const QUEUE_NAME_RE = /^[a-z0-9][a-z0-9-]{0,40}$/
 export const OWNER_RE = /^[A-Za-z0-9-]{1,39}$/
 export const HE_MAX = 60
 
+const REPO_RE = /^[A-Za-z0-9._-]{1,100}$/
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 
 /**
@@ -51,7 +52,32 @@ export function validateQueuesDraft(raw) {
       seen.add(key)
       owners.push(o)
     }
-    queues[name] = { he: heRaw ? heRaw.slice(0, HE_MAX) : name, owners }
+    const normalized = { he: heRaw ? heRaw.slice(0, HE_MAX) : name, owners }
+    if (q.description !== undefined) {
+      if (typeof q.description !== 'string' || q.description.trim().length > 250) problems.push({ queue: name, field: 'description', message: 'תיאור התור צריך להיות טקסט עד 250 תווים.' })
+      else if (q.description.trim()) normalized.description = q.description.trim()
+    }
+    for (const field of ['repos', 'labels']) {
+      if (q[field] === undefined) continue
+      if (!Array.isArray(q[field]) || q[field].length > 200) { problems.push({ queue: name, field, message: 'נדרשת רשימה של עד 200 ערכים.' }); continue }
+      const values = [], keys = new Set()
+      for (const raw of q[field]) {
+        const v = typeof raw === 'string' ? raw.trim() : ''
+        const valid = field === 'repos' ? REPO_RE.test(v) : v.length > 0 && v.length <= 50 && !/[\r\n]/.test(v) && !v.toLowerCase().startsWith('route:')
+        if (!valid || keys.has(v.toLowerCase())) { problems.push({ queue: name, field, message: 'ערך חסר, כפול או לא תקין במיפוי.' }); continue }
+        keys.add(v.toLowerCase()); values.push(v)
+      }
+      if (values.length) normalized[field] = values
+    }
+    queues[name] = normalized
+  }
+  for (const field of ['repos', 'labels']) {
+    const claimed = new Map()
+    for (const [name, q] of Object.entries(queues)) for (const value of q[field] || []) {
+      const key = value.toLowerCase()
+      if (claimed.has(key)) problems.push({ queue: name, field, message: `המיפוי ${value} קיים גם בתור ${claimed.get(key)}.` })
+      else claimed.set(key, name)
+    }
   }
   return { queues, problems }
 }
@@ -66,6 +92,7 @@ export function describeQueues(queues, { catalogLogins = new Set() } = {}) {
     name,
     he: q.he,
     ownerless: !q.owners.length,
+    description: q.description || '', repos: q.repos || [], labels: q.labels || [],
     owners: q.owners.map((login) => ({ login, status: catalogLogins.has(login.toLowerCase()) ? 'in-table' : 'unverified' })),
   }))
 }
@@ -73,11 +100,23 @@ export function describeQueues(queues, { catalogLogins = new Set() } = {}) {
 /** טקסט הקובץ: תורים ממוינים לפי שם, שני רווחים, שורה סופית. סדר הבעלים נשמר. */
 export function serializeQueues(queues) {
   const sorted = {}
-  for (const name of Object.keys(queues || {}).sort()) sorted[name] = { he: queues[name].he, owners: [...queues[name].owners] }
+  for (const name of Object.keys(queues || {}).sort()) sorted[name] = { ...queues[name], he: queues[name].he, owners: [...queues[name].owners] }
   return `${JSON.stringify(sorted, null, 2)}\n`
 }
 
 /** שמות המשתמש שמופיעים בטבלת המתחזקים של הקטלוג (לא מאושרים), באותיות קטנות */
 export function catalogLoginSet(catalogRepos) {
   return new Set((catalogRepos || []).flatMap((r) => r.maintainersUnconfirmed || []).map((l) => String(l).toLowerCase()))
+}
+
+// Merge only missing default metadata into a draft on explicit request; do not
+// reset owners or silently overwrite stored configuration.
+export function addSuggestedQueues(current, defaults) {
+  const out = { ...current }
+  for (const [name, q] of Object.entries(defaults || {})) {
+    if (!Object.hasOwn(out, name)) { out[name] = { ...q }; continue }
+    const old = out[name]
+    out[name] = { ...q, ...old, owners: [...old.owners] }
+  }
+  return out
 }

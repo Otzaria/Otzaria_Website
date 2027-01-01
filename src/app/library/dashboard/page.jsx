@@ -14,6 +14,7 @@ import EmailChangeModal from '@/components/dashboard/EmailChangeModal'
 import SubscriptionReminderModal from '@/components/dashboard/SubscriptionReminderModal'
 import NotificationSubscriptionModal from '@/components/dashboard/NotificationSubscriptionModal'
 import MyMessagesModal from '@/components/dashboard/MyMessagesModal'
+import DeveloperQuickActions from '@/components/dashboard/DeveloperQuickActions'
 import GithubLinkSection from '@/components/dashboard/GithubLinkSection'
 import Loader from '@/components/ui/Loader'
 import MyBookSuggestions from '@/components/library/bookSuggestions/MyBookSuggestions'
@@ -424,6 +425,8 @@ export default function DashboardPage() {
                   <span className="font-medium text-on-surface">Otzaria AI</span>
                 </Link>
               )}
+
+              <DeveloperQuickActions user={session.user} />
 
               {isAdmin && (
                 <Link href="/library/admin" className="flex flex-col items-center gap-3 p-6 bg-accent/20 rounded-xl hover:bg-accent/30 transition-all">

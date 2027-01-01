@@ -6,6 +6,7 @@ import { authOptions } from '@/app/api/auth/[...nextauth]/route'
 import connectDB from '@/lib/db'
 import User from '@/models/User'
 import { checkSameOrigin, readJson } from '@/lib/corrections/http'
+import { resolveDevhubActionEnv } from '@/lib/devhub/actionCredentials'
 import { getDevhubGithubConfig } from '@/lib/devhub/flags'
 import { invalidateDevhubCache } from '@/lib/devhub/github'
 import { getViewerGithubId } from '@/lib/devhub/identity'
@@ -35,15 +36,18 @@ export async function POST(request) {
     return json({ ok: false, error: 'invalid_input', message: 'גוף הבקשה אינו תקין.' }, error.status === 413 ? 413 : 400)
   }
   try {
-    const readToken = getDevhubGithubConfig().token
+    const currentSession = await getServerSession(authOptions)
+    const env = await resolveDevhubActionEnv(process.env, { allowBot: Boolean(currentSession?.user?.id) })
+    const readToken = getDevhubGithubConfig(env).token
     const result = await handleDevhubAction({ request, body: body || {} }, {
-      getSession: () => getServerSession(authOptions),
+      env,
+      getSession: async () => currentSession,
       loadUser: async (sessionUser) => {
         await connectDB()
         return User.findById(sessionUser.id).select('role roles').lean()
       },
       getIdentity: (sessionUser) => getViewerGithubId(sessionUser),
-      github: readToken ? createActionsGithub({ readToken, writeToken: actionsWriteToken() }) : null,
+      github: readToken ? createActionsGithub({ readToken, writeToken: actionsWriteToken(env) }) : null,
       reports,
       transferPilot: actionTransferPilot,
       idempotency,

@@ -63,7 +63,7 @@ test('external connections still require their own credentials and keep explicit
   assert.equal(isGithubLinkEnabled(prod), false)
   assert.equal(isGithubLinkEnabled(oauth), true)
   assert.equal(isGithubLinkEnabled({ ...oauth, GITHUB_LINK_ENABLED: '0' }), false)
-  assert.equal(isGithubLinkEnabled({ ...oauth, GITHUB_LINK_ENABLED: 'true ' }), false)
+  assert.equal(isGithubLinkEnabled({ ...oauth, GITHUB_LINK_ENABLED: 'true ' }), true)
   const ingest = { ...prod, OTZ_INGEST_APP_ID: '1', OTZ_INGEST_INSTALLATION_ID: '2', OTZ_INGEST_APP_PRIVATE_KEY: 'PRIVATE KEY', OTZ_INGEST_WEBHOOK_SECRET: 'test-secret-12345678', CRON_SECRET: 'test' }
   assert.equal(isIngestRouteEnabled(prod), false)
   assert.equal(isIngestRouteEnabled(ingest), true)

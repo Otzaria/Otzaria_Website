@@ -6,20 +6,20 @@ import NoAccess from '@/components/admin/list/NoAccess'
 import Ltr from '@/components/ui/Ltr'
 import Notice from '@/components/ui/Notice'
 import ActionConsole from '@/components/developers/ActionConsole'
-import { DEVELOPER_ONLY_TEXT, devhubPageTitle } from '@/lib/devhub/sections'
+import { DEVELOPER_ONLY_TEXT } from '@/lib/devhub/sections'
 import { devhubDeveloperUser, devhubSession } from '@/lib/devhub/serverContext'
+import { resolveDevhubActionEnv } from '@/lib/devhub/actionCredentials'
 import { ACTION_IDS } from '@/lib/devhubActions/definitions'
 import { actionFlagName, actionsWriteToken, isActionEnabled, isActionsEnabled, isDryRunForced } from '@/lib/devhubActions/flags'
 import { ACTION_FORMS } from '@/lib/devhubActions/form'
-
-export const metadata = { title: devhubPageTitle('actions') }
 
 export default async function DevelopersActionsPage() {
   if (!isActionsEnabled()) notFound()
   const session = await devhubSession()
   if (!(await devhubDeveloperUser(session))) return <NoAccess description={DEVELOPER_ONLY_TEXT} />
   const enabled = ACTION_IDS.filter((id) => isActionEnabled(id))
-  const dryRunOnly = isDryRunForced() || !actionsWriteToken()
+  const env = await resolveDevhubActionEnv()
+  const dryRunOnly = isDryRunForced(env) || !actionsWriteToken(env)
   return (
     <div className="flex flex-col gap-5">
       <Notice tone={dryRunOnly ? 'info' : 'warning'} role={null} title={dryRunOnly ? 'מצב תוכנית בלבד' : 'הפעולות כותבות ל-GitHub'}>
