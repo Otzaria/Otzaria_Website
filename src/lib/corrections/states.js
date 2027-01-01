@@ -115,6 +115,8 @@ export const TRIAL_RULE_LABEL = 'כלל בניסיון — PR'
 // אישור שבו השירות השמיט סימן ?/! שהמדווח הוסיף להצעה (verify-protocol.js, isAddedMarkDrop)
 export const MARK_DROPPED_LABEL = 'הושמט סימן שהמדווח הוסיף'
 export const MARK_DROPPED_NOTE = 'השירות אישר את תיקון המילה והשמיט סימן (? או !) שהמדווח הוסיף; מתפרסמת השורה בלי הסימן.'
+// אישור שבו השירות תיקן את הרווח שבקצה הבחירה (trial_rule עם הסיומת _edge_space; verify-protocol.js, isEdgeSpaceRepair)
+export const EDGE_SPACE_NOTE = 'השירות אישר את תיקון המילה והחזיר את הרווח שנשמט (או הסיר רווח כפול) בקצה הקטע שהמדווח סימן.'
 export const EVIDENCE_SUPPORTS_LABELS = {
   fix: 'תומך בתיקון',
   original: 'תומך בנוסח הקיים',

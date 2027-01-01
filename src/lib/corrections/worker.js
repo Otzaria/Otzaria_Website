@@ -19,7 +19,7 @@ import { resolveSource, USABLE_STATUSES, matchLine } from './resolver.js';
 import { createGitSource, getSharedSourceCache } from './git-source.js';
 import { computeNewLine } from './payload.js';
 import { computeChangeDigest } from './ocj1.js';
-import { MARK_DROPPED_NOTE } from './states.js';
+import { MARK_DROPPED_NOTE, EDGE_SPACE_NOTE } from './states.js';
 import { publishChange, reconcilePublish, PublishConflict } from './publisher.js';
 import { createAbsorptionChecker, processClosedPull, onClosedPullError, expireAwaitingReports } from './closed-pr.js';
 import { openPullConflict, healOpenPull } from './pr-heal.js';
@@ -781,7 +781,8 @@ async function applyServiceDecision({ job, report, rev, source, value, authority
   });
   const markDropped = route.markDropped === true;
   // השירות השמיט סימן ?/! שהמדווח הוסיף: הערה קצרה בהיסטוריית ההחלטות (הרשומה של הדיווח); הטקסט שמתפרסם הוא שורת השירות
-  const decisionMessage = markDropped ? [MARK_DROPPED_NOTE, value.message].filter(Boolean).join('\n') : value.message;
+  const repairNote = markDropped ? MARK_DROPPED_NOTE : route.spaceRepaired === true ? EDGE_SPACE_NOTE : null;
+  const decisionMessage = repairNote ? [repairNote, value.message].filter(Boolean).join('\n') : value.message;
   const decisionEntry = {
     decisionId: value.decisionId, source: 'service', decision: value.decision, scope: value.approvalScope, reasonCode: value.reasonCode,
     message: decisionMessage, revision: rev.revision, generation: report.workflowGeneration, at: now,

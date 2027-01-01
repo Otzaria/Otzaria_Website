@@ -200,6 +200,34 @@ export function isAddedMarkDrop({ originalLine, proposedLine, serviceLine }) {
   return kept !== null && keptAfter !== null && kept === keptAfter;
 }
 
+/** הסיומת של trial_rule באישור שבו השירות תיקן את הרווח שבקצה הבחירה של המדווח. */
+export const EDGE_SPACE_SUFFIX = '_edge_space';
+export const isEdgeSpaceRule = (trialRule) => typeof trialRule === 'string' && trialRule.endsWith(EDGE_SPACE_SUFFIX);
+
+/**
+ * האם שורת השירות היא ההצעה, עם רווח אחד שנוסף או הוסר בקצה הקטע שהשתנה — וזה ההבדל היחיד. המדווח סימן "חשבון " עם הרווח
+ * וכתב "העליון" בלעדיו (המילה הבאה הייתה נדבקת), או להפך.
+ * - לכל היותר רווח אחד בכל אחד משני קצות הקטע ששונה, ושאר התווים זהים בבתים;
+ * - שורת השירות שונה מההצעה וגם מהמקורית (נשאר תיקון ממשי).
+ */
+export function isEdgeSpaceRepair({ originalLine, proposedLine, serviceLine }) {
+  if (typeof originalLine !== 'string' || typeof proposedLine !== 'string' || typeof serviceLine !== 'string') return false;
+  if (serviceLine === proposedLine || serviceLine === originalLine) return false;
+  const squeeze = (s) => s.replace(/ /g, '');
+  if (squeeze(serviceLine) !== squeeze(proposedLine) || squeeze(serviceLine) === squeeze(originalLine)) return false;
+  let i = 0;
+  let j = 0;
+  let edits = 0;
+  while (i < proposedLine.length || j < serviceLine.length) {
+    if (proposedLine[i] === serviceLine[j]) { i++; j++; }
+    else if (serviceLine[j] === ' ') { j++; edits++; }
+    else if (proposedLine[i] === ' ') { i++; edits++; }
+    else return false;
+    if (edits > 2) return false;
+  }
+  return true;
+}
+
 export const MAX_EXPLANATION_TEXT = 600;
 export const MAX_EXPLANATION_MODEL = 80;
 export const MAX_EXPLANATION_NOTE = 200;
@@ -342,7 +370,8 @@ export function keepsLibraryTags(currentLine, newLine) {
  *        manualActive, finalState, localAlreadyFixedVerified, inexactMatch, tagsKept }
  * inexactMatch: השורה אותרה בתגיות אחרות מאלה שבדיווח; האישור מתפרסם (תמיד כ-PR, packagePublishMode) רק כש-tagsKept.
  * markDropped: אישור שבו השירות השמיט סימן ?/! שהמדווח הוסיף (isAddedMarkDrop) — מתפרסמת שורת השירות.
- * @returns {{route:'publish'|'manual'|'close_already_fixed'|'close_rejected', handoffReason?:string, serviceRevision?:boolean, markDropped?:boolean}}
+ * spaceRepaired: אישור שבו השירות תיקן רק את הרווח שבקצה הבחירה (isEdgeSpaceRepair) — אותם תנאים, ומתפרסמת שורת השירות.
+ * @returns {{route:'publish'|'manual'|'close_already_fixed'|'close_rejected', handoffReason?:string, serviceRevision?:boolean, markDropped?:boolean, spaceRepaired?:boolean}}
  */
 export function routeVerifyDecision(value, ctx) {
   if (ctx.finalState) return { route: 'manual', handoffReason: 'final_state' };
@@ -359,16 +388,20 @@ export function routeVerifyDecision(value, ctx) {
       if (otherTarget) return modified;
       // השירות השמיט רק סימן ?/! שהמדווח הוסיף: מתקבל רק בכלל בניסיון (ולכן תמיד PR — packagePublishMode), על אותה שורה
       // מקורית שנשלחה, ורק כשהאישור היה מתפרסם בלאו הכי; בכל מקרה אחר — כמו היום, הצעת השירות עוברת למתנדב.
-      const markDropped = lineDiffers && typeof value.trialRule === 'string' && value.trialRule !== ''
-        && typeof ctx.sentOriginalLine === 'string' && c.originalLine === ctx.sentOriginalLine
-        && isAddedMarkDrop({ originalLine: ctx.sentOriginalLine, proposedLine: ctx.sentNewLine, serviceLine: c.newLine });
-      if (lineDiffers && !markDropped) return modified;
-      if (value.approvalScope !== AUTHORITY.FULL) return markDropped ? modified : { route: 'manual', handoffReason: 'needs_content_review' };
+      const onTrial = lineDiffers && typeof value.trialRule === 'string' && value.trialRule !== ''
+        && typeof ctx.sentOriginalLine === 'string' && c.originalLine === ctx.sentOriginalLine;
+      const lines = { originalLine: ctx.sentOriginalLine, proposedLine: ctx.sentNewLine, serviceLine: c.newLine };
+      const spaceRepaired = onTrial && isEdgeSpaceRule(value.trialRule) && isEdgeSpaceRepair(lines);
+      const markDropped = onTrial && !spaceRepaired && isAddedMarkDrop(lines);
+      const repaired = markDropped || spaceRepaired;
+      if (lineDiffers && !repaired) return modified;
+      if (value.approvalScope !== AUTHORITY.FULL) return repaired ? modified : { route: 'manual', handoffReason: 'needs_content_review' };
       // שורה שאותרה לפי התוכן בלבד (תגיות שונות מהשורה שדווחה): האישור חל רק כשהשורה שתתפרסם שומרת על תגיות הספרייה
       // (keepsLibraryTags) ועל אותה שורה שנשלחה; אחרת — מתנדב
-      if (ctx.inexactMatch === true && !(ctx.tagsKept === true && c.originalLine === ctx.sentOriginalLine)) return markDropped ? modified : { route: 'manual', handoffReason: 'inexact_match_review' };
+      if (ctx.inexactMatch === true && !(ctx.tagsKept === true && c.originalLine === ctx.sentOriginalLine)) return repaired ? modified : { route: 'manual', handoffReason: 'inexact_match_review' };
       const allowed = ctx.siteAuthority === AUTHORITY.FULL && ctx.autoPublish === true && ctx.requestedScope === AUTHORITY.FULL;
-      if (!allowed) return markDropped ? modified : { route: 'manual', handoffReason: 'auto_publish_not_permitted' };
+      if (!allowed) return repaired ? modified : { route: 'manual', handoffReason: 'auto_publish_not_permitted' };
+      if (spaceRepaired) return { route: 'publish', spaceRepaired: true };
       return markDropped ? { route: 'publish', markDropped: true } : { route: 'publish' };
     }
     case 'already_fixed':

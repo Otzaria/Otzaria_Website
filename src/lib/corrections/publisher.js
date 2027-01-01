@@ -9,7 +9,8 @@ import { createGitSource } from './git-source.js';
 import { ByteLru } from './lru.js';
 import { LOCATE, lineIndex, locateTarget } from './locate-edit.js';
 import { editState, lineEdit, rawPartHeld } from './absorption.js';
-import { MARK_DROPPED_NOTE } from './states.js';
+import { MARK_DROPPED_NOTE, EDGE_SPACE_NOTE } from './states.js';
+import { isEdgeSpaceRule } from './verify-protocol.js';
 
 // שורות מהבסיס לכל צד כהקשר לאיתור (כמו בבדיקת הקליטה, closed-pr.js).
 const BASE_SPAN = 12;
@@ -58,6 +59,7 @@ function buildPrBody({ report, change, attemptId, authority }) {
     // אישור של כלל בניסיון: מתפרסם רק כ-PR לבדיקה ידנית
     ...(typeof change.trialRule === 'string' && change.trialRule ? [`כלל בניסיון: \`${sanitizePublicText(change.trialRule, 64)}\` — לבדיקה לפני מיזוג`] : []),
     ...(change.markDropped === true ? [MARK_DROPPED_NOTE] : []),
+    ...(isEdgeSpaceRule(change.trialRule) ? [EDGE_SPACE_NOTE] : []),
     '',
     '```diff',
     `- ${change.originalLine}`,
